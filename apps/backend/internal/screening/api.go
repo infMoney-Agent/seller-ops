@@ -3,27 +3,11 @@ package screening
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 )
-
-func (s *service) listPage(ctx context.Context, p, n int, table, where string, args ...any) (any, error) {
-	p, n = normalizeImportPage(p, n)
-	var total int64
-	if e := s.db.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+where, args...).Scan(&total); e != nil {
-		return nil, e
-	}
-	order := "created_at DESC,id DESC"
-	if table == "ps_import_rows" {
-		order = "member_path,sheet_name,row_no,id"
-	}
-	args = append(args, n, (p-1)*n)
-	items, e := s.query(ctx, fmt.Sprintf("SELECT to_jsonb(t) FROM %s t WHERE %s ORDER BY %s LIMIT $%d OFFSET $%d", table, where, order, len(args)-1, len(args)), args...)
-	return Object{"items": items, "total": total, "page": p, "page_size": n}, e
-}
 
 func buildIdempotencyHash(method, canonicalPath, rawQuery string, body Object) string {
 	uri := "/api/v1/screening/" + strings.Trim(canonicalPath, "/")
@@ -58,154 +42,56 @@ func (s *service) route(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := s.validResourceID(parts[1]); err != nil {
 			return nil, err
 		}
-		if s.gormStore != nil {
-			return s.gormExportDownload(w, r, parts[1])
-		}
-		return s.exportDownload(w, r, parts[1])
+		return s.gormExportDownload(w, r, parts[1])
 	}
 	return nil, notFound("初筛接口不存在")
 }
 
 func (s *service) getProductUsecase(ctx context.Context, a identity, id string) (any, error) {
-	if s.gormStore != nil {
-		return s.gormGetProductUsecase(ctx, a, id)
-	}
-	if _, e := s.product(ctx, a, id); e != nil {
-		return nil, e
-	}
-	return s.productView(ctx, a, id)
+	return s.gormGetProductUsecase(ctx, a, id)
 }
 func (s *service) getProductFamilyUsecase(ctx context.Context, a identity, id string, query url.Values) (any, error) {
-	if s.gormStore != nil {
-		return s.gormGetProductFamilyUsecase(ctx, a, id, query)
-	}
-	if _, e := s.product(ctx, a, id); e != nil {
-		return nil, e
-	}
-	return s.familyUsecase(ctx, a, query, id)
+	return s.gormGetProductFamilyUsecase(ctx, a, id, query)
 }
 func (s *service) getProductMonthlyUsecase(ctx context.Context, a identity, id string, query url.Values) (any, error) {
-	if s.gormStore != nil {
-		return s.gormGetProductMonthlyUsecase(ctx, a, id, query)
-	}
-	if _, e := s.product(ctx, a, id); e != nil {
-		return nil, e
-	}
-	return s.monthlyListUsecase(ctx, a, query, id)
+	return s.gormGetProductMonthlyUsecase(ctx, a, id, query)
 }
 func (s *service) listProductObservationsUsecase(ctx context.Context, a identity, id string, query url.Values) (any, error) {
-	if s.gormStore != nil {
-		return s.gormListProductObservationsUsecase(ctx, a, id, query)
-	}
-	if _, e := s.product(ctx, a, id); e != nil {
-		return nil, e
-	}
-	p, n := queryPage(query)
-	return s.listPage(ctx, p, n, "ps_import_rows", "tenant_id=$1 AND product_id=$2::uuid AND import_id IN (SELECT id FROM ps_imports WHERE tenant_id=$1 AND NOT(counts ? 'data_deleted_at'))", a.Tenant, id)
+	return s.gormListProductObservationsUsecase(ctx, a, id, query)
 }
 func (s *service) getProductObservationSourceUsecase(ctx context.Context, a identity, id, rowID string) (any, error) {
-	if s.gormStore != nil {
-		return s.gormGetProductObservationSourceUsecase(ctx, a, id, rowID)
-	}
-	if _, e := s.product(ctx, a, id); e != nil {
-		return nil, e
-	}
-	return s.observationSource(ctx, a, id, rowID)
+	return s.gormGetProductObservationSourceUsecase(ctx, a, id, rowID)
 }
 func (s *service) listProductHistoryUsecase(ctx context.Context, a identity, id string, query url.Values) (any, error) {
-	if s.gormStore != nil {
-		return s.gormListProductHistoryUsecase(ctx, a, id, query)
-	}
-	if _, e := s.product(ctx, a, id); e != nil {
-		return nil, e
-	}
-	p, n := queryPage(query)
-	return s.listPage(ctx, p, n, "ps_review_events", "tenant_id=$1 AND product_id=$2::uuid", a.Tenant, id)
+	return s.gormListProductHistoryUsecase(ctx, a, id, query)
 }
 func (s *service) listProductReferencesUsecase(ctx context.Context, a identity, id string) (any, error) {
-	if s.gormStore != nil {
-		return s.gormListProductReferencesUsecase(ctx, a, id)
-	}
-	if _, e := s.product(ctx, a, id); e != nil {
-		return nil, e
-	}
-	items, e := s.query(ctx, "SELECT to_jsonb(p)||jsonb_build_object('direction',machine_direction) FROM ps_products p WHERE tenant_id=$1 AND archived_at IS NULL AND id<>$2::uuid AND review_status<>'pending' AND machine_direction IS NOT DISTINCT FROM (SELECT machine_direction FROM ps_products WHERE tenant_id=$1 AND id=$2::uuid) ORDER BY reviewed_at DESC,id LIMIT 100", a.Tenant, id)
-	return Object{"items": items}, e
+	return s.gormListProductReferencesUsecase(ctx, a, id)
 }
 func (s *service) listProductProfitScenariosUsecase(ctx context.Context, a identity, id string, query url.Values) (any, error) {
-	if s.gormStore != nil {
-		return s.gormListProductProfitScenariosUsecase(ctx, a, id, query)
-	}
-	if _, e := s.product(ctx, a, id); e != nil {
-		return nil, e
-	}
-	return s.profitScenariosUsecase(ctx, a, query, id)
+	return s.gormListProductProfitScenariosUsecase(ctx, a, id, query)
 }
 func (s *service) listParentMonthlyUsecase(ctx context.Context, a identity, query url.Values) (any, error) {
-	if s.gormStore != nil {
-		return s.gormListParentMonthlyUsecase(ctx, a, query)
-	}
-	p, n := queryPage(query)
-	where := "tenant_id=$1"
-	args := []any{a.Tenant}
-	for _, key := range []string{"parent_asin", "stat_month"} {
-		if value := query.Get(key); value != "" {
-			args = append(args, value)
-			where += fmt.Sprintf(" AND %s=$%d", key, len(args))
-		}
-	}
-	return s.listPage(ctx, p, n, "ps_parent_monthly", where, args...)
+	return s.gormListParentMonthlyUsecase(ctx, a, query)
 }
 func (s *service) listMonthsUsecase(ctx context.Context, a identity) (any, error) {
-	if s.gormStore != nil {
-		return s.gormListMonthsUsecase(ctx, a)
-	}
-	items, e := s.query(ctx, "SELECT jsonb_build_object('stat_month',stat_month,'period_type',period_type,'source_type',source_type,'products',count(DISTINCT product_id)) FROM ps_product_monthly WHERE tenant_id=$1 GROUP BY stat_month,period_type,source_type ORDER BY stat_month DESC", a.Tenant)
-	return Object{"items": items}, e
+	return s.gormListMonthsUsecase(ctx, a)
 }
 func (s *service) listReviewBatchesUsecase(ctx context.Context, a identity, query url.Values) (any, error) {
-	if s.gormStore != nil {
-		return s.gormListReviewBatchesPersisted(ctx, a, query)
-	}
-	p, n := queryPage(query)
-	return s.listPage(ctx, p, n, "ps_jobs", "tenant_id=$1 AND kind='review'", a.Tenant)
+	return s.gormListReviewBatchesPersisted(ctx, a, query)
 }
 func (s *service) getReviewBatchUsecase(ctx context.Context, a identity, id string) (any, error) {
-	if s.gormStore != nil {
-		return s.gormGetReviewBatchUsecase(ctx, a, id)
-	}
-	return s.one(ctx, "SELECT to_jsonb(j)-'lease_token' FROM ps_jobs j WHERE tenant_id=$1 AND id=$2::uuid AND kind='review'", a.Tenant, id)
+	return s.gormGetReviewBatchUsecase(ctx, a, id)
 }
 func (s *service) listConfigsUsecase(ctx context.Context, a identity, kind string) (any, error) {
-	if s.gormStore != nil {
-		return s.gormListConfigsPersisted(ctx, a, kind)
-	}
-	if kind == "screening" {
-		if e := s.ensurePolicy(ctx, a); e != nil {
-			return nil, e
-		}
-	}
-	items, e := s.query(ctx, "SELECT to_jsonb(c)||jsonb_build_object('params',config) FROM ps_configs c WHERE tenant_id=$1 AND kind=$2 ORDER BY version DESC", a.Tenant, kind)
-	return Object{"items": items}, e
+	return s.gormListConfigsPersisted(ctx, a, kind)
 }
 func (s *service) createScreenRunUsecase(ctx context.Context, a identity, cmd EnqueueScreenCommand) (*JobSubmission, error) {
-	if s.gormStore != nil {
-		return s.gormEnqueueScreen(ctx, a, cmd, "")
-	}
-	if e := s.ensurePolicy(ctx, a); e != nil {
-		return nil, e
-	}
-	return s.enqueueScreen(ctx, a, cmd, "")
-}
-func (s *service) productView(ctx context.Context, a identity, id string) (Object, error) {
-	q := newProductQuery(a, nil)
-	q.where += " AND p.id=$2::uuid"
-	q.args = append(q.args, id)
-	return s.one(ctx, "SELECT "+productProjection+"||"+profitSourceProjection+" FROM ps_products p "+q.joins+" WHERE "+q.where, q.args...)
+	return s.gormEnqueueScreen(ctx, a, cmd, "")
 }
 
 func (s *service) validateMutationBody(body Object) error {
-	return validateMutationBody(body, s.gormStore != nil)
+	return validateMutationBody(body, true)
 }
 
 func validateMutationBody(body Object, numericIDs ...bool) error {

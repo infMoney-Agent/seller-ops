@@ -210,3 +210,18 @@ func TestTypedBatchShapesRoundTripViaRPCCompat(t *testing.T) {
 		t.Fatalf("unexpected decoded ProfitBatchJobPayload: %#v %v", decodedBatch, err)
 	}
 }
+
+func profitTableFixture() Object {
+	in := Object{"name": "table test", "fee_source": "fixture", "note": "", "monthly_units": 100, "supplier_url": "https://example.com/supply", "freight_rate_cny_per_kg": "9", "volumetric_divisor_cm3_per_kg": "5000"}
+	for _, key := range profitFields {
+		in[key] = "0"
+	}
+	in["sale_price_usd"] = "100"
+	in["purchase_cny"] = "70"
+	in["fx_cny_per_usd"] = "7"
+	in["commission_rate"] = "0.15"
+	in["ad_rate"] = "0.10"
+	in["fba_fee_usd"] = "4"
+	in["storage_usd"] = "0.10"
+	return in
+}

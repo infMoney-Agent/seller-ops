@@ -362,7 +362,7 @@ func (s *service) gormRemoveImportHistory(ctx context.Context, a identity, id st
 		return nil, err
 	}
 
-	var removedMonthly int64
+	var removedMonthly, removedProducts int64
 	var affectedItemIDs []uint64
 	err = s.gormStore.Transaction(ctx, func(txStore *gormrepo.Store) error {
 		tx := txStore.DB()
@@ -420,6 +420,25 @@ func (s *service) gormRemoveImportHistory(ctx context.Context, a identity, id st
 						Updates(map[string]any{"source_data": datatypes.JSON(encoded(src))}).Error; err != nil {
 						return err
 					}
+					// Archive only when this removal exhausted all known sources.
+					// Soft deletion retains manual decisions, calculations and audit rows.
+					history, _ := src["source_monthly_history"].([]any)
+					if len(history) == 0 {
+						var sources, months int64
+						if err := tx.Model(&model.ImportRecord{}).Scopes(gormrepo.WithWorkspace(wsID)).Where(clause.Eq{Column: clause.Column{Name: "asin"}, Value: it.ASIN}).Where(clause.Eq{Column: clause.Column{Name: "status"}, Value: "success"}).Count(&sources).Error; err != nil {
+							return err
+						}
+						if err := tx.Model(&model.ScreeningItemMonthlyMetric{}).Scopes(gormrepo.WithWorkspace(wsID)).Where(clause.Eq{Column: clause.Column{Name: "item_id"}, Value: it.ID}).Count(&months).Error; err != nil {
+							return err
+						}
+						if sources == 0 && months == 0 {
+							result := tx.Scopes(gormrepo.WithWorkspace(wsID)).Delete(&it)
+							if result.Error != nil {
+								return result.Error
+							}
+							removedProducts += result.RowsAffected
+						}
+					}
 				}
 			}
 			if err := txStore.MonthlyMetrics().SyncLatestToItems(ctx, wsID, affectedItemIDs); err != nil {
@@ -434,7 +453,7 @@ func (s *service) gormRemoveImportHistory(ctx context.Context, a identity, id st
 	return Object{
 		"id":                id,
 		"deleted":           true,
-		"removed_products":  int64(0),
+		"removed_products":  removedProducts,
 		"retained_products": int64(0),
 		"removed_monthly":   removedMonthly,
 	}, nil

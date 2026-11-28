@@ -2,7 +2,6 @@ package screening
 
 import (
 	"net/url"
-	"strings"
 	"testing"
 )
 
@@ -16,14 +15,6 @@ func TestTrademarkFilters(t *testing.T) {
 		if e := validateFilters(url.Values{"trademark": {v}}); e == nil {
 			t.Fatal("accepted", v)
 		}
-	}
-	q := newProductQuery(identity{Tenant: 7}, url.Values{"trademark": {"21"}})
-	if !strings.Contains(q.where, "strpos(") || len(q.args) != 2 || q.args[0] != int64(7) || q.args[1] != "第21类" {
-		t.Fatal(q)
-	}
-	pending := newProductQuery(identity{Tenant: 7}, url.Values{"trademark": {"pending"}})
-	if !strings.Contains(pending.where, "待核实") || !strings.Contains(pending.where, "='' OR") {
-		t.Fatal(pending)
 	}
 }
 func TestTrademarkFacets(t *testing.T) {

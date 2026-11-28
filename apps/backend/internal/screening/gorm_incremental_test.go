@@ -301,6 +301,35 @@ func TestGORMIncrementalImportLossless(t *testing.T) {
 		t.Fatalf("downloaded errors missing invalid row: %q", dlErrRec.Body.String())
 	}
 
+	// Every newly imported month must retain the real MySQL row ID used by source cards.
+	var observed model.ScreeningItem
+	if err := gdb.First(&observed, migratedItem.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	snapshot := decodeObject(observed.SourceData)
+	foundSource := false
+	for _, v := range snapshot["source_monthly_history"].([]any) {
+		month := v.(map[string]any)
+		if str(month["import_id"]) != sub1.ImportID {
+			continue
+		}
+		rowID := str(month["source_row_id"])
+		if _, err := parseUintID(rowID); err != nil {
+			t.Fatalf("imported month has no real source row: %#v", month)
+		}
+		source, err := svc.gormGetProductObservationSourceUsecase(ctx, actorID, migratedIDStr, rowID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if str(source.(Object)["import_id"]) != sub1.ImportID || str(source.(Object)["file_name"]) == "" {
+			t.Fatalf("wrong source card: %#v", source)
+		}
+		foundSource = true
+	}
+	if !foundSource {
+		t.Fatal("imported monthly source missing")
+	}
+
 	// 5. 验证修改类目与参数不会被旧 SourceData 遮盖，且不丢失原有字段
 	catView, err := svc.gormUpdateProductCategory(ctx, actorID, migratedIDStr, UpdateCategoryCommand{Category: "新户外水杯"})
 	if err != nil {

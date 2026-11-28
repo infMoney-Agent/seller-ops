@@ -25,6 +25,7 @@ import (
 // unpackImportRecordPayload 兼容迁移后的扁平原始 JSON 与新增的包装快照格式。
 func unpackImportRecordPayload(raw datatypes.JSON) (rawData Object, normalized Object, memberPath, sheetName string, origRowNo int, errs []string) {
 	rawData = Object{}
+	errs = []string{}
 	obj := decodeObject(raw)
 	if innerRaw, ok := obj["raw"].(map[string]any); ok {
 		rawData = innerRaw
@@ -661,6 +662,7 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 
 			primaryHist := Object{
 				"id":                  fmt.Sprintf("imp-%d-row-%d", taskID, rec.ID),
+				"source_row_id":       strconv.FormatUint(rec.ID, 10),
 				"import_id":           importIDStr,
 				"stat_month":          statMonthFull,
 				"period_type":         meta.PeriodType,
@@ -710,6 +712,7 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 					}
 					hRow := Object{
 						"id":                  fmt.Sprintf("imp-%d-row-%d-%s", taskID, rec.ID, ym),
+						"source_row_id":       strconv.FormatUint(rec.ID, 10),
 						"import_id":           importIDStr,
 						"stat_month":          ym + "-01",
 						"period_type":         "calendar_month",

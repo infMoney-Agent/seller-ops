@@ -18,27 +18,21 @@ import (
 	"seller-ops/backend/internal/storage/gormrepo"
 )
 
-// ping 检查当前活跃存储后端的连通性。
+// ping 检查当前 MySQL 存储后端的连通性。
 func (s *service) ping(ctx context.Context) error {
-	if s.gormStore != nil {
-		sqlDB, err := s.gormStore.DB().DB()
-		if err != nil {
-			return err
-		}
-		return sqlDB.PingContext(ctx)
+	sqlDB, err := s.gormStore.DB().DB()
+	if err != nil {
+		return err
 	}
-	return s.db.Ping(ctx)
+	return sqlDB.PingContext(ctx)
 }
 
 func (s *service) validResourceID(id string) error {
-	if s.gormStore != nil {
-		n, err := strconv.ParseUint(strings.TrimSpace(id), 10, 64)
-		if err != nil || n == 0 {
-			return invalid("资源ID无效")
-		}
-		return nil
+	n, err := strconv.ParseUint(strings.TrimSpace(id), 10, 64)
+	if err != nil || n == 0 {
+		return invalid("资源ID无效")
 	}
-	return validImportResourceID(id)
+	return nil
 }
 
 func parseUintID(id string) (uint64, error) {
@@ -1167,7 +1161,10 @@ func (s *service) gormImportRows(ctx context.Context, a identity, id string, p, 
 	}
 	items := make([]Object, 0, len(rows))
 	for _, r := range rows {
-		rawObj, _, memberPath, sheetName, origRowNo, errs := unpackImportRecordPayload(r.RawPayload)
+		rawObj, normalized, memberPath, sheetName, origRowNo, errs := unpackImportRecordPayload(r.RawPayload)
+		if normalized == nil {
+			normalized = Object{}
+		}
 		state := "committed"
 		switch r.Status {
 		case "failed":
@@ -1180,16 +1177,17 @@ func (s *service) gormImportRows(ctx context.Context, a identity, id string, p, 
 			rowNum = r.RowNo
 		}
 		items = append(items, Object{
-			"id":            strconv.FormatUint(r.ID, 10),
-			"import_id":     strconv.FormatUint(r.TaskID, 10),
-			"member_path":   memberPath,
-			"sheet_name":    sheetName,
-			"row_no":        rowNum,
-			"asin":          r.ASIN,
-			"state":         state,
-			"raw_data":      rawObj,
-			"errors":        errs,
-			"error_message": r.ErrorMessage,
+			"id":              strconv.FormatUint(r.ID, 10),
+			"import_id":       strconv.FormatUint(r.TaskID, 10),
+			"member_path":     memberPath,
+			"sheet_name":      sheetName,
+			"row_no":          rowNum,
+			"asin":            r.ASIN,
+			"state":           state,
+			"raw_data":        rawObj,
+			"normalized_data": normalized,
+			"errors":          errs,
+			"error_message":   r.ErrorMessage,
 		})
 	}
 	return Object{"items": items, "total": total, "page": p, "page_size": n}, nil

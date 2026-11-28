@@ -2,7 +2,11 @@
 
 通过 PR 合入 `dev`，必须通过 `Dev CI required`，分支必须与 `dev` 同步。当前规则已启用，无需额外审批票数；不绕过门禁。
 
-CI 验证 Web 类型、生产构建和浏览器流程，登录服务 PostgreSQL 隔离测试，以及统一 Go 业务后端的竞态测试、PostgreSQL/Redis 集成和生命周期测试。业务离线测试不需要真实模型或 Amazon 凭据。
+CI 验证 Web 类型、生产构建和浏览器流程，登录服务 PostgreSQL 隔离测试，以及统一 Go 业务后端的竞态测试、MySQL/Redis 集成和生命周期测试。业务离线测试不需要真实模型或 Amazon 凭据。
+
+初筛浏览器验收由 `bash scripts/test-screening-browser.sh` 启动，仅链接测试二进制中的 MySQL 夹具和模拟认证服务。配置 `APP_ENV=test`、`ENV_FILE=/dev/null`、`MYSQL_TEST_DATABASE`、`MYSQL_TEST_DSN`、`SCREENING_BROWSER_FIXTURE=1`、`ECOM_BROWSER_FIXTURE=1`、两个内部测试签名密钥及 Redis DB 15；前端内部 API 指向 19580/19581，Web 验收端口为 19443。MySQL 数据库名必须以 `_test` 结尾，且 DSN 与配置中的数据库一致；夹具在建表前校验并拒绝业务库。日志和截图保存在 `SCREENING_QA_DIR`（默认 `/tmp/screening-go-qa`）。脚本校验夹具测试真实存在，并等待两个后端和 Web 就绪；缺失夹具、进程提前退出或超时均使 CI 失败。
+
+初筛运行时已使用 MySQL；认证服务当前仍使用 PostgreSQL，因此认证 CI 暂时保留 PG。后续整体去 PG 需完成认证数据访问层迁移、用户/工作区/会话数据校验及隔离登录验收，再安排服务切换。不得通过删除认证 PG 测试来代替迁移；原 PG 数据目录和迁移前归档继续保留，测试脚本不操作现有服务或 PG。
 
 合并后 `dev-cd` 重跑检查，构建并发布 web、auth、backend 三个应用镜像，以提交 SHA 标记版本。登录、业务和前端各一个常驻应用进程；业务后台任务与接口共用同一个 Go 进程。迁移、数据库初始化和存储权限初始化是部署时退出的短期步骤。
 

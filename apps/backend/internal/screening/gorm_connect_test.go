@@ -95,7 +95,7 @@ func TestGORMConnectEndToEnd(t *testing.T) {
 		t.Fatalf("upsert import task: %v", err)
 	}
 	if err := store.Imports().BatchUpsertRecords(ctx, ws.ID, []model.ImportRecord{
-		{TaskID: impTask.ID, RowNo: 1, ASIN: "B0E2ETEST1", RawPayload: datatypes.JSON(`{"ASIN":"B0E2ETEST1"}`), Status: "success"},
+		{TaskID: impTask.ID, RowNo: 1, ASIN: "B0E2ETEST1", RawPayload: datatypes.JSON(`{"raw":{"ASIN":"B0E2ETEST1"},"normalized":{"asin":"B0E2ETEST1","title":"E2E Insulated Tumbler"},"errors":null}`), Status: "success"},
 	}); err != nil {
 		t.Fatalf("upsert import records: %v", err)
 	}
@@ -277,6 +277,19 @@ func TestGORMConnectEndToEnd(t *testing.T) {
 	}
 	if impRowsResp.Msg.GetPagination().GetTotal() != 1 {
 		t.Fatalf("expected 1 import row, got %d", impRowsResp.Msg.GetPagination().GetTotal())
+	}
+	preview, err := rpccompat.Legacy(impRowsResp.Msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := preview["items"].([]any)
+	row := rows[0].(map[string]any)
+	if errors, ok := row["errors"].([]any); !ok || len(errors) != 0 {
+		t.Fatalf("preview errors must be an empty JSON array, got %#v", row["errors"])
+	}
+	normalized, ok := row["normalized_data"].(map[string]any)
+	if !ok || normalized["asin"] != "B0E2ETEST1" || normalized["title"] != "E2E Insulated Tumbler" {
+		t.Fatalf("preview lost normalized fields: %#v", row)
 	}
 }
 

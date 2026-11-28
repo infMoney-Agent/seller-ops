@@ -3,18 +3,15 @@ package screening
 import (
 	"archive/zip"
 	"bytes"
-	"context"
 	_ "embed"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
-	"github.com/jackc/pgx/v5"
 	"github.com/xuri/excelize/v2"
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/transform"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -507,104 +504,7 @@ func nullableString(s string) any {
 	return s
 }
 func (s *service) upload(w http.ResponseWriter, r *http.Request) (any, error) {
-	if s.gormStore != nil {
-		return s.gormUpload(w, r)
-	}
-	a := actor(r)
-	r.Body = http.MaxBytesReader(w, r.Body, maxUpload+64*1024)
-	if e := r.ParseMultipartForm(1024 * 1024); e != nil {
-		return nil, payloadTooLarge("文件请求无效或超过30MB")
-	}
-	defer r.MultipartForm.RemoveAll()
-	f, header, e := r.FormFile("file")
-	if e != nil {
-		return nil, invalid("请选择文件")
-	}
-	defer f.Close()
-	name := filepath.Base(header.Filename)
-	ext := strings.ToLower(filepath.Ext(name))
-	if ext != ".zip" && ext != ".xlsx" && ext != ".csv" {
-		return nil, invalid("只支持XLSX、CSV和ZIP")
-	}
-	data, e := io.ReadAll(io.LimitReader(f, maxUpload+1))
-	if e != nil {
-		return nil, e
-	}
-	if len(data) > maxUpload {
-		return nil, payloadTooLarge("文件超过30MB")
-	}
-	b := Object{}
-	for _, key := range []string{"source_period", "observed_on", "period_type", "period_start", "period_end", "source_type", "default_sales_scope"} {
-		b[key] = r.FormValue(key)
-	}
-	applyImportDefaults(b, name, time.Now())
-	meta, e := resolveImportPeriod(b, false)
-	if e != nil {
-		return nil, e
-	}
-	meta.ApplyToBatch(b)
-	if b["source_type"] == nil || str(b["source_type"]) == "" {
-		b["source_type"] = "sellersprite"
-	}
-	if b["default_sales_scope"] == nil || str(b["default_sales_scope"]) == "" {
-		b["default_sales_scope"] = "unknown"
-	}
-	for _, key := range []string{"observed_on", "period_start", "period_end"} {
-		if str(b[key]) == "" {
-			b[key] = nil
-		}
-	}
-	hash := shaDigest(data)
-	id := uuid()
-	key := fmt.Sprintf("%d/imports/%s%s", a.Tenant, id, ext)
-	target := filepath.Join(s.cfg.Storage, filepath.FromSlash(key))
-	if e = os.MkdirAll(filepath.Dir(target), 0750); e != nil {
-		return nil, e
-	}
-	if e = os.WriteFile(target, data, 0640); e != nil {
-		return nil, e
-	}
-	tx, e := s.db.Begin(r.Context())
-	if e != nil {
-		return nil, e
-	}
-	defer tx.Rollback(r.Context())
-	mapping := Object{}
-	_, e = tx.Exec(r.Context(), "INSERT INTO ps_imports(tenant_id,id,file_name,file_sha256,storage_key,file_size,mapping,mapping_hash,state,created_by,observed_on,source_period,source_type,period_type,period_start,period_end,default_sales_scope) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'parsing',$9,$10,$11,$12,$13,$14,$15,$16) ON CONFLICT DO NOTHING", a.Tenant, id, name, hash, key, len(data), encoded(mapping), shaDigest(encoded(mapping)), a.User, b["observed_on"], str(b["source_period"]), str(b["source_type"]), str(b["period_type"]), b["period_start"], b["period_end"], str(b["default_sales_scope"]))
-	if e != nil {
-		return nil, e
-	}
-	var actual string
-	if e = tx.QueryRow(r.Context(), "SELECT id::text FROM ps_imports WHERE tenant_id=$1 AND file_sha256=$2 AND mapping_hash=$3 AND source_period=$4 AND observed_on IS NOT DISTINCT FROM $5::date AND source_type=$6 AND period_type=$7 AND period_start IS NOT DISTINCT FROM $8::date AND period_end IS NOT DISTINCT FROM $9::date AND default_sales_scope=$10 AND NOT(counts ? 'data_deleted_at')", a.Tenant, hash, shaDigest(encoded(mapping)), str(b["source_period"]), b["observed_on"], str(b["source_type"]), str(b["period_type"]), b["period_start"], b["period_end"], str(b["default_sales_scope"])).Scan(&actual); e != nil {
-		return nil, e
-	}
-	if actual != id {
-		if _, e = tx.Exec(r.Context(), "UPDATE ps_imports SET counts=counts-'history_deleted_at'-'history_deleted_by' WHERE tenant_id=$1 AND id=$2::uuid", a.Tenant, actual); e != nil {
-			return nil, e
-		}
-		os.Remove(target)
-		if e = tx.Commit(r.Context()); e != nil {
-			return nil, e
-		}
-		var jobID string
-		var state string
-		e = s.db.QueryRow(r.Context(), "SELECT id::text,state FROM ps_jobs WHERE tenant_id=$1 AND kind='parse' AND payload->>'import_id'=$2 ORDER BY created_at DESC LIMIT 1", a.Tenant, actual).Scan(&jobID, &state)
-		return &JobSubmission{ImportID: actual, JobID: jobID, State: state}, e
-	}
-	job, e := insertJobPayload(r.Context(), tx, a, "parse", ParseJobPayload{Engine: goEngine, ImportID: id, Generation: 1})
-	if e != nil {
-		return nil, e
-	}
-	if e = tx.Commit(r.Context()); e != nil {
-		return nil, e
-	}
-	job.ImportID = id
-	return job, nil
-}
-func insertJobPayload(ctx context.Context, tx pgx.Tx, a identity, kind string, payload any) (*JobSubmission, error) {
-	id := uuid()
-	_, e := tx.Exec(ctx, "INSERT INTO ps_jobs(tenant_id,id,kind,idempotency_key,payload,created_by) VALUES($1,$2::uuid,$3,$2::text,$4,$5)", a.Tenant, id, kind, encoded(payload), a.User)
-	return &JobSubmission{JobID: id, State: "queued"}, e
+	return s.gormUpload(w, r)
 }
 
 func explanatorySheet(name string, headers []string, mapping Object) bool {

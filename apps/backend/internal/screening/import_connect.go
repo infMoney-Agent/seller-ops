@@ -4,8 +4,6 @@ import (
 	"connectrpc.com/connect"
 	"context"
 	"errors"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"gorm.io/gorm"
@@ -43,11 +41,7 @@ func rpcError(err error) *connect.Error {
 			code, reason = connect.CodeInternal, "INTERNAL"
 		}
 	}
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && (pg.Code == "23505" || pg.Code == "23514" || pg.Code == "23503") {
-		code, message, reason = connect.CodeAborted, str(workError(err)["message"]), "CONFLICT"
-	}
-	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		code, message, reason = connect.CodeNotFound, "资源不存在", "NOT_FOUND"
 	}
 	if errors.Is(err, gorm.ErrDuplicatedKey) {
