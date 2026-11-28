@@ -395,12 +395,51 @@ func itemFamilyKey(id uint64, parentASIN string) string {
 	return "product:" + strconv.FormatUint(id, 10)
 }
 
+func stripLegacySnapshotFromSpecs(obj Object) {
+	specs, ok := obj["specs"].(map[string]any)
+	if !ok {
+		return
+	}
+	legacyRaw, hasLegacy := specs["legacy_site_snapshot"]
+	if !hasLegacy {
+		return
+	}
+	slimSpecs := make(map[string]any, len(specs))
+	for k, v := range specs {
+		if k != "legacy_site_snapshot" {
+			slimSpecs[k] = v
+		}
+	}
+	// 剥离大体积 legacy_site_snapshot 前，将 trademark_class 提升到 specs.trademark_class，避免前端商标展示回退为“待核实”。
+	if strings.TrimSpace(str(slimSpecs["trademark_class"])) == "" {
+		if legacy, ok := legacyRaw.(map[string]any); ok {
+			if p, ok := legacy["p"].(map[string]any); ok {
+				if tc := strings.TrimSpace(str(p["trademark_class"])); tc != "" {
+					slimSpecs["trademark_class"] = tc
+				}
+			}
+		}
+	}
+	obj["specs"] = slimSpecs
+}
+
+func slimListProductObject(obj Object) Object {
+	delete(obj, "monthly_metrics")
+	delete(obj, "profit_source")
+	delete(obj, "active_profit_calc")
+	stripLegacySnapshotFromSpecs(obj)
+	return obj
+}
+
 func (s *service) gormProductsUsecase(ctx context.Context, a identity, params url.Values) (any, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
 		return nil, err
 	}
 	filter := buildGORMScreeningFilter(params)
+	if filter.RecentMonths == 0 {
+		filter.RecentMonths = 1
+	}
 
 	// 展开全部变体或按指定父体查询时，直接走仓储分页
 	if !filter.ParentOnly || filter.ParentASIN != "" {
@@ -411,7 +450,7 @@ func (s *service) gormProductsUsecase(ctx context.Context, a identity, params ur
 		}
 		items := make([]Object, 0, len(res.Items))
 		for _, d := range res.Items {
-			items = append(items, gormItemToObject(d))
+			items = append(items, slimListProductObject(gormItemToObject(d)))
 		}
 		if err := s.gormAttachFamilies(ctx, wsID, items); err != nil {
 			return nil, err
@@ -527,11 +566,11 @@ func (s *service) gormProductsUsecase(ctx context.Context, a identity, params ur
 			cp := c
 			activeCalc = &cp
 		}
-		obj := gormItemToObject(gormrepo.ScreeningItemWithDetails{
+		obj := slimListProductObject(gormItemToObject(gormrepo.ScreeningItemWithDetails{
 			Item:             full,
 			MonthlyMetrics:   metrics,
 			ActiveProfitCalc: activeCalc,
-		})
+		}))
 		obj["family_count"] = len(g.memberIDs)
 		obj["family_member_ids"] = g.memberIDs
 		items = append(items, obj)

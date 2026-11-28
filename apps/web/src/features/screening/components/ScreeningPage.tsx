@@ -262,7 +262,7 @@ export default function ScreeningPage() {
             request<PageResult<Product>>(path, 'GET', undefined, signal, 'low'),
           staleTime: 60000
         }),
-      300
+      1500
     );
     return () => clearTimeout(timer);
   }, [
@@ -281,7 +281,9 @@ export default function ScreeningPage() {
         Object.fromEntries(Object.entries(filters).filter(([key]) => key !== 'sort'))
       )
   );
-  const imports = useScreeningQuery<PageResult<ImportRecord>>('/imports');
+  const imports = useScreeningQuery<PageResult<ImportRecord>>(
+    showAdvanced || Boolean(filters.import_id) ? '/imports' : null
+  );
   const policies = useScreeningQuery<{ items: Policy[] }>('/policies');
   const activePolicy = policies.data?.items.find((item) => item.active);
   const trademarks = useScreeningQuery<{

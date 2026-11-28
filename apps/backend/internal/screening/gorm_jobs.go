@@ -498,15 +498,17 @@ func (s *service) gormWorker(ctx context.Context) error {
 
 func (s *service) gormProcessNextJob(ctx context.Context) (bool, error) {
 	gdb := s.gormStore.DB().WithContext(ctx)
-	var job model.ScreeningJob
+	var jobs []model.ScreeningJob
 	err := gdb.
 		Where(clause.Eq{Column: clause.Column{Name: "state"}, Value: "queued"}).
 		Where(clause.IN{Column: clause.Column{Name: "kind"}, Values: []any{"parse", "import", "export", "profit_batch", "screen"}}).
 		Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{{Column: clause.Column{Name: "id"}}}}).
-		First(&job).Error
-	if err != nil {
+		Limit(1).
+		Find(&jobs).Error
+	if err != nil || len(jobs) == 0 {
 		return false, nil
 	}
+	job := jobs[0]
 
 	// 原子抢占任务（仅当 state 仍为 queued 时置为 running）
 	claimed := gdb.Model(&model.ScreeningJob{}).

@@ -81,7 +81,7 @@ func reviewPathMatches(actual, prefix []string) bool {
 func (s *service) gormReviewMembers(ctx context.Context, ws uint64, params url.Values, samples bool) ([]gormReviewMember, error) {
 	q := s.gormStore.DB().WithContext(ctx).Model(&model.ScreeningItem{}).Scopes(gormrepo.WithWorkspace(ws))
 	v := cloneQuery(params)
-	for _, k := range []string{"group_page", "member_page", "sample_page", "group_id", "selected_ids", "category_path", "family_product_id"} {
+	for _, k := range []string{"group_page", "member_page", "sample_page", "group_id", "selected_ids", "category_path", "family_product_id", "include_family_items"} {
 		v.Del(k)
 	}
 	importID := v.Get("import_id")
@@ -173,7 +173,7 @@ func (s *service) gormReviewMembers(ctx context.Context, ws uint64, params url.V
 			}
 		}
 	}
-	columns := "id,asin,parent_asin,manual_status,source_family_rank,child_sales,reviewed_at,updated_at,category_zh,COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.id')),'null'),CAST(id AS CHAR)) AS source_id,COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.category_path')),'null'),category_path) AS category_path,COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.main_category')),'null'),'') AS main_category"
+	columns := "id,asin,parent_asin,manual_status,source_family_rank,child_sales,reviewed_at,updated_at,category_zh,CAST(id AS CHAR) AS source_id,CASE WHEN category_path <> '' THEN category_path ELSE COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.category_path')),'null'),'') END AS category_path,CASE WHEN category_path <> '' THEN '' ELSE COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.main_category')),'null'),'') END AS main_category"
 	if temporal {
 		columns += ",source_data"
 	}
@@ -328,17 +328,37 @@ func (s *service) gormReviewObjects(ctx context.Context, ws uint64, members []go
 		}
 	}
 	out := map[uint64]Object{}
-	for start := 0; start < len(ids); start += 200 {
-		end := start + 200
+	for start := 0; start < len(ids); start += 500 {
+		end := start + 500
 		if end > len(ids) {
 			end = len(ids)
 		}
-		res, err := s.gormStore.Screening().ListWithDetails(ctx, ws, gormrepo.ScreeningFilter{ItemIDs: ids[start:end], Page: 1, PageSize: 200})
+		chunk := ids[start:end]
+		vals := make([]any, len(chunk))
+		for i, id := range chunk {
+			vals[i] = id
+		}
+		var items []model.ScreeningItem
+		if err := s.gormStore.DB().WithContext(ctx).
+			Scopes(gormrepo.WithWorkspace(ws)).
+			Where(clause.IN{Column: clause.Column{Name: "id"}, Values: vals}).
+			Find(&items).Error; err != nil {
+			return nil, err
+		}
+		profits, err := s.gormStore.ProfitCalcs().GetActiveByItemIDs(ctx, ws, chunk)
 		if err != nil {
 			return nil, err
 		}
-		for _, d := range res.Items {
-			out[d.Item.ID] = gormItemToObject(d)
+		for _, item := range items {
+			var activeCalc *model.ProfitCalculation
+			if calc, ok := profits[item.ID]; ok {
+				c := calc
+				activeCalc = &c
+			}
+			out[item.ID] = gormItemToObject(gormrepo.ScreeningItemWithDetails{
+				Item:             item,
+				ActiveProfitCalc: activeCalc,
+			})
 		}
 	}
 	return out, nil
@@ -353,6 +373,11 @@ func gormReviewObject(r gormReviewMember, base Object) Object {
 	delete(row, "family_count")
 	delete(row, "family_items")
 	delete(row, "family_member_ids")
+	// 审核工作台卡片不需要全量月度序列与大体积原始快照，剔除以大幅压缩响应体（保留商标分类字段）。
+	delete(row, "monthly_metrics")
+	delete(row, "profit_source")
+	delete(row, "active_profit_calc")
+	stripLegacySnapshotFromSpecs(row)
 	if r.Month != nil {
 		m := r.Month
 		row["monthly_id"] = m["id"]
@@ -493,8 +518,9 @@ func (s *service) gormReviewWorkspaceUsecase(ctx context.Context, a identity, pa
 	sp = reviewClampPage(sp, len(samples))
 	visible := reviewPageMembers(display, mp)
 	visibleSamples := reviewPageMembers(samples, sp)
+	includeFamilyItems := params.Get("include_family_items") != "0"
 	load := append(append([]gormReviewMember{}, visible...), visibleSamples...)
-	if anchor == nil {
+	if anchor == nil && includeFamilyItems {
 		for _, r := range visible {
 			members := families[r.family()]
 			if len(members) > 1 && r.ParentASIN != "" {
@@ -517,18 +543,20 @@ func (s *service) gormReviewWorkspaceUsecase(ctx context.Context, a identity, pa
 		if anchor == nil {
 			members := families[r.family()]
 			item["family_count"] = len(members)
-			item["family_items"] = []Object{}
-			if len(members) > 1 && r.ParentASIN != "" {
-				family := []Object{}
-				end := len(members)
-				if end > 50 {
-					end = 50
+			if includeFamilyItems {
+				item["family_items"] = []Object{}
+				if len(members) > 1 && r.ParentASIN != "" {
+					family := []Object{}
+					end := len(members)
+					if end > 50 {
+						end = 50
+					}
+					for _, m := range members[:end] {
+						child := gormReviewObject(m, objects[m.ID])
+						family = append(family, child)
+					}
+					item["family_items"] = family
 				}
-				for _, m := range members[:end] {
-					child := gormReviewObject(m, objects[m.ID])
-					family = append(family, child)
-				}
-				item["family_items"] = family
 			}
 		}
 		items = append(items, item)

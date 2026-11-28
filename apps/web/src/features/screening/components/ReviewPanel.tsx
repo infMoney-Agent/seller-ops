@@ -47,6 +47,7 @@ export default function ReviewPanel({
   for (const key of ['group_id', 'group_page', 'member_page', 'sample_page'])
     categoryParams.delete(key);
   if (categoryPath.length) params.set('category_path', JSON.stringify(categoryPath));
+  params.set('include_family_items', '0');
   const workspace = useScreeningQuery<ReviewWorkspace>('/review-workspace?' + params);
   const data = workspace.data;
   const categories = useScreeningQuery<{ items: ReviewCategory[] }>(
@@ -506,10 +507,11 @@ function ReviewFamilyCard({
   toggle: (id: string, checked: boolean) => void;
   onVisible: (id: string, products: Product[]) => void;
 }) {
-  const [open, setOpen] = useState((product.family_count || 1) > 1);
+  const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
   const contentID = useId();
   const params = new URLSearchParams(query);
+  params.delete('include_family_items');
   params.set('family_product_id', product.id);
   params.set('member_page', String(page));
   const initialMembers = product.family_items;

@@ -1,6 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { acceptsGzip, serverTiming } from '@/lib/http-performance';
 import { isAllowedAppOrigin } from '@/lib/backend';
+import { gzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import { resolveWorkspaceSession } from '@/lib/workspace-session';
 import { connectImportRead, importConnectFailure } from '@/features/screening/import-connect';
 import { connectScreening, screeningRPCRoute } from '@/features/screening/screening-connect';
@@ -92,7 +94,13 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
             ? AbortSignal.timeout(120000)
             : AbortSignal.any([request.signal, AbortSignal.timeout(120000)])
         );
-        return screeningRPCResponse(request, path, result.body, result.status, responseHeaders());
+        return await screeningRPCResponse(
+          request,
+          path,
+          result.body,
+          result.status,
+          responseHeaders()
+        );
       } catch (error) {
         const failure = importConnectFailure(error);
         return Response.json(failure.body, {
@@ -122,7 +130,7 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
           secret,
           AbortSignal.any([request.signal, AbortSignal.timeout(120000)])
         );
-        return Response.json(result, { headers: responseHeaders() });
+        return await screeningRPCResponse(request, path, result, 200, responseHeaders());
       } catch (error) {
         const failure = importConnectFailure(error);
         return Response.json(failure.body, {
@@ -255,28 +263,28 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
 }
 export { proxy as GET, proxy as POST, proxy as PUT, proxy as PATCH, proxy as DELETE };
 
-function screeningRPCResponse(
+const gzipAsync = promisify(gzip);
+
+async function screeningRPCResponse(
   request: Request,
-  path: string,
+  _path: string,
   body: unknown,
   status: number,
   headers: Record<string, string>
 ) {
-  const response = Response.json(body, { status, headers });
-  const compressible =
-    ['products', 'profit/products', 'review-categories', 'review-workspace'].includes(path) ||
-    /^products\/[^/]+\/family$/.test(path);
-  if (request.method === 'GET' && compressible && response.body) {
-    const h = new Headers(response.headers);
+  if (request.method === 'GET') {
+    const jsonBuffer = Buffer.from(JSON.stringify(body), 'utf8');
+    const h = new Headers(headers);
+    h.set('Content-Type', 'application/json');
     h.set('Vary', 'Accept-Encoding');
-    if (acceptsGzip(request.headers.get('accept-encoding'))) {
+    if (jsonBuffer.byteLength >= 1024 && acceptsGzip(request.headers.get('accept-encoding'))) {
+      const compressed = await gzipAsync(jsonBuffer, { level: 6 });
       h.set('Content-Encoding', 'gzip');
-      return new Response(response.body.pipeThrough(new CompressionStream('gzip')), {
-        status,
-        headers: h
-      });
+      h.set('Content-Length', String(compressed.byteLength));
+      return new Response(new Uint8Array(compressed), { status, headers: h });
     }
-    return new Response(response.body, { status, headers: h });
+    h.set('Content-Length', String(jsonBuffer.byteLength));
+    return new Response(new Uint8Array(jsonBuffer), { status, headers: h });
   }
-  return response;
+  return Response.json(body, { status, headers });
 }
