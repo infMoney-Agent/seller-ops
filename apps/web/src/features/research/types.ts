@@ -1,0 +1,343 @@
+export type ResearchStatus =
+  | 'STATUS_PENDING'
+  | 'STATUS_IN_PROGRESS'
+  | 'STATUS_APPROVED'
+  | 'STATUS_REJECTED';
+
+export type ResearchTrend = 'TREND_UNKNOWN' | 'TREND_UPTREND' | 'TREND_STABLE' | 'TREND_DOWNTREND';
+
+export type CompetitorRole =
+  | 'ROLE_BENCHMARK'
+  | 'ROLE_DIRECT'
+  | 'ROLE_BUDGET'
+  | 'ROLE_OTHER'
+  | 'ROLE_SIBLING';
+
+export type ConflictChoice = 'CONFLICT_CHOICE_KEEP_EXISTING' | 'CONFLICT_CHOICE_USE_INCOMING';
+
+export type ResearchImportKind = 'product_profile' | 'product_monthly' | 'keyword_monthly';
+
+export interface ResearchRecord {
+  id: string;
+  marketplace: string;
+  targetAsin: string;
+  status: ResearchStatus;
+  noteTrend: string;
+  noteDiff: string;
+  noteSummary: string;
+  version: string;
+  updatedAt?: string;
+  lastConcludedAt?: string;
+}
+
+export interface ResearchProduct {
+  asin: string;
+  parentAsin?: string;
+  title?: string;
+  currency: string;
+  priceMinor?: string;
+  priceAsOf?: string;
+  fulfillment?: string;
+  launchDate?: string;
+  ratingHundredths?: number;
+  reviewCount?: string;
+}
+
+export interface MonthlyPoint {
+  month: string;
+  sales?: string;
+  revenueMinor?: string;
+  avgPriceMinor?: string;
+  bsrRank?: string;
+  bsrCategory?: string;
+  avgPriceDerived: boolean;
+  incomplete: boolean;
+  importedAt?: string;
+  sourceAsOf?: string;
+  source: string;
+}
+
+export interface ResearchStats {
+  avgMonthlySales?: string;
+  validSalesMonths: number;
+  yoyBp?: number;
+  peakValleyRatioBp?: string;
+  trend: ResearchTrend;
+  warnings: string[];
+}
+
+export interface UpstreamSummary {
+  matched: boolean;
+  manualStatus?: string;
+  profitMarginBp?: number;
+  unitProfitMinor?: string;
+  calculatedAt?: string;
+}
+
+export interface ResearchKeyword {
+  id: string;
+  text: string;
+  latestSearchVolume?: string;
+  latestMonth?: string;
+}
+
+export interface KeywordPoint {
+  month: string;
+  searchVolume?: string;
+  purchaseVolume?: string;
+  purchaseRateBp?: number;
+  abaRank?: string;
+  importedAt?: string;
+  sourceAsOf?: string;
+  source: string;
+}
+
+export interface KeywordLink {
+  keyword: ResearchKeyword;
+  rankOrder: number;
+  trafficShareBp?: number;
+  trafficAsOf?: string;
+  visible: boolean;
+  points: KeywordPoint[];
+}
+
+export interface CompetitorItem {
+  product: ResearchProduct;
+  role: CompetitorRole;
+  selected: boolean;
+  sortOrder: number;
+  stats: ResearchStats;
+  points?: MonthlyPoint[];
+}
+
+export interface ComparisonSummary {
+  competitorAvgPriceMinor?: string;
+  effectivePriceCount: number;
+  priceGapBp?: number;
+  warnings: string[];
+}
+
+export interface AuditLogItem {
+  id: string;
+  commandType: string;
+  actorDisplayName: string;
+  beforeJson: string;
+  afterJson: string;
+  resultVersion: string;
+  createdAt?: string;
+}
+
+export interface ResearchListItem {
+  record: ResearchRecord;
+  product: ResearchProduct;
+  upstream: UpstreamSummary;
+  stats: ResearchStats;
+  sparkline: MonthlyPoint[];
+  firstKeyword?: ResearchKeyword;
+  competitorCount: number;
+  comparison: ComparisonSummary;
+}
+
+export interface ResearchKpis {
+  researchCount: string;
+  approvedCount: string;
+  avgMonthlySales?: string;
+  validProductCount: string;
+  competitorLinkCount: string;
+}
+
+export interface ResearchListResponse {
+  items: ResearchListItem[];
+  total: string;
+  kpis: ResearchKpis;
+  endMonth: string;
+  page: number;
+  pageSize: number;
+  calculatedAt?: string;
+}
+
+export interface ResearchDetail {
+  record: ResearchRecord;
+  product: ResearchProduct;
+  upstream: UpstreamSummary;
+  stats12m: ResearchStats;
+  stats24m: ResearchStats;
+  endMonth: string;
+  points: MonthlyPoint[];
+  keywords: KeywordLink[];
+  competitors: CompetitorItem[];
+  comparison: ComparisonSummary;
+  recentLogs: AuditLogItem[];
+  warnings: string[];
+}
+
+export interface MutationResult {
+  version: string;
+  updatedAt?: string;
+}
+
+export interface ResearchImportRow {
+  rowNumber: number;
+  entityKey: string;
+  action: 'insert' | 'update' | 'noop' | 'conflict' | 'error' | string;
+  normalizedJson: string;
+  issues: string[];
+  resolution?: string;
+}
+
+export interface ResearchImportPreview {
+  batchId: string;
+  previewToken?: string;
+  status: string;
+  rowCount: number;
+  errorCount: number;
+  conflictCount: number;
+  rows: ResearchImportRow[];
+  expiresAt?: string;
+  summaryJson: string;
+}
+
+export interface CommitImportResult {
+  batchId: string;
+  status: string;
+  inserted: number;
+  updated: number;
+  unchanged: number;
+  committedAt?: string;
+}
+
+export interface ListResearchFilters {
+  marketplace: string;
+  months: 12 | 24;
+  endMonth?: string;
+  keyword?: string;
+  statuses?: ResearchStatus[];
+  manualStatus?: string;
+  highMarginOnly?: boolean;
+  minProfitMarginBp?: number;
+  uptrendOnly?: boolean;
+  sortBy?: string;
+  descending?: boolean;
+  page: number;
+  pageSize: number;
+}
+
+export class ResearchApiError extends Error {
+  status: number;
+  reason: string;
+  currentVersion?: string;
+  fieldViolations?: Record<string, string>;
+
+  constructor(
+    message: string,
+    status: number,
+    reason = 'UNKNOWN_ERROR',
+    currentVersion?: string,
+    fieldViolations?: Record<string, string>
+  ) {
+    super(message);
+    this.name = 'ResearchApiError';
+    this.status = status;
+    this.reason = reason;
+    this.currentVersion = currentVersion;
+    this.fieldViolations = fieldViolations;
+  }
+}
+
+export const STATUS_LABELS: Record<ResearchStatus, string> = {
+  STATUS_PENDING: '待调研',
+  STATUS_IN_PROGRESS: '调研中',
+  STATUS_APPROVED: '建议开发',
+  STATUS_REJECTED: '放弃'
+};
+
+export const TREND_LABELS: Record<ResearchTrend, string> = {
+  TREND_UPTREND: '上升',
+  TREND_STABLE: '平稳',
+  TREND_DOWNTREND: '下滑',
+  TREND_UNKNOWN: '样本不足'
+};
+
+export const ROLE_LABELS: Record<CompetitorRole, string> = {
+  ROLE_SIBLING: '同父体子体',
+  ROLE_BENCHMARK: '标杆',
+  ROLE_DIRECT: '直接竞品',
+  ROLE_BUDGET: '低价竞品',
+  ROLE_OTHER: '其他'
+};
+
+export const WARNING_LABELS: Record<string, string> = {
+  missing_sales_history: '缺少商品月度销量历史（请导入「商品月度数据」CSV/XLSX）',
+  incomplete_month: '月度销量包含未完结月份，仅供参考',
+  zero_denominator: '基期销量为 0，无法计算同比或趋势涨跌幅',
+  missing_keywords: '尚未关联核心关键词（请先导入「关键词月度数据」，再在下方搜索关联）',
+  missing_competitor_data: '尚未添加竞品对比（可在下方「竞品对比」输入竞品 ASIN 添加）',
+  missing_competitor_price:
+    '缺少有效的竞品价格（需选中竞品并导入近 90 天内的「商品基础信息」售价）',
+  missing_target_price: '缺少有效的目标商品售价（或价格已超过 90 天未更新，请导入「商品基础信息」）'
+};
+
+export const COMMAND_LABELS: Record<string, string> = {
+  ensure_research: '创建调研',
+  set_competitor: '更新竞品',
+  remove_competitor: '移除竞品',
+  attach_keyword: '关联关键词',
+  remove_keyword: '移除关键词',
+  set_keyword_visibility: '切换关键词显隐',
+  reorder_keywords: '调整关键词排序',
+  save_conclusion: '保存人工结论'
+};
+
+export function formatMinorUSD(minor?: string): string {
+  if (minor === undefined || minor === null || minor === '') return '暂无';
+  const n = Number(minor);
+  if (!Number.isFinite(n)) return '暂无';
+  return `$${(n / 100).toFixed(2)}`;
+}
+
+export function formatBpPercent(bp?: number, showSign = false): string {
+  if (bp === undefined || bp === null || !Number.isFinite(bp)) return '暂无';
+  const val = bp / 100;
+  const sign = showSign && val > 0 ? '+' : '';
+  return `${sign}${val.toFixed(1)}%`;
+}
+
+export function formatRatioBp(bp?: string): string {
+  if (!bp) return '暂无';
+  const n = Number(bp);
+  if (!Number.isFinite(n)) return '暂无';
+  return `${(n / 10000).toFixed(2)}x`;
+}
+
+export function formatInteger(val?: string | number): string {
+  if (val === undefined || val === null || val === '') return '暂无';
+  const n = Number(val);
+  if (!Number.isFinite(n)) return '暂无';
+  return n.toLocaleString('zh-CN');
+}
+
+export function formatRating(hundredths?: number): string {
+  if (hundredths === undefined || hundredths === null || !Number.isFinite(hundredths))
+    return '暂无';
+  return (hundredths / 100).toFixed(2);
+}
+
+export function formatDateTimeShort(iso?: string): string {
+  if (!iso) return '暂无';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+export function newOperationId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `op-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}

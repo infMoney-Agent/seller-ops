@@ -54,6 +54,16 @@ func expectedSchema() []requiredIndexes {
 		{&model.ProfitCalculation{}, "profit_calculations", []string{"idx_profit_ws_item"}},
 		{&model.ScreeningConfig{}, "screening_configs", []string{"uk_cfg_ws_kind_ver", "idx_cfg_ws_kind_active"}},
 		{&model.ScreeningJob{}, "screening_jobs", []string{"idx_sjob_ws_kind_state"}},
+		// 商品深入调研模块 9 张独立表（商品月度销量/售价共用 screening_item_monthly_metrics）
+		{&model.ResearchProduct{}, "research_products", []string{"uk_res_prod_ws_mkt_asin"}},
+		{&model.ResearchKeyword{}, "research_keywords", []string{"uk_res_kw_ws_mkt_norm", "uk_res_kw_ws_mkt_id"}},
+		{&model.ResearchKeywordMonthlyMetric{}, "research_keyword_monthly_metrics", []string{"uk_res_km_ws_mkt_kw_month", "idx_res_km_ws_mkt_month"}},
+		{&model.ResearchRecord{}, "research_records", []string{"uk_res_rec_ws_mkt_asin", "uk_res_rec_ws_mkt_id", "idx_res_rec_ws_mkt_status_id"}},
+		{&model.ResearchCompetitor{}, "research_competitors", []string{"uk_res_comp_ws_mkt_rec_asin", "idx_res_comp_ws_mkt_rec_sort"}},
+		{&model.ResearchKeywordLink{}, "research_keyword_links", []string{"uk_res_kwl_ws_mkt_rec_kw", "idx_res_kwl_ws_mkt_rec_rank"}},
+		{&model.ResearchLog{}, "research_logs", []string{"uk_res_log_ws_mkt_rec_op", "idx_res_log_ws_mkt_rec_id"}},
+		{&model.ResearchImportBatch{}, "research_import_batches", []string{"idx_res_imp_ws_mkt_created"}},
+		{&model.ResearchImportRow{}, "research_import_rows", []string{"uk_res_impr_batch_row", "idx_res_impr_ws_mkt_batch_id"}},
 	}
 }
 

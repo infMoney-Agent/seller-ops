@@ -1,0 +1,547 @@
+'use client';
+
+import { useEffect, useId, useRef, useState } from 'react';
+import { Icons } from '@/components/icons';
+import { cn } from '@/lib/utils';
+import { previewImportFile } from '../service';
+import { useCommitImport, useResolveImportConflicts } from '../queries';
+import {
+  ResearchApiError,
+  formatDateTimeShort,
+  type CommitImportResult,
+  type ConflictChoice,
+  type ResearchImportKind,
+  type ResearchImportPreview
+} from '../types';
+
+const KIND_OPTIONS: Array<{
+  value: ResearchImportKind;
+  label: string;
+  desc: string;
+  templateUrl: string;
+}> = [
+  {
+    value: 'product_profile',
+    label: '商品基础信息',
+    desc: 'ASIN、父 ASIN、标题、价格、评分、评论数、上架日期',
+    templateUrl: '/api/ecom/research/templates/product_profile.csv'
+  },
+  {
+    value: 'product_monthly',
+    label: '商品月度数据',
+    desc: 'ASIN、月份、月销量、月销售额、月均价、BSR 排名',
+    templateUrl: '/api/ecom/research/templates/product_monthly.csv'
+  },
+  {
+    value: 'keyword_monthly',
+    label: '关键词月度数据',
+    desc: '关键词、月份、月搜索量、月购买量、购买率、ABA 排名',
+    templateUrl: '/api/ecom/research/templates/keyword_monthly.csv'
+  }
+];
+
+const ACTION_BADGES: Record<string, { label: string; className: string }> = {
+  insert: { label: '新增', className: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' },
+  update: { label: '更新', className: 'bg-sky-500/15 text-sky-700 dark:text-sky-300' },
+  noop: { label: '无变化', className: 'bg-muted text-muted-foreground' },
+  conflict: { label: '冲突', className: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' },
+  error: { label: '错误', className: 'bg-destructive/15 text-destructive' }
+};
+
+interface ResearchImportDialogProps {
+  open: boolean;
+  marketplace: string;
+  onClose: () => void;
+  onCommitted?: () => void;
+}
+
+export default function ResearchImportDialog({
+  open,
+  marketplace,
+  onClose,
+  onCommitted
+}: ResearchImportDialogProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [kind, setKind] = useState<ResearchImportKind>('product_profile');
+  const [file, setFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [preview, setPreview] = useState<ResearchImportPreview | null>(null);
+  const [previewToken, setPreviewToken] = useState<string>('');
+  const [choices, setChoices] = useState<Record<number, ConflictChoice>>({});
+  const [commitResult, setCommitResult] = useState<CommitImportResult | null>(null);
+  const [error, setError] = useState('');
+
+  const resolveMutation = useResolveImportConflicts();
+  const commitMutation = useCommitImport(marketplace);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      dialog.showModal();
+    } else if (!open && dialog.open) {
+      dialog.close();
+    }
+  }, [open]);
+
+  function resetState() {
+    setFile(null);
+    setPreview(null);
+    setPreviewToken('');
+    setChoices({});
+    setCommitResult(null);
+    setError('');
+  }
+
+  function handleClose() {
+    if (uploading || resolveMutation.isPending || commitMutation.isPending) return;
+    resetState();
+    onClose();
+  }
+
+  async function handlePreview() {
+    if (!file) {
+      setError('请先选择 CSV 或 XLSX 文件。');
+      return;
+    }
+    setError('');
+    setUploading(true);
+    setCommitResult(null);
+    try {
+      const res = await previewImportFile({ marketplace, kind, file });
+      setPreview(res);
+      setPreviewToken(res.previewToken || '');
+      const initialChoices: Record<number, ConflictChoice> = {};
+      for (const row of res.rows) {
+        if (row.action === 'conflict') {
+          if (row.resolution === 'keep_existing') {
+            initialChoices[row.rowNumber] = 'CONFLICT_CHOICE_KEEP_EXISTING';
+          } else if (row.resolution === 'use_incoming') {
+            initialChoices[row.rowNumber] = 'CONFLICT_CHOICE_USE_INCOMING';
+          }
+        }
+      }
+      setChoices(initialChoices);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '导入预览失败。');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleSaveResolutions() {
+    if (!preview) return;
+    const resolutions = Object.entries(choices).map(([rowNumber, choice]) => ({
+      rowNumber: Number(rowNumber),
+      choice
+    }));
+    if (resolutions.length === 0) {
+      setError('请先为冲突行选择处理方式。');
+      return;
+    }
+    setError('');
+    try {
+      const updated = await resolveMutation.mutateAsync({
+        marketplace,
+        batchId: preview.batchId,
+        previewToken,
+        resolutions
+      });
+      setPreview({ ...updated, previewToken });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '保存冲突处理失败。');
+    }
+  }
+
+  async function handleCommit() {
+    if (!preview) return;
+    setError('');
+    try {
+      const res = await commitMutation.mutateAsync({
+        marketplace,
+        batchId: preview.batchId,
+        previewToken
+      });
+      setCommitResult(res);
+      onCommitted?.();
+    } catch (err) {
+      if (err instanceof ResearchApiError && err.reason === 'PREVIEW_STALE') {
+        setError('预览已过期或数据已变化，请重新上传文件生成新的预览。');
+      } else {
+        setError(err instanceof Error ? err.message : '提交导入失败。');
+      }
+    }
+  }
+
+  const currentKind = KIND_OPTIONS.find((k) => k.value === kind) || KIND_OPTIONS[0];
+  const conflictRows = (preview?.rows || []).filter((r) => r.action === 'conflict');
+  const unresolvedCount = conflictRows.filter((r) => !r.resolution).length;
+  const hasUnsavedChoices = conflictRows.some((r) => {
+    const selected = choices[r.rowNumber];
+    if (!selected) return false;
+    const mapped = selected === 'CONFLICT_CHOICE_KEEP_EXISTING' ? 'keep_existing' : 'use_incoming';
+    return r.resolution !== mapped;
+  });
+  const canCommit =
+    Boolean(preview) &&
+    !commitResult &&
+    (preview?.errorCount || 0) === 0 &&
+    unresolvedCount === 0 &&
+    !hasUnsavedChoices;
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        e.preventDefault();
+        handleClose();
+      }}
+      onClick={(e) => {
+        if (e.target === dialogRef.current) handleClose();
+      }}
+      className={cn(
+        'm-auto w-[min(92vw,920px)] max-h-[88dvh] rounded-xl border bg-background p-0 text-foreground shadow-2xl',
+        'overscroll-contain backdrop:bg-black/50 backdrop:overscroll-contain'
+      )}
+    >
+      <div className='flex max-h-[88dvh] flex-col'>
+        <div className='flex items-center justify-between border-b px-5 py-4'>
+          <div>
+            <h2 id={titleId} className='text-base font-semibold'>
+              导入商品调研数据（{marketplace}）
+            </h2>
+            <p className='mt-0.5 text-xs text-muted-foreground'>
+              支持 CSV / XLSX（最大 15MB），采用「预览 → 冲突处理 →
+              确认提交」闭环，绝不覆盖已有人工结论。
+            </p>
+          </div>
+          <button
+            type='button'
+            onClick={handleClose}
+            aria-label='关闭导入窗口'
+            className='rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground'
+          >
+            <Icons.close className='size-4' />
+          </button>
+        </div>
+
+        <div className='flex-1 space-y-4 overflow-y-auto px-5 py-4'>
+          {error ? (
+            <div className='flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive'>
+              <Icons.alertCircle className='mt-0.5 size-4 shrink-0' />
+              <span>{error}</span>
+            </div>
+          ) : null}
+
+          {commitResult ? (
+            <div className='rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm'>
+              <div className='flex items-center gap-2 font-medium text-emerald-700 dark:text-emerald-300'>
+                <Icons.circleCheck className='size-4' />
+                导入提交成功（批次 #{commitResult.batchId}）
+              </div>
+              <div className='mt-2 grid grid-cols-3 gap-3 text-xs'>
+                <div className='rounded-md bg-background/80 p-2.5'>
+                  <div className='text-muted-foreground'>新增</div>
+                  <div className='mt-0.5 text-base font-semibold'>{commitResult.inserted}</div>
+                </div>
+                <div className='rounded-md bg-background/80 p-2.5'>
+                  <div className='text-muted-foreground'>更新</div>
+                  <div className='mt-0.5 text-base font-semibold'>{commitResult.updated}</div>
+                </div>
+                <div className='rounded-md bg-background/80 p-2.5'>
+                  <div className='text-muted-foreground'>跳过/无变化</div>
+                  <div className='mt-0.5 text-base font-semibold'>{commitResult.unchanged}</div>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Step 1: Select Kind & Upload */}
+          <div className='space-y-3 rounded-lg border p-4'>
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <span className='text-sm font-medium'>1. 选择数据类型并上传文件</span>
+              <a
+                href={currentKind.templateUrl}
+                download
+                className='inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline'
+              >
+                <Icons.ecomFileText className='size-3.5' />
+                下载「{currentKind.label}」标准模板 CSV
+              </a>
+            </div>
+            <div className='grid gap-2 sm:grid-cols-3'>
+              {KIND_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type='button'
+                  onClick={() => {
+                    setKind(opt.value);
+                    setPreview(null);
+                    setCommitResult(null);
+                    setError('');
+                  }}
+                  className={cn(
+                    'rounded-lg border p-3 text-left transition-colors',
+                    kind === opt.value
+                      ? 'border-primary bg-primary/5'
+                      : 'border-border hover:bg-muted/50'
+                  )}
+                >
+                  <div className='text-xs font-semibold'>{opt.label}</div>
+                  <div className='mt-1 text-[11px] text-muted-foreground'>{opt.desc}</div>
+                </button>
+              ))}
+            </div>
+            <div className='flex flex-wrap items-center gap-3 pt-1'>
+              <input
+                type='file'
+                accept='.csv,.xlsx'
+                onChange={(e) => {
+                  setFile(e.target.files?.[0] || null);
+                  setPreview(null);
+                  setCommitResult(null);
+                  setError('');
+                }}
+                className='block flex-1 text-xs file:mr-3 file:rounded-md file:border file:border-border file:bg-muted file:px-3 file:py-1.5 file:text-xs file:font-medium hover:file:bg-muted/80'
+              />
+              <button
+                type='button'
+                disabled={!file || uploading}
+                onClick={() => void handlePreview()}
+                className='inline-flex items-center gap-1.5 rounded-md bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
+              >
+                {uploading ? (
+                  <Icons.spinner className='size-3.5 animate-spin' />
+                ) : (
+                  <Icons.ecomSearch className='size-3.5' />
+                )}
+                生成预览
+              </button>
+            </div>
+          </div>
+
+          {/* Step 2: Preview & Conflict Resolution */}
+          {preview ? (
+            <div className='space-y-3 rounded-lg border p-4'>
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <div className='text-sm font-medium'>2. 导入预览（批次 #{preview.batchId}）</div>
+                <div className='text-xs text-muted-foreground'>
+                  预览有效期至：{formatDateTimeShort(preview.expiresAt)}
+                </div>
+              </div>
+
+              <div className='grid grid-cols-2 gap-2 sm:grid-cols-4'>
+                <div className='rounded-md border bg-muted/30 px-3 py-2 text-xs'>
+                  <div className='text-muted-foreground'>总行数</div>
+                  <div className='mt-0.5 text-base font-semibold'>{preview.rowCount}</div>
+                </div>
+                <div className='rounded-md border bg-muted/30 px-3 py-2 text-xs'>
+                  <div className='text-muted-foreground'>错误行</div>
+                  <div
+                    className={cn(
+                      'mt-0.5 text-base font-semibold',
+                      preview.errorCount > 0 ? 'text-destructive' : ''
+                    )}
+                  >
+                    {preview.errorCount}
+                  </div>
+                </div>
+                <div className='rounded-md border bg-muted/30 px-3 py-2 text-xs'>
+                  <div className='text-muted-foreground'>冲突行</div>
+                  <div
+                    className={cn(
+                      'mt-0.5 text-base font-semibold',
+                      preview.conflictCount > 0 ? 'text-amber-600 dark:text-amber-400' : ''
+                    )}
+                  >
+                    {preview.conflictCount}
+                  </div>
+                </div>
+                <div className='rounded-md border bg-muted/30 px-3 py-2 text-xs'>
+                  <div className='text-muted-foreground'>待处理冲突</div>
+                  <div className='mt-0.5 text-base font-semibold'>{unresolvedCount}</div>
+                </div>
+              </div>
+
+              {conflictRows.length > 0 ? (
+                <div className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs'>
+                  <span className='text-amber-800 dark:text-amber-200'>
+                    检测到 {conflictRows.length}{' '}
+                    行数据与现有记录存在差异，请逐行选择后保存冲突处理。
+                  </span>
+                  <div className='flex items-center gap-2'>
+                    <button
+                      type='button'
+                      onClick={() => {
+                        const next: Record<number, ConflictChoice> = {};
+                        for (const r of conflictRows) {
+                          next[r.rowNumber] = 'CONFLICT_CHOICE_USE_INCOMING';
+                        }
+                        setChoices(next);
+                      }}
+                      className='rounded border bg-background px-2 py-1 text-[11px] hover:bg-muted'
+                    >
+                      全部使用本次值
+                    </button>
+                    <button
+                      type='button'
+                      onClick={() => {
+                        const next: Record<number, ConflictChoice> = {};
+                        for (const r of conflictRows) {
+                          next[r.rowNumber] = 'CONFLICT_CHOICE_KEEP_EXISTING';
+                        }
+                        setChoices(next);
+                      }}
+                      className='rounded border bg-background px-2 py-1 text-[11px] hover:bg-muted'
+                    >
+                      全部保留现有
+                    </button>
+                    <button
+                      type='button'
+                      disabled={resolveMutation.isPending}
+                      onClick={() => void handleSaveResolutions()}
+                      className='rounded bg-amber-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-amber-700 disabled:opacity-50'
+                    >
+                      {resolveMutation.isPending ? '保存中...' : '保存冲突处理'}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              <div
+                tabIndex={0}
+                role='region'
+                aria-label='导入预览数据表'
+                className='max-h-72 overflow-auto rounded-md border'
+              >
+                <table className='w-full min-w-[680px] border-collapse text-left text-xs'>
+                  <thead className='sticky top-0 z-10 bg-muted text-muted-foreground'>
+                    <tr>
+                      <th className='px-3 py-2 font-medium'>行号</th>
+                      <th className='px-3 py-2 font-medium'>对象键</th>
+                      <th className='px-3 py-2 font-medium'>动作</th>
+                      <th className='px-3 py-2 font-medium'>详情 / 问题</th>
+                      <th className='px-3 py-2 font-medium'>冲突处理</th>
+                    </tr>
+                  </thead>
+                  <tbody className='divide-y'>
+                    {preview.rows.map((row) => {
+                      const badge = ACTION_BADGES[row.action] || {
+                        label: row.action,
+                        className: 'bg-muted text-muted-foreground'
+                      };
+                      const chosen = choices[row.rowNumber];
+                      return (
+                        <tr key={row.rowNumber} className='hover:bg-muted/30'>
+                          <td className='px-3 py-2 font-mono'>{row.rowNumber}</td>
+                          <td className='px-3 py-2 font-mono'>{row.entityKey || '-'}</td>
+                          <td className='px-3 py-2'>
+                            <span
+                              className={cn(
+                                'inline-flex rounded px-1.5 py-0.5 text-[11px] font-medium',
+                                badge.className
+                              )}
+                            >
+                              {badge.label}
+                            </span>
+                          </td>
+                          <td className='max-w-[300px] px-3 py-2 text-[11px]'>
+                            {row.issues.length > 0 ? (
+                              <div className='text-destructive'>{row.issues.join('；')}</div>
+                            ) : (
+                              <div className='truncate font-mono text-muted-foreground'>
+                                {row.normalizedJson}
+                              </div>
+                            )}
+                          </td>
+                          <td className='px-3 py-2'>
+                            {row.action === 'conflict' ? (
+                              <div className='flex items-center gap-1.5'>
+                                <button
+                                  type='button'
+                                  onClick={() =>
+                                    setChoices((prev) => ({
+                                      ...prev,
+                                      [row.rowNumber]: 'CONFLICT_CHOICE_KEEP_EXISTING'
+                                    }))
+                                  }
+                                  className={cn(
+                                    'rounded border px-2 py-0.5 text-[11px]',
+                                    chosen === 'CONFLICT_CHOICE_KEEP_EXISTING'
+                                      ? 'border-primary bg-primary text-primary-foreground'
+                                      : 'hover:bg-muted'
+                                  )}
+                                >
+                                  保留现有
+                                </button>
+                                <button
+                                  type='button'
+                                  onClick={() =>
+                                    setChoices((prev) => ({
+                                      ...prev,
+                                      [row.rowNumber]: 'CONFLICT_CHOICE_USE_INCOMING'
+                                    }))
+                                  }
+                                  className={cn(
+                                    'rounded border px-2 py-0.5 text-[11px]',
+                                    chosen === 'CONFLICT_CHOICE_USE_INCOMING'
+                                      ? 'border-primary bg-primary text-primary-foreground'
+                                      : 'hover:bg-muted'
+                                  )}
+                                >
+                                  使用本次值
+                                </button>
+                              </div>
+                            ) : (
+                              <span className='text-muted-foreground'>-</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        <div className='flex items-center justify-between border-t px-5 py-3'>
+          <div className='text-xs text-muted-foreground'>
+            {preview && preview.errorCount > 0
+              ? '存在错误行，请修正文件后重新上传。'
+              : preview && (unresolvedCount > 0 || hasUnsavedChoices)
+                ? '请先保存所有冲突行的处理方式。'
+                : ''}
+          </div>
+          <div className='flex items-center gap-2'>
+            <button
+              type='button'
+              onClick={handleClose}
+              className='rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted'
+            >
+              关闭
+            </button>
+            {!commitResult ? (
+              <button
+                type='button'
+                disabled={!canCommit || commitMutation.isPending}
+                onClick={() => void handleCommit()}
+                className='inline-flex items-center gap-1.5 rounded-md bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
+              >
+                {commitMutation.isPending ? (
+                  <Icons.spinner className='size-3.5 animate-spin' />
+                ) : (
+                  <Icons.check className='size-3.5' />
+                )}
+                确认提交导入
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </dialog>
+  );
+}

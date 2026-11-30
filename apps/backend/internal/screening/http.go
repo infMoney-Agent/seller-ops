@@ -16,8 +16,14 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"seller-ops/backend/internal/screening/research/application"
+	"seller-ops/backend/internal/screening/research/domain"
+	researchinfra "seller-ops/backend/internal/screening/research/infrastructure"
+	researchiface "seller-ops/backend/internal/screening/research/interfaces"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
+
+const ResearchRPCPrefix = researchiface.ResearchRPCPrefix
 
 type Object = map[string]any
 type identity struct {
@@ -108,6 +114,32 @@ func (s *service) handler() http.Handler {
 	mux := http.NewServeMux()
 	s.registerImportsRPC(mux)
 	s.registerScreeningRPC(mux)
+	if s.gormStore != nil {
+		uow := researchinfra.NewGORMUnitOfWork(s.gormStore.DB())
+		researchSvc := application.NewService(uow, application.RealClock{})
+		resolveActor := func(ctx context.Context) (application.Actor, error) {
+			a, err := rpcActor(ctx)
+			if err != nil {
+				return application.Actor{}, domain.Unauthenticated("身份签名无效")
+			}
+			wsID, err := s.resolveWorkspaceID(ctx, a)
+			if err != nil {
+				return application.Actor{}, domain.Unavailable("无法解析工作区", err)
+			}
+			actorID := fmt.Sprintf("user-%d", a.User)
+			return application.Actor{
+				WorkspaceID: wsID,
+				UserID:      a.User,
+				ActorID:     actorID,
+				DisplayName: actorID,
+				Role:        a.Role,
+			}, nil
+		}
+		researchConnect := researchiface.NewConnectHandler(researchSvc, resolveActor)
+		researchConnect.Register(mux, s.authenticatedRPC)
+		researchImportHTTP := researchiface.NewImportHTTPHandler(researchSvc, resolveActor)
+		mux.Handle("POST /api/v1/research/imports/preview", s.authenticatedRPC(http.HandlerFunc(researchImportHTTP.ServePreview)))
+	}
 	mux.HandleFunc("GET /openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Write(openAPIData)

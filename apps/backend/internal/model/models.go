@@ -157,20 +157,28 @@ type ScreeningItem struct {
 
 func (ScreeningItem) TableName() string { return "screening_items" }
 
-// ScreeningItemMonthlyMetric 商品多月份售价与销量明细表（按月拆行）
+// ScreeningItemMonthlyMetric 商品多月份售价与销量明细表（按月拆行，初筛商品库与商品调研共用同一事实表）
 type ScreeningItemMonthlyMetric struct {
 	BaseModel
-	WorkspaceID  uint64  `gorm:"not null;uniqueIndex:uk_ws_asin_month;index:idx_metric_ws_month"`
-	ItemID       uint64  `gorm:"not null;index:idx_metric_item"`
-	ASIN         string  `gorm:"type:varchar(32);not null;uniqueIndex:uk_ws_asin_month"`
-	ParentASIN   string  `gorm:"type:varchar(32);not null;default:'';index"`
-	StatMonth    string  `gorm:"type:char(7);not null;uniqueIndex:uk_ws_asin_month;index:idx_metric_ws_month"` // 统一格式 YYYY-MM，如 2026-10
-	SellingPrice float64 `gorm:"type:decimal(12,2);not null;default:0"`                                        // 当月售价
-	Currency     string  `gorm:"type:varchar(16);not null;default:'USD'"`
-	MonthlySales int     `gorm:"not null;default:0"` // 当月销量
-	ChildSales   *int    `gorm:""`                   // 当月子体销量（可选）
-	BSRRank      *int    `gorm:""`                   // 当月大类排名（可选）
-	SourceTaskID *uint64 `gorm:"index"`
+	WorkspaceID         uint64         `gorm:"not null;uniqueIndex:uk_ws_asin_month;index:idx_metric_ws_month"`
+	ItemID              uint64         `gorm:"not null;index:idx_metric_item"`
+	Marketplace         string         `gorm:"type:varchar(16);not null;default:'US'"`
+	ASIN                string         `gorm:"type:varchar(32);not null;uniqueIndex:uk_ws_asin_month"`
+	ParentASIN          string         `gorm:"type:varchar(32);not null;default:'';index"`
+	StatMonth           string         `gorm:"type:char(7);not null;uniqueIndex:uk_ws_asin_month;index:idx_metric_ws_month"` // 统一格式 YYYY-MM，如 2026-10
+	SellingPrice        float64        `gorm:"type:decimal(12,2);not null;default:0"`                                        // 当月售价
+	Currency            string         `gorm:"type:varchar(16);not null;default:'USD'"`
+	MonthlySales        int            `gorm:"not null;default:0"` // 当月销量
+	ChildSales          *int           `gorm:""`                   // 当月子体销量（可选）
+	MonthlyRevenueMinor *int64         `gorm:""`                   // 当月销售额（分，可选）
+	BSRRank             *int           `gorm:""`                   // 当月大类排名（可选）
+	BSRCategory         *string        `gorm:"type:varchar(512)"`
+	SourceTaskID        *uint64        `gorm:"index"`
+	Source              string         `gorm:"type:varchar(32);not null;default:'screening'"`
+	SourceAsOf          *time.Time     `gorm:"type:datetime(6)"`
+	ImportBatchID       *uint64        `gorm:""`
+	Revision            uint64         `gorm:"not null;default:1"`
+	FieldProvenance     datatypes.JSON `gorm:"type:json"`
 }
 
 func (ScreeningItemMonthlyMetric) TableName() string { return "screening_item_monthly_metrics" }
@@ -259,7 +267,7 @@ func (ScreeningJob) TableName() string { return "screening_jobs" }
 
 // AllModels 返回全部核心业务表的 GORM 模型定义，供受控迁移与完整性校验使用。
 func AllModels() []any {
-	return []any{
+	base := []any{
 		&Workspace{},
 		&WorkspaceMember{},
 		&ImportTask{},
@@ -272,4 +280,5 @@ func AllModels() []any {
 		&ScreeningConfig{},
 		&ScreeningJob{},
 	}
+	return append(base, ResearchModels()...)
 }
