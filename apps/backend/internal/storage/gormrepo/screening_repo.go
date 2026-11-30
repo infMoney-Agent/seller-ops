@@ -15,6 +15,7 @@ type ScreeningFilter struct {
 	ItemIDs          []uint64
 	Keyword          string
 	BrandCategory    string
+	Trademark        string
 	MachineResult    string
 	ManualStatus     string
 	ProfitCalcStatus string
@@ -172,6 +173,7 @@ func (r *gormScreeningRepo) ListWithDetails(ctx context.Context, workspaceID uin
 			WithWorkspace(workspaceID),
 			WithKeyword(filter.Keyword),
 			WithBrandCategory(filter.BrandCategory),
+			WithTrademark(filter.Trademark),
 			WithMachineResult(filter.MachineResult),
 			WithManualStatus(filter.ManualStatus),
 			WithProfitCalcStatus(filter.ProfitCalcStatus),

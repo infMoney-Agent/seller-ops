@@ -133,6 +133,7 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 		},
 		gormrepo.WithKeyword(f.Keyword),
 		gormrepo.WithBrandCategory(f.BrandCategory),
+		gormrepo.WithTrademark(f.Trademark),
 		gormrepo.WithMachineResult(f.MachineResult),
 		gormrepo.WithManualStatus(f.ManualStatus),
 		gormrepo.WithProfitCalcStatus(f.ProfitCalcStatus),

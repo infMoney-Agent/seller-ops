@@ -113,12 +113,7 @@ func (s *service) gormReviewMembers(ctx context.Context, ws uint64, params url.V
 			q = q.Where("category_zh = ?", value)
 		}
 		if value := params.Get("trademark"); value != "" {
-			label := "COALESCE(NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.specs.trademark_class')),'null'),''),NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.specs.legacy_site_snapshot.p.trademark_class')),'null'),'')"
-			if value == "pending" {
-				q = q.Where("("+label+" = '' OR "+label+" LIKE ?)", "%待核实%")
-			} else {
-				q = q.Where(label+" LIKE ?", "%第"+value+"类%")
-			}
+			q = q.Scopes(gormrepo.WithTrademark(value))
 		}
 		if selected := params.Get("selected_ids"); selected != "" {
 			parts := strings.Split(selected, ",")

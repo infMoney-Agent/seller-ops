@@ -63,6 +63,7 @@ func (s *service) gormSelection(ctx context.Context, wsID uint64, cmd ProductSel
 			gormrepo.WithWorkspace(wsID),
 			gormrepo.WithKeyword(f.Keyword),
 			gormrepo.WithBrandCategory(f.BrandCategory),
+			gormrepo.WithTrademark(f.Trademark),
 			gormrepo.WithMachineResult(f.MachineResult),
 			gormrepo.WithManualStatus(f.ManualStatus),
 			gormrepo.WithProfitCalcStatus(f.ProfitCalcStatus),

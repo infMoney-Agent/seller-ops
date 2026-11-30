@@ -36,7 +36,11 @@ func WithKeyword(keyword string) func(*gorm.DB) *gorm.DB {
 	}
 }
 
-// WithBrandCategory 按商标分类过滤。
+// TrademarkLabelExpr 提取商品用途商标分类标签：优先读取 specs.trademark_class，
+// 其次回退 legacy_site_snapshot.p.trademark_class，最后回退 brand_category 列。
+const TrademarkLabelExpr = "COALESCE(NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.specs.trademark_class')),'null'),''),NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.specs.legacy_site_snapshot.p.trademark_class')),'null'),''),NULLIF(brand_category,''),'')"
+
+// WithBrandCategory 按商标分类列精确过滤。
 func WithBrandCategory(brandCategory string) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		v := strings.TrimSpace(brandCategory)
@@ -44,6 +48,20 @@ func WithBrandCategory(brandCategory string) func(*gorm.DB) *gorm.DB {
 			return db
 		}
 		return db.Where(clause.Eq{Column: clause.Column{Name: "brand_category"}, Value: v})
+	}
+}
+
+// WithTrademark 按商品用途商标分类（01-34 或 pending）过滤。
+func WithTrademark(trademark string) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		v := strings.TrimSpace(trademark)
+		if v == "" {
+			return db
+		}
+		if v == "pending" {
+			return db.Where("("+TrademarkLabelExpr+" = '' OR "+TrademarkLabelExpr+" LIKE ?)", "%待核实%")
+		}
+		return db.Where(TrademarkLabelExpr+" LIKE ?", "%第"+v+"类%")
 	}
 }
 

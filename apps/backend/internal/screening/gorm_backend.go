@@ -304,6 +304,7 @@ func buildGORMScreeningFilter(params url.Values) gormrepo.ScreeningFilter {
 	f := gormrepo.ScreeningFilter{
 		Keyword:          params.Get("q"),
 		BrandCategory:    params.Get("brand_category"),
+		Trademark:        params.Get("trademark"),
 		MachineResult:    mapLegacyToGORMMachine(params.Get("machine")),
 		ManualStatus:     mapLegacyToGORMManual(params.Get("review_status")),
 		ProfitCalcStatus: params.Get("profit_calc_status"),
@@ -466,6 +467,7 @@ func (s *service) gormProductsUsecase(ctx context.Context, a identity, params ur
 			gormrepo.WithWorkspace(wsID),
 			gormrepo.WithKeyword(filter.Keyword),
 			gormrepo.WithBrandCategory(filter.BrandCategory),
+			gormrepo.WithTrademark(filter.Trademark),
 			gormrepo.WithMachineResult(filter.MachineResult),
 			gormrepo.WithManualStatus(filter.ManualStatus),
 			gormrepo.WithProfitCalcStatus(filter.ProfitCalcStatus),
@@ -663,6 +665,7 @@ func (s *service) gormSummaryUsecase(ctx context.Context, a identity, params url
 		gormrepo.WithWorkspace(wsID),
 		gormrepo.WithKeyword(f.Keyword),
 		gormrepo.WithBrandCategory(f.BrandCategory),
+		gormrepo.WithTrademark(f.Trademark),
 		gormrepo.WithMachineResult(f.MachineResult),
 		gormrepo.WithPriceRange(f.MinPrice, f.MaxPrice),
 		gormrepo.WithSalesRange(f.MinSales, f.MaxSales),
@@ -1285,26 +1288,32 @@ func (s *service) gormTrademarkOptionsUsecase(ctx context.Context, a identity, p
 		return nil, err
 	}
 	f := buildGORMScreeningFilter(params)
-	var items []model.ScreeningItem
+	type trademarkCountRow struct {
+		Label string
+		Count int64
+	}
+	var agg []trademarkCountRow
 	if err := s.gormStore.DB().WithContext(ctx).
-		Select("brand_category").
+		Model(&model.ScreeningItem{}).
+		Select(gormrepo.TrademarkLabelExpr + " AS label, COUNT(*) AS count").
 		Scopes(
 			gormrepo.WithWorkspace(wsID),
 			gormrepo.WithKeyword(f.Keyword),
+			gormrepo.WithBrandCategory(f.BrandCategory),
 			gormrepo.WithMachineResult(f.MachineResult),
 			gormrepo.WithManualStatus(f.ManualStatus),
+			gormrepo.WithProfitCalcStatus(f.ProfitCalcStatus),
+			gormrepo.WithPriceRange(f.MinPrice, f.MaxPrice),
+			gormrepo.WithSalesRange(f.MinSales, f.MaxSales),
 			gormrepo.WithMonthlyMetricFilter(wsID, f.StatMonth, f.MinMonthlySales, f.MaxMonthlySales, f.MinMonthlyPrice, f.MaxMonthlyPrice),
 		).
-		Find(&items).Error; err != nil {
+		Group(gormrepo.TrademarkLabelExpr).
+		Scan(&agg).Error; err != nil {
 		return nil, err
 	}
-	counts := map[string]int64{}
-	for _, it := range items {
-		counts[it.BrandCategory]++
-	}
-	rows := make([]Object, 0, len(counts))
-	for label, cnt := range counts {
-		rows = append(rows, Object{"label": label, "count": cnt})
+	rows := make([]Object, 0, len(agg))
+	for _, r := range agg {
+		rows = append(rows, Object{"label": r.Label, "count": r.Count})
 	}
 	return Object{"items": trademarkFacets(rows)}, nil
 }
