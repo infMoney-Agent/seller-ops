@@ -20,6 +20,11 @@ export function countryCode(region: string | null | undefined): string | null {
   const code = raw.toUpperCase();
   if (supported.has(code)) return code;
   if (aliases[code]) return aliases[code];
+  const nested = /^([A-Z]{2})\s*[（(]\s*([A-Z]{2})\s*[）)]$/.exec(code);
+  if (nested) {
+    if (supported.has(nested[2])) return nested[2];
+    if (supported.has(nested[1])) return nested[1];
+  }
   if (!names) {
     names = new Map();
     for (const locale of ['zh-CN', 'en']) {

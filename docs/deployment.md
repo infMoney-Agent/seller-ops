@@ -2,7 +2,7 @@
 
 需要 Docker Compose、两个测试域名和可用的 80/443 端口。已有反向代理占用端口时，在该代理中配置两个测试域名，按部署环境调整 Compose 的代理入口。不要在现有生产栈里首次运行。
 
-1. 将 `apps/auth/casdoor/env.example` 复制到仓库外的私有文件，填写域名和三个独立的长随机十六进制密码。以下命令用 `/path/to/seller.env` 指代该文件。
+1. 将 `apps/auth/casdoor/env.example` 复制到仓库外的私有文件，填写域名、三个独立的 PostgreSQL 长随机十六进制密码、两个内部签名密钥及容器内可达的 `MYSQL_DSN`。初筛 MySQL 需单独预建数据库和账号，本 Compose 不托管 MySQL。以下命令用 `/path/to/seller.env` 指代该文件。
 2. 先只启动数据库和 Casdoor，用回环端口完成初始化。
 
    ```sh
@@ -13,13 +13,14 @@
 3. 将两个测试域名指向测试服务器，启动测试栈。这里省略 bootstrap 文件以移除 Casdoor 的回环端口映射。
 
    ```sh
+   docker compose --env-file /path/to/seller.env -p seller-test -f compose.yaml --profile app run --rm --build -e MIGRATE_MODE=apply backend-migrate
    docker compose --env-file /path/to/seller.env -p seller-test -f compose.yaml --profile app up -d --build
    ```
 
 4. 测试账号使用已验证邮箱登录，系统自动绑定租户，不提供工作区切换。验证不同账号/租户的商品、成员和业务数据隔离；同时检查 `backend` 的聚合健康和后台任务。
-5. 验收后再安排切换正式入口。切换前备份旧部署配置与数据库，并单独备份新 PostgreSQL 的 `casdoor`、`seller_ops` 和独立初筛 `seller_screening` 数据库。回滚时恢复旧入口与配置，保留新数据库卷。
+5. 验收后再安排切换正式入口。切换前备份旧部署配置与数据库，并单独备份认证 PostgreSQL 的 `casdoor`、`seller_ops` 以及独立 MySQL 初筛数据库。回滚时恢复旧入口与配置，保留新数据库卷。
 
-Go 数据库集成测试需要一个空的临时 PostgreSQL 数据库。设置 `TEST_DATABASE_URL` 后，在 `apps/auth` 运行 `go test ./...`。测试会写入测试账号、工作区和产品。
+认证 Go 数据库集成测试需要一个空的临时 PostgreSQL 数据库。设置 `TEST_DATABASE_URL` 后，在 `apps/auth` 运行 `go test ./...`。测试会写入测试账号和工作区。初筛测试使用 `MYSQL_TEST_DSN`、`MYSQL_TEST_DATABASE` 指向新建空的 `*_test` MySQL 库，并在 `apps/backend` 执行 `go test -race -p 1 ./...`。
 
 ## Proto 元数据传输
 

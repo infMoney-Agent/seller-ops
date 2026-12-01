@@ -3,57 +3,74 @@ package screening
 import (
 	"context"
 	"fmt"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
+	"os"
+	"seller-ops/backend/internal/db"
+	"seller-ops/backend/internal/storage/gormrepo"
 )
 
 // Runtime shares the business host's listener and cancellation context.
 type Runtime struct{ service *service }
 
-func NewRuntime(ctx context.Context) (*Runtime, error) {
-	cfg, err := loadConfig()
-	if err != nil {
-		return nil, err
-	}
-	if len(cfg.Secret) < 32 {
+// NewGORMRuntime 使用 GORM MySQL 仓储层初始化初筛运行时（遵循零手写 SQL 规范，启动时仅校验表结构不隐式 AutoMigrate）。
+func NewGORMRuntime(ctx context.Context) (*Runtime, error) {
+	secret := os.Getenv("SCREENING_INTERNAL_SECRET")
+	if len(secret) < 32 {
 		return nil, fmt.Errorf("SCREENING_INTERNAL_SECRET must contain at least 32 bytes")
 	}
-	poolConfig, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	storageDir := os.Getenv("SCREENING_STORAGE_DIR")
+	if storageDir == "" {
+		storageDir = "/screening-data"
+	}
+	dbCfg, err := db.LoadConfig()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load mysql config: %w", err)
 	}
-	// Interactive catalog queries spend more time compiling complex expressions
-	// than executing them once JIT cost thresholds are crossed. Apply this to
-	// every screening connection, including replacements after reconnects.
-	poolConfig.ConnConfig.RuntimeParams["jit"] = "off"
-	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
+	gdb, err := db.OpenMySQL(ctx, dbCfg)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("screening mysql unavailable: %w", err)
 	}
-	if err = pool.Ping(ctx); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("screening database unavailable: %w", err)
+	if _, err := db.VerifySchema(ctx, gdb); err != nil {
+		_ = db.CloseMySQL(gdb)
+		return nil, fmt.Errorf("screening mysql schema is not current; run cmd/migrate before startup: %w", err)
 	}
-	var version int
-	if err = pool.QueryRow(ctx, "SELECT COALESCE(max(version),0) FROM screening_schema_versions").Scan(&version); err != nil || version != 10 {
-		pool.Close()
-		return nil, fmt.Errorf("screening schema is not current; run seller-backend migrate before startup")
-	}
-	return &Runtime{&service{pool, cfg}}, nil
+	return &Runtime{
+		service: &service{
+			gormStore: gormrepo.NewStore(gdb),
+			cfg:       Config{Secret: secret, Storage: storageDir},
+		},
+	}, nil
 }
+
+// NewRuntime 统一使用 GORM MySQL 初始化初筛业务运行时，不再依赖 PostgreSQL。
+func NewRuntime(ctx context.Context) (*Runtime, error) {
+	return NewGORMRuntime(ctx)
+}
+
 func (r *Runtime) Handler() http.Handler            { return r.service.handler() }
-func (r *Runtime) Worker(ctx context.Context) error { return r.service.worker(ctx) }
-func (r *Runtime) Health(ctx context.Context) error { return r.service.db.Ping(ctx) }
-func (r *Runtime) Close() error                     { r.service.db.Close(); return nil }
+func (r *Runtime) Worker(ctx context.Context) error { return r.service.gormWorker(ctx) }
+func (r *Runtime) Health(ctx context.Context) error { return r.service.ping(ctx) }
+func (r *Runtime) Close() error {
+	if r.service.gormStore != nil {
+		return db.CloseMySQL(r.service.gormStore.DB())
+	}
+	return nil
+}
+
+// MigrateDatabase 统一使用 MySQL GORM 受控迁移，不再依赖 PostgreSQL。
 func MigrateDatabase(ctx context.Context) error {
-	cfg, err := loadConfig()
+	dbCfg, err := db.LoadConfig()
 	if err != nil {
 		return err
 	}
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	gdb, err := db.OpenMySQL(ctx, dbCfg)
 	if err != nil {
 		return err
 	}
-	defer pool.Close()
-	return migrate(ctx, pool)
+	defer db.CloseMySQL(gdb)
+	_, err = db.Migrate(ctx, gdb, db.MigrateOptions{
+		AppEnv: dbCfg.AppEnv,
+		Mode:   os.Getenv("MIGRATE_MODE"),
+	})
+	return err
 }

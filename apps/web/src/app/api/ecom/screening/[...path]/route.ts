@@ -1,6 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { acceptsGzip, serverTiming } from '@/lib/http-performance';
 import { isAllowedAppOrigin } from '@/lib/backend';
+import { gzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import { resolveWorkspaceSession } from '@/lib/workspace-session';
 import { connectImportRead, importConnectFailure } from '@/features/screening/import-connect';
 import { connectScreening, screeningRPCRoute } from '@/features/screening/screening-connect';
@@ -8,6 +10,8 @@ import { connectImportCommand } from '@/features/screening/import-command-connec
 
 export const runtime = 'nodejs';
 const uuid = '[0-9a-fA-F-]{36}';
+// PostgreSQL uses UUIDs; MySQL uses positive bigint resource IDs.
+const resourceId = `(?:[1-9][0-9]{0,19}|${uuid})`;
 const routes = [
   [
     'GET',
@@ -17,19 +21,22 @@ const routes = [
     'POST',
     'imports|policies|screen-runs|review-batches/preview|profit/calculate|profit/templates|profit/batches|exports'
   ],
-  ['GET', `products/${uuid}(/(family|observations|monthly|history|references|profit-scenarios))?`],
-  ['GET', `products/${uuid}/observations/${uuid}`],
-  ['GET', `imports/${uuid}(/(preview|errors|source|removal-preview))?`],
   [
     'GET',
-    `screen-runs/${uuid}|review-batches/${uuid}|jobs/${uuid}|exports/${uuid}/download|groups/[a-f0-9]{64}/products`
+    `products/${resourceId}(/(family|observations|monthly|history|references|profit-scenarios))?`
   ],
-  ['PATCH', `products/${uuid}/(review|category|parameters)`],
-  ['PUT', `imports/${uuid}/mapping`],
-  ['DELETE', `imports/${uuid}`],
+  ['GET', `products/${resourceId}/observations/${resourceId}`],
+  ['GET', `imports/${resourceId}(/(preview|errors|source|removal-preview))?`],
+  [
+    'GET',
+    `screen-runs/${resourceId}|review-batches/${resourceId}|jobs/${resourceId}|exports/${resourceId}/download|groups/[a-f0-9]{64}/products`
+  ],
+  ['PATCH', `products/${resourceId}/(review|category|parameters)`],
+  ['PUT', `imports/${resourceId}/mapping`],
+  ['DELETE', `imports/${resourceId}`],
   [
     'POST',
-    `imports/${uuid}/commit|policies/${uuid}/(test|activate)|review-batches/${uuid}/(apply|undo)|products/${uuid}/profit-scenarios|jobs/${uuid}/retry`
+    `imports/${resourceId}/commit|policies/${resourceId}/(test|activate)|review-batches/${resourceId}/(apply|undo)|products/${resourceId}/profit-scenarios|jobs/${resourceId}/retry`
   ]
 ] as const;
 
@@ -87,7 +94,13 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
             ? AbortSignal.timeout(120000)
             : AbortSignal.any([request.signal, AbortSignal.timeout(120000)])
         );
-        return screeningRPCResponse(request, path, result.body, result.status, responseHeaders());
+        return await screeningRPCResponse(
+          request,
+          path,
+          result.body,
+          result.status,
+          responseHeaders()
+        );
       } catch (error) {
         const failure = importConnectFailure(error);
         return Response.json(failure.body, {
@@ -96,7 +109,9 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
         });
       }
     }
-    const importRead = new RegExp(`^(?:imports/${uuid}(?:/preview)?|jobs/${uuid})$`).test(path);
+    const importRead = new RegExp(
+      `^(?:imports/${resourceId}(?:/preview)?|jobs/${resourceId})$`
+    ).test(path);
     if (request.method === 'GET' && (path === 'imports' || importRead)) {
       const apiStarted = performance.now();
       const responseHeaders = () => ({
@@ -115,7 +130,7 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
           secret,
           AbortSignal.any([request.signal, AbortSignal.timeout(120000)])
         );
-        return Response.json(result, { headers: responseHeaders() });
+        return await screeningRPCResponse(request, path, result, 200, responseHeaders());
       } catch (error) {
         const failure = importConnectFailure(error);
         return Response.json(failure.body, {
@@ -125,9 +140,9 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
       }
     }
     const importCommand =
-      (request.method === 'DELETE' && new RegExp(`^imports/${uuid}$`).test(path)) ||
+      (request.method === 'DELETE' && new RegExp(`^imports/${resourceId}$`).test(path)) ||
       new RegExp(
-        `^(?:imports/${uuid}/(?:commit|mapping|removal-preview)|jobs/${uuid}/retry)$`
+        `^(?:imports/${resourceId}/(?:commit|mapping|removal-preview)|jobs/${resourceId}/retry)$`
       ).test(path);
     if (importCommand) {
       const apiStarted = performance.now();
@@ -162,7 +177,9 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
     const upload = request.method === 'POST' && path === 'imports';
     const download =
       request.method === 'GET' &&
-      new RegExp(`^(?:imports/${uuid}/(?:source|errors)|exports/${uuid}/download)$`).test(path);
+      new RegExp(
+        `^(?:imports/${resourceId}/(?:source|errors)|exports/${resourceId}/download)$`
+      ).test(path);
     if (!upload && !download) {
       return Response.json({ message: '初筛接口不存在。' }, { status: 404 });
     }
@@ -246,28 +263,28 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
 }
 export { proxy as GET, proxy as POST, proxy as PUT, proxy as PATCH, proxy as DELETE };
 
-function screeningRPCResponse(
+const gzipAsync = promisify(gzip);
+
+async function screeningRPCResponse(
   request: Request,
-  path: string,
+  _path: string,
   body: unknown,
   status: number,
   headers: Record<string, string>
 ) {
-  const response = Response.json(body, { status, headers });
-  const compressible =
-    ['products', 'profit/products', 'review-categories', 'review-workspace'].includes(path) ||
-    /^products\/[^/]+\/family$/.test(path);
-  if (request.method === 'GET' && compressible && response.body) {
-    const h = new Headers(response.headers);
+  if (request.method === 'GET') {
+    const jsonBuffer = Buffer.from(JSON.stringify(body), 'utf8');
+    const h = new Headers(headers);
+    h.set('Content-Type', 'application/json');
     h.set('Vary', 'Accept-Encoding');
-    if (acceptsGzip(request.headers.get('accept-encoding'))) {
+    if (jsonBuffer.byteLength >= 1024 && acceptsGzip(request.headers.get('accept-encoding'))) {
+      const compressed = await gzipAsync(jsonBuffer, { level: 6 });
       h.set('Content-Encoding', 'gzip');
-      return new Response(response.body.pipeThrough(new CompressionStream('gzip')), {
-        status,
-        headers: h
-      });
+      h.set('Content-Length', String(compressed.byteLength));
+      return new Response(new Uint8Array(compressed), { status, headers: h });
     }
-    return new Response(response.body, { status, headers: h });
+    h.set('Content-Length', String(jsonBuffer.byteLength));
+    return new Response(new Uint8Array(jsonBuffer), { status, headers: h });
   }
-  return response;
+  return Response.json(body, { status, headers });
 }

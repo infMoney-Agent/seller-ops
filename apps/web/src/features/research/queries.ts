@@ -1,0 +1,167 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSellerSession } from '@/features/auth/session';
+import {
+  attachKeyword,
+  commitImport,
+  ensureResearch,
+  getResearchDetail,
+  listLogs,
+  listResearch,
+  removeCompetitor,
+  removeKeyword,
+  reorderKeywords,
+  resolveImportConflicts,
+  saveConclusion,
+  searchKeywords,
+  setCompetitor,
+  setKeywordVisibility
+} from './service';
+import type { ListResearchFilters } from './types';
+
+export const researchKeys = {
+  all: (workspaceId: number) => ['research', workspaceId] as const,
+  lists: (workspaceId: number, marketplace: string) =>
+    ['research', workspaceId, 'list', marketplace] as const,
+  list: (workspaceId: number, filters: ListResearchFilters) =>
+    ['research', workspaceId, 'list', filters.marketplace, filters] as const,
+  detail: (
+    workspaceId: number,
+    marketplace: string,
+    researchId: string,
+    months: 12 | 24,
+    endMonth?: string
+  ) =>
+    ['research', workspaceId, 'detail', marketplace, researchId, months, endMonth || ''] as const,
+  logs: (workspaceId: number, marketplace: string, researchId: string) =>
+    ['research', workspaceId, 'logs', marketplace, researchId] as const,
+  keywords: (workspaceId: number, marketplace: string, query: string) =>
+    ['research', workspaceId, 'keywords', marketplace, query] as const
+};
+
+export function useResearchList(filters: ListResearchFilters, enabled = true) {
+  const session = useSellerSession();
+  return useQuery({
+    queryKey: researchKeys.list(session.workspaceId, filters),
+    queryFn: ({ signal }) => listResearch(filters, signal),
+    enabled,
+    staleTime: 15_000,
+    placeholderData: (prev) => prev
+  });
+}
+
+export function useResearchDetail(
+  marketplace: string,
+  researchId: string | null,
+  months: 12 | 24,
+  endMonth?: string
+) {
+  const session = useSellerSession();
+  return useQuery({
+    queryKey: researchKeys.detail(
+      session.workspaceId,
+      marketplace,
+      researchId || '',
+      months,
+      endMonth
+    ),
+    queryFn: ({ signal }) => getResearchDetail(marketplace, researchId!, months, endMonth, signal),
+    enabled: Boolean(researchId),
+    staleTime: 15_000
+  });
+}
+
+export function useKeywordSearch(marketplace: string, query: string, enabled: boolean) {
+  const session = useSellerSession();
+  return useQuery({
+    queryKey: researchKeys.keywords(session.workspaceId, marketplace, query),
+    queryFn: ({ signal }) => searchKeywords(marketplace, query, undefined, 20, signal),
+    enabled: enabled && query.trim().length > 0,
+    staleTime: 30_000
+  });
+}
+
+export function useEnsureResearch() {
+  const session = useSellerSession();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ marketplace, asin }: { marketplace: string; asin: string }) =>
+      ensureResearch(marketplace, asin),
+    onSuccess: (_, vars) => {
+      void qc.invalidateQueries({
+        queryKey: researchKeys.lists(session.workspaceId, vars.marketplace)
+      });
+    }
+  });
+}
+
+export function useResearchMutations(marketplace: string, researchId: string) {
+  const session = useSellerSession();
+  const qc = useQueryClient();
+
+  const invalidateRecord = () => {
+    void qc.invalidateQueries({
+      queryKey: ['research', session.workspaceId, 'detail', marketplace, researchId]
+    });
+    void qc.invalidateQueries({
+      queryKey: researchKeys.lists(session.workspaceId, marketplace)
+    });
+    void qc.invalidateQueries({
+      queryKey: researchKeys.logs(session.workspaceId, marketplace, researchId)
+    });
+  };
+
+  return {
+    setCompetitor: useMutation({
+      mutationFn: setCompetitor,
+      onSuccess: invalidateRecord
+    }),
+    removeCompetitor: useMutation({
+      mutationFn: removeCompetitor,
+      onSuccess: invalidateRecord
+    }),
+    attachKeyword: useMutation({
+      mutationFn: attachKeyword,
+      onSuccess: invalidateRecord
+    }),
+    removeKeyword: useMutation({
+      mutationFn: removeKeyword,
+      onSuccess: invalidateRecord
+    }),
+    setKeywordVisibility: useMutation({
+      mutationFn: setKeywordVisibility,
+      onSuccess: invalidateRecord
+    }),
+    reorderKeywords: useMutation({
+      mutationFn: reorderKeywords,
+      onSuccess: invalidateRecord
+    }),
+    saveConclusion: useMutation({
+      mutationFn: saveConclusion,
+      onSuccess: invalidateRecord
+    })
+  };
+}
+
+export function useCommitImport(marketplace: string) {
+  const session = useSellerSession();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: commitImport,
+    onSuccess: () => {
+      void qc.invalidateQueries({
+        queryKey: researchKeys.all(session.workspaceId)
+      });
+      void qc.invalidateQueries({
+        queryKey: researchKeys.lists(session.workspaceId, marketplace)
+      });
+    }
+  });
+}
+
+export function useResolveImportConflicts() {
+  return useMutation({
+    mutationFn: resolveImportConflicts
+  });
+}
+
+export { listLogs };

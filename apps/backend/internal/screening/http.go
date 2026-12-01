@@ -9,15 +9,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"gorm.io/gorm"
+	"seller-ops/backend/internal/screening/research/application"
+	"seller-ops/backend/internal/screening/research/domain"
+	researchinfra "seller-ops/backend/internal/screening/research/infrastructure"
+	researchiface "seller-ops/backend/internal/screening/research/interfaces"
+	"seller-ops/backend/internal/storage/gormrepo"
 )
+
+const ResearchRPCPrefix = researchiface.ResearchRPCPrefix
 
 type Object = map[string]any
 type identity struct {
@@ -27,8 +33,8 @@ type identity struct {
 }
 type identityKey struct{}
 type service struct {
-	db  *pgxpool.Pool
-	cfg Config
+	gormStore *gormrepo.Store
+	cfg       Config
 }
 
 func uuid() string {
@@ -56,16 +62,15 @@ func respond(w http.ResponseWriter, v any, e error) {
 		status := 500
 		message := "初筛服务处理失败"
 		var d domainError
-		var pg *pgconn.PgError
 		if errors.As(e, &d) {
 			status = httpStatusForKind(d.kind)
 			message = d.message
-		} else if errors.As(e, &pg) && (pg.Code == "23505" || pg.Code == "23514" || pg.Code == "23503") {
-			status = 409
-			message = str(workError(e)["message"])
-		} else if errors.Is(e, pgx.ErrNoRows) {
+		} else if errors.Is(e, gorm.ErrRecordNotFound) {
 			status = 404
 			message = "资源不存在"
+		} else if errors.Is(e, gorm.ErrDuplicatedKey) {
+			status = 409
+			message = "记录已存在"
 		} else {
 			log.Printf("screening request failed: %T", e)
 		}
@@ -109,6 +114,32 @@ func (s *service) handler() http.Handler {
 	mux := http.NewServeMux()
 	s.registerImportsRPC(mux)
 	s.registerScreeningRPC(mux)
+	if s.gormStore != nil {
+		uow := researchinfra.NewGORMUnitOfWork(s.gormStore.DB())
+		researchSvc := application.NewService(uow, application.RealClock{})
+		resolveActor := func(ctx context.Context) (application.Actor, error) {
+			a, err := rpcActor(ctx)
+			if err != nil {
+				return application.Actor{}, domain.Unauthenticated("身份签名无效")
+			}
+			wsID, err := s.resolveWorkspaceID(ctx, a)
+			if err != nil {
+				return application.Actor{}, domain.Unavailable("无法解析工作区", err)
+			}
+			actorID := fmt.Sprintf("user-%d", a.User)
+			return application.Actor{
+				WorkspaceID: wsID,
+				UserID:      a.User,
+				ActorID:     actorID,
+				DisplayName: actorID,
+				Role:        a.Role,
+			}, nil
+		}
+		researchConnect := researchiface.NewConnectHandler(researchSvc, resolveActor)
+		researchConnect.Register(mux, s.authenticatedRPC)
+		researchImportHTTP := researchiface.NewImportHTTPHandler(researchSvc, resolveActor)
+		mux.Handle("POST /api/v1/research/imports/preview", s.authenticatedRPC(http.HandlerFunc(researchImportHTTP.ServePreview)))
+	}
 	mux.HandleFunc("GET /openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Write(openAPIData)
@@ -116,7 +147,7 @@ func (s *service) handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-		e := s.db.Ping(ctx)
+		e := s.ping(ctx)
 		if e != nil {
 			w.WriteHeader(503)
 			return
@@ -153,39 +184,4 @@ func (s *service) handler() http.Handler {
 		}
 	})
 	return mux
-}
-func (s *service) query(ctx context.Context, sql string, args ...any) ([]Object, error) {
-	rows, e := s.db.Query(ctx, sql, args...)
-	if e != nil {
-		return nil, e
-	}
-	defer rows.Close()
-	out := []Object{}
-	for rows.Next() {
-		var raw []byte
-		if e = rows.Scan(&raw); e != nil {
-			return nil, e
-		}
-		var item Object
-		dec := json.NewDecoder(strings.NewReader(string(raw)))
-		dec.UseNumber()
-		if e = dec.Decode(&item); e != nil {
-			return nil, e
-		}
-		out = append(out, item)
-	}
-	return out, rows.Err()
-}
-func (s *service) one(ctx context.Context, sql string, args ...any) (Object, error) {
-	items, e := s.query(ctx, sql, args...)
-	if e != nil {
-		return nil, e
-	}
-	if len(items) == 0 {
-		return nil, pgx.ErrNoRows
-	}
-	return items[0], nil
-}
-func (s *service) product(ctx context.Context, a identity, id string) (Object, error) {
-	return s.one(ctx, "SELECT to_jsonb(p) FROM ps_products p WHERE tenant_id=$1 AND id=$2::uuid AND archived_at IS NULL", a.Tenant, id)
 }

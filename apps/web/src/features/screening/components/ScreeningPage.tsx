@@ -44,6 +44,8 @@ import ProfitPanel from './ProfitPanel';
 import PolicyPanel from './PolicyPanel';
 import ParentMonthlyPanel from './ParentMonthlyPanel';
 import MonthlyHistory, { periodLabels } from './MonthlyHistory';
+import ResearchWorkspace from '@/features/research/components/ResearchWorkspace';
+import { ensureResearch } from '@/features/research/service';
 import {
   Badge,
   Button,
@@ -61,47 +63,77 @@ const ChildRowContext = createContext<{ isChild: boolean; index: number }>({
   index: 0
 });
 
-function stickyColumnClass(columnId: string, isHeader: boolean) {
-  if (columnId === 'selection') {
-    return cn('md:sticky md:left-0', isHeader ? 'bg-muted md:z-40' : 'md:z-10');
-  }
-  if (columnId === 'asin') {
-    return cn('md:sticky md:left-10', isHeader ? 'bg-muted md:z-40' : 'md:z-10');
-  }
-  if (columnId === 'actions') {
-    return cn('md:sticky md:right-0', isHeader ? 'bg-muted md:z-40' : 'md:z-10');
+function fixedColumnAlignment(columnId: string): 'left' | 'right' | undefined {
+  if (columnId === 'asin' || columnId === 'product_info') return 'left';
+  if (
+    columnId === 'price_usd' ||
+    columnId === 'monthly_sales' ||
+    columnId === 'rating_reviews' ||
+    columnId === 'margin' ||
+    columnId === 'profit'
+  ) {
+    return 'right';
   }
   return undefined;
 }
 
 const minimumColumnWidths: ColumnSizingState = {
-  selection: 40,
-  asin: 164,
-  price_usd: 104,
-  monthly_sales: 88,
-  rating_reviews: 120,
-  listing_date: 90,
-  dimensions: 124,
-  seller: 92,
-  decision: 96,
-  review_status: 92,
-  margin: 84,
-  profit: 96,
-  actions: 64
+  selection: 34,
+  asin: 184,
+  product_info: 152,
+  price_usd: 72,
+  monthly_sales: 64,
+  rating_reviews: 80,
+  decision: 74,
+  review_status: 68,
+  margin: 58,
+  profit: 68,
+  actions: 60
 };
+const preferredColumnWidths: ColumnSizingState = {
+  selection: 40,
+  asin: 280,
+  product_info: 225,
+  price_usd: 96,
+  monthly_sales: 86,
+  rating_reviews: 108,
+  decision: 98,
+  review_status: 88,
+  margin: 78,
+  profit: 90,
+  actions: 72
+};
+const minimumTableWidth = Object.values(minimumColumnWidths).reduce((a, b) => a + b, 0);
+const preferredTableWidth = Object.values(preferredColumnWidths).reduce((a, b) => a + b, 0);
+
 function fittedColumnWidths(width: number): ColumnSizingState {
-  const minimum = Object.values(minimumColumnWidths).reduce((a, b) => a + b, 0);
-  const extra = Math.max(0, Math.floor(width) - minimum);
+  const target = Math.floor(width);
+  if (target <= 0) return { ...preferredColumnWidths };
+  if (target <= minimumTableWidth) return { ...minimumColumnWidths };
+  if (target < preferredTableWidth) {
+    const ratio = (target - minimumTableWidth) / (preferredTableWidth - minimumTableWidth);
+    const result: ColumnSizingState = {};
+    let assigned = 0;
+    for (const key of Object.keys(minimumColumnWidths)) {
+      const w = Math.floor(
+        minimumColumnWidths[key] + (preferredColumnWidths[key] - minimumColumnWidths[key]) * ratio
+      );
+      result[key] = w;
+      assigned += w;
+    }
+    result.asin += target - assigned;
+    return result;
+  }
+  const extra = target - preferredTableWidth;
   const weights: ColumnSizingState = {
     asin: 5,
-    dimensions: 2,
-    seller: 1,
-    decision: 1,
+    product_info: 2,
+    decision: 2,
     review_status: 1,
     price_usd: 1,
     profit: 1
   };
-  const result = { ...minimumColumnWidths };
+  const result = { ...preferredColumnWidths };
   let assigned = 0;
   for (const [key, weight] of Object.entries(weights)) {
     const addition = Math.floor((extra * weight) / 12);
@@ -134,6 +166,7 @@ const tabs = [
   { id: 0, title: '商品库' },
   { id: 2, title: '分组复核' },
   { id: 3, title: '利润测算' },
+  { id: 6, title: '商品调研' },
   { id: 4, title: '规则与历史' },
   { id: 5, title: '父体数据' }
 ];
@@ -191,6 +224,7 @@ export default function ScreeningPage() {
   );
   const [focus, setFocus] = useState<Product | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [researchRecordId, setResearchRecordId] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const openReview = useCallback((product: Product) => {
     setFocus(product);
@@ -200,6 +234,17 @@ export default function ScreeningPage() {
     setReviewOpen(false);
     setFocus(product);
     setTab(3);
+  }, []);
+  const openResearch = useCallback(async (asin: string) => {
+    setReviewOpen(false);
+    setError('');
+    try {
+      const rec = await ensureResearch('US', asin);
+      setResearchRecordId(rec.id);
+      setTab(6);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '打开商品调研失败');
+    }
   }, []);
   useEffect(() => {
     if (tab !== 0) return;
@@ -262,7 +307,7 @@ export default function ScreeningPage() {
             request<PageResult<Product>>(path, 'GET', undefined, signal, 'low'),
           staleTime: 60000
         }),
-      300
+      1500
     );
     return () => clearTimeout(timer);
   }, [
@@ -281,7 +326,9 @@ export default function ScreeningPage() {
         Object.fromEntries(Object.entries(filters).filter(([key]) => key !== 'sort'))
       )
   );
-  const imports = useScreeningQuery<PageResult<ImportRecord>>('/imports');
+  const imports = useScreeningQuery<PageResult<ImportRecord>>(
+    showAdvanced || Boolean(filters.import_id) ? '/imports' : null
+  );
   const policies = useScreeningQuery<{ items: Policy[] }>('/policies');
   const activePolicy = policies.data?.items.find((item) => item.active);
   const trademarks = useScreeningQuery<{
@@ -432,7 +479,7 @@ export default function ScreeningPage() {
         id: 'selection',
         enableResizing: false,
         size: 40,
-        minSize: 40,
+        minSize: 34,
         maxSize: 40,
         header: () => (
           <SelectAllCheckbox
@@ -454,7 +501,7 @@ export default function ScreeningPage() {
       },
       {
         accessorKey: 'asin',
-        header: '商品',
+        header: '商品标题',
         cell: ({ row }) => (
           <ProductIdentityCell
             product={row.original}
@@ -465,6 +512,11 @@ export default function ScreeningPage() {
         )
       },
       {
+        id: 'product_info',
+        header: '商品信息',
+        cell: ({ row }) => <ProductInfoCell product={row.original} today={today} />
+      },
+      {
         accessorKey: 'price_usd',
         header: '价格 USD',
         cell: ({ row }) => <PriceHistoryCard product={row.original} onCalculate={openProfit} />
@@ -473,7 +525,7 @@ export default function ScreeningPage() {
         accessorKey: 'monthly_sales',
         header: '子体销量',
         cell: ({ row }) => (
-          <div className='space-y-1 tabular-nums'>
+          <div className='font-mono tabular-nums'>
             <p>{childSales(row.original)}</p>
           </div>
         )
@@ -482,7 +534,7 @@ export default function ScreeningPage() {
         id: 'rating_reviews',
         header: '评分 / 评分数',
         cell: ({ row }) => (
-          <p className='whitespace-nowrap tabular-nums'>
+          <p className='whitespace-nowrap font-mono tabular-nums'>
             {row.original.rating == null
               ? '—'
               : Number(row.original.rating).toLocaleString('zh-CN', {
@@ -495,61 +547,27 @@ export default function ScreeningPage() {
         )
       },
       {
-        accessorKey: 'listing_date',
-        header: '上架时间',
-        cell: ({ row }) => (
-          <div className='space-y-1 tabular-nums'>
-            <p>{row.original.listing_date?.trim() || '—'}</p>
-            {listingAge(row.original.listing_date, today) != null && (
-              <p className='text-muted-foreground text-xs'>
-                距今 {listingAge(row.original.listing_date, today)?.toLocaleString('zh-CN')} 天
-              </p>
-            )}
-          </div>
-        )
-      },
-      {
-        id: 'dimensions',
-        header: '尺寸 / 重量',
-        cell: ({ row }) => <ProductMeasurements product={row.original} />
-      },
-      {
-        id: 'seller',
-        header: '卖家',
-        cell: ({ row }) => (
-          <div className='min-w-36 max-w-52 space-y-1 text-xs leading-5'>
-            <p className='break-words text-sm font-medium'>{row.original.seller_name || '—'}</p>
-            <p className='text-muted-foreground flex flex-wrap items-center justify-center gap-1'>
-              所属地：
-              {countryCode(row.original.seller_region) && (
-                <Image
-                  unoptimized
-                  src={'/images/flags/' + countryCode(row.original.seller_region) + '.svg'}
-                  width={18}
-                  height={12}
-                  alt=''
-                  aria-hidden='true'
-                  className='inline-block h-3 w-[18px] shrink-0 rounded-[1px] object-contain'
-                />
-              )}
-              {row.original.seller_region || '—'}
-            </p>
-            {row.original.seller_id && (
-              <p className='text-muted-foreground break-all'>ID：{row.original.seller_id}</p>
-            )}
-          </div>
-        )
-      },
-      {
         accessorKey: 'decision',
         header: '机器 / 推荐',
-        cell: ({ row }) => (
-          <div className='space-y-2'>
-            <Badge value={row.original.decision} />
-            <Badge value={row.original.recommendation} />
-            <p className='max-w-48 text-xs'>{row.original.reasons?.join('；')}</p>
-          </div>
-        )
+        cell: ({ row }) => {
+          const reasonText = row.original.reasons?.join('；') || '';
+          return (
+            <div className='space-y-1'>
+              <div className='flex flex-wrap items-center justify-center gap-1'>
+                <Badge value={row.original.decision} />
+                <Badge value={row.original.recommendation} />
+              </div>
+              {reasonText && (
+                <p
+                  className='text-muted-foreground mx-auto line-clamp-2 max-w-36 text-[11px] leading-4'
+                  title={reasonText}
+                >
+                  {reasonText}
+                </p>
+              )}
+            </div>
+          );
+        }
       },
       {
         accessorKey: 'review_status',
@@ -580,12 +598,15 @@ export default function ScreeningPage() {
                 <span>{labels[row.original.review_status] || row.original.review_status}</span>
               </button>
               {row.original.review_reason && (
-                <p className='text-muted-foreground mx-auto max-w-40 text-xs'>
+                <p
+                  className='text-muted-foreground mx-auto line-clamp-2 max-w-28 text-[11px] leading-4'
+                  title={row.original.review_reason}
+                >
                   {row.original.review_reason}
                 </p>
               )}
               {row.original.has_reference && (
-                <span className='text-muted-foreground block text-xs'>有人工样本</span>
+                <span className='text-muted-foreground block text-[11px]'>有人工样本</span>
               )}
             </div>
           );
@@ -608,6 +629,7 @@ export default function ScreeningPage() {
           ) : (
             <button
               type='button'
+              title='尚未测算，点击前往利润测算补充成本'
               onClick={() => openProfit(row.original)}
               className='text-muted-foreground hover:text-foreground text-xs underline decoration-dotted underline-offset-2'
             >
@@ -628,6 +650,7 @@ export default function ScreeningPage() {
             ) : (
               <button
                 type='button'
+                title='尚未测算，点击前往利润测算补充成本'
                 onClick={() => openProfit(row.original)}
                 className='text-muted-foreground hover:text-foreground text-xs underline decoration-dotted underline-offset-2'
               >
@@ -637,7 +660,7 @@ export default function ScreeningPage() {
             {row.original.profit_data_revision !== null &&
               (row.original.profit_data_revision !== row.original.data_revision ||
                 row.original.profit_monthly_revision !== row.original.monthly_revision) && (
-                <p className='text-amber-600 dark:text-amber-400 text-xs'>来源已更新</p>
+                <p className='text-amber-600 dark:text-amber-400 text-[11px]'>来源已更新</p>
               )}
           </div>
         )
@@ -646,29 +669,16 @@ export default function ScreeningPage() {
         id: 'actions',
         header: '操作',
         cell: ({ row }) => (
-          <div className='flex flex-col items-stretch gap-1 [&>button]:h-7 [&>button]:px-2 [&>button]:text-xs'>
-            <Button
-              size='sm'
-              variant={row.original.review_status === 'pending' ? 'default' : 'outline'}
-              onClick={() => openReview(row.original)}
-            >
+          <div className='flex flex-col items-center gap-1 [&>button]:h-7 [&>button]:w-14 [&>button]:cursor-pointer [&>button]:rounded-md [&>button]:border [&>button]:border-transparent [&>button]:px-2 [&>button]:text-xs [&>button]:font-medium [&>button]:transition-all [&>button]:hover:border-primary/35 [&>button]:hover:bg-background [&>button]:hover:text-primary [&>button]:hover:shadow-2xs'>
+            <Button size='sm' variant='ghost' onClick={() => openReview(row.original)}>
               复核
             </Button>
             <Button size='sm' variant='ghost' onClick={() => openProfit(row.original)}>
               测算
             </Button>
-            {row.original.group_key && (
-              <Button
-                size='sm'
-                variant='ghost'
-                onClick={() => {
-                  setGroup(row.original.group_key);
-                  setGroupPage(1);
-                }}
-              >
-                同组
-              </Button>
-            )}
+            <Button size='sm' variant='ghost' onClick={() => void openResearch(row.original.asin)}>
+              调研
+            </Button>
           </div>
         )
       }
@@ -677,6 +687,7 @@ export default function ScreeningPage() {
       allPageSelected,
       isFamilyExpanded,
       openProfit,
+      openResearch,
       openReview,
       pageSelectedCount,
       pageSelectionIds,
@@ -1168,11 +1179,16 @@ export default function ScreeningPage() {
                     data-screening-table
                     ref={setTableContainer}
                     aria-busy={products.isFetching}
-                    className='screening-scroll bg-card w-full min-w-0 max-w-full max-h-[65vh] overflow-x-auto overflow-y-auto overscroll-x-contain rounded-xl border shadow-2xs [contain:inline-size] [&_td[data-fixed-align=left]]:text-left [&_td[data-fixed-align=left]_p]:text-left [&_tbody_p]:text-center [&_tbody_p[data-multiline=true]]:text-left [&_tbody_p[data-multiline=true]]:justify-start [&_[data-auto-align]]:text-center [&_[data-auto-align][data-multiline=true]]:text-left'
+                    className='@container screening-scroll bg-card w-full min-w-0 max-w-full max-h-[65vh] overflow-x-auto overflow-y-auto overscroll-x-contain rounded-xl border shadow-2xs [&_td[data-fixed-align=left]]:text-left [&_td[data-fixed-align=left]_p]:text-left [&_td[data-fixed-align=right]]:text-right [&_td[data-fixed-align=right]_p]:text-right [&_tbody_p]:text-center [&_tbody_p[data-multiline=true]]:text-left [&_tbody_p[data-multiline=true]]:justify-start [&_[data-auto-align]]:text-center [&_[data-auto-align][data-multiline=true]]:text-left'
                   >
                     <table
-                      className='border-separate border-spacing-0 table-fixed text-center text-xs'
-                      style={{ width: table.getTotalSize() }}
+                      className='border-separate border-spacing-0 table-fixed text-center text-[11px] @[1180px]:text-xs'
+                      style={{
+                        width:
+                          tableWidth >= minimumTableWidth && Object.keys(columnSizing).length === 0
+                            ? '100%'
+                            : table.getTotalSize()
+                      }}
                     >
                       <colgroup>
                         {table.getVisibleLeafColumns().map((column) => (
@@ -1180,87 +1196,105 @@ export default function ScreeningPage() {
                         ))}
                       </colgroup>
                       <caption className='sr-only'>
-                        商品列表：商品信息、价格销量、尺寸重量、卖家、筛选与复核结果
+                        商品列表：商品标题、商品信息、价格销量、评分、机器与人工结论、利润与操作
                       </caption>
                       <thead className='bg-muted sticky top-0 z-30 [&_th]:bg-muted'>
                         {table.getHeaderGroups().map((g) => (
                           <tr key={g.id}>
-                            {g.headers.map((h) => (
-                              <th
-                                scope='col'
-                                key={h.id}
-                                aria-sort={sortDirection(filters.sort, h.column.id)}
-                                className={cn(
-                                  'group relative whitespace-nowrap border-b p-2 text-center align-middle has-[>button:not([data-column-resize])]:p-0',
-                                  stickyColumnClass(h.column.id, true)
-                                )}
-                              >
-                                {sortFields[h.column.id] ? (
-                                  <button
-                                    type='button'
-                                    className='inline-flex min-h-12 w-full items-center justify-center gap-1 p-2 text-center font-semibold focus-visible:outline-2 focus-visible:outline-primary'
-                                    onClick={() => {
-                                      const field = sortFields[h.column.id];
-                                      setFilters((old) => ({
-                                        ...old,
-                                        sort: old.sort === field ? '-' + field : field
-                                      }));
-                                      setPage(1);
-                                    }}
-                                  >
+                            {g.headers.map((h) => {
+                              const align = fixedColumnAlignment(h.column.id);
+                              return (
+                                <th
+                                  scope='col'
+                                  key={h.id}
+                                  aria-sort={sortDirection(filters.sort, h.column.id)}
+                                  className={cn(
+                                    'group relative whitespace-nowrap border-b px-1.5 py-2 align-middle font-semibold has-[>button:not([data-column-resize])]:p-0 @[1180px]:px-2',
+                                    align === 'left'
+                                      ? 'text-left'
+                                      : align === 'right'
+                                        ? 'text-right'
+                                        : 'text-center'
+                                  )}
+                                >
+                                  {sortFields[h.column.id] ? (
+                                    <button
+                                      type='button'
+                                      className={cn(
+                                        'inline-flex min-h-10 w-full items-center gap-0.5 px-1.5 py-2 font-semibold focus-visible:outline-2 focus-visible:outline-primary @[1180px]:min-h-11 @[1180px]:gap-1 @[1180px]:px-2',
+                                        align === 'left'
+                                          ? 'justify-start text-left'
+                                          : align === 'right'
+                                            ? 'justify-end text-right'
+                                            : 'justify-center text-center'
+                                      )}
+                                      onClick={() => {
+                                        const field = sortFields[h.column.id];
+                                        setFilters((old) => ({
+                                          ...old,
+                                          sort: old.sort === field ? '-' + field : field
+                                        }));
+                                        setPage(1);
+                                      }}
+                                    >
+                                      <span className='min-w-0 whitespace-nowrap'>
+                                        {flexRender(h.column.columnDef.header, h.getContext())}
+                                      </span>
+                                      <span aria-hidden='true' className='text-muted-foreground'>
+                                        <span className='group-aria-[sort=descending]:hidden'>
+                                          ↑
+                                        </span>
+                                        <span className='group-aria-[sort=ascending]:hidden'>
+                                          ↓
+                                        </span>
+                                      </span>
+                                    </button>
+                                  ) : (
                                     <span className='min-w-0 whitespace-nowrap'>
                                       {flexRender(h.column.columnDef.header, h.getContext())}
                                     </span>
-                                    <span aria-hidden='true' className='text-muted-foreground'>
-                                      <span className='group-aria-[sort=descending]:hidden'>↑</span>
-                                      <span className='group-aria-[sort=ascending]:hidden'>↓</span>
-                                    </span>
-                                  </button>
-                                ) : (
-                                  <span className='min-w-0 whitespace-nowrap'>
-                                    {flexRender(h.column.columnDef.header, h.getContext())}
-                                  </span>
-                                )}
-                                {h.column.getCanResize() && (
-                                  <button
-                                    type='button'
-                                    data-column-resize
-                                    aria-label={
-                                      '调整' +
-                                      (typeof h.column.columnDef.header === 'string'
-                                        ? h.column.columnDef.header
-                                        : h.column.id) +
-                                      '列宽'
-                                    }
-                                    title='拖动调整列宽；双击还原；左右方向键微调'
-                                    className='absolute inset-y-0 right-0 z-20 w-3 touch-none cursor-col-resize select-none border-r-2 border-transparent hover:border-primary focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-primary'
-                                    onClick={(e) => e.stopPropagation()}
-                                    onMouseDown={h.getResizeHandler()}
-                                    onTouchStart={h.getResizeHandler()}
-                                    onDoubleClick={() => resetColumnWidth(h.column.id)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-                                        e.preventDefault();
-                                        setColumnSizing((old) => ({
-                                          ...old,
-                                          [h.column.id]: Math.max(
-                                            minimumColumnWidths[h.column.id] ?? 40,
-                                            Math.min(
-                                              900,
-                                              h.column.getSize() +
-                                                (e.key === 'ArrowRight' ? 16 : -16)
-                                            )
-                                          )
-                                        }));
-                                      } else if (e.key === 'Home') {
-                                        e.preventDefault();
-                                        resetColumnWidth(h.column.id);
+                                  )}
+                                  {h.column.getCanResize() && (
+                                    <button
+                                      type='button'
+                                      data-column-resize
+                                      aria-label={
+                                        '调整' +
+                                        (typeof h.column.columnDef.header === 'string'
+                                          ? h.column.columnDef.header
+                                          : h.column.id) +
+                                        '列宽'
                                       }
-                                    }}
-                                  />
-                                )}
-                              </th>
-                            ))}
+                                      title='拖动调整列宽；双击还原；左右方向键微调'
+                                      className='absolute inset-y-0 right-0 z-20 w-3 touch-none cursor-col-resize select-none border-r-2 border-transparent hover:border-primary focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-primary'
+                                      onClick={(e) => e.stopPropagation()}
+                                      onMouseDown={h.getResizeHandler()}
+                                      onTouchStart={h.getResizeHandler()}
+                                      onDoubleClick={() => resetColumnWidth(h.column.id)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                                          e.preventDefault();
+                                          setColumnSizing((old) => ({
+                                            ...old,
+                                            [h.column.id]: Math.max(
+                                              minimumColumnWidths[h.column.id] ?? 40,
+                                              Math.min(
+                                                900,
+                                                h.column.getSize() +
+                                                  (e.key === 'ArrowRight' ? 16 : -16)
+                                              )
+                                            )
+                                          }));
+                                        } else if (e.key === 'Home') {
+                                          e.preventDefault();
+                                          resetColumnWidth(h.column.id);
+                                        }
+                                      }}
+                                    />
+                                  )}
+                                </th>
+                              );
+                            })}
                           </tr>
                         ))}
                       </thead>
@@ -1271,17 +1305,12 @@ export default function ScreeningPage() {
                               {row.getVisibleCells().map((cell) => (
                                 <td
                                   key={cell.id}
-                                  data-fixed-align={
-                                    ['asin', 'dimensions'].includes(cell.column.id)
-                                      ? 'left'
-                                      : undefined
-                                  }
+                                  data-fixed-align={fixedColumnAlignment(cell.column.id)}
                                   className={cn(
-                                    'break-words border-b px-2 py-2.5 align-middle [&>*]:min-w-0 [&>*]:max-w-full [&_p]:whitespace-normal',
+                                    'break-words border-b px-1.5 py-2 align-middle @[1180px]:px-2 [&>*]:min-w-0 [&>*]:max-w-full [&_p]:whitespace-normal',
                                     row.getIsSelected()
                                       ? 'bg-muted'
-                                      : 'bg-card group-hover/row:bg-muted',
-                                    stickyColumnClass(cell.column.id, false)
+                                      : 'bg-card group-hover/row:bg-muted'
                                   )}
                                 >
                                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -1435,6 +1464,14 @@ export default function ScreeningPage() {
               act={act}
               watch={watch}
               busy={busy}
+              onOpenResearch={openResearch}
+            />
+          )}
+          {tab === 6 && (
+            <ResearchWorkspace
+              key={session.workspaceId}
+              initialRecordId={researchRecordId}
+              onInitialRecordConsumed={() => setResearchRecordId(null)}
             />
           )}
           {tab === 5 && <ParentMonthlyPanel />}
@@ -1501,29 +1538,76 @@ function ProductIdentityCell({
   onToggleFamily: (id: string) => void;
   onOpenReview: (product: Product) => void;
 }) {
+  const [imageOpen, setImageOpen] = useState(false);
   const childCtx = useContext(ChildRowContext);
   const hasFamily = !childCtx.isChild && (product.family_count || 1) > 1;
+  const trademark = productTrademark(product);
   return (
-    <div className='flex min-w-0 items-start gap-2.5'>
-      {product.image_url ? (
-        <Image
-          unoptimized
-          width={52}
-          height={52}
-          src={product.image_url}
-          alt=''
-          className='size-12 shrink-0 rounded-lg border bg-white object-contain'
-          loading='lazy'
-          referrerPolicy='no-referrer'
-        />
-      ) : (
-        <div
-          aria-hidden='true'
-          className='bg-muted/60 text-muted-foreground flex size-12 shrink-0 items-center justify-center rounded-lg border'
-        >
-          <Icons.product className='size-4 opacity-60' />
-        </div>
-      )}
+    <div className='flex min-w-0 items-start gap-2 @[1180px]:gap-3'>
+      <div className='flex w-14 shrink-0 flex-col items-center gap-1.5 @[1180px]:w-[72px]'>
+        {product.image_url ? (
+          <Dialog open={imageOpen} onOpenChange={setImageOpen}>
+            <DialogTrigger
+              aria-label={`查看大图 ${product.asin}`}
+              title='点击查看大图'
+              className='group/img relative block cursor-zoom-in rounded-lg focus-visible:outline-2 focus-visible:outline-primary'
+            >
+              <Image
+                unoptimized
+                width={72}
+                height={72}
+                src={product.image_url}
+                alt=''
+                className='size-14 shrink-0 rounded-lg border bg-white object-contain p-0.5 transition-transform group-hover/img:scale-105 group-hover/img:border-primary/50 @[1180px]:size-[72px]'
+                loading='lazy'
+                referrerPolicy='no-referrer'
+              />
+            </DialogTrigger>
+            <DataDialogContent
+              title={'商品主图 · ' + product.asin}
+              description={product.title_zh || product.title}
+            >
+              <div className='flex min-h-full items-center justify-center'>
+                <Image
+                  unoptimized
+                  width={800}
+                  height={800}
+                  src={product.image_url}
+                  alt={product.title_zh || product.title || product.asin}
+                  className='max-h-[65vh] w-auto max-w-full rounded-lg border bg-white object-contain'
+                  referrerPolicy='no-referrer'
+                />
+              </div>
+            </DataDialogContent>
+          </Dialog>
+        ) : (
+          <div
+            aria-hidden='true'
+            className='bg-muted/60 text-muted-foreground flex size-14 shrink-0 items-center justify-center rounded-lg border @[1180px]:size-[72px]'
+          >
+            <Icons.product className='size-5 opacity-60 @[1180px]:size-6' />
+          </div>
+        )}
+        {hasFamily && (
+          <button
+            type='button'
+            aria-label={`${expanded ? '收起' : '展开'} ${product.parent_asin} 的子体`}
+            aria-expanded={expanded}
+            aria-controls={`family-${product.id}`}
+            onClick={() => onToggleFamily(product.id)}
+            className='bg-muted/70 hover:border-primary/40 hover:bg-muted inline-flex w-full items-center justify-center gap-0.5 rounded-md border px-1 py-0.5 text-[10px] font-medium leading-tight transition-colors'
+          >
+            {expanded ? (
+              <Icons.chevronDown aria-hidden='true' className='size-2.5 shrink-0' />
+            ) : (
+              <Icons.chevronRight aria-hidden='true' className='size-2.5 shrink-0' />
+            )}
+            <span className='truncate'>
+              {expanded ? '收起' : '展开'} {product.family_count}
+            </span>
+          </button>
+        )}
+      </div>
       <div className='min-w-0 flex-1 space-y-1'>
         <div className='flex flex-wrap items-center gap-1'>
           {childCtx.isChild && (
@@ -1541,53 +1625,138 @@ function ProductIdentityCell({
           </button>
           <AsinTools asin={product.asin} />
           <span
-            className='bg-muted text-muted-foreground rounded border px-1.5 py-0.5 text-[11px]'
-            title={productTrademark(product).title}
+            className='bg-muted text-muted-foreground max-w-full truncate rounded border px-1.5 py-0.5 text-[11px]'
+            title={trademark.title}
           >
-            {productTrademark(product).label}
+            {trademark.label}
           </span>
         </div>
-        <BilingualProductTitle product={product} compact />
-        <div className='flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs'>
-          {hasFamily ? (
-            <button
-              type='button'
-              aria-label={`${expanded ? '收起' : '展开'} ${product.parent_asin} 的子体`}
-              aria-expanded={expanded}
-              aria-controls={`family-${product.id}`}
-              onClick={() => onToggleFamily(product.id)}
-              className='bg-muted/70 hover:border-primary/40 hover:bg-muted inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors'
-            >
-              <span className='text-muted-foreground font-mono'>
-                父体: {product.parent_asin || '未知'}
-              </span>
-              <span aria-hidden='true' className='text-muted-foreground'>
-                |
-              </span>
-              {expanded ? (
-                <Icons.chevronDown aria-hidden='true' className='size-3' />
-              ) : (
-                <Icons.chevronRight aria-hidden='true' className='size-3' />
-              )}
-              <span>
-                {expanded ? '收起' : '展开'} {product.family_count} 个子体
-              </span>
-            </button>
-          ) : (
-            <span className='text-muted-foreground font-mono text-[11px]'>
-              父体：{product.parent_asin || '未知'}
-            </span>
+        <BilingualProductTitle product={product} compact extraLines />
+      </div>
+    </div>
+  );
+}
+
+function ProductInfoCell({ product, today }: { product: Product; today: string }) {
+  const [open, setOpen] = useState(false);
+  const prodDim = measurementDimensions(
+    product.product_length_cm,
+    product.product_width_cm,
+    product.product_height_cm,
+    product.product_dimensions || product.product_dimensions_original
+  );
+  const pkgDim = measurementDimensions(
+    product.package_length_cm,
+    product.package_width_cm,
+    product.package_height_cm,
+    product.package_dimensions || product.package_dimensions_original
+  );
+  const netWeight = product.weight_g != null ? `净${measurementNumber(product.weight_g)}g` : '';
+  const grossWeight =
+    product.package_weight_g != null ? `毛${measurementNumber(product.package_weight_g)}g` : '';
+  const weightSummary = [netWeight, grossWeight].filter(Boolean).join('/');
+  const specSummary =
+    [prodDim !== '—' ? prodDim : '', weightSummary].filter(Boolean).join(' · ') || '—';
+  const sellerRegion = product.seller_region?.trim() || '—';
+  const sellerTitle = [
+    product.seller_name || '未知卖家',
+    `所属地：${sellerRegion}`,
+    product.seller_id ? `ID：${product.seller_id}` : ''
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const statMonth = product.stat_month?.slice(0, 7) || '';
+  const periodText = periodLabels[product.period_type || ''] || '暂无分期数据';
+  const listedDate = product.listing_date?.trim() || '';
+  const listedDays = listingAge(product.listing_date, today);
+
+  return (
+    <div className='min-w-0 space-y-1 text-left text-xs leading-4'>
+      <div className='flex min-w-0 items-center gap-1' title={sellerTitle}>
+        <span className='min-w-0 flex-1 truncate font-medium text-foreground'>
+          {product.seller_name || '—'}
+        </span>
+        <span className='text-muted-foreground inline-flex shrink-0 items-center gap-1 text-[11px]'>
+          {countryCode(product.seller_region) && (
+            <Image
+              unoptimized
+              src={'/images/flags/' + countryCode(product.seller_region) + '.svg'}
+              width={16}
+              height={11}
+              alt=''
+              aria-hidden='true'
+              className='inline-block h-[11px] w-4 shrink-0 rounded-[1px] object-contain'
+            />
           )}
-          {product.manual_category && (
-            <span className='text-muted-foreground text-[11px]'>
-              · 人工分类：{product.manual_category}
-            </span>
-          )}
-        </div>
-        <p className='text-muted-foreground text-[11px]'>
-          {product.stat_month?.slice(0, 7)} ·{' '}
-          {periodLabels[product.period_type || ''] || '暂无分期数据'}
-        </p>
+          <span>{sellerRegion}</span>
+        </span>
+      </div>
+
+      <div className='text-muted-foreground flex min-w-0 items-center gap-1 text-[11px] tabular-nums'>
+        <span
+          className='min-w-0 flex-1 truncate'
+          title={`本体：${prodDim}；包装：${pkgDim}${weightSummary ? '；' + weightSummary : ''}`}
+        >
+          {specSummary}
+        </span>
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogTrigger className='text-primary shrink-0 cursor-pointer text-[11px] underline underline-offset-2'>
+            详情
+          </DialogTrigger>
+          <DataDialogContent
+            title={'尺寸与重量明细 · ' + product.asin}
+            description={product.title_zh || product.title}
+          >
+            <div className='grid gap-3 sm:grid-cols-2'>
+              {[
+                ['商品本体尺寸', prodDim],
+                ['外包装尺寸', pkgDim],
+                [
+                  '商品净重',
+                  measurementNumber(product.weight_g) + (product.weight_g != null ? ' g' : '')
+                ],
+                [
+                  '含包装毛重',
+                  measurementNumber(product.package_weight_g) +
+                    (product.package_weight_g != null ? ' g' : '')
+                ]
+              ].map(([label, val]) => (
+                <div key={label} className='bg-muted/40 space-y-1 rounded-xl border p-3'>
+                  <div className='text-muted-foreground text-xs'>{label}</div>
+                  <div className='font-mono text-sm font-semibold tabular-nums'>{val}</div>
+                </div>
+              ))}
+            </div>
+          </DataDialogContent>
+        </Dialog>
+      </div>
+
+      <div
+        className='text-muted-foreground truncate text-[11px] tabular-nums'
+        title={
+          listedDate
+            ? `上架时间：${listedDate}${listedDays != null ? `（距今 ${listedDays.toLocaleString('zh-CN')} 天）` : ''}`
+            : '暂无上架时间'
+        }
+      >
+        上架:{listedDate || '—'}
+        {listedDays != null && ` · ${listedDays.toLocaleString('zh-CN')}天`}
+      </div>
+
+      <div className='text-muted-foreground flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[11px]'>
+        <span className='truncate font-mono' title={`父体：${product.parent_asin || '未知'}`}>
+          父体:{product.parent_asin || '未知'}
+        </span>
+        {statMonth && (
+          <span className='shrink-0 tabular-nums' title={`${statMonth} · ${periodText}`}>
+            · {statMonth}
+          </span>
+        )}
+        {product.manual_category && (
+          <span className='truncate' title={`人工分类：${product.manual_category}`}>
+            · {product.manual_category}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -1661,13 +1830,10 @@ function FamilyChildren({
             {row.getVisibleCells().map((cell) => (
               <td
                 key={cell.id}
-                data-fixed-align={
-                  ['asin', 'dimensions'].includes(cell.column.id) ? 'left' : undefined
-                }
+                data-fixed-align={fixedColumnAlignment(cell.column.id)}
                 className={cn(
-                  'break-words border-b px-2 py-2.5 align-middle [&>*]:min-w-0 [&>*]:max-w-full [&_p]:whitespace-normal',
-                  row.getIsSelected() ? 'bg-muted' : 'bg-card group-hover/row:bg-muted',
-                  stickyColumnClass(cell.column.id, false)
+                  'break-words border-b px-2 py-2 align-middle [&>*]:min-w-0 [&>*]:max-w-full [&_p]:whitespace-normal',
+                  row.getIsSelected() ? 'bg-muted' : 'bg-card group-hover/row:bg-muted'
                 )}
               >
                 {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -1730,10 +1896,10 @@ function PriceHistoryCard({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className='space-y-1'>
-      <p className='whitespace-nowrap'>${formatMoney(product.price_usd)}</p>
+    <div className='space-y-0.5 text-right tabular-nums'>
+      <p className='whitespace-nowrap font-mono font-medium'>${formatMoney(product.price_usd)}</p>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogTrigger className='text-primary text-xs underline underline-offset-2'>
+        <DialogTrigger className='text-primary text-[11px] underline underline-offset-2'>
           查看详细数据
         </DialogTrigger>
         <DataDialogContent
@@ -1768,67 +1934,5 @@ const measurementDimensions = (
   original?: string | null
 ) =>
   [length, width, height].every((v) => v != null && v !== '')
-    ? [length, width, height].map(measurementNumber).join(' × ') + ' cm'
+    ? [length, width, height].map(measurementNumber).join('×') + ' cm'
     : original || '—';
-function ProductMeasurements({ product }: { product: Product }) {
-  const [open, setOpen] = useState(false);
-  const prodDim = measurementDimensions(
-    product.product_length_cm,
-    product.product_width_cm,
-    product.product_height_cm,
-    product.product_dimensions || product.product_dimensions_original
-  );
-  const pkgDim = measurementDimensions(
-    product.package_length_cm,
-    product.package_width_cm,
-    product.package_height_cm,
-    product.package_dimensions || product.package_dimensions_original
-  );
-  return (
-    <div className='space-y-1 text-xs leading-5 tabular-nums'>
-      <p className='break-words'>
-        <span className='text-muted-foreground'>本体：</span>
-        {prodDim}
-      </p>
-      <div className='text-muted-foreground flex flex-wrap items-center gap-x-1.5 gap-y-0.5'>
-        <span>
-          净重 {measurementNumber(product.weight_g)}
-          {product.weight_g != null && ' g'}
-        </span>
-        {product.package_weight_g != null && (
-          <span>· 毛重 {measurementNumber(product.package_weight_g)} g</span>
-        )}
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger className='text-primary cursor-pointer text-xs underline underline-offset-2'>
-            详情
-          </DialogTrigger>
-          <DataDialogContent
-            title={'尺寸与重量明细 · ' + product.asin}
-            description={product.title_zh || product.title}
-          >
-            <div className='grid gap-3 sm:grid-cols-2'>
-              {[
-                ['商品本体尺寸', prodDim],
-                ['外包装尺寸', pkgDim],
-                [
-                  '商品净重',
-                  measurementNumber(product.weight_g) + (product.weight_g != null ? ' g' : '')
-                ],
-                [
-                  '含包装毛重',
-                  measurementNumber(product.package_weight_g) +
-                    (product.package_weight_g != null ? ' g' : '')
-                ]
-              ].map(([label, val]) => (
-                <div key={label} className='bg-muted/40 space-y-1 rounded-xl border p-3'>
-                  <div className='text-muted-foreground text-xs'>{label}</div>
-                  <div className='font-mono text-sm font-semibold tabular-nums'>{val}</div>
-                </div>
-              ))}
-            </div>
-          </DataDialogContent>
-        </Dialog>
-      </div>
-    </div>
-  );
-}

@@ -1,0 +1,421 @@
+syntax = "proto3";
+package sellerops.research.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "seller-ops/contracts/sellerops/research/v1;researchv1";
+
+service ResearchService {
+  rpc EnsureResearch(EnsureResearchRequest) returns (EnsureResearchResponse);
+  rpc ListResearch(ListResearchRequest) returns (ListResearchResponse);
+  rpc GetResearch(GetResearchRequest) returns (GetResearchResponse);
+  rpc SearchKeywords(SearchKeywordsRequest) returns (SearchKeywordsResponse);
+  rpc SetCompetitor(SetCompetitorRequest) returns (SetCompetitorResponse);
+  rpc RemoveCompetitor(RemoveCompetitorRequest) returns (RemoveCompetitorResponse);
+  rpc AttachKeyword(AttachKeywordRequest) returns (AttachKeywordResponse);
+  rpc RemoveKeyword(RemoveKeywordRequest) returns (RemoveKeywordResponse);
+  rpc SetKeywordVisibility(SetKeywordVisibilityRequest) returns (SetKeywordVisibilityResponse);
+  rpc ReorderKeywords(ReorderKeywordsRequest) returns (ReorderKeywordsResponse);
+  rpc SaveConclusion(SaveConclusionRequest) returns (SaveConclusionResponse);
+  rpc ListLogs(ListLogsRequest) returns (ListLogsResponse);
+  rpc GetImportPreview(GetImportPreviewRequest) returns (GetImportPreviewResponse);
+  rpc ResolveImportConflicts(ResolveImportConflictsRequest) returns (ResolveImportConflictsResponse);
+  rpc CommitImport(CommitImportRequest) returns (CommitImportResponse);
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_PENDING = 1;
+  STATUS_IN_PROGRESS = 2;
+  STATUS_APPROVED = 3;
+  STATUS_REJECTED = 4;
+}
+
+enum Trend {
+  TREND_UNSPECIFIED = 0;
+  TREND_UNKNOWN = 1;
+  TREND_UPTREND = 2;
+  TREND_STABLE = 3;
+  TREND_DOWNTREND = 4;
+}
+
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_BENCHMARK = 1;
+  ROLE_DIRECT = 2;
+  ROLE_BUDGET = 3;
+  ROLE_OTHER = 4;
+  ROLE_SIBLING = 5;
+}
+
+enum ConflictChoice {
+  CONFLICT_CHOICE_UNSPECIFIED = 0;
+  CONFLICT_CHOICE_KEEP_EXISTING = 1;
+  CONFLICT_CHOICE_USE_INCOMING = 2;
+}
+
+message RecordKey {
+  string marketplace = 1;
+  uint64 research_id = 2;
+}
+
+message Window {
+  int32 months = 1;
+  optional string end_month = 2;
+}
+
+message MutationMeta {
+  RecordKey key = 1;
+  uint64 expected_version = 2;
+  string operation_id = 3;
+}
+
+message EnsureResearchRequest {
+  string marketplace = 1;
+  string asin = 2;
+}
+
+message EnsureResearchResponse {
+  Record record = 1;
+}
+
+message Record {
+  uint64 id = 1;
+  string marketplace = 2;
+  string target_asin = 3;
+  Status status = 4;
+  string note_trend = 5;
+  string note_diff = 6;
+  string note_summary = 7;
+  uint64 version = 8;
+  google.protobuf.Timestamp updated_at = 9;
+  optional google.protobuf.Timestamp last_concluded_at = 10;
+}
+
+message Product {
+  string asin = 1;
+  optional string parent_asin = 2;
+  optional string title = 3;
+  string currency = 4;
+  optional int64 price_minor = 5;
+  optional google.protobuf.Timestamp price_as_of = 6;
+  optional string fulfillment = 7;
+  optional string launch_date = 8;
+  optional int32 rating_hundredths = 9;
+  optional int64 review_count = 10;
+}
+
+message MonthlyPoint {
+  string month = 1;
+  optional int64 sales = 2;
+  optional int64 revenue_minor = 3;
+  optional int64 avg_price_minor = 4;
+  optional int64 bsr_rank = 5;
+  optional string bsr_category = 6;
+  bool avg_price_derived = 7;
+  bool incomplete = 8;
+  optional google.protobuf.Timestamp imported_at = 9;
+  optional google.protobuf.Timestamp source_as_of = 10;
+  string source = 11;
+}
+
+message Stats {
+  optional int64 avg_monthly_sales = 1;
+  int32 valid_sales_months = 2;
+  optional int32 yoy_bp = 3;
+  optional int64 peak_valley_ratio_bp = 4;
+  Trend trend = 5;
+  repeated string warnings = 6;
+}
+
+message Upstream {
+  bool matched = 1;
+  optional string manual_status = 2;
+  optional int32 profit_margin_bp = 3;
+  optional int64 unit_profit_minor = 4;
+  optional google.protobuf.Timestamp calculated_at = 5;
+}
+
+message Keyword {
+  uint64 id = 1;
+  string text = 2;
+  optional int64 latest_search_volume = 3;
+  optional string latest_month = 4;
+}
+
+message KeywordPoint {
+  string month = 1;
+  optional int64 search_volume = 2;
+  optional int64 purchase_volume = 3;
+  optional int32 purchase_rate_bp = 4;
+  optional int64 aba_rank = 5;
+  optional google.protobuf.Timestamp imported_at = 6;
+  optional google.protobuf.Timestamp source_as_of = 7;
+  string source = 8;
+}
+
+message KeywordLink {
+  Keyword keyword = 1;
+  int32 rank_order = 2;
+  optional int32 traffic_share_bp = 3;
+  optional string traffic_as_of = 4;
+  bool visible = 5;
+  repeated KeywordPoint points = 6;
+}
+
+message Competitor {
+  Product product = 1;
+  Role role = 2;
+  bool selected = 3;
+  int32 sort_order = 4;
+  Stats stats = 5;
+  repeated MonthlyPoint points = 6;
+}
+
+message Comparison {
+  optional int64 competitor_avg_price_minor = 1;
+  int32 effective_price_count = 2;
+  optional int32 price_gap_bp = 3;
+  repeated string warnings = 4;
+}
+
+message ListResearchRequest {
+  string marketplace = 1;
+  Window window = 2;
+  string keyword = 3;
+  repeated Status statuses = 4;
+  optional string manual_status = 5;
+  bool high_margin_only = 6;
+  optional int32 min_profit_margin_bp = 7;
+  bool uptrend_only = 8;
+  string sort_by = 9;
+  bool descending = 10;
+  int32 page = 11;
+  int32 page_size = 12;
+}
+
+message ListItem {
+  Record record = 1;
+  Product product = 2;
+  Upstream upstream = 3;
+  Stats stats = 4;
+  repeated MonthlyPoint sparkline = 5;
+  optional Keyword first_keyword = 6;
+  int32 competitor_count = 7;
+  Comparison comparison = 8;
+}
+
+message Kpis {
+  int64 research_count = 1;
+  int64 approved_count = 2;
+  optional int64 avg_monthly_sales = 3;
+  int64 valid_product_count = 4;
+  int64 competitor_link_count = 5;
+}
+
+message ListResearchResponse {
+  repeated ListItem items = 1;
+  int64 total = 2;
+  Kpis kpis = 3;
+  string end_month = 4;
+  int32 page = 5;
+  int32 page_size = 6;
+  google.protobuf.Timestamp calculated_at = 7;
+}
+
+message GetResearchRequest {
+  RecordKey key = 1;
+  Window window = 2;
+}
+
+message GetResearchResponse {
+  Detail detail = 1;
+}
+
+message Detail {
+  Record record = 1;
+  Product product = 2;
+  Upstream upstream = 3;
+  Stats stats_12m = 4;
+  Stats stats_24m = 5;
+  string end_month = 6;
+  repeated MonthlyPoint points = 7;
+  repeated KeywordLink keywords = 8;
+  repeated Competitor competitors = 9;
+  Comparison comparison = 10;
+  repeated AuditLog recent_logs = 11;
+  repeated string warnings = 12;
+}
+
+message MutationResult {
+  uint64 version = 1;
+  google.protobuf.Timestamp updated_at = 2;
+}
+
+message SetCompetitorRequest {
+  MutationMeta meta = 1;
+  string asin = 2;
+  Role role = 3;
+  optional bool selected = 4;
+  optional int32 sort_order = 5;
+}
+
+message SetCompetitorResponse {
+  MutationResult result = 1;
+}
+
+message RemoveCompetitorRequest {
+  MutationMeta meta = 1;
+  string asin = 2;
+}
+
+message RemoveCompetitorResponse {
+  MutationResult result = 1;
+}
+
+message AttachKeywordRequest {
+  MutationMeta meta = 1;
+  uint64 keyword_id = 2;
+  optional int32 traffic_share_bp = 3;
+  optional string traffic_as_of = 4;
+  optional string keyword_text = 5;
+}
+
+message AttachKeywordResponse {
+  MutationResult result = 1;
+}
+
+message RemoveKeywordRequest {
+  MutationMeta meta = 1;
+  uint64 keyword_id = 2;
+}
+
+message RemoveKeywordResponse {
+  MutationResult result = 1;
+}
+
+message SetKeywordVisibilityRequest {
+  MutationMeta meta = 1;
+  uint64 keyword_id = 2;
+  optional bool visible = 3;
+}
+
+message SetKeywordVisibilityResponse {
+  MutationResult result = 1;
+}
+
+message ReorderKeywordsRequest {
+  MutationMeta meta = 1;
+  repeated uint64 keyword_ids = 2;
+}
+
+message ReorderKeywordsResponse {
+  MutationResult result = 1;
+}
+
+message SaveConclusionRequest {
+  MutationMeta meta = 1;
+  Status status = 2;
+  string note_trend = 3;
+  string note_diff = 4;
+  string note_summary = 5;
+}
+
+message SaveConclusionResponse {
+  MutationResult result = 1;
+}
+
+message SearchKeywordsRequest {
+  string marketplace = 1;
+  string query = 2;
+  int32 page_size = 3;
+  optional string cursor = 4;
+}
+
+message SearchKeywordsResponse {
+  repeated Keyword items = 1;
+  optional string next_cursor = 2;
+}
+
+message AuditLog {
+  uint64 id = 1;
+  string command_type = 2;
+  string actor_display_name = 3;
+  string before_json = 4;
+  string after_json = 5;
+  uint64 result_version = 6;
+  google.protobuf.Timestamp created_at = 7;
+}
+
+message ListLogsRequest {
+  RecordKey key = 1;
+  optional string cursor = 2;
+  int32 page_size = 3;
+}
+
+message ListLogsResponse {
+  repeated AuditLog items = 1;
+  optional string next_cursor = 2;
+}
+
+message GetImportPreviewRequest {
+  string marketplace = 1;
+  uint64 batch_id = 2;
+  int32 page = 3;
+  int32 page_size = 4;
+}
+
+message GetImportPreviewResponse {
+  ImportPreview preview = 1;
+}
+
+message ImportRow {
+  int32 row_number = 1;
+  string entity_key = 2;
+  string action = 3;
+  string normalized_json = 4;
+  repeated string issues = 5;
+  optional string resolution = 6;
+}
+
+message ImportPreview {
+  uint64 batch_id = 1;
+  string status = 2;
+  int32 row_count = 3;
+  int32 error_count = 4;
+  int32 conflict_count = 5;
+  repeated ImportRow rows = 6;
+  google.protobuf.Timestamp expires_at = 7;
+  string summary_json = 8;
+}
+
+message ConflictResolution {
+  int32 row_number = 1;
+  ConflictChoice choice = 2;
+}
+
+message ResolveImportConflictsRequest {
+  string marketplace = 1;
+  uint64 batch_id = 2;
+  string preview_token = 3;
+  repeated ConflictResolution resolutions = 4;
+}
+
+message ResolveImportConflictsResponse {
+  ImportPreview preview = 1;
+}
+
+message CommitImportRequest {
+  string marketplace = 1;
+  uint64 batch_id = 2;
+  string preview_token = 3;
+}
+
+message CommitImportResponse {
+  uint64 batch_id = 1;
+  string status = 2;
+  int32 inserted = 3;
+  int32 updated = 4;
+  int32 unchanged = 5;
+  google.protobuf.Timestamp committed_at = 6;
+}
