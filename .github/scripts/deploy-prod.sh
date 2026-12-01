@@ -296,7 +296,7 @@ prune_old_releases() {
 
 compose "$release" config --quiet
 compose "$release" pull web api backend backend-migrate
-compose "$release" pull --policy missing proxy casdoor db ecom-redis screening-db-init screening-storage-init
+compose "$release" pull --policy missing proxy casdoor db ecom-redis screening-storage-init
 
 if compose "$release" up -d --no-build --pull never --remove-orphans && wait_healthy "$release"; then
   rm -f "$STATE_DIR/current.next"
