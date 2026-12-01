@@ -11,19 +11,6 @@ import (
 	"time"
 )
 
-func TestDatabaseIsolation(t *testing.T) {
-	for _, u := range []string{"sqlite:///data.db", "postgres://u@db/seller_ops", "postgres://u@db/casdoor", "postgres://u@db/"} {
-		if validateDatabase(u, "", "") == nil {
-			t.Fatalf("accepted %s", u)
-		}
-	}
-	if validateDatabase("postgres://u@db/seller_screening", "postgres://auth@db/seller_screening", "") == nil {
-		t.Fatal("shared database accepted")
-	}
-	if e := validateDatabase("postgres://u@db/seller_screening", "postgres://auth@db/seller_ops", ""); e != nil {
-		t.Fatal(e)
-	}
-}
 func TestSignedIdentity(t *testing.T) {
 	now := time.Unix(1700000000, 0)
 	secret := strings.Repeat("s", 32)

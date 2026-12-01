@@ -4,7 +4,7 @@
 
 - apps/web 是 Next.js 前端，提供简体中文仪表盘和同域业务 API 代理。
 - apps/auth 是 Go 认证服务，负责 Casdoor OIDC、会话、工作区、成员和邀请。apps/auth/casdoor 保存部署配置。
-- apps/backend 是统一 Go 业务进程；internal/ecom 负责五个电商模块，internal/screening 负责初筛。两个后台任务循环在同一进程运行，共用一个监听端口，初筛使用独立 MySQL 业务库和 GORM 仓储；认证服务仍使用 PostgreSQL。
+- apps/backend 是统一 Go 业务进程；internal/ecom 负责五个电商模块，internal/screening 负责初筛。两个后台任务循环在同一进程运行，共用一个监听端口，初筛使用独立 MySQL 业务库和 GORM 仓储；认证服务（apps/auth 与 Casdoor）也已统一使用独立 MySQL 数据库（`seller_ops` 与 `casdoor`），与业务库保持隔离。
 - README.md 是使用入口，docs/deployment.md 是部署说明。根目录 compose.yaml 启动整套服务。
 
 修改业务 API 时，同时检查 apps/web 的客户端调用、代理和服务端契约。浏览器通过已验证的会话访问业务 API，工作区和账号标识由服务端校验。生产凭据使用环境配置，测试使用独立的数据源。
@@ -12,7 +12,7 @@
 ## 开发与检查
 
 - Web 依赖在 apps/web 安装，安装命令为 bun install --frozen-lockfile。根目录的 npm run dev、npm run build、npm run typecheck 和 npm run lint 代理到 Web。
-- Go 测试在 apps/auth 执行 go test ./...。数据库集成测试使用独立的 TEST_DATABASE_URL。
+- Go 测试在 apps/auth 执行 go test ./...。数据库集成测试使用独立的 MySQL TEST_DATABASE_URL。
 - 业务测试在 apps/backend 执行 go test -race ./... 和 go vet ./...。电商集成测试使用隔离的 ECOM_TEST_REDIS_URL（数据库15），初筛集成测试使用 MYSQL_TEST_DSN 和 MYSQL_TEST_DATABASE（新建空库，名称以 _test 结尾）；多个测试包共用测试库时使用 go test -p 1 避免并发迁移。
 - 新增业务后端使用 Go，保持用户管理与业务数据库隔离。不要引入 Python 运行时或代理回旧服务。
 - Compose 本地测试覆盖文件位于 apps/auth/casdoor/compose.local.yaml，启动命令见 README.md。
@@ -41,7 +41,7 @@
 - proto/ 定义业务和用户管理元数据契约；proto/gen/go 是独立共享模块，apps/web/src/gen 为 TS 生成物，均禁止手改。
 - 修改契约后运行 npm run proto:gen、npm run proto:check、npm run proto:breaking，工具版本由脚本和 Web 锁文件固定。
 - 浏览器仍使用既有 HTTP/JSON；Next.js 验证会话后调用内部 RPC，禁止信任客户端传入的公司或角色。
-- 初筛沿用 GORM MySQL 仓储，认证沿用 PostgreSQL；不因协议迁移修改费用公式或恢复工作区切换/字段映射 UI。
+- 初筛沿用 GORM MySQL 仓储，认证使用 MySQL（独立库 `seller_ops` / `casdoor`）；不因协议迁移修改费用公式或恢复工作区切换/字段映射 UI。
 - Web 侧已移除全部六个 *_TRANSPORT 过渡开关与旧元数据 HTTP 转发分支，所有业务与用户管理元数据接口唯一经由 Connect RPC 调用，失败不得静默回退；仅保留 4 个初筛文件流与登录/注册 Cookie HTTP 端点；演进与回滚见 docs/proto-connect-cutover-plan.md。
 
 - 新增普通业务或用户管理元数据 API 必须先定义具名 Proto 方法，禁止增加无契约业务入口或通用任意路径/JSON 转发 RPC。HTTP/Connect 共用纯 Go 用例；文件流、登录/注册 Cookie 流程除外。

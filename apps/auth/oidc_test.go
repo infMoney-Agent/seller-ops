@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -15,7 +16,6 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"golang.org/x/oauth2"
 	"seller-ops/contracts/sellerops/auth/v1/authv1connect"
@@ -23,7 +23,7 @@ import (
 	"seller-ops/server/internal/httpresponse"
 )
 
-func verifyOIDCFlow(t *testing.T, db *pgxpool.Pool) {
+func verifyOIDCFlow(t *testing.T, db *sql.DB) {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -154,14 +154,18 @@ func verifyOIDCFlow(t *testing.T, db *pgxpool.Pool) {
 	}
 	// Shared clients must bind organization, audience and existing company together.
 	orgA, orgB := "company_a_"+auth.NewToken()[:8], "company_b_"+auth.NewToken()[:8]
-	var companyA int64
-	if err := db.QueryRow(t.Context(), "INSERT INTO tenants(name,casdoor_org) VALUES('Shared A',$1) RETURNING id", orgA).Scan(&companyA); err != nil {
+	res, err := db.ExecContext(t.Context(), "INSERT INTO tenants(name,casdoor_org) VALUES('Shared A',?)", orgA)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(t.Context(), "INSERT INTO tenants(name,casdoor_org) VALUES('Shared B',$1)", orgB); err != nil {
+	companyA, err := res.LastInsertId()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(t.Context(), "INSERT INTO memberships(tenant_id,user_id,role) SELECT $1,id,'owner' FROM users WHERE issuer=$2 AND subject=$3", companyA, issuer, subject); err != nil {
+	if _, err := db.ExecContext(t.Context(), "INSERT INTO tenants(name,casdoor_org) VALUES('Shared B',?)", orgB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(t.Context(), "INSERT INTO memberships(tenant_id,user_id,role) SELECT ?,id,'owner' FROM users WHERE issuer=? AND subject=?", companyA, issuer, subject); err != nil {
 		t.Fatal(err)
 	}
 	s.auth.EnableOrganizations(orgA, func(c string) *oidc.IDTokenVerifier {
@@ -267,7 +271,7 @@ func verifyOIDCFlow(t *testing.T, db *pgxpool.Pool) {
 				t.Fatal("Browser must only hold opaque flow handle")
 			}
 			var raw []byte
-			if err := db.QueryRow(t.Context(), "SELECT payload FROM auth_login_flows WHERE token_hash=$1", auth.HashToken(strings.TrimPrefix(cookie.Value, "short_"))).Scan(&raw); err != nil {
+			if err := db.QueryRowContext(t.Context(), "SELECT payload FROM auth_login_flows WHERE token_hash=?", auth.HashToken(strings.TrimPrefix(cookie.Value, "short_"))).Scan(&raw); err != nil {
 				t.Fatal(err)
 			}
 			var flow struct {
@@ -339,7 +343,7 @@ func verifyOIDCFlow(t *testing.T, db *pgxpool.Pool) {
 				if result.Header().Get("Location") != "/login" {
 					t.Fatal("Failure must return to clean login URL")
 				}
-				if err := db.QueryRow(t.Context(), "SELECT payload FROM auth_login_flows WHERE token_hash=$1", auth.HashToken(strings.TrimPrefix(cookie.Value, "short_"))).Scan(&raw); err != nil || strings.Contains(string(raw), password) {
+				if err := db.QueryRowContext(t.Context(), "SELECT payload FROM auth_login_flows WHERE token_hash=?", auth.HashToken(strings.TrimPrefix(cookie.Value, "short_"))).Scan(&raw); err != nil || strings.Contains(string(raw), password) {
 					t.Fatal("Password persisted in login flow")
 				}
 			}

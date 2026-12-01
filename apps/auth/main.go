@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	_ "embed"
 	"log"
 	"net"
@@ -12,7 +13,6 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/oauth2"
 
 	"seller-ops/server/internal/auth"
@@ -23,7 +23,7 @@ import (
 var schema string
 
 type server struct {
-	db                     *pgxpool.Pool
+	db                     *sql.DB
 	origins                []string
 	auth                   *auth.Service
 	allowUnverifiedInvites bool
@@ -32,25 +32,16 @@ type server struct {
 func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, required("DATABASE_URL"))
+	db, err := openDB(ctx, required("DATABASE_URL"))
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec(ctx, schema); err != nil {
+	if err := execSchema(ctx, db, schema); err != nil {
 		log.Fatal(err)
 	}
 	if len(os.Args) == 4 && os.Args[1] == "create-workspace" {
-		var id int64
-		err := db.QueryRow(ctx, `WITH owner_account AS (
-     SELECT min(id) AS id FROM users WHERE email_verified AND lower(email)=lower($2)
-     HAVING count(*)=1
-   ), workspace AS (
-     INSERT INTO tenants(name) SELECT $1 FROM owner_account RETURNING id
-   )
-   INSERT INTO memberships(tenant_id,user_id,role)
-   SELECT workspace.id,owner_account.id,'owner' FROM workspace CROSS JOIN owner_account
-   RETURNING tenant_id`, os.Args[2], os.Args[3]).Scan(&id)
+		id, err := createWorkspaceCLI(ctx, db, os.Args[2], os.Args[3])
 		if err != nil {
 			log.Fatal("workspace creation failed (owner must have logged in with a unique verified email): ", err)
 		}
@@ -159,4 +150,35 @@ func required(name string) string {
 		log.Fatal("missing ", name)
 	}
 	return value
+}
+
+func createWorkspaceCLI(ctx context.Context, db *sql.DB, name, email string) (int64, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var count int64
+	var ownerID int64
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*), COALESCE(MIN(id), 0) FROM users WHERE email_verified=TRUE AND LOWER(email)=LOWER(?)", email).Scan(&count, &ownerID); err != nil {
+		return 0, err
+	}
+	if count != 1 || ownerID == 0 {
+		return 0, sql.ErrNoRows
+	}
+	res, err := tx.ExecContext(ctx, "INSERT INTO tenants(name) VALUES(?)", name)
+	if err != nil {
+		return 0, err
+	}
+	tenantID, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO memberships(tenant_id,user_id,role) VALUES(?,?,'owner')", tenantID, ownerID); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return tenantID, nil
 }

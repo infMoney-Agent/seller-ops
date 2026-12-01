@@ -32,6 +32,8 @@ type identity struct {
 	RequestKey, RequestHash string
 }
 type identityKey struct{}
+type Config struct{ Secret, Storage string }
+
 type service struct {
 	gormStore *gormrepo.Store
 	cfg       Config
