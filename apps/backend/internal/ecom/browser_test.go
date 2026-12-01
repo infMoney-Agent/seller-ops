@@ -96,6 +96,7 @@ func TestBrowserScreening(t *testing.T) {
 		chromedp.Evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='上传并预览').click()`, nil),
 		chromedp.Evaluate("window.__multiStep=2", nil),
 		chromedp.Poll(`(async()=>{const v=await(await fetch('/api/ecom/screening/imports')).json();return v.items.filter(i=>i.file_name.includes('Product-Multi-')&&i.state==='preview').length===2})()`, nil),
+		chromedp.Poll(`[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='确认本次全部文件'&&!b.disabled)`, nil),
 		chromedp.Evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='确认本次全部文件').click()`, nil),
 		chromedp.Evaluate("window.__multiStep=3", nil),
 		chromedp.Poll(`(async()=>{const v=await(await fetch('/api/ecom/screening/products?q=MULTI&show_merged=true')).json();return v.total===2})()`, nil),
@@ -183,13 +184,13 @@ func TestBrowserScreening(t *testing.T) {
 	); e != nil {
 		t.Fatalf("ASIN family expansion failed: %v", e)
 	}
-	if e := chromedp.Run(ctx, chromedp.Evaluate(`(()=>{const rep=[...document.querySelectorAll('tbody>tr')].find(r=>r.innerText.includes('BROWSER001'));const child=document.querySelector('tr[data-family]');if(!document.querySelector('[data-screening-table]').innerText.includes('商品标题')||!document.querySelector('[data-screening-table]').innerText.includes('商品信息'))throw Error('new table headers missing');if(!child?.innerText.includes('22.86 × 7.62 × 17.78 cm')||!child.innerText.includes('154.22g')||!child.innerText.includes('Fixture Seller'))throw Error('measurements or seller absent in peer row');if(!child||child.parentElement!==rep.parentElement||child.cells.length!==rep.cells.length||child.querySelector('table')||!child.querySelector('img')&&rep.querySelector('img')||!child.innerText.includes('查看详细数据')||!child.innerText.includes('测算'))throw Error('Family members must use full peer product rows')})()`, nil)); e != nil {
+	if e := chromedp.Run(ctx, chromedp.Evaluate(`(()=>{const rep=[...document.querySelectorAll('tbody>tr')].find(r=>r.innerText.includes('BROWSER001'));const child=document.querySelector('tr[data-family]');if(!document.querySelector('[data-screening-table]').innerText.includes('商品标题')||!document.querySelector('[data-screening-table]').innerText.includes('商品信息'))throw Error('new table headers missing');if(!child?.innerText.includes('22.86×7.62×17.78 cm')||!child.innerText.includes('154.22g')||!child.innerText.includes('Fixture Seller'))throw Error('measurements or seller absent in peer row');if(!child||child.parentElement!==rep.parentElement||child.cells.length!==rep.cells.length||child.querySelector('table')||!child.querySelector('img')&&rep.querySelector('img')||!child.innerText.includes('查看详细数据')||!child.innerText.includes('测算'))throw Error('Family members must use full peer product rows')})()`, nil)); e != nil {
 		t.Fatal(e)
 	}
 	// The compact information column keeps full measurements in its details dialog.
 	if e := chromedp.Run(ctx,
 		chromedp.Evaluate(`[...document.querySelector('tr[data-family]').querySelectorAll('button')].find(b=>b.textContent.trim()==='详情').click()`, nil),
-		chromedp.Poll(`(()=>{const d=document.querySelector('[data-slot="dialog-content"][data-open]');return !!d&&d.innerText.includes('22.86 × 7.62 × 17.78 cm')&&d.innerText.includes('154.22 g')&&d.innerText.includes('181.44 g')})()`, nil),
+		chromedp.Poll(`(()=>{const d=document.querySelector('[data-slot="dialog-content"][data-open]');return !!d&&d.innerText.includes('22.86×7.62×17.78 cm')&&d.innerText.includes('154.22 g')&&d.innerText.includes('181.44 g')})()`, nil),
 		chromedp.KeyEvent("\u001b"),
 		chromedp.Poll(`document.querySelectorAll('[data-slot="dialog-content"]').length===0`, nil),
 	); e != nil {
