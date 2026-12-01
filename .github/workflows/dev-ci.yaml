@@ -180,7 +180,8 @@ jobs:
         with:
           go-version-file: apps/backend/go.mod
           cache-dependency-path: apps/backend/go.sum
-      - run: go test -race -count=1 -v ./...
+      # Integration packages share this job-local schema; serialize their migrations.
+      - run: go test -race -count=1 -p 1 -v ./...
         env:
           ECOM_TEST_REDIS_URL: redis://127.0.0.1:6379/15
       - run: go vet ./...
