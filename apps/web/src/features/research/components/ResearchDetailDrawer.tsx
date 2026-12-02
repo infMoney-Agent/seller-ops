@@ -4,6 +4,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icons } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { listLogs, useKeywordSearch, useResearchDetail, useResearchMutations } from '../queries';
+import { ResearchCostPlanSection } from './ResearchCostPlanSection';
+import { ResearchReviewSection } from './ResearchReviewSection';
 import {
   COMMAND_LABELS,
   ROLE_LABELS,
@@ -2080,6 +2082,57 @@ export default function ResearchDetailDrawer({
                   </table>
                 </div>
               </section>
+
+              {/* Section 4.2: Competitor Review Analysis (Pain Points & Delight Points) */}
+              <ResearchReviewSection
+                marketplace={marketplace}
+                researchId={detail.record.id}
+                recordVersion={detail.record.version}
+                insights={detail.reviewInsights || []}
+                competitorOptions={[
+                  {
+                    asin: detail.product.asin,
+                    label: `${detail.product.asin}（目标商品）`
+                  },
+                  ...detail.competitors.map((c) => ({
+                    asin: c.product.asin,
+                    label: `${c.product.asin}（${ROLE_LABELS[c.role] || c.role}）`
+                  }))
+                ]}
+                onSaveInsight={(params) => mutations.saveReviewInsight.mutateAsync(params)}
+                onDeleteInsight={(params) => mutations.deleteReviewInsight.mutateAsync(params)}
+                isSaving={mutations.saveReviewInsight.isPending}
+                isDeleting={mutations.deleteReviewInsight.isPending}
+                onConflict={(err) =>
+                  setConflictBanner({
+                    message: err.message,
+                    currentVersion: err.currentVersion
+                  })
+                }
+              />
+
+              {/* Section 4.5: Detailed Profit, Packaging & First-Leg Cost Calculator */}
+              <ResearchCostPlanSection
+                marketplace={marketplace}
+                researchId={detail.record.id}
+                recordVersion={detail.record.version}
+                defaultSellPriceUsd={
+                  detail.product.priceMinor ? Number(detail.product.priceMinor) / 100 : undefined
+                }
+                plans={detail.costPlans || []}
+                onSavePlan={(params) => mutations.saveCostPlan.mutateAsync(params)}
+                onDeletePlan={(params) => mutations.deleteCostPlan.mutateAsync(params)}
+                onSetActivePlan={(params) => mutations.setActiveCostPlan.mutateAsync(params)}
+                isSaving={mutations.saveCostPlan.isPending}
+                isDeleting={mutations.deleteCostPlan.isPending}
+                isSettingActive={mutations.setActiveCostPlan.isPending}
+                onConflict={(err) =>
+                  setConflictBanner({
+                    message: err.message,
+                    currentVersion: err.currentVersion
+                  })
+                }
+              />
 
               {/* Section 5: Manual Conclusion (Optimistic Lock) */}
               <section className='space-y-3 rounded-lg border p-4'>

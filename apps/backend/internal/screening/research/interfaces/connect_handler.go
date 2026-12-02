@@ -392,6 +392,7 @@ func (h *ConnectHandler) ListResearch(ctx context.Context, req *connect.Request[
 			FirstKeyword:    firstKW,
 			CompetitorCount: it.CompetitorCount,
 			Comparison:      toProtoComparison(it.Comparison),
+			ActiveCostPlan:  toProtoCostPlanSummary(it.ActiveCostPlan),
 		}
 	}
 	return connect.NewResponse(&researchv1.ListResearchResponse{
@@ -485,20 +486,30 @@ func (h *ConnectHandler) GetResearch(ctx context.Context, req *connect.Request[r
 	for i, l := range d.RecentLogs {
 		logs[i] = toProtoAuditLog(l)
 	}
+	costPlans := make([]*researchv1.CostPlan, len(d.CostPlans))
+	for i, cp := range d.CostPlans {
+		costPlans[i] = toProtoCostPlan(cp)
+	}
+	reviewInsights := make([]*researchv1.ReviewInsight, len(d.ReviewInsights))
+	for i, ri := range d.ReviewInsights {
+		reviewInsights[i] = toProtoReviewInsight(ri)
+	}
 	return connect.NewResponse(&researchv1.GetResearchResponse{
 		Detail: &researchv1.Detail{
-			Record:      toProtoRecord(d.Record),
-			Product:     toProtoProduct(d.Product),
-			Upstream:    toProtoUpstream(d.Upstream),
-			Stats_12M:   toProtoStats(d.Stats12m),
-			Stats_24M:   toProtoStats(d.Stats24m),
-			EndMonth:    d.EndMonth,
-			Points:      pts,
-			Keywords:    kws,
-			Competitors: comps,
-			Comparison:  toProtoComparison(d.Comparison),
-			RecentLogs:  logs,
-			Warnings:    d.Warnings,
+			Record:         toProtoRecord(d.Record),
+			Product:        toProtoProduct(d.Product),
+			Upstream:       toProtoUpstream(d.Upstream),
+			Stats_12M:      toProtoStats(d.Stats12m),
+			Stats_24M:      toProtoStats(d.Stats24m),
+			EndMonth:       d.EndMonth,
+			Points:         pts,
+			Keywords:       kws,
+			Competitors:    comps,
+			Comparison:     toProtoComparison(d.Comparison),
+			RecentLogs:     logs,
+			Warnings:       d.Warnings,
+			CostPlans:      costPlans,
+			ReviewInsights: reviewInsights,
 		},
 	}), nil
 }
