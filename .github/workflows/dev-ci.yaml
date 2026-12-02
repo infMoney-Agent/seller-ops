@@ -212,6 +212,8 @@ jobs:
         with:
           go-version-file: apps/backend/go.mod
           cache-dependency-path: apps/backend/go.sum
+      - name: Check DDD layer boundaries and Chinese func comments
+        run: go test -count=1 -v ./internal/screening -run '^(TestDDDLayerBoundaries|TestFuncChineseDocComments)$'
       # Integration packages share this job-local schema; serialize their migrations.
       - run: go test -race -count=1 -p 1 -v ./...
         env:

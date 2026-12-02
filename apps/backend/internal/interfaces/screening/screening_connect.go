@@ -93,6 +93,8 @@ func (s *service) prepareScreeningMutation(ctx context.Context, method, canonica
 	a.RequestHash = buildIdempotencyHash(method, canonicalPath, raw, b)
 	return a, b, nil
 }
+
+// screeningRPCResponse 将领域结果封装并投影为 Connect RPC 协议响应。
 func screeningRPCResponse[T any, PT interface {
 	*T
 	proto.Message

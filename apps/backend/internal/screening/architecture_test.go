@@ -1,12 +1,15 @@
 package screening
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode"
 )
 
 // TestDDDLayerBoundaries enforces strict dependency direction across the unified
@@ -139,6 +142,63 @@ func TestDDDLayerBoundaries(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+func containsChinese(s string) bool {
+	for _, r := range s {
+		if unicode.Is(unicode.Han, r) {
+			return true
+		}
+	}
+	return false
+}
+
+// TestFuncChineseDocComments 校验 DDD 四层及初筛组合根下所有非测试 Go 函数均包含中文文档注释。
+func TestFuncChineseDocComments(t *testing.T) {
+	internalRoot := filepath.Join("..")
+	dirs := []string{
+		"domain",
+		"application",
+		"infrastructure",
+		"interfaces",
+		"screening",
+	}
+
+	fset := token.NewFileSet()
+	for _, relDir := range dirs {
+		root := filepath.Join(internalRoot, relDir)
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				return nil
+			}
+			name := d.Name()
+			if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || strings.HasSuffix(name, ".pb.go") {
+				return nil
+			}
+			file, perr := parser.ParseFile(fset, path, nil, parser.ParseComments)
+			if perr != nil {
+				t.Errorf("parse %s: %v", path, perr)
+				return nil
+			}
+			for _, decl := range file.Decls {
+				fn, ok := decl.(*ast.FuncDecl)
+				if !ok {
+					continue
+				}
+				if fn.Doc == nil || !containsChinese(fn.Doc.Text()) {
+					pos := fset.Position(fn.Pos())
+					t.Errorf("missing Chinese doc comment on func %s (%s:%d)", fn.Name.Name, pos.Filename, pos.Line)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walk %s: %v", root, err)
 		}
 	}
 }
