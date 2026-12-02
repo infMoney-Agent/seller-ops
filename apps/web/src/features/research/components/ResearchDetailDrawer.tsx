@@ -1,7 +1,11 @@
 'use client';
 
+/* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- Named scroll regions require keyboard scrolling. */
+
 import {
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useId,
   useMemo,
   useRef,
@@ -19,6 +23,7 @@ import {
   ROLE_LABELS,
   ResearchApiError,
   STATUS_LABELS,
+  UPSTREAM_STATUS_LABELS,
   TREND_LABELS,
   WARNING_LABELS,
   formatBpPercent,
@@ -88,38 +93,6 @@ function buildMonthSlots(endMonth: string, count: number): string[] {
   return out;
 }
 
-function buildSegmentedPath(
-  slots: string[],
-  valueOf: (month: string) => number | null,
-  width: number,
-  height: number,
-  padX: number,
-  padY: number,
-  maxVal: number
-): string[] {
-  if (slots.length === 0 || maxVal <= 0) return [];
-  const innerW = width - padX * 2;
-  const innerH = height - padY * 2;
-  const step = slots.length > 1 ? innerW / (slots.length - 1) : 0;
-  const paths: string[] = [];
-  let current = '';
-  slots.forEach((m, idx) => {
-    const val = valueOf(m);
-    if (val === null) {
-      if (current) {
-        paths.push(current);
-        current = '';
-      }
-      return;
-    }
-    const x = padX + idx * step;
-    const y = padY + innerH - (val / maxVal) * innerH;
-    current += current ? ` L ${x.toFixed(1)} ${y.toFixed(1)}` : `M ${x.toFixed(1)} ${y.toFixed(1)}`;
-  });
-  if (current) paths.push(current);
-  return paths;
-}
-
 function SalesPriceChart({
   targetAsin,
   points,
@@ -153,8 +126,11 @@ function SalesPriceChart({
   const [selectedMonth, setSelectedMonth] = useState<string>('');
   const [tableOpen, setTableOpen] = useState(false);
   const [secondaryMetric, setSecondaryMetric] = useState<'price' | 'revenue'>('price');
-  const secondaryValue = (point?: MonthlyPoint) =>
-    secondaryMetric === 'revenue' ? point?.revenueMinor : point?.avgPriceMinor;
+  const secondaryValue = useCallback(
+    (point?: MonthlyPoint) =>
+      secondaryMetric === 'revenue' ? point?.revenueMinor : point?.avgPriceMinor,
+    [secondaryMetric]
+  );
 
   const siblingMaps = useMemo(
     () =>
@@ -211,7 +187,7 @@ function SalesPriceChart({
       minPrice: secondaryMetric === 'revenue' ? 0 : Math.max(0, min - pad),
       maxPrice: max + pad
     };
-  }, [slots, byMonth, secondaryMetric]);
+  }, [slots, byMonth, secondaryMetric, secondaryValue]);
 
   // Summary metrics for the 4 demo cards
   const summaryCards = useMemo(() => {
@@ -246,13 +222,18 @@ function SalesPriceChart({
   const slotW = slots.length > 0 ? innerW / slots.length : innerW;
   const barW = Math.max(4, Math.min(24, Math.round(slotW * 0.56)));
 
-  const xCenter = (idx: number) => padLeft + idx * slotW + slotW / 2;
-  const ySales = (v: number) =>
-    maxSales > 0 ? padTop + innerH - (v / maxSales) * innerH : padTop + innerH;
-  const yPrice = (v: number) =>
-    maxPrice > minPrice
-      ? padTop + innerH - ((v - minPrice) / (maxPrice - minPrice)) * innerH
-      : padTop + innerH / 2;
+  const xCenter = useCallback((idx: number) => padLeft + idx * slotW + slotW / 2, [slotW]);
+  const ySales = useCallback(
+    (v: number) => (maxSales > 0 ? padTop + innerH - (v / maxSales) * innerH : padTop + innerH),
+    [maxSales, innerH]
+  );
+  const yPrice = useCallback(
+    (v: number) =>
+      maxPrice > minPrice
+        ? padTop + innerH - ((v - minPrice) / (maxPrice - minPrice)) * innerH
+        : padTop + innerH / 2,
+    [minPrice, maxPrice, innerH]
+  );
 
   const priceSegments = useMemo(() => {
     const segs: string[] = [];
@@ -272,7 +253,7 @@ function SalesPriceChart({
     });
     if (cur) segs.push(cur);
     return segs;
-  }, [slots, byMonth, minPrice, maxPrice, slotW, secondaryMetric]);
+  }, [slots, byMonth, maxPrice, xCenter, yPrice, secondaryValue]);
 
   const siblingSeries = useMemo(
     () =>
@@ -297,7 +278,7 @@ function SalesPriceChart({
           if (cur) segs.push(cur);
           return { asin: s.asin, color: s.color, paths: segs };
         }),
-    [siblingMaps, slots, maxSales, slotW]
+    [siblingMaps, slots, maxSales, xCenter, ySales]
   );
 
   const activeMonth =
@@ -422,6 +403,7 @@ function SalesPriceChart({
               >
                 <input
                   type='checkbox'
+                  aria-label={'显示子体销量曲线 ' + sib.asin}
                   checked={sib.visible}
                   className='sibling-curve-checkbox h-3.5 w-3.5 cursor-pointer rounded-xs'
                   onChange={() =>
@@ -733,7 +715,7 @@ function SalesPriceChart({
                 </tr>
               </thead>
               <tbody className='divide-y'>
-                {[...slots].reverse().map((m) => {
+                {slots.toReversed().map((m) => {
                   const pt = byMonth.get(m);
                   const idx = slots.indexOf(m);
                   const prevPt = idx > 0 ? byMonth.get(slots[idx - 1]) : undefined;
@@ -1115,24 +1097,31 @@ export default function ResearchDetailDrawer({
     }
   };
 
+  // Delegate from the persistent scroller so cold, asynchronous loads are covered.
   useEffect(() => {
-    const cleanups: Array<() => void> = [];
-    for (const tab of DETAIL_TABS) {
-      const panel = panelRefs.current[tab.key];
-      if (!panel) continue;
-      const onBeforeMatch = () => {
-        setActiveTab(tab.key);
-      };
-      panel.addEventListener('beforematch', onBeforeMatch);
-      cleanups.push(() => panel.removeEventListener('beforematch', onBeforeMatch));
-    }
-    return () => {
-      for (const fn of cleanups) fn();
+    const body = bodyScrollRef.current;
+    if (!body) return;
+    const onBeforeMatch = (event: Event) => {
+      const matched = DETAIL_TABS.find((tab) => panelRefs.current[tab.key] === event.target);
+      if (matched) setActiveTab(matched.key);
     };
-  }, [open, researchId]);
+    body.addEventListener('beforematch', onBeforeMatch);
+    return () => body.removeEventListener('beforematch', onBeforeMatch);
+  }, []);
 
   const detailQuery = useResearchDetail(marketplace, open ? researchId : null, months, endMonth);
   const detail = detailQuery.data;
+
+  // React serializes hidden as a boolean. Set the enumerated value on the DOM
+  // before paint; the boolean JSX attribute still provides a safe initial state.
+  useLayoutEffect(() => {
+    for (const tab of DETAIL_TABS) {
+      const panel = panelRefs.current[tab.key];
+      if (!panel) continue;
+      if (activeTab === tab.key) panel.removeAttribute('hidden');
+      else panel.setAttribute('hidden', 'until-found');
+    }
+  }, [activeTab, detail]);
   const mutations = useResearchMutations(marketplace, researchId || '0');
 
   // Conclusion draft state
@@ -1524,8 +1513,7 @@ export default function ResearchDetailDrawer({
     }
   };
 
-  const hiddenAttr = (key: DetailTabKey) =>
-    activeTab !== key ? ('until-found' as unknown as boolean) : false;
+  const hiddenAttr = (key: DetailTabKey) => activeTab !== key;
 
   return (
     <dialog
@@ -1588,6 +1576,7 @@ export default function ResearchDetailDrawer({
           <div className='border-b bg-muted/25 px-6'>
             <div
               role='tablist'
+              tabIndex={-1}
               aria-label='调研详情分栏'
               className='flex flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
               onKeyDown={(e) => {
@@ -1736,7 +1725,8 @@ export default function ResearchDetailDrawer({
                       <div className='text-muted-foreground'>上游初筛状态（只读）</div>
                       <div className='mt-1 text-base font-semibold'>
                         {detail.upstream.matched
-                          ? detail.upstream.manualStatus || '已匹配'
+                          ? UPSTREAM_STATUS_LABELS[detail.upstream.manualStatus || ''] ||
+                            '已关联初筛'
                           : '未关联初筛'}
                       </div>
                       <div className='mt-1 text-[11px] text-muted-foreground'>
@@ -1850,6 +1840,7 @@ export default function ResearchDetailDrawer({
                         <div className='relative w-64'>
                           <input
                             type='text'
+                            aria-label='搜索或添加核心关键词'
                             value={kwQuery}
                             onChange={(e) => setKwQuery(e.target.value)}
                             onKeyDown={(e) => {
@@ -1954,6 +1945,7 @@ export default function ResearchDetailDrawer({
                         </div>
                         <textarea
                           rows={5}
+                          aria-label='批量添加核心关键词'
                           value={kwBatchText}
                           onChange={(e) => setKwBatchText(e.target.value)}
                           placeholder={
@@ -2157,12 +2149,14 @@ export default function ResearchDetailDrawer({
                       <div className='flex items-center gap-1.5'>
                         <input
                           type='text'
+                          aria-label='竞品 ASIN'
                           value={compAsin}
                           onChange={(e) => setCompAsin(e.target.value)}
                           placeholder='输入竞品 ASIN'
                           className='w-32 rounded-md border bg-background px-2 py-1 font-mono text-xs'
                         />
                         <select
+                          aria-label='竞品角色'
                           value={compRole}
                           onChange={(e) => setCompRole(e.target.value as CompetitorRole)}
                           className='rounded-md border bg-background px-2 py-1 text-xs'
@@ -2225,6 +2219,7 @@ export default function ResearchDetailDrawer({
                                   <td className='px-2.5 py-2'>
                                     <input
                                       type='checkbox'
+                                      aria-label={'选择竞品 ' + comp.product.asin}
                                       checked={comp.selected}
                                       disabled={mutations.setCompetitor.isPending}
                                       onChange={(e) =>
@@ -2426,6 +2421,7 @@ export default function ResearchDetailDrawer({
                         <button
                           key={st}
                           type='button'
+                          aria-pressed={statusDraft === st}
                           onClick={() => setStatusDraft(st)}
                           className={cn(
                             'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors',
@@ -2444,6 +2440,7 @@ export default function ResearchDetailDrawer({
                         <span className='font-medium'>趋势判断</span>
                         <textarea
                           rows={3}
+                          aria-label='趋势判断'
                           value={noteTrend}
                           onChange={(e) => setNoteTrend(e.target.value)}
                           placeholder='记录销量季节性、同比增长与生命周期判断（清空并保存可清除）'
@@ -2454,6 +2451,7 @@ export default function ResearchDetailDrawer({
                         <span className='font-medium'>差异化判断</span>
                         <textarea
                           rows={3}
+                          aria-label='差异化判断'
                           value={noteDiff}
                           onChange={(e) => setNoteDiff(e.target.value)}
                           placeholder='记录与头部竞品在功能、价格带、评论痛点上的差异化机会'
@@ -2464,6 +2462,7 @@ export default function ResearchDetailDrawer({
                         <span className='font-medium'>综合结论</span>
                         <textarea
                           rows={3}
+                          aria-label='综合结论'
                           value={noteSummary}
                           onChange={(e) => setNoteSummary(e.target.value)}
                           placeholder='总结是否立项、目标定价与下一步动作'

@@ -405,6 +405,13 @@ export class ResearchApiError extends Error {
   }
 }
 
+export const UPSTREAM_STATUS_LABELS: Record<string, string> = {
+  approved: '人工保留',
+  rejected: '人工淘汰',
+  unsure: '人工观察',
+  pending: '待人工复核'
+};
+
 export const STATUS_LABELS: Record<ResearchStatus, string> = {
   STATUS_PENDING: '待调研',
   STATUS_IN_PROGRESS: '调研中',

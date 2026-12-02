@@ -564,9 +564,9 @@ export default function ResearchWorkspace({
           >
             <option value=''>全部上游初筛状态</option>
             <option value='pending'>初筛待处理</option>
-            <option value='keep'>初筛保留</option>
-            <option value='watch'>初筛观察</option>
-            <option value='reject'>初筛淘汰</option>
+            <option value='approved'>初筛保留</option>
+            <option value='unsure'>初筛观察</option>
+            <option value='rejected'>初筛淘汰</option>
           </select>
 
           <div className='inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1'>
