@@ -6,7 +6,6 @@ import (
 	"errors"
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
-	"gorm.io/gorm"
 	"net/http"
 	commonv1 "seller-ops/contracts/sellerops/common/v1"
 	screeningv1 "seller-ops/contracts/sellerops/screening/v1"
@@ -40,12 +39,6 @@ func rpcError(err error) *connect.Error {
 		default:
 			code, reason = connect.CodeInternal, "INTERNAL"
 		}
-	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		code, message, reason = connect.CodeNotFound, "资源不存在", "NOT_FOUND"
-	}
-	if errors.Is(err, gorm.ErrDuplicatedKey) {
-		code, message, reason = connect.CodeAborted, "记录已存在", "CONFLICT"
 	}
 	if errors.Is(err, context.Canceled) {
 		code, message, reason = connect.CodeCanceled, "请求已取消", "CANCELED"

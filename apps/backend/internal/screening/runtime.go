@@ -11,6 +11,8 @@ import (
 	"seller-ops/backend/internal/screening/domain"
 	"seller-ops/backend/internal/screening/infrastructure"
 	"seller-ops/backend/internal/screening/interfaces"
+	researchapp "seller-ops/backend/internal/screening/research/application"
+	researchinfra "seller-ops/backend/internal/screening/research/infrastructure"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
 
@@ -58,8 +60,12 @@ func NewGORMRuntime(ctx context.Context) (*Runtime, error) {
 func newWiredRuntime(store *gormrepo.Store, cfg domain.Config) *Runtime {
 	repo := infrastructure.NewGORMRepository(store, cfg)
 	app := application.NewService(repo)
-	var researchDB = store.DB()
-	handler := interfaces.NewHandler(app, cfg, researchDB)
+	var researchSvc *researchapp.Service
+	if store != nil && store.DB() != nil {
+		uow := researchinfra.NewGORMUnitOfWork(store.DB())
+		researchSvc = researchapp.NewService(uow, researchapp.RealClock{})
+	}
+	handler := interfaces.NewHandler(app, cfg, researchSvc)
 	return &Runtime{repo: repo, app: app, handler: handler}
 }
 

@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"net/http"
 	"net/url"
 
 	"seller-ops/backend/internal/screening/domain"
@@ -67,8 +66,8 @@ type ImportPort interface {
 	EditImport(ctx context.Context, a domain.Identity, id string, body domain.Object, commit bool) (any, error)
 	ImportRemovalPreview(ctx context.Context, a domain.Identity, id string) (any, error)
 	RemoveImportHistory(ctx context.Context, a domain.Identity, id string) (any, error)
-	UploadImport(w http.ResponseWriter, r *http.Request, a domain.Identity) (any, error)
-	DownloadImport(w http.ResponseWriter, r *http.Request, a domain.Identity, id, kind string) (any, error)
+	UploadImport(ctx context.Context, a domain.Identity, in domain.UploadImportInput) (any, error)
+	DownloadImport(ctx context.Context, a domain.Identity, id, kind string) (*domain.FileDownload, error)
 }
 
 // JobPort defines background job status, retries, exports, and worker execution.
@@ -76,7 +75,7 @@ type JobPort interface {
 	GetPublicJob(ctx context.Context, a domain.Identity, id string) (any, error)
 	RetryJob(ctx context.Context, a domain.Identity, id string) (any, error)
 	QueueExport(ctx context.Context, a domain.Identity, cmd domain.ProductSelectionCommand) (*domain.JobSubmission, error)
-	DownloadExport(w http.ResponseWriter, r *http.Request, a domain.Identity, id string) (any, error)
+	DownloadExport(ctx context.Context, a domain.Identity, id string) (*domain.FileDownload, error)
 	RunWorker(ctx context.Context) error
 }
 

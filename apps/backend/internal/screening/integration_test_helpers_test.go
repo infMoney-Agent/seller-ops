@@ -11,6 +11,8 @@ import (
 	"seller-ops/backend/internal/screening/domain"
 	"seller-ops/backend/internal/screening/infrastructure"
 	"seller-ops/backend/internal/screening/interfaces"
+	researchapp "seller-ops/backend/internal/screening/research/application"
+	researchinfra "seller-ops/backend/internal/screening/research/infrastructure"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
 
@@ -111,8 +113,12 @@ type service struct {
 func (s *service) wired() (*infrastructure.GORMRepository, *application.Service, *interfaces.Handler) {
 	repo := infrastructure.NewGORMRepository(s.gormStore, s.cfg)
 	app := application.NewService(repo)
-	var gdb = s.gormStore.DB()
-	h := interfaces.NewHandler(app, s.cfg, gdb)
+	var researchSvc *researchapp.Service
+	if s.gormStore != nil && s.gormStore.DB() != nil {
+		uow := researchinfra.NewGORMUnitOfWork(s.gormStore.DB())
+		researchSvc = researchapp.NewService(uow, researchapp.RealClock{})
+	}
+	h := interfaces.NewHandler(app, s.cfg, researchSvc)
 	return repo, app, h
 }
 
@@ -124,8 +130,8 @@ func (s *service) upload(w http.ResponseWriter, r *http.Request) (any, error) {
 
 func (s *service) gormUpload(w http.ResponseWriter, r *http.Request) (any, error) {
 	a, _ := r.Context().Value(identityKey{}).(identity)
-	_, app, _ := s.wired()
-	return app.UploadImport(w, r, a)
+	_, _, h := s.wired()
+	return h.HandleUpload(w, r, a)
 }
 
 func (s *service) route(w http.ResponseWriter, r *http.Request) (any, error) {

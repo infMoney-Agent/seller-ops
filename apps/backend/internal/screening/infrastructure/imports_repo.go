@@ -1,13 +1,12 @@
 package infrastructure
 
 import (
+	"bytes"
 	"context"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -19,6 +18,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"seller-ops/backend/internal/model"
+	"seller-ops/backend/internal/screening/domain"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
 
@@ -87,37 +87,27 @@ func (s *service) gormLatestImportJob(ctx context.Context, wsID uint64, importID
 }
 
 // gormUpload 处理 MySQL GORM 模式下的文件上传并入队异步解析任务。
-func (s *service) gormUpload(w http.ResponseWriter, r *http.Request) (any, error) {
-	a := actor(r)
-	wsID, err := s.resolveWorkspaceID(r.Context(), a)
+func (s *service) gormUpload(ctx context.Context, a identity, in domain.UploadImportInput) (any, error) {
+	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
 		return nil, err
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxUpload+64*1024)
-	if e := r.ParseMultipartForm(1024 * 1024); e != nil {
-		return nil, payloadTooLarge("文件请求无效或超过30MB")
-	}
-	defer r.MultipartForm.RemoveAll()
-	f, header, e := r.FormFile("file")
-	if e != nil {
-		return nil, invalid("请选择文件")
-	}
-	defer f.Close()
-	name := filepath.Base(header.Filename)
+	name := filepath.Base(in.FileName)
 	ext := strings.ToLower(filepath.Ext(name))
 	if ext != ".zip" && ext != ".xlsx" && ext != ".csv" {
 		return nil, invalid("只支持XLSX、CSV和ZIP")
 	}
-	data, e := io.ReadAll(io.LimitReader(f, maxUpload+1))
-	if e != nil {
-		return nil, e
-	}
+	data := in.Raw
 	if len(data) > maxUpload {
 		return nil, payloadTooLarge("文件超过30MB")
 	}
 	b := Object{}
 	for _, key := range []string{"source_period", "observed_on", "period_type", "period_start", "period_end", "source_type", "default_sales_scope"} {
-		b[key] = r.FormValue(key)
+		if in.FormFields != nil {
+			b[key] = str(in.FormFields[key])
+		} else {
+			b[key] = ""
+		}
 	}
 	applyImportDefaults(b, name, time.Now())
 	meta, e := resolveImportPeriod(b, false)
@@ -151,7 +141,7 @@ func (s *service) gormUpload(w http.ResponseWriter, r *http.Request) (any, error
 	}
 
 	var taskID, jobID uint64
-	err = s.gormStore.Transaction(r.Context(), func(txStore *gormrepo.Store) error {
+	err = s.gormStore.Transaction(ctx, func(txStore *gormrepo.Store) error {
 		task := &model.ImportTask{
 			WorkspaceID: wsID,
 			TaskNo:      fmt.Sprintf("IMP-%d-%s", wsID, strings.ReplaceAll(storageUID, "-", "")[:12]),
@@ -1001,9 +991,8 @@ func parseUserIDFromActor(createdBy string) int64 {
 }
 
 // gormImportDownload 处理 MySQL GORM 模式下的导入源文件与错误明细 CSV 下载。
-func (s *service) gormImportDownload(w http.ResponseWriter, r *http.Request, id, kind string) (any, error) {
-	a := actor(r)
-	wsID, err := s.resolveWorkspaceID(r.Context(), a)
+func (s *service) gormImportDownload(ctx context.Context, a identity, id, kind string) (*domain.FileDownload, error) {
+	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
 		return nil, err
 	}
@@ -1011,12 +1000,12 @@ func (s *service) gormImportDownload(w http.ResponseWriter, r *http.Request, id,
 	if err != nil {
 		return nil, err
 	}
-	task, err := s.gormStore.Imports().GetTaskByID(r.Context(), wsID, taskID)
+	task, err := s.gormStore.Imports().GetTaskByID(ctx, wsID, taskID)
 	if err != nil {
 		return nil, err
 	}
 	if kind == "source" {
-		_, payload, err := s.gormLatestParseJob(r.Context(), wsID, id)
+		_, payload, err := s.gormLatestParseJob(ctx, wsID, id)
 		if err != nil {
 			return nil, notFound("源文件不存在")
 		}
@@ -1024,13 +1013,20 @@ func (s *service) gormImportDownload(w http.ResponseWriter, r *http.Request, id,
 		if storageKey == "" {
 			return nil, notFound("源文件不存在")
 		}
-		return nil, s.serveStored(w, r, storageKey, task.FileName)
+		target, err := s.resolveStoredPath(storageKey)
+		if err != nil {
+			return nil, err
+		}
+		return &domain.FileDownload{
+			FileName: task.FileName,
+			FilePath: target,
+		}, nil
 	}
 	if kind != "errors" {
 		return nil, notFound("下载不存在")
 	}
 	var failedRows []model.ImportRecord
-	if err := s.gormStore.DB().WithContext(r.Context()).
+	if err := s.gormStore.DB().WithContext(ctx).
 		Scopes(gormrepo.WithWorkspace(wsID)).
 		Where(clause.Eq{Column: clause.Column{Name: "task_id"}, Value: taskID}).
 		Where(clause.Eq{Column: clause.Column{Name: "status"}, Value: "failed"}).
@@ -1038,9 +1034,8 @@ func (s *service) gormImportDownload(w http.ResponseWriter, r *http.Request, id,
 		Find(&failedRows).Error; err != nil {
 		return nil, err
 	}
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", "attachment; filename=import-errors.csv")
-	writer := csv.NewWriter(w)
+	var buf bytes.Buffer
+	writer := csv.NewWriter(&buf)
 	_ = writer.Write([]string{"文件", "工作表", "原行号", "错误", "原始数据"})
 	for _, row := range failedRows {
 		rawData, _, memberPath, sheetName, origRowNo, errs := unpackImportRecordPayload(row.RawPayload)
@@ -1055,7 +1050,11 @@ func (s *service) gormImportDownload(w http.ResponseWriter, r *http.Request, id,
 		_ = writer.Write([]string{memberPath, sheetName, strconv.Itoa(rowNum), errCol, string(encoded(rawData))})
 	}
 	writer.Flush()
-	return nil, nil
+	return &domain.FileDownload{
+		FileName:    "import-errors.csv",
+		ContentType: "text/csv; charset=utf-8",
+		Data:        buf.Bytes(),
+	}, nil
 }
 
 // gormGetProductObservationSourceUsecase 返回 MySQL GORM 模式下指定商品观测行的原始来源数据。

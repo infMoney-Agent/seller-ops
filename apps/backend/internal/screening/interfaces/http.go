@@ -8,21 +8,22 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
+	"mime"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
-
-	"gorm.io/gorm"
 
 	"seller-ops/backend/internal/screening/application"
 	"seller-ops/backend/internal/screening/data"
 	"seller-ops/backend/internal/screening/domain"
 	researchapp "seller-ops/backend/internal/screening/research/application"
 	researchdomain "seller-ops/backend/internal/screening/research/domain"
-	researchinfra "seller-ops/backend/internal/screening/research/infrastructure"
 	researchiface "seller-ops/backend/internal/screening/research/interfaces"
 )
 
@@ -107,15 +108,15 @@ type identityKey struct{}
 
 // Handler exposes screening HTTP + Connect RPC endpoints backed by application.Service.
 type Handler struct {
-	app        *application.Service
-	cfg        domain.Config
-	researchDB *gorm.DB
+	app         *application.Service
+	cfg         domain.Config
+	researchSvc *researchapp.Service
 }
 
 type service = Handler
 
-func NewHandler(app *application.Service, cfg domain.Config, researchDB *gorm.DB) *Handler {
-	return &Handler{app: app, cfg: cfg, researchDB: researchDB}
+func NewHandler(app *application.Service, cfg domain.Config, researchSvc *researchapp.Service) *Handler {
+	return &Handler{app: app, cfg: cfg, researchSvc: researchSvc}
 }
 
 func actor(r *http.Request) identity { return r.Context().Value(identityKey{}).(identity) }
@@ -130,12 +131,6 @@ func respond(w http.ResponseWriter, v any, e error) {
 		if errors.As(e, &d) {
 			status = httpStatusForKind(d.Kind())
 			message = d.Msg()
-		} else if errors.Is(e, gorm.ErrRecordNotFound) {
-			status = 404
-			message = "资源不存在"
-		} else if errors.Is(e, gorm.ErrDuplicatedKey) {
-			status = 409
-			message = "记录已存在"
 		} else {
 			log.Printf("screening request failed: %T", e)
 		}
@@ -184,9 +179,7 @@ func (s *Handler) HTTPHandler() http.Handler {
 	mux := http.NewServeMux()
 	s.registerImportsRPC(mux)
 	s.registerScreeningRPC(mux)
-	if s.researchDB != nil {
-		uow := researchinfra.NewGORMUnitOfWork(s.researchDB)
-		researchSvc := researchapp.NewService(uow, researchapp.RealClock{})
+	if s.researchSvc != nil {
 		resolveActor := func(ctx context.Context) (researchapp.Actor, error) {
 			a, err := rpcActor(ctx)
 			if err != nil {
@@ -205,9 +198,9 @@ func (s *Handler) HTTPHandler() http.Handler {
 				Role:        a.Role,
 			}, nil
 		}
-		researchConnect := researchiface.NewConnectHandler(researchSvc, resolveActor)
+		researchConnect := researchiface.NewConnectHandler(s.researchSvc, resolveActor)
 		researchConnect.Register(mux, s.authenticatedRPC)
-		researchImportHTTP := researchiface.NewImportHTTPHandler(researchSvc, resolveActor)
+		researchImportHTTP := researchiface.NewImportHTTPHandler(s.researchSvc, resolveActor)
 		mux.Handle("POST /api/v1/research/imports/preview", s.authenticatedRPC(http.HandlerFunc(researchImportHTTP.ServePreview)))
 	}
 	mux.HandleFunc("GET /openapi.json", func(w http.ResponseWriter, r *http.Request) {
@@ -259,18 +252,83 @@ func (s *Handler) Route(w http.ResponseWriter, r *http.Request, a identity) (any
 	return s.route(w, r.WithContext(context.WithValue(r.Context(), identityKey{}, a)))
 }
 
+func (s *Handler) HandleUpload(w http.ResponseWriter, r *http.Request, a identity) (any, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, domain.MaxUploadBytes+64*1024)
+	if e := r.ParseMultipartForm(1024 * 1024); e != nil {
+		return nil, payloadTooLarge("文件请求无效或超过30MB")
+	}
+	defer r.MultipartForm.RemoveAll()
+	f, header, e := r.FormFile("file")
+	if e != nil {
+		return nil, invalid("请选择文件")
+	}
+	defer f.Close()
+	raw, e := io.ReadAll(io.LimitReader(f, domain.MaxUploadBytes+1))
+	if e != nil {
+		return nil, e
+	}
+	if len(raw) > domain.MaxUploadBytes {
+		return nil, payloadTooLarge("文件超过30MB")
+	}
+	fields := Object{}
+	for _, key := range []string{"source_period", "observed_on", "period_type", "period_start", "period_end", "source_type", "default_sales_scope"} {
+		fields[key] = r.FormValue(key)
+	}
+	return s.app.UploadImport(r.Context(), a, domain.UploadImportInput{
+		FileName:   header.Filename,
+		Raw:        raw,
+		FormFields: fields,
+	})
+}
+
+func serveFileDownload(w http.ResponseWriter, r *http.Request, dl *domain.FileDownload) error {
+	if dl == nil {
+		return notFound("文件不存在")
+	}
+	if dl.FilePath != "" {
+		file, e := os.Open(dl.FilePath)
+		if e != nil {
+			return notFound("文件不存在")
+		}
+		defer file.Close()
+		info, e := file.Stat()
+		if e != nil {
+			return e
+		}
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filepath.Base(dl.FileName)}))
+		w.Header().Set("Cache-Control", "no-store")
+		http.ServeContent(w, r, dl.FileName, info.ModTime(), file)
+		return nil
+	}
+	if dl.ContentType != "" {
+		w.Header().Set("Content-Type", dl.ContentType)
+	}
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filepath.Base(dl.FileName)}))
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(dl.Data)
+	return nil
+}
+
 func (s *Handler) route(w http.ResponseWriter, r *http.Request) (any, error) {
 	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v1/screening/"), "/")
 	parts := strings.Split(path, "/")
 	a := actor(r)
 	if r.Method == "POST" && path == "imports" {
-		return s.app.UploadImport(w, r, a)
+		return s.HandleUpload(w, r, a)
 	}
 	if r.Method == "GET" && len(parts) == 3 && parts[0] == "imports" && (parts[2] == "source" || parts[2] == "errors") {
-		return s.app.DownloadImport(w, r, a, parts[1], parts[2])
+		dl, err := s.app.DownloadImport(r.Context(), a, parts[1], parts[2])
+		if err != nil {
+			return nil, err
+		}
+		return nil, serveFileDownload(w, r, dl)
 	}
 	if r.Method == "GET" && len(parts) == 3 && parts[0] == "exports" && parts[2] == "download" {
-		return s.app.DownloadExport(w, r, a, parts[1])
+		dl, err := s.app.DownloadExport(r.Context(), a, parts[1])
+		if err != nil {
+			return nil, err
+		}
+		return nil, serveFileDownload(w, r, dl)
 	}
 	return nil, notFound("初筛接口不存在")
 }

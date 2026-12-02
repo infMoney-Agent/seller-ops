@@ -1,5 +1,24 @@
 package domain
 
+const MaxUploadBytes = 30 * 1024 * 1024
+
+// UploadImportInput is the transport-independent upload payload passed from
+// interfaces into application/infrastructure.
+type UploadImportInput struct {
+	FileName   string
+	Raw        []byte
+	FormFields Object
+}
+
+// FileDownload is a transport-independent file download descriptor returned by
+// application/infrastructure and streamed to HTTP clients by interfaces.
+type FileDownload struct {
+	FileName    string
+	ContentType string
+	FilePath    string
+	Data        []byte
+}
+
 // ImportListRecord is transport-independent; legacy fields preserve the existing
 // REST projection while callers migrate to typed metadata.
 type ImportListRecord struct {

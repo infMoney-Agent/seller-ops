@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -17,6 +16,7 @@ import (
 	"gorm.io/datatypes"
 	"gorm.io/gorm/clause"
 	"seller-ops/backend/internal/model"
+	"seller-ops/backend/internal/screening/domain"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
 
@@ -138,9 +138,8 @@ func (s *service) gormQueueExport(ctx context.Context, a identity, cmd ProductSe
 	return &JobSubmission{JobID: strconv.FormatUint(jobID, 10), State: "queued"}, nil
 }
 
-func (s *service) gormExportDownload(w http.ResponseWriter, r *http.Request, id string) (any, error) {
-	a := actor(r)
-	wsID, err := s.resolveWorkspaceID(r.Context(), a)
+func (s *service) gormExportDownload(ctx context.Context, a identity, id string) (*domain.FileDownload, error) {
+	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +148,7 @@ func (s *service) gormExportDownload(w http.ResponseWriter, r *http.Request, id 
 		return nil, err
 	}
 	var job model.ScreeningJob
-	if err := s.gormStore.DB().WithContext(r.Context()).
+	if err := s.gormStore.DB().WithContext(ctx).
 		Scopes(gormrepo.WithWorkspace(wsID)).
 		Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: jobID}).
 		Where(clause.Eq{Column: clause.Column{Name: "kind"}, Value: "export"}).
@@ -173,11 +172,11 @@ func (s *service) gormExportDownload(w http.ResponseWriter, r *http.Request, id 
 	if err != nil {
 		return nil, notFound("导出文件不存在")
 	}
-	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="screening-export-%d.xlsx"`, job.ID))
-	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(data)
-	return nil, nil
+	return &domain.FileDownload{
+		FileName:    fmt.Sprintf("screening-export-%d.xlsx", job.ID),
+		ContentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+		Data:        data,
+	}, nil
 }
 
 func (s *service) gormQueueProfit(ctx context.Context, a identity, cmd QueueProfitBatchCommand) (*JobSubmission, error) {

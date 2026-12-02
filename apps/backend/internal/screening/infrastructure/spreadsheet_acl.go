@@ -10,7 +10,6 @@ import (
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/transform"
 	"io"
-	"net/http"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -501,9 +500,6 @@ func nullableString(s string) any {
 		return nil
 	}
 	return s
-}
-func (s *service) upload(w http.ResponseWriter, r *http.Request) (any, error) {
-	return s.gormUpload(w, r)
 }
 
 func explanatorySheet(name string, headers []string, mapping Object) bool {

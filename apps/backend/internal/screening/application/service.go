@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"net/http"
 	"net/url"
 
 	"seller-ops/backend/internal/screening/domain"
@@ -148,17 +147,17 @@ func (s *Service) ImportRemovalPreview(ctx context.Context, a domain.Identity, i
 func (s *Service) RemoveImportHistory(ctx context.Context, a domain.Identity, id string) (any, error) {
 	return s.repo.RemoveImportHistory(ctx, a, id)
 }
-func (s *Service) UploadImport(w http.ResponseWriter, r *http.Request, a domain.Identity) (any, error) {
-	return s.repo.UploadImport(w, r, a)
+func (s *Service) UploadImport(ctx context.Context, a domain.Identity, in domain.UploadImportInput) (any, error) {
+	return s.repo.UploadImport(ctx, a, in)
 }
-func (s *Service) DownloadImport(w http.ResponseWriter, r *http.Request, a domain.Identity, id, kind string) (any, error) {
+func (s *Service) DownloadImport(ctx context.Context, a domain.Identity, id, kind string) (*domain.FileDownload, error) {
 	if err := s.repo.ValidResourceID(id); err != nil {
 		return nil, err
 	}
-	if _, err := s.repo.GetImport(r.Context(), a, id); err != nil {
+	if _, err := s.repo.GetImport(ctx, a, id); err != nil {
 		return nil, err
 	}
-	return s.repo.DownloadImport(w, r, a, id, kind)
+	return s.repo.DownloadImport(ctx, a, id, kind)
 }
 
 // Jobs & Exports
@@ -171,9 +170,9 @@ func (s *Service) RetryJob(ctx context.Context, a domain.Identity, id string) (a
 func (s *Service) QueueExport(ctx context.Context, a domain.Identity, cmd domain.ProductSelectionCommand) (*domain.JobSubmission, error) {
 	return s.repo.QueueExport(ctx, a, cmd)
 }
-func (s *Service) DownloadExport(w http.ResponseWriter, r *http.Request, a domain.Identity, id string) (any, error) {
+func (s *Service) DownloadExport(ctx context.Context, a domain.Identity, id string) (*domain.FileDownload, error) {
 	if err := s.repo.ValidResourceID(id); err != nil {
 		return nil, err
 	}
-	return s.repo.DownloadExport(w, r, a, id)
+	return s.repo.DownloadExport(ctx, a, id)
 }

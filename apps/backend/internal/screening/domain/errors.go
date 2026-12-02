@@ -1,7 +1,5 @@
 package domain
 
-import "net/http"
-
 type errorKind string
 
 const (
@@ -32,18 +30,18 @@ func internalFailure(message string) error { return domainError{errInternal, mes
 func httpStatusForKind(kind errorKind) int {
 	switch kind {
 	case errUnauthenticated:
-		return http.StatusUnauthorized
+		return 401
 	case errForbidden:
-		return http.StatusForbidden
+		return 403
 	case errNotFound:
-		return http.StatusNotFound
+		return 404
 	case errConflict:
-		return http.StatusConflict
+		return 409
 	case errPayloadTooLarge:
-		return http.StatusRequestEntityTooLarge
+		return 413
 	case errValidation:
-		return http.StatusUnprocessableEntity
+		return 422
 	default:
-		return http.StatusInternalServerError
+		return 500
 	}
 }
