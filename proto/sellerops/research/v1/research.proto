@@ -21,6 +21,11 @@ service ResearchService {
   rpc GetImportPreview(GetImportPreviewRequest) returns (GetImportPreviewResponse);
   rpc ResolveImportConflicts(ResolveImportConflictsRequest) returns (ResolveImportConflictsResponse);
   rpc CommitImport(CommitImportRequest) returns (CommitImportResponse);
+  rpc SaveCostPlan(SaveCostPlanRequest) returns (SaveCostPlanResponse);
+  rpc DeleteCostPlan(DeleteCostPlanRequest) returns (DeleteCostPlanResponse);
+  rpc SetActiveCostPlan(SetActiveCostPlanRequest) returns (SetActiveCostPlanResponse);
+  rpc SaveReviewInsight(SaveReviewInsightRequest) returns (SaveReviewInsightResponse);
+  rpc DeleteReviewInsight(DeleteReviewInsightRequest) returns (DeleteReviewInsightResponse);
 }
 
 enum Status {
@@ -134,6 +139,7 @@ message Upstream {
   optional int32 profit_margin_bp = 3;
   optional int64 unit_profit_minor = 4;
   optional google.protobuf.Timestamp calculated_at = 5;
+  optional string image_url = 6;
 }
 
 message Keyword {
@@ -203,6 +209,7 @@ message ListItem {
   optional Keyword first_keyword = 6;
   int32 competitor_count = 7;
   Comparison comparison = 8;
+  optional CostPlanSummary active_cost_plan = 9;
 }
 
 message Kpis {
@@ -245,6 +252,8 @@ message Detail {
   Comparison comparison = 10;
   repeated AuditLog recent_logs = 11;
   repeated string warnings = 12;
+  repeated CostPlan cost_plans = 13;
+  repeated ReviewInsight review_insights = 14;
 }
 
 message MutationResult {
@@ -418,4 +427,220 @@ message CommitImportResponse {
   int32 updated = 4;
   int32 unchanged = 5;
   google.protobuf.Timestamp committed_at = 6;
+}
+
+message CostComponent {
+  string name = 1;
+  double unit_weight_g = 2;
+  double quantity = 3;
+  double unit_cost_cny = 4;
+}
+
+message ShippingChannelInput {
+  string name = 1;
+  string transit_days = 2;
+  double volumetric_factor = 3;
+  double rate_cny_per_kg = 4;
+  bool selected = 5;
+}
+
+message ShippingChannelComputed {
+  string name = 1;
+  string transit_days = 2;
+  double volumetric_factor = 3;
+  double rate_cny_per_kg = 4;
+  bool selected = 5;
+  double carton_volumetric_weight_kg = 6;
+  double carton_billable_weight_kg = 7;
+  double total_billable_weight_kg = 8;
+  double total_freight_cny = 9;
+  double unit_freight_cny = 10;
+}
+
+message CostPlanInput {
+  string name = 1;
+  string notes = 2;
+  bool is_active = 3;
+  int32 pack_qty = 4;
+
+  repeated CostComponent components = 5;
+  optional double unit_weight_override_g = 6;
+
+  double unit_length_cm = 7;
+  double unit_width_cm = 8;
+  double unit_height_cm = 9;
+
+  int32 carton_layers_l = 10;
+  int32 carton_layers_w = 11;
+  int32 carton_layers_h = 12;
+  optional int32 units_per_carton_override = 13;
+  double carton_length_cm = 14;
+  double carton_width_cm = 15;
+  double carton_height_cm = 16;
+  double carton_tare_weight_kg = 17;
+  int32 carton_count = 18;
+
+  repeated ShippingChannelInput shipping_channels = 19;
+
+  double sell_price_usd = 20;
+  double coupon_usd = 21;
+  double exchange_rate = 22;
+  double purchase_cost_cny = 23;
+  double packaging_cost_cny = 24;
+  double other_landed_cny = 25;
+
+  optional double fba_fee_override_usd = 26;
+  string storage_season = 27; // "off_peak" or "peak"
+  int32 storage_days = 28;
+  optional double storage_fee_override_usd = 29;
+  double inbound_placement_usd = 30;
+
+  double referral_fee_pct = 31;
+  double ad_acos_pct = 32;
+  double return_rate_pct = 33;
+  double other_usd = 34;
+}
+
+message CostPlanComputed {
+  double unit_weight_g = 1;
+  double components_cost_cny = 2;
+
+  double unit_length_in = 3;
+  double unit_width_in = 4;
+  double unit_height_in = 5;
+  double unit_volume_ft3 = 6;
+
+  string fba_size_tier = 7;
+  string fba_weight_bracket = 8;
+  double fba_actual_weight_lb = 9;
+  double fba_volumetric_weight_lb = 10;
+  double fba_billable_weight_lb = 11;
+  double fba_billable_weight_g = 12;
+  double fba_fulfillment_fee_usd = 13;
+  bool fba_fee_is_override = 14;
+  double fba_storage_fee_usd = 15;
+  bool storage_fee_is_override = 16;
+  double fba_total_usd = 17;
+
+  int32 units_per_carton = 18;
+  int32 total_units = 19;
+  double carton_volume_cbm = 20;
+  double carton_gross_weight_kg = 21;
+  repeated ShippingChannelComputed shipping_channels = 22;
+  string selected_channel_name = 23;
+  double selected_unit_freight_cny = 24;
+  double selected_total_freight_cny = 25;
+
+  double net_revenue_usd = 26;
+  double unit_equiv_price_usd = 27;
+  double product_and_pkg_usd = 28;
+  double first_leg_usd = 29;
+  double landed_cost_usd = 30;
+  double referral_fee_usd = 31;
+  double ad_cost_usd = 32;
+  double return_loss_usd = 33;
+  double total_cost_usd = 34;
+
+  double net_profit_usd = 35;
+  double net_profit_cny = 36;
+  double net_margin_pct = 37;
+  double roi_pct = 38;
+  double breakeven_acos_pct = 39;
+  double breakeven_price_usd = 40;
+
+  double batch_total_investment_cny = 41;
+  double batch_total_profit_cny = 42;
+}
+
+message CostPlan {
+  uint64 id = 1;
+  int32 sort_order = 2;
+  CostPlanInput input = 3;
+  CostPlanComputed computed = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
+
+message CostPlanSummary {
+  uint64 id = 1;
+  string name = 2;
+  double sell_price_usd = 3;
+  double net_profit_usd = 4;
+  double net_margin_pct = 5;
+  double roi_pct = 6;
+  string fba_size_tier = 7;
+  google.protobuf.Timestamp updated_at = 8;
+}
+
+message SaveCostPlanRequest {
+  MutationMeta meta = 1;
+  optional uint64 plan_id = 2;
+  CostPlanInput input = 3;
+}
+
+message SaveCostPlanResponse {
+  MutationResult result = 1;
+  CostPlan plan = 2;
+}
+
+message DeleteCostPlanRequest {
+  MutationMeta meta = 1;
+  uint64 plan_id = 2;
+}
+
+message DeleteCostPlanResponse {
+  MutationResult result = 1;
+}
+
+message SetActiveCostPlanRequest {
+  MutationMeta meta = 1;
+  uint64 plan_id = 2;
+}
+
+message SetActiveCostPlanResponse {
+  MutationResult result = 1;
+}
+
+message ReviewInsightInput {
+  string competitor_asin = 1;
+  string insight_type = 2; // "pain_point" or "delight_point"
+  string tag = 3;
+  int32 mention_count = 4;
+  double mention_ratio_pct = 5;
+  string sample_quote = 6;
+  string action_advice = 7;
+}
+
+message ReviewInsight {
+  uint64 id = 1;
+  int32 sort_order = 2;
+  string competitor_asin = 3;
+  string insight_type = 4;
+  string tag = 5;
+  int32 mention_count = 6;
+  double mention_ratio_pct = 7;
+  string sample_quote = 8;
+  string action_advice = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+}
+
+message SaveReviewInsightRequest {
+  MutationMeta meta = 1;
+  optional uint64 insight_id = 2;
+  ReviewInsightInput input = 3;
+}
+
+message SaveReviewInsightResponse {
+  MutationResult result = 1;
+  ReviewInsight insight = 2;
+}
+
+message DeleteReviewInsightRequest {
+  MutationMeta meta = 1;
+  uint64 insight_id = 2;
+}
+
+message DeleteReviewInsightResponse {
+  MutationResult result = 1;
 }

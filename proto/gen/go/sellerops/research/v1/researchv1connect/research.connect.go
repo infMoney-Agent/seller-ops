@@ -78,6 +78,21 @@ const (
 	// ResearchServiceCommitImportProcedure is the fully-qualified name of the ResearchService's
 	// CommitImport RPC.
 	ResearchServiceCommitImportProcedure = "/sellerops.research.v1.ResearchService/CommitImport"
+	// ResearchServiceSaveCostPlanProcedure is the fully-qualified name of the ResearchService's
+	// SaveCostPlan RPC.
+	ResearchServiceSaveCostPlanProcedure = "/sellerops.research.v1.ResearchService/SaveCostPlan"
+	// ResearchServiceDeleteCostPlanProcedure is the fully-qualified name of the ResearchService's
+	// DeleteCostPlan RPC.
+	ResearchServiceDeleteCostPlanProcedure = "/sellerops.research.v1.ResearchService/DeleteCostPlan"
+	// ResearchServiceSetActiveCostPlanProcedure is the fully-qualified name of the ResearchService's
+	// SetActiveCostPlan RPC.
+	ResearchServiceSetActiveCostPlanProcedure = "/sellerops.research.v1.ResearchService/SetActiveCostPlan"
+	// ResearchServiceSaveReviewInsightProcedure is the fully-qualified name of the ResearchService's
+	// SaveReviewInsight RPC.
+	ResearchServiceSaveReviewInsightProcedure = "/sellerops.research.v1.ResearchService/SaveReviewInsight"
+	// ResearchServiceDeleteReviewInsightProcedure is the fully-qualified name of the ResearchService's
+	// DeleteReviewInsight RPC.
+	ResearchServiceDeleteReviewInsightProcedure = "/sellerops.research.v1.ResearchService/DeleteReviewInsight"
 )
 
 // ResearchServiceClient is a client for the sellerops.research.v1.ResearchService service.
@@ -97,6 +112,11 @@ type ResearchServiceClient interface {
 	GetImportPreview(context.Context, *connect.Request[v1.GetImportPreviewRequest]) (*connect.Response[v1.GetImportPreviewResponse], error)
 	ResolveImportConflicts(context.Context, *connect.Request[v1.ResolveImportConflictsRequest]) (*connect.Response[v1.ResolveImportConflictsResponse], error)
 	CommitImport(context.Context, *connect.Request[v1.CommitImportRequest]) (*connect.Response[v1.CommitImportResponse], error)
+	SaveCostPlan(context.Context, *connect.Request[v1.SaveCostPlanRequest]) (*connect.Response[v1.SaveCostPlanResponse], error)
+	DeleteCostPlan(context.Context, *connect.Request[v1.DeleteCostPlanRequest]) (*connect.Response[v1.DeleteCostPlanResponse], error)
+	SetActiveCostPlan(context.Context, *connect.Request[v1.SetActiveCostPlanRequest]) (*connect.Response[v1.SetActiveCostPlanResponse], error)
+	SaveReviewInsight(context.Context, *connect.Request[v1.SaveReviewInsightRequest]) (*connect.Response[v1.SaveReviewInsightResponse], error)
+	DeleteReviewInsight(context.Context, *connect.Request[v1.DeleteReviewInsightRequest]) (*connect.Response[v1.DeleteReviewInsightResponse], error)
 }
 
 // NewResearchServiceClient constructs a client for the sellerops.research.v1.ResearchService
@@ -200,6 +220,36 @@ func NewResearchServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(researchServiceMethods.ByName("CommitImport")),
 			connect.WithClientOptions(opts...),
 		),
+		saveCostPlan: connect.NewClient[v1.SaveCostPlanRequest, v1.SaveCostPlanResponse](
+			httpClient,
+			baseURL+ResearchServiceSaveCostPlanProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("SaveCostPlan")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteCostPlan: connect.NewClient[v1.DeleteCostPlanRequest, v1.DeleteCostPlanResponse](
+			httpClient,
+			baseURL+ResearchServiceDeleteCostPlanProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("DeleteCostPlan")),
+			connect.WithClientOptions(opts...),
+		),
+		setActiveCostPlan: connect.NewClient[v1.SetActiveCostPlanRequest, v1.SetActiveCostPlanResponse](
+			httpClient,
+			baseURL+ResearchServiceSetActiveCostPlanProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("SetActiveCostPlan")),
+			connect.WithClientOptions(opts...),
+		),
+		saveReviewInsight: connect.NewClient[v1.SaveReviewInsightRequest, v1.SaveReviewInsightResponse](
+			httpClient,
+			baseURL+ResearchServiceSaveReviewInsightProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("SaveReviewInsight")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteReviewInsight: connect.NewClient[v1.DeleteReviewInsightRequest, v1.DeleteReviewInsightResponse](
+			httpClient,
+			baseURL+ResearchServiceDeleteReviewInsightProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("DeleteReviewInsight")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -220,6 +270,11 @@ type researchServiceClient struct {
 	getImportPreview       *connect.Client[v1.GetImportPreviewRequest, v1.GetImportPreviewResponse]
 	resolveImportConflicts *connect.Client[v1.ResolveImportConflictsRequest, v1.ResolveImportConflictsResponse]
 	commitImport           *connect.Client[v1.CommitImportRequest, v1.CommitImportResponse]
+	saveCostPlan           *connect.Client[v1.SaveCostPlanRequest, v1.SaveCostPlanResponse]
+	deleteCostPlan         *connect.Client[v1.DeleteCostPlanRequest, v1.DeleteCostPlanResponse]
+	setActiveCostPlan      *connect.Client[v1.SetActiveCostPlanRequest, v1.SetActiveCostPlanResponse]
+	saveReviewInsight      *connect.Client[v1.SaveReviewInsightRequest, v1.SaveReviewInsightResponse]
+	deleteReviewInsight    *connect.Client[v1.DeleteReviewInsightRequest, v1.DeleteReviewInsightResponse]
 }
 
 // EnsureResearch calls sellerops.research.v1.ResearchService.EnsureResearch.
@@ -297,6 +352,31 @@ func (c *researchServiceClient) CommitImport(ctx context.Context, req *connect.R
 	return c.commitImport.CallUnary(ctx, req)
 }
 
+// SaveCostPlan calls sellerops.research.v1.ResearchService.SaveCostPlan.
+func (c *researchServiceClient) SaveCostPlan(ctx context.Context, req *connect.Request[v1.SaveCostPlanRequest]) (*connect.Response[v1.SaveCostPlanResponse], error) {
+	return c.saveCostPlan.CallUnary(ctx, req)
+}
+
+// DeleteCostPlan calls sellerops.research.v1.ResearchService.DeleteCostPlan.
+func (c *researchServiceClient) DeleteCostPlan(ctx context.Context, req *connect.Request[v1.DeleteCostPlanRequest]) (*connect.Response[v1.DeleteCostPlanResponse], error) {
+	return c.deleteCostPlan.CallUnary(ctx, req)
+}
+
+// SetActiveCostPlan calls sellerops.research.v1.ResearchService.SetActiveCostPlan.
+func (c *researchServiceClient) SetActiveCostPlan(ctx context.Context, req *connect.Request[v1.SetActiveCostPlanRequest]) (*connect.Response[v1.SetActiveCostPlanResponse], error) {
+	return c.setActiveCostPlan.CallUnary(ctx, req)
+}
+
+// SaveReviewInsight calls sellerops.research.v1.ResearchService.SaveReviewInsight.
+func (c *researchServiceClient) SaveReviewInsight(ctx context.Context, req *connect.Request[v1.SaveReviewInsightRequest]) (*connect.Response[v1.SaveReviewInsightResponse], error) {
+	return c.saveReviewInsight.CallUnary(ctx, req)
+}
+
+// DeleteReviewInsight calls sellerops.research.v1.ResearchService.DeleteReviewInsight.
+func (c *researchServiceClient) DeleteReviewInsight(ctx context.Context, req *connect.Request[v1.DeleteReviewInsightRequest]) (*connect.Response[v1.DeleteReviewInsightResponse], error) {
+	return c.deleteReviewInsight.CallUnary(ctx, req)
+}
+
 // ResearchServiceHandler is an implementation of the sellerops.research.v1.ResearchService service.
 type ResearchServiceHandler interface {
 	EnsureResearch(context.Context, *connect.Request[v1.EnsureResearchRequest]) (*connect.Response[v1.EnsureResearchResponse], error)
@@ -314,6 +394,11 @@ type ResearchServiceHandler interface {
 	GetImportPreview(context.Context, *connect.Request[v1.GetImportPreviewRequest]) (*connect.Response[v1.GetImportPreviewResponse], error)
 	ResolveImportConflicts(context.Context, *connect.Request[v1.ResolveImportConflictsRequest]) (*connect.Response[v1.ResolveImportConflictsResponse], error)
 	CommitImport(context.Context, *connect.Request[v1.CommitImportRequest]) (*connect.Response[v1.CommitImportResponse], error)
+	SaveCostPlan(context.Context, *connect.Request[v1.SaveCostPlanRequest]) (*connect.Response[v1.SaveCostPlanResponse], error)
+	DeleteCostPlan(context.Context, *connect.Request[v1.DeleteCostPlanRequest]) (*connect.Response[v1.DeleteCostPlanResponse], error)
+	SetActiveCostPlan(context.Context, *connect.Request[v1.SetActiveCostPlanRequest]) (*connect.Response[v1.SetActiveCostPlanResponse], error)
+	SaveReviewInsight(context.Context, *connect.Request[v1.SaveReviewInsightRequest]) (*connect.Response[v1.SaveReviewInsightResponse], error)
+	DeleteReviewInsight(context.Context, *connect.Request[v1.DeleteReviewInsightRequest]) (*connect.Response[v1.DeleteReviewInsightResponse], error)
 }
 
 // NewResearchServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -413,6 +498,36 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 		connect.WithSchema(researchServiceMethods.ByName("CommitImport")),
 		connect.WithHandlerOptions(opts...),
 	)
+	researchServiceSaveCostPlanHandler := connect.NewUnaryHandler(
+		ResearchServiceSaveCostPlanProcedure,
+		svc.SaveCostPlan,
+		connect.WithSchema(researchServiceMethods.ByName("SaveCostPlan")),
+		connect.WithHandlerOptions(opts...),
+	)
+	researchServiceDeleteCostPlanHandler := connect.NewUnaryHandler(
+		ResearchServiceDeleteCostPlanProcedure,
+		svc.DeleteCostPlan,
+		connect.WithSchema(researchServiceMethods.ByName("DeleteCostPlan")),
+		connect.WithHandlerOptions(opts...),
+	)
+	researchServiceSetActiveCostPlanHandler := connect.NewUnaryHandler(
+		ResearchServiceSetActiveCostPlanProcedure,
+		svc.SetActiveCostPlan,
+		connect.WithSchema(researchServiceMethods.ByName("SetActiveCostPlan")),
+		connect.WithHandlerOptions(opts...),
+	)
+	researchServiceSaveReviewInsightHandler := connect.NewUnaryHandler(
+		ResearchServiceSaveReviewInsightProcedure,
+		svc.SaveReviewInsight,
+		connect.WithSchema(researchServiceMethods.ByName("SaveReviewInsight")),
+		connect.WithHandlerOptions(opts...),
+	)
+	researchServiceDeleteReviewInsightHandler := connect.NewUnaryHandler(
+		ResearchServiceDeleteReviewInsightProcedure,
+		svc.DeleteReviewInsight,
+		connect.WithSchema(researchServiceMethods.ByName("DeleteReviewInsight")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/sellerops.research.v1.ResearchService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ResearchServiceEnsureResearchProcedure:
@@ -445,6 +560,16 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 			researchServiceResolveImportConflictsHandler.ServeHTTP(w, r)
 		case ResearchServiceCommitImportProcedure:
 			researchServiceCommitImportHandler.ServeHTTP(w, r)
+		case ResearchServiceSaveCostPlanProcedure:
+			researchServiceSaveCostPlanHandler.ServeHTTP(w, r)
+		case ResearchServiceDeleteCostPlanProcedure:
+			researchServiceDeleteCostPlanHandler.ServeHTTP(w, r)
+		case ResearchServiceSetActiveCostPlanProcedure:
+			researchServiceSetActiveCostPlanHandler.ServeHTTP(w, r)
+		case ResearchServiceSaveReviewInsightProcedure:
+			researchServiceSaveReviewInsightHandler.ServeHTTP(w, r)
+		case ResearchServiceDeleteReviewInsightProcedure:
+			researchServiceDeleteReviewInsightHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -512,4 +637,24 @@ func (UnimplementedResearchServiceHandler) ResolveImportConflicts(context.Contex
 
 func (UnimplementedResearchServiceHandler) CommitImport(context.Context, *connect.Request[v1.CommitImportRequest]) (*connect.Response[v1.CommitImportResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.CommitImport is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) SaveCostPlan(context.Context, *connect.Request[v1.SaveCostPlanRequest]) (*connect.Response[v1.SaveCostPlanResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.SaveCostPlan is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) DeleteCostPlan(context.Context, *connect.Request[v1.DeleteCostPlanRequest]) (*connect.Response[v1.DeleteCostPlanResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.DeleteCostPlan is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) SetActiveCostPlan(context.Context, *connect.Request[v1.SetActiveCostPlanRequest]) (*connect.Response[v1.SetActiveCostPlanResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.SetActiveCostPlan is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) SaveReviewInsight(context.Context, *connect.Request[v1.SaveReviewInsightRequest]) (*connect.Response[v1.SaveReviewInsightResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.SaveReviewInsight is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) DeleteReviewInsight(context.Context, *connect.Request[v1.DeleteReviewInsightRequest]) (*connect.Response[v1.DeleteReviewInsightResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.DeleteReviewInsight is not implemented"))
 }

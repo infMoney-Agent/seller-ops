@@ -10,11 +10,11 @@ import (
 func (s *server) sessionUsecase(ctx context.Context, a auth.Principal) (*authv1.SessionProfile, error) {
 	var name, email string
 	var verified bool
-	if err := s.db.QueryRow(ctx, "SELECT name,email,email_verified FROM users WHERE id=$1", a.UserID).Scan(&name, &email, &verified); err != nil {
+	if err := s.db.QueryRowContext(ctx, "SELECT name,email,email_verified FROM users WHERE id=?", a.UserID).Scan(&name, &email, &verified); err != nil {
 		return nil, err
 	}
 	// workspaces is kept for clients still rendering a workspace selector.
-	rows, err := s.db.Query(ctx, `SELECT t.id,t.name,m.role FROM memberships m JOIN tenants t ON t.id=m.tenant_id WHERE m.user_id=$1 ORDER BY t.id`, a.UserID)
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id,t.name,m.role FROM memberships m JOIN tenants t ON t.id=m.tenant_id WHERE m.user_id=? ORDER BY t.id`, a.UserID)
 	if err != nil {
 		return nil, err
 	}

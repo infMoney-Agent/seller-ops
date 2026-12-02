@@ -16,7 +16,6 @@ import (
 	"testing"
 
 	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/oauth2"
 	authv1 "seller-ops/contracts/sellerops/auth/v1"
 	"seller-ops/contracts/sellerops/auth/v1/authv1connect"
@@ -29,12 +28,12 @@ func TestCompanyRegistration(t *testing.T) {
 		t.Skip("disposable TEST_DATABASE_URL required")
 	}
 	ctx := context.Background()
-	db, e := pgxpool.New(ctx, connection)
+	db, e := openDB(ctx, connection)
 	if e != nil {
 		t.Fatal(e)
 	}
 	defer db.Close()
-	if _, e = db.Exec(ctx, schema); e != nil {
+	if e = execSchema(ctx, db, schema); e != nil {
 		t.Fatal(e)
 	}
 	var mu sync.Mutex
@@ -299,15 +298,19 @@ func TestCompanyRegistration(t *testing.T) {
 	if failure.Code != 303 || len(organizations) != beforeOrg {
 		t.Fatal("Failed account creation left an organization")
 	}
-	var staleUser int64
-	if e = db.QueryRow(ctx, "INSERT INTO users(issuer,subject,email,email_verified,name,casdoor_org) VALUES('test',$1,'stale@example.invalid',false,'stale','retired') RETURNING id", auth.NewToken()).Scan(&staleUser); e != nil {
+	staleRes, e := db.ExecContext(ctx, "INSERT INTO users(issuer,subject,email,email_verified,name,casdoor_org) VALUES('test',?,'stale@example.invalid',FALSE,'stale','retired')", auth.NewToken())
+	if e != nil {
+		t.Fatal(e)
+	}
+	staleUser, e := staleRes.LastInsertId()
+	if e != nil {
 		t.Fatal(e)
 	}
 	staleToken := auth.NewToken()
-	if _, e = db.Exec(ctx, "INSERT INTO memberships(tenant_id,user_id,role) VALUES($1,$2,'member')", owner.WorkspaceID, staleUser); e != nil {
+	if _, e = db.ExecContext(ctx, "INSERT INTO memberships(tenant_id,user_id,role) VALUES(?,?,'member')", owner.WorkspaceID, staleUser); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = db.Exec(ctx, "INSERT INTO sessions(token_hash,user_id,tenant_id,expires_at) VALUES($1,$2,$3,now()+interval '1 hour')", auth.HashToken(staleToken), staleUser, owner.WorkspaceID); e != nil {
+	if _, e = db.ExecContext(ctx, "INSERT INTO sessions(token_hash,user_id,tenant_id,expires_at) VALUES(?,?,?,DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 HOUR))", auth.HashToken(staleToken), staleUser, owner.WorkspaceID); e != nil {
 		t.Fatal(e)
 	}
 	staleResponse := call("POST", authv1connect.AuthServiceGetSessionProcedure, "{}", []*http.Cookie{{Name: auth.SessionCookie, Value: staleToken}}, map[string]string{"Content-Type": "application/json"})
@@ -315,7 +318,7 @@ func TestCompanyRegistration(t *testing.T) {
 		t.Fatal("Invalid company session must be expired and request fresh login", staleResponse.Code)
 	}
 	var leaked bool
-	if e = db.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM registration_flows WHERE payload::text LIKE '%S3cure-password%')").Scan(&leaked); e != nil || leaked {
+	if e = db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM registration_flows WHERE CAST(payload AS CHAR) LIKE '%S3cure-password%')").Scan(&leaked); e != nil || leaked {
 		t.Fatal("Password stored in registration flow", e)
 	}
 }

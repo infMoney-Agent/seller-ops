@@ -67,6 +67,7 @@ export interface ResearchStats {
 }
 
 export interface UpstreamSummary {
+  imageUrl?: string;
   matched: boolean;
   manualStatus?: string;
   profitMarginBp?: number;
@@ -127,6 +128,144 @@ export interface AuditLogItem {
   createdAt?: string;
 }
 
+export interface CostComponent {
+  name: string;
+  unitWeightG: number;
+  quantity: number;
+  unitCostCny: number;
+}
+
+export interface ShippingChannelInput {
+  name: string;
+  transitDays: string;
+  volumetricFactor: number;
+  rateCnyPerKg: number;
+  selected: boolean;
+}
+
+export interface ShippingChannelComputed extends ShippingChannelInput {
+  cartonVolumetricWeightKg: number;
+  cartonBillableWeightKg: number;
+  totalBillableWeightKg: number;
+  totalFreightCny: number;
+  unitFreightCny: number;
+}
+
+export interface CostPlanInput {
+  name: string;
+  notes: string;
+  isActive: boolean;
+  packQty: number;
+
+  components: CostComponent[];
+  unitWeightOverrideG?: number;
+
+  unitLengthCm: number;
+  unitWidthCm: number;
+  unitHeightCm: number;
+
+  cartonLayersL: number;
+  cartonLayersW: number;
+  cartonLayersH: number;
+  unitsPerCartonOverride?: number;
+  cartonLengthCm: number;
+  cartonWidthCm: number;
+  cartonHeightCm: number;
+  cartonTareWeightKg: number;
+  cartonCount: number;
+
+  shippingChannels: ShippingChannelInput[];
+
+  sellPriceUsd: number;
+  couponUsd: number;
+  exchangeRate: number;
+  purchaseCostCny: number;
+  packagingCostCny: number;
+  otherLandedCny: number;
+
+  fbaFeeOverrideUsd?: number;
+  storageSeason: 'off_peak' | 'peak' | string;
+  storageDays: number;
+  storageFeeOverrideUsd?: number;
+  inboundPlacementUsd: number;
+
+  referralFeePct: number;
+  adAcosPct: number;
+  returnRatePct: number;
+  otherUsd: number;
+}
+
+export interface CostPlanComputed {
+  unitWeightG: number;
+  componentsCostCny: number;
+
+  unitLengthIn: number;
+  unitWidthIn: number;
+  unitHeightIn: number;
+  unitVolumeFt3: number;
+
+  fbaSizeTier: string;
+  fbaWeightBracket: string;
+  fbaActualWeightLb: number;
+  fbaVolumetricWeightLb: number;
+  fbaBillableWeightLb: number;
+  fbaBillableWeightG: number;
+  fbaFulfillmentFeeUsd: number;
+  fbaFeeIsOverride: boolean;
+  fbaStorageFeeUsd: number;
+  storageFeeIsOverride: boolean;
+  fbaTotalUsd: number;
+
+  unitsPerCarton: number;
+  totalUnits: number;
+  cartonVolumeCbm: number;
+  cartonGrossWeightKg: number;
+  shippingChannels: ShippingChannelComputed[];
+  selectedChannelName: string;
+  selectedUnitFreightCny: number;
+  selectedTotalFreightCny: number;
+
+  netRevenueUsd: number;
+  unitEquivPriceUsd: number;
+  productAndPkgUsd: number;
+  firstLegUsd: number;
+  landedCostUsd: number;
+  referralFeeUsd: number;
+  adCostUsd: number;
+  returnLossUsd: number;
+  totalCostUsd: number;
+
+  netProfitUsd: number;
+  netProfitCny: number;
+  netMarginPct: number;
+  roiPct: number;
+  breakevenAcosPct: number;
+  breakevenPriceUsd: number;
+
+  batchTotalInvestmentCny: number;
+  batchTotalProfitCny: number;
+}
+
+export interface CostPlan {
+  id: string;
+  sortOrder: number;
+  input: CostPlanInput;
+  computed: CostPlanComputed;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CostPlanSummary {
+  id: string;
+  name: string;
+  sellPriceUsd: number;
+  netProfitUsd: number;
+  netMarginPct: number;
+  roiPct: number;
+  fbaSizeTier: string;
+  updatedAt?: string;
+}
+
 export interface ResearchListItem {
   record: ResearchRecord;
   product: ResearchProduct;
@@ -136,6 +275,7 @@ export interface ResearchListItem {
   firstKeyword?: ResearchKeyword;
   competitorCount: number;
   comparison: ComparisonSummary;
+  activeCostPlan?: CostPlanSummary;
 }
 
 export interface ResearchKpis {
@@ -156,6 +296,25 @@ export interface ResearchListResponse {
   calculatedAt?: string;
 }
 
+export type ReviewInsightType = 'pain_point' | 'delight_point';
+
+export interface ReviewInsightInput {
+  competitorAsin: string;
+  insightType: ReviewInsightType;
+  tag: string;
+  mentionCount: number;
+  mentionRatioPct: number;
+  sampleQuote: string;
+  actionAdvice: string;
+}
+
+export interface ReviewInsight extends ReviewInsightInput {
+  id: string;
+  sortOrder: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface ResearchDetail {
   record: ResearchRecord;
   product: ResearchProduct;
@@ -169,6 +328,8 @@ export interface ResearchDetail {
   comparison: ComparisonSummary;
   recentLogs: AuditLogItem[];
   warnings: string[];
+  costPlans?: CostPlan[];
+  reviewInsights?: ReviewInsight[];
 }
 
 export interface MutationResult {
@@ -244,6 +405,13 @@ export class ResearchApiError extends Error {
   }
 }
 
+export const UPSTREAM_STATUS_LABELS: Record<string, string> = {
+  approved: '人工保留',
+  rejected: '人工淘汰',
+  unsure: '人工观察',
+  pending: '待人工复核'
+};
+
 export const STATUS_LABELS: Record<ResearchStatus, string> = {
   STATUS_PENDING: '待调研',
   STATUS_IN_PROGRESS: '调研中',
@@ -285,7 +453,12 @@ export const COMMAND_LABELS: Record<string, string> = {
   remove_keyword: '移除关键词',
   set_keyword_visibility: '切换关键词显隐',
   reorder_keywords: '调整关键词排序',
-  save_conclusion: '保存人工结论'
+  save_conclusion: '保存人工结论',
+  SaveCostPlan: '保存详细成本方案',
+  DeleteCostPlan: '删除详细成本方案',
+  SetActiveCostPlan: '切换主推成本方案',
+  SaveReviewInsight: '保存评论洞察',
+  DeleteReviewInsight: '删除评论洞察'
 };
 
 export function formatMinorUSD(minor?: string): string {

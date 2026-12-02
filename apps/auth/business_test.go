@@ -11,8 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"golang.org/x/oauth2"
 	authv1 "seller-ops/contracts/sellerops/auth/v1"
 	"seller-ops/contracts/sellerops/auth/v1/authv1connect"
@@ -23,10 +21,10 @@ import (
 func TestWorkspaceIsolation(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
-		t.Skip("TEST_DATABASE_URL must point to an empty, disposable database")
+		t.Skip("TEST_DATABASE_URL must point to an empty, disposable MySQL database")
 	}
 	ctx := context.Background()
-	db, err := pgxpool.New(ctx, url)
+	db, err := openDB(ctx, url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,32 +35,35 @@ func TestWorkspaceIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, err = db.Exec(ctx, schema)
-	must(err)
+	must(execSchema(ctx, db, schema))
 	runSQL := func(query string, args ...any) {
 		t.Helper()
-		_, err := db.Exec(ctx, query, args...)
+		_, err := db.ExecContext(ctx, query, args...)
 		must(err)
 	}
 	makeUser := func(name string) int64 {
 		t.Helper()
-		var id int64
-		must(db.QueryRow(ctx, `INSERT INTO users(issuer,subject,email,email_verified,name) VALUES('test',$1,$2,true,$3) RETURNING id`, auth.NewToken(), name+"@example.com", name).Scan(&id))
+		res, err := db.ExecContext(ctx, `INSERT INTO users(issuer,subject,email,email_verified,name) VALUES('test',?,?,TRUE,?)`, auth.NewToken(), name+"@example.com", name)
+		must(err)
+		id, err := res.LastInsertId()
+		must(err)
 		return id
 	}
 	makeWorkspace := func(name string) int64 {
 		t.Helper()
-		var id int64
-		must(db.QueryRow(ctx, "INSERT INTO tenants(name) VALUES($1) RETURNING id", name).Scan(&id))
+		res, err := db.ExecContext(ctx, "INSERT INTO tenants(name) VALUES(?)", name)
+		must(err)
+		id, err := res.LastInsertId()
+		must(err)
 		return id
 	}
 	alice, bob, member := makeUser("alice"), makeUser("bob"), makeUser("member")
 	first, second := makeWorkspace("first"), makeWorkspace("second")
-	runSQL(`INSERT INTO memberships(tenant_id,user_id,role) VALUES($1,$2,'owner'),($3,$4,'owner'),($1,$5,'member')`, first, alice, second, bob, member)
+	runSQL(`INSERT INTO memberships(tenant_id,user_id,role) VALUES(?,?,'owner'),(?,?,'owner'),(?,?,'member')`, first, alice, second, bob, first, member)
 	makeSession := func(user, tenant int64) string {
 		t.Helper()
 		token := auth.NewToken()
-		runSQL(`INSERT INTO sessions(token_hash,user_id,tenant_id,expires_at) VALUES($1,$2,NULLIF($3::bigint,0),now()+interval '1 hour')`, auth.HashToken(token), user, tenant)
+		runSQL(`INSERT INTO sessions(token_hash,user_id,tenant_id,expires_at) VALUES(?,?,NULLIF(?,0),DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 HOUR))`, auth.HashToken(token), user, tenant)
 		return token
 	}
 	a, b, m := makeSession(alice, first), makeSession(bob, second), makeSession(member, first)
@@ -228,25 +229,25 @@ func TestWorkspaceIsolation(t *testing.T) {
 		t.Fatal("invitation preview leaked full email")
 	}
 	var company int64
-	must(db.QueryRow(ctx, "SELECT tenant_id FROM memberships WHERE user_id=$1", alice).Scan(&company))
+	must(db.QueryRowContext(ctx, "SELECT tenant_id FROM memberships WHERE user_id=?", alice).Scan(&company))
 	if company != first {
 		t.Fatal("invitation changed existing company")
 	}
-	if _, err = db.Exec(ctx, "INSERT INTO memberships(tenant_id,user_id,role) VALUES($1,$2,'member')", second, alice); err == nil {
+	if _, err = db.ExecContext(ctx, "INSERT INTO memberships(tenant_id,user_id,role) VALUES(?,?,'member')", second, alice); err == nil {
 		t.Fatal("database allowed multiple companies")
 	}
 	// Accepting a same-company invite preserves owner privileges.
 	ownerToken := createInvite(a, "alice@example.com")
 	acceptInvite(a, ownerToken, 200)
 	var ownerRole string
-	must(db.QueryRow(ctx, "SELECT role FROM memberships WHERE user_id=$1", alice).Scan(&ownerRole))
+	must(db.QueryRowContext(ctx, "SELECT role FROM memberships WHERE user_id=?", alice).Scan(&ownerRole))
 	if ownerRole != "owner" {
 		t.Fatal("invitation downgraded owner")
 	}
 	getProduct(m, 200)
 	// Verification is required and a failed attempt does not consume the invitation.
 	unverified := makeUser("unverified")
-	runSQL("UPDATE users SET email_verified=false WHERE id=$1", unverified)
+	runSQL("UPDATE users SET email_verified=FALSE WHERE id=?", unverified)
 	unverifiedSession := makeSession(unverified, 0)
 	verificationToken := createInvite(a, "unverified@example.com")
 	acceptInvite(unverifiedSession, verificationToken, 403)
@@ -255,7 +256,7 @@ func TestWorkspaceIsolation(t *testing.T) {
 	acceptInvite(b, verificationToken, 404)
 	acceptInvite(unverifiedSession, verificationToken, 200)
 	var emailStillUnverified bool
-	must(db.QueryRow(ctx, "SELECT NOT email_verified FROM users WHERE id=$1", unverified).Scan(&emailStillUnverified))
+	must(db.QueryRowContext(ctx, "SELECT NOT email_verified FROM users WHERE id=?", unverified).Scan(&emailStillUnverified))
 	if !emailStillUnverified {
 		t.Fatal("verification bypass must not forge email ownership")
 	}
@@ -263,7 +264,7 @@ func TestWorkspaceIsolation(t *testing.T) {
 	acceptInvite(unverifiedSession, crossToken, 409)
 	s.allowUnverifiedInvites = false
 
-	runSQL("UPDATE sessions SET expires_at=now() WHERE token_hash=$1", auth.HashToken(invited))
+	runSQL("UPDATE sessions SET expires_at=UTC_TIMESTAMP(6) WHERE token_hash=?", auth.HashToken(invited))
 	getProduct(invited, 401)
 	callHTTP("POST", "/api/auth/logout", a, 204)
 	getProduct(a, 401)

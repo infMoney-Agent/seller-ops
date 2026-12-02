@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"seller-ops/backend/internal/application/research"
 	"seller-ops/backend/internal/db"
+	"seller-ops/backend/internal/domain/research"
+	"seller-ops/backend/internal/infrastructure/research"
 	"seller-ops/backend/internal/model"
-	"seller-ops/backend/internal/screening/research/application"
-	"seller-ops/backend/internal/screening/research/domain"
-	"seller-ops/backend/internal/screening/research/infrastructure"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
 
@@ -86,6 +86,7 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 		WorkspaceID:      ws1.ID,
 		ASIN:             "B0RES00001",
 		TitleEn:          "Upstream Product",
+		ImageURL:         "https://example.com/research-product.jpg",
 		ManualStatus:     "approved",
 		ProfitCalcStatus: "calculated",
 		ProfitMargin:     &margin,
@@ -284,6 +285,10 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 	if !listOut.Items[0].Upstream.Matched || listOut.Items[0].Upstream.ProfitMarginBP == nil || *listOut.Items[0].Upstream.ProfitMarginBP != 3250 {
 		t.Fatalf("unexpected upstream summary: %+v", listOut.Items[0].Upstream)
 	}
+	if image := listOut.Items[0].Upstream.ImageURL; image == nil || *image != "https://example.com/research-product.jpg" {
+		t.Fatalf("expected product-library image in research list, got %v", image)
+	}
+
 	if listOut.Items[0].Comparison.EffectivePriceCount != 1 || listOut.Items[0].Comparison.CompetitorAvgPriceMinor == nil || *listOut.Items[0].Comparison.CompetitorAvgPriceMinor != 2499 {
 		t.Fatalf("unexpected comparison: %+v", listOut.Items[0].Comparison)
 	}

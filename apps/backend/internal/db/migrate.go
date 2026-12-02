@@ -14,7 +14,7 @@ const (
 	MigrateModeApply  = "apply"
 )
 
-// MigrateOptions 控制受控迁移行为。
+// MigrateOptions 控制受控表结构同步行为（仅建表/补索引，不搬运业务数据）。
 type MigrateOptions struct {
 	AppEnv string
 	Mode   string
@@ -27,7 +27,7 @@ type TableCheck struct {
 	MissingIndexes []string
 }
 
-// MigrateReport 汇总迁移与校验结果。
+// MigrateReport 汇总表结构同步与索引校验结果。
 type MigrateReport struct {
 	AppEnv  string
 	Mode    string
@@ -64,10 +64,12 @@ func expectedSchema() []requiredIndexes {
 		{&model.ResearchLog{}, "research_logs", []string{"uk_res_log_ws_mkt_rec_op", "idx_res_log_ws_mkt_rec_id"}},
 		{&model.ResearchImportBatch{}, "research_import_batches", []string{"idx_res_imp_ws_mkt_created"}},
 		{&model.ResearchImportRow{}, "research_import_rows", []string{"uk_res_impr_batch_row", "idx_res_impr_ws_mkt_batch_id"}},
+		{&model.ResearchCostPlan{}, "research_cost_plans", []string{"idx_res_cost_ws_mkt_rec"}},
+		{&model.ResearchReviewInsight{}, "research_review_insights", []string{"idx_res_rev_ws_mkt_rec"}},
 	}
 }
 
-// Migrate 执行受控表结构迁移与索引校验（全程使用 GORM Migrator，零手写 SQL）。
+// Migrate 执行受控表结构同步与索引校验（仅建表和补齐索引，不搬运/修改业务数据；全程使用 GORM Migrator，零手写 SQL）。
 func Migrate(ctx context.Context, gdb *gorm.DB, opts MigrateOptions) (*MigrateReport, error) {
 	mode := strings.ToLower(strings.TrimSpace(opts.Mode))
 	if mode == "" {

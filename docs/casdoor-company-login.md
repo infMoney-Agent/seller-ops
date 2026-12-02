@@ -13,7 +13,7 @@ Updated 2026-11-23.
 
 ## Account names
 
-Casdoor SQLite has the custom seller_ops_user_name_unique expression index and insert/update triggers from apps/auth/casdoor/global-usernames.sql. Username uniqueness is global and case-insensitive for ASCII; display names may repeat. Admin is reserved by the existing platform account. Triggers reject duplicate creation/rename; the unique index covers concurrent writes. Keep this migration when deploying/upgrading Casdoor. A different identity database requires an equivalent migration. The Go auth database and screening business database remain separate.
+Casdoor MySQL uses the idempotent migration in `apps/auth/casdoor/global-usernames.mysql.sql` (virtual generated column `seller_ops_norm_name` with unique index `seller_ops_user_name_unique`, plus `seller_ops_user_name_insert` / `seller_ops_user_name_update` triggers). Legacy SQLite deployments keep `apps/auth/casdoor/global-usernames.sql`. Username uniqueness is global and case-insensitive for ASCII; display names may repeat. Admin is reserved by the existing platform account. Triggers reject duplicate creation/rename; the unique index covers concurrent writes. Keep this migration when deploying/upgrading Casdoor. The Go auth database and screening business database remain separate.
 
 ## Adding another company
 
