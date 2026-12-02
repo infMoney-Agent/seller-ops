@@ -3,6 +3,7 @@ import { useSellerSession } from '@/features/auth/session';
 import {
   attachKeyword,
   commitImport,
+  deleteCostPlan,
   ensureResearch,
   getResearchDetail,
   listLogs,
@@ -12,7 +13,9 @@ import {
   reorderKeywords,
   resolveImportConflicts,
   saveConclusion,
+  saveCostPlan,
   searchKeywords,
+  setActiveCostPlan,
   setCompetitor,
   setKeywordVisibility
 } from './service';
@@ -137,6 +140,18 @@ export function useResearchMutations(marketplace: string, researchId: string) {
     }),
     saveConclusion: useMutation({
       mutationFn: saveConclusion,
+      onSuccess: invalidateRecord
+    }),
+    saveCostPlan: useMutation({
+      mutationFn: saveCostPlan,
+      onSuccess: invalidateRecord
+    }),
+    deleteCostPlan: useMutation({
+      mutationFn: deleteCostPlan,
+      onSuccess: invalidateRecord
+    }),
+    setActiveCostPlan: useMutation({
+      mutationFn: setActiveCostPlan,
       onSuccess: invalidateRecord
     })
   };

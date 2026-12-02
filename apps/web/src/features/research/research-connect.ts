@@ -7,6 +7,8 @@ import {
   AttachKeywordResponseSchema,
   CommitImportRequestSchema,
   CommitImportResponseSchema,
+  DeleteCostPlanRequestSchema,
+  DeleteCostPlanResponseSchema,
   EnsureResearchRequestSchema,
   EnsureResearchResponseSchema,
   GetImportPreviewRequestSchema,
@@ -28,8 +30,12 @@ import {
   ResolveImportConflictsResponseSchema,
   SaveConclusionRequestSchema,
   SaveConclusionResponseSchema,
+  SaveCostPlanRequestSchema,
+  SaveCostPlanResponseSchema,
   SearchKeywordsRequestSchema,
   SearchKeywordsResponseSchema,
+  SetActiveCostPlanRequestSchema,
+  SetActiveCostPlanResponseSchema,
   SetCompetitorRequestSchema,
   SetCompetitorResponseSchema,
   SetKeywordVisibilityRequestSchema,
@@ -381,6 +387,71 @@ export async function dispatchResearchRPC(
       rpcCallOptions('SaveConclusion', session, secret, signal)
     );
     return { status: 200, body: toJson(SaveConclusionResponseSchema, res, TO_JSON_OPTS) };
+  }
+
+  // POST records/{id}/cost-plans  or  PUT records/{id}/cost-plans/{planId}
+  m =
+    method === 'POST'
+      ? new RegExp(`^records/${uintId}/cost-plans$`).exec(path)
+      : method === 'PUT'
+        ? new RegExp(`^records/${uintId}/cost-plans/${uintId}$`).exec(path)
+        : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const planId = m[2] ?? (body.planId != null ? String(body.planId) : undefined);
+    const payload: JsonObject = {
+      meta: buildMutationMeta(String(body.marketplace || mp), m[1], body),
+      input: (body.input as JsonObject) || {}
+    };
+    if (planId) payload.planId = planId;
+    const req = fromJson(SaveCostPlanRequestSchema, payload, { ignoreUnknownFields: true });
+    const res = await client.saveCostPlan(
+      req,
+      rpcCallOptions('SaveCostPlan', session, secret, signal)
+    );
+    return { status: 200, body: toJson(SaveCostPlanResponseSchema, res, TO_JSON_OPTS) };
+  }
+
+  // DELETE records/{id}/cost-plans/{planId}
+  m =
+    method === 'DELETE' ? new RegExp(`^records/${uintId}/cost-plans/${uintId}$`).exec(path) : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const req = fromJson(
+      DeleteCostPlanRequestSchema,
+      {
+        meta: buildMutationMeta(String(body.marketplace || mp), m[1], body),
+        planId: m[2]
+      },
+      { ignoreUnknownFields: true }
+    );
+    const res = await client.deleteCostPlan(
+      req,
+      rpcCallOptions('DeleteCostPlan', session, secret, signal)
+    );
+    return { status: 200, body: toJson(DeleteCostPlanResponseSchema, res, TO_JSON_OPTS) };
+  }
+
+  // POST records/{id}/cost-plans/{planId}/active
+  m =
+    method === 'POST'
+      ? new RegExp(`^records/${uintId}/cost-plans/${uintId}/active$`).exec(path)
+      : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const req = fromJson(
+      SetActiveCostPlanRequestSchema,
+      {
+        meta: buildMutationMeta(String(body.marketplace || mp), m[1], body),
+        planId: m[2]
+      },
+      { ignoreUnknownFields: true }
+    );
+    const res = await client.setActiveCostPlan(
+      req,
+      rpcCallOptions('SetActiveCostPlan', session, secret, signal)
+    );
+    return { status: 200, body: toJson(SetActiveCostPlanResponseSchema, res, TO_JSON_OPTS) };
   }
 
   // GET records/{id}/logs

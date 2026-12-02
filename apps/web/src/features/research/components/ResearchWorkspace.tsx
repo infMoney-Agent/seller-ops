@@ -514,10 +514,17 @@ export default function ResearchWorkspace({
                       <div>
                         {item.upstream.matched ? item.upstream.manualStatus || '已匹配' : '未关联'}
                       </div>
-                      <div className='text-[11px] text-muted-foreground'>
-                        毛利 {formatBpPercent(item.upstream.profitMarginBp)} ·{' '}
-                        {formatMinorUSD(item.upstream.unitProfitMinor)}
-                      </div>
+                      {item.activeCostPlan ? (
+                        <div className='text-[11px] font-medium text-emerald-700 dark:text-emerald-400 tabular-nums'>
+                          精算 {item.activeCostPlan.netMarginPct.toFixed(1)}% · $
+                          {item.activeCostPlan.netProfitUsd.toFixed(2)}
+                        </div>
+                      ) : (
+                        <div className='text-[11px] text-muted-foreground'>
+                          估算 {formatBpPercent(item.upstream.profitMarginBp)} ·{' '}
+                          {formatMinorUSD(item.upstream.unitProfitMinor)}
+                        </div>
+                      )}
                     </td>
                     <td className='px-3 py-2.5 font-medium'>
                       {formatMinorUSD(item.product.priceMinor)}

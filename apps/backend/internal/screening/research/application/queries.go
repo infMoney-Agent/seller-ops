@@ -133,6 +133,11 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 			return domain.Unavailable("上游初筛/利润服务暂不可用", err)
 		}
 
+		activePlansByRec, err := rs.Research.ListActiveCostPlanSummaries(ctx, actor.WorkspaceID, spec.Code, researchIDs)
+		if err != nil {
+			return err
+		}
+
 		kwQuery := strings.ToLower(strings.TrimSpace(in.Keyword))
 		filtered := make([]ListResearchItemDTO, 0, len(records))
 
@@ -202,6 +207,12 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 				}
 			}
 
+			var activePlan *CostPlanSummaryDTO
+			if ap, ok := activePlansByRec[rec.ID]; ok {
+				cp := ap
+				activePlan = &cp
+			}
+
 			filtered = append(filtered, ListResearchItemDTO{
 				Record:          rec,
 				Product:         prod,
@@ -211,6 +222,7 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 				FirstKeyword:    firstKW,
 				CompetitorCount: int32(len(comps)),
 				Comparison:      comparison,
+				ActiveCostPlan:  activePlan,
 			})
 		}
 
@@ -505,6 +517,11 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 			warnings = append(warnings, "missing_competitor_data")
 		}
 
+		costPlans, err := rs.Research.ListCostPlans(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+		if err != nil {
+			return err
+		}
+
 		detail = &ResearchDetailDTO{
 			Record:      *rec,
 			Product:     targetProd,
@@ -518,6 +535,7 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 			Comparison:  comparison,
 			RecentLogs:  logs,
 			Warnings:    warnings,
+			CostPlans:   costPlans,
 		}
 		return nil
 	})

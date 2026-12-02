@@ -192,7 +192,29 @@ type ResearchImportRow struct {
 
 func (ResearchImportRow) TableName() string { return "research_import_rows" }
 
-// ResearchModels 返回商品深入调研模块的 10 张独立表模型。
+// ResearchCostPlan 商品调研详细利润与包装/头程测算方案表（IsActive 不设 GORM default 标签）
+type ResearchCostPlan struct {
+	ID           uint64         `gorm:"primaryKey;autoIncrement"`
+	WorkspaceID  uint64         `gorm:"not null;index:idx_res_cost_ws_mkt_rec,priority:1"`
+	Marketplace  string         `gorm:"type:varchar(16);not null;index:idx_res_cost_ws_mkt_rec,priority:2"`
+	ResearchID   uint64         `gorm:"not null;index:idx_res_cost_ws_mkt_rec,priority:3"`
+	SortOrder    int32          `gorm:"not null;default:1;index:idx_res_cost_ws_mkt_rec,priority:4"`
+	Name         string         `gorm:"type:varchar(128);not null"`
+	IsActive     bool           `gorm:"not null"`
+	SellPriceUSD float64        `gorm:"type:decimal(10,2);not null;default:0"`
+	NetProfitUSD float64        `gorm:"type:decimal(10,2);not null;default:0"`
+	NetMarginPct float64        `gorm:"type:decimal(8,2);not null;default:0"`
+	RoiPct       float64        `gorm:"type:decimal(8,2);not null;default:0"`
+	FbaSizeTier  string         `gorm:"type:varchar(64);not null;default:''"`
+	InputJSON    datatypes.JSON `gorm:"type:json;not null"`
+	ComputedJSON datatypes.JSON `gorm:"type:json;not null"`
+	CreatedAt    time.Time      `gorm:"type:datetime(6);not null;autoCreateTime"`
+	UpdatedAt    time.Time      `gorm:"type:datetime(6);not null;autoUpdateTime"`
+}
+
+func (ResearchCostPlan) TableName() string { return "research_cost_plans" }
+
+// ResearchModels 返回商品深入调研模块的独立表模型。
 func ResearchModels() []any {
 	return []any{
 		&ResearchProduct{},
@@ -204,5 +226,6 @@ func ResearchModels() []any {
 		&ResearchLog{},
 		&ResearchImportBatch{},
 		&ResearchImportRow{},
+		&ResearchCostPlan{},
 	}
 }

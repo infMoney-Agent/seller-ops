@@ -64,6 +64,7 @@ func expectedSchema() []requiredIndexes {
 		{&model.ResearchLog{}, "research_logs", []string{"uk_res_log_ws_mkt_rec_op", "idx_res_log_ws_mkt_rec_id"}},
 		{&model.ResearchImportBatch{}, "research_import_batches", []string{"idx_res_imp_ws_mkt_created"}},
 		{&model.ResearchImportRow{}, "research_import_rows", []string{"uk_res_impr_batch_row", "idx_res_impr_ws_mkt_batch_id"}},
+		{&model.ResearchCostPlan{}, "research_cost_plans", []string{"idx_res_cost_ws_mkt_rec"}},
 	}
 }
 

@@ -65,6 +65,13 @@ type ResearchRepo interface {
 	DeleteKeywordLink(ctx context.Context, wsID uint64, marketplace string, researchID uint64, keywordID uint64) (bool, error)
 	UpdateKeywordVisibility(ctx context.Context, wsID uint64, marketplace string, researchID uint64, keywordID uint64, visible bool) (bool, error)
 	UpdateKeywordRanks(ctx context.Context, wsID uint64, marketplace string, researchID uint64, links []domain.KeywordLinkRel) error
+
+	ListCostPlans(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]CostPlanDTO, error)
+	ListActiveCostPlanSummaries(ctx context.Context, wsID uint64, marketplace string, researchIDs []uint64) (map[uint64]CostPlanSummaryDTO, error)
+	GetCostPlan(ctx context.Context, wsID uint64, marketplace string, researchID uint64, planID uint64) (*CostPlanDTO, error)
+	SaveCostPlan(ctx context.Context, wsID uint64, marketplace string, researchID uint64, plan *CostPlanDTO) error
+	ClearActiveCostPlans(ctx context.Context, wsID uint64, marketplace string, researchID uint64, exceptID uint64) error
+	DeleteCostPlan(ctx context.Context, wsID uint64, marketplace string, researchID uint64, planID uint64) (bool, error)
 }
 
 type FactRepo interface {

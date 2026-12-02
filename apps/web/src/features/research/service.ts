@@ -4,6 +4,8 @@ import {
   type CommitImportResult,
   type CompetitorRole,
   type ConflictChoice,
+  type CostPlan,
+  type CostPlanInput,
   type ListResearchFilters,
   type MutationResult,
   type ResearchDetail,
@@ -289,6 +291,71 @@ export async function saveConclusion(params: {
         noteTrend: params.noteTrend,
         noteDiff: params.noteDiff,
         noteSummary: params.noteSummary
+      })
+    }
+  );
+  return res.result;
+}
+
+export async function saveCostPlan(params: {
+  marketplace: string;
+  researchId: string;
+  expectedVersion: string;
+  operationId: string;
+  planId?: string;
+  input: CostPlanInput;
+}): Promise<{ result: MutationResult; plan: CostPlan }> {
+  const endpoint = params.planId
+    ? `records/${encodeURIComponent(params.researchId)}/cost-plans/${encodeURIComponent(params.planId)}`
+    : `records/${encodeURIComponent(params.researchId)}/cost-plans`;
+  return researchFetch<{ result: MutationResult; plan: CostPlan }>(endpoint, {
+    method: params.planId ? 'PUT' : 'POST',
+    body: JSON.stringify({
+      marketplace: params.marketplace,
+      expectedVersion: params.expectedVersion,
+      operationId: params.operationId,
+      ...(params.planId ? { planId: params.planId } : {}),
+      input: params.input
+    })
+  });
+}
+
+export async function deleteCostPlan(params: {
+  marketplace: string;
+  researchId: string;
+  expectedVersion: string;
+  operationId: string;
+  planId: string;
+}): Promise<MutationResult> {
+  const res = await researchFetch<{ result: MutationResult }>(
+    `records/${encodeURIComponent(params.researchId)}/cost-plans/${encodeURIComponent(params.planId)}`,
+    {
+      method: 'DELETE',
+      body: JSON.stringify({
+        marketplace: params.marketplace,
+        expectedVersion: params.expectedVersion,
+        operationId: params.operationId
+      })
+    }
+  );
+  return res.result;
+}
+
+export async function setActiveCostPlan(params: {
+  marketplace: string;
+  researchId: string;
+  expectedVersion: string;
+  operationId: string;
+  planId: string;
+}): Promise<MutationResult> {
+  const res = await researchFetch<{ result: MutationResult }>(
+    `records/${encodeURIComponent(params.researchId)}/cost-plans/${encodeURIComponent(params.planId)}/active`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        marketplace: params.marketplace,
+        expectedVersion: params.expectedVersion,
+        operationId: params.operationId
       })
     }
   );

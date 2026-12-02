@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icons } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { listLogs, useKeywordSearch, useResearchDetail, useResearchMutations } from '../queries';
+import { ResearchCostPlanSection } from './ResearchCostPlanSection';
 import {
   COMMAND_LABELS,
   ROLE_LABELS,
@@ -2080,6 +2081,29 @@ export default function ResearchDetailDrawer({
                   </table>
                 </div>
               </section>
+
+              {/* Section 4.5: Detailed Profit, Packaging & First-Leg Cost Calculator */}
+              <ResearchCostPlanSection
+                marketplace={marketplace}
+                researchId={detail.record.id}
+                recordVersion={detail.record.version}
+                defaultSellPriceUsd={
+                  detail.product.priceMinor ? Number(detail.product.priceMinor) / 100 : undefined
+                }
+                plans={detail.costPlans || []}
+                onSavePlan={(params) => mutations.saveCostPlan.mutateAsync(params)}
+                onDeletePlan={(params) => mutations.deleteCostPlan.mutateAsync(params)}
+                onSetActivePlan={(params) => mutations.setActiveCostPlan.mutateAsync(params)}
+                isSaving={mutations.saveCostPlan.isPending}
+                isDeleting={mutations.deleteCostPlan.isPending}
+                isSettingActive={mutations.setActiveCostPlan.isPending}
+                onConflict={(err) =>
+                  setConflictBanner({
+                    message: err.message,
+                    currentVersion: err.currentVersion
+                  })
+                }
+              />
 
               {/* Section 5: Manual Conclusion (Optimistic Lock) */}
               <section className='space-y-3 rounded-lg border p-4'>
