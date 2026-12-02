@@ -146,7 +146,7 @@ func testAuthRPC(t *testing.T, s *server, mux *http.ServeMux, a, b, member strin
 		t.Fatal("anonymous inspect failed", err)
 	}
 	var hash string
-	if err = s.db.QueryRow(ctx, "SELECT encode(token_hash,'hex') FROM invitations WHERE tenant_id=$1 AND email=$2", tenant, email).Scan(&hash); err != nil {
+	if err = s.db.QueryRowContext(ctx, "SELECT LOWER(HEX(token_hash)) FROM invitations WHERE tenant_id=? AND email=?", tenant, email).Scan(&hash); err != nil {
 		t.Fatal(err)
 	}
 	revoke := connect.NewRequest(&authv1.RevokeInvitationRequest{Id: &hash})

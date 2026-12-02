@@ -3,15 +3,16 @@ package auth
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"net/url"
 	"strings"
 
 	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/oauth2"
 
 	"seller-ops/server/internal/httpresponse"
@@ -20,7 +21,7 @@ import (
 type Service struct {
 	registration   *registrationConfig
 	shortLogin     *shortLoginConfig
-	db             *pgxpool.Pool
+	db             *sql.DB
 	oauth          oauth2.Config
 	verifier       *oidc.IDTokenVerifier
 	insecureHTTP   bool
@@ -46,11 +47,11 @@ func (s *Service) mappedOrganization(r *http.Request, org string) bool {
 		}
 	}
 	var exists bool
-	err := s.db.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM tenants WHERE casdoor_org=$1)", org).Scan(&exists)
+	err := s.db.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM tenants WHERE casdoor_org=?)", org).Scan(&exists)
 	return err == nil && exists
 }
 
-func New(db *pgxpool.Pool, oauth oauth2.Config, verifier *oidc.IDTokenVerifier) *Service {
+func New(db *sql.DB, oauth oauth2.Config, verifier *oidc.IDTokenVerifier) *Service {
 	return &Service{db: db, oauth: oauth, verifier: verifier}
 }
 
@@ -300,7 +301,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var conflict bool
-		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM users u JOIN memberships m ON m.user_id=u.id JOIN tenants t ON t.id=m.tenant_id WHERE u.issuer=$1 AND u.subject=$2 AND t.casdoor_org IS DISTINCT FROM $3)`, identity.Issuer, identity.Subject, organization).Scan(&conflict)
+		err = s.db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM users u JOIN memberships m ON m.user_id=u.id JOIN tenants t ON t.id=m.tenant_id WHERE u.issuer=? AND u.subject=? AND NOT (t.casdoor_org <=> ?))`, identity.Issuer, identity.Subject, organization).Scan(&conflict)
 		if err != nil {
 			httpresponse.Internal(w, err)
 			return
@@ -311,22 +312,41 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	key := NewToken()
-	var tenant *int64
-	err = s.db.QueryRow(ctx, `WITH account AS (
- INSERT INTO users(issuer,subject,email,email_verified,name,casdoor_org) VALUES($1,$2,$3,$4,$5,$7)
- ON CONFLICT(issuer,subject) DO UPDATE SET email=excluded.email,email_verified=excluded.email_verified,name=excluded.name,casdoor_org=CASE WHEN excluded.casdoor_org='' THEN users.casdoor_org ELSE excluded.casdoor_org END
- RETURNING id
-) INSERT INTO sessions(token_hash,user_id,tenant_id,expires_at)
-SELECT $6,account.id,(SELECT tenant_id FROM memberships WHERE user_id=account.id),now()+interval '12 hours'
-FROM account RETURNING tenant_id`,
-		identity.Issuer, identity.Subject, claims.Email, claims.Verified, claims.Name, HashToken(key), organization).Scan(&tenant)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
+		httpresponse.Internal(w, err)
+		return
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, `INSERT INTO users(issuer,subject,email,email_verified,name,casdoor_org) VALUES(?,?,?,?,?,?) AS new_user
+ ON DUPLICATE KEY UPDATE email=new_user.email,email_verified=new_user.email_verified,name=new_user.name,casdoor_org=IF(new_user.casdoor_org='',users.casdoor_org,new_user.casdoor_org)`,
+		identity.Issuer, identity.Subject, claims.Email, claims.Verified, claims.Name, organization); err != nil {
+		httpresponse.Internal(w, err)
+		return
+	}
+	var userID int64
+	if err = tx.QueryRowContext(ctx, "SELECT id FROM users WHERE issuer=? AND subject=?", identity.Issuer, identity.Subject).Scan(&userID); err != nil {
+		httpresponse.Internal(w, err)
+		return
+	}
+	var tenant sql.NullInt64
+	err = tx.QueryRowContext(ctx, "SELECT tenant_id FROM memberships WHERE user_id=?", userID).Scan(&tenant)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		httpresponse.Internal(w, err)
+		return
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO sessions(token_hash,user_id,tenant_id,expires_at) VALUES(?,?,?,DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 12 HOUR))",
+		HashToken(key), userID, tenant); err != nil {
+		httpresponse.Internal(w, err)
+		return
+	}
+	if err = tx.Commit(); err != nil {
 		httpresponse.Internal(w, err)
 		return
 	}
 	s.cookie(w, SessionCookie, key, 43200)
 	destination := "/dashboard"
-	if tenant == nil {
+	if !tenant.Valid {
 		destination = "/company-required"
 	}
 	if len(flow) >= 4 && flow[3] == "invite" {
@@ -336,7 +356,7 @@ FROM account RETURNING tenant_id`,
 }
 
 func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
-	_, err := s.db.Exec(r.Context(), "DELETE FROM sessions WHERE token_hash=$1", HashToken(s.readCookie(r, SessionCookie)))
+	_, err := s.db.ExecContext(r.Context(), "DELETE FROM sessions WHERE token_hash=?", HashToken(s.readCookie(r, SessionCookie)))
 	if err != nil {
 		httpresponse.Internal(w, err)
 		return

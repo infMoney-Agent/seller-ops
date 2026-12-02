@@ -46,17 +46,10 @@ services:
   db:
     restart: unless-stopped
     command:
-      - postgres
-      - -c
-      - shared_buffers=256MB
-      - -c
-      - effective_cache_size=1GB
-      - -c
-      - work_mem=8MB
-      - -c
-      - maintenance_work_mem=64MB
-      - -c
-      - max_connections=80
+      - --innodb-buffer-pool-size=256M
+      - --max-connections=80
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
   ecom-redis:
     restart: unless-stopped
     command:

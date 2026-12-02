@@ -2,7 +2,7 @@
 
 需要 Docker Compose、两个测试域名和可用的 80/443 端口。已有反向代理占用端口时，在该代理中配置两个测试域名，按部署环境调整 Compose 的代理入口。不要在现有生产栈里首次运行。
 
-1. 将 `apps/auth/casdoor/env.example` 复制到仓库外的私有文件，填写域名、三个独立的 PostgreSQL 长随机十六进制密码、两个内部签名密钥及容器内可达的 `MYSQL_DSN`。初筛 MySQL 需单独预建数据库和账号，本 Compose 不托管 MySQL。以下命令用 `/path/to/seller.env` 指代该文件。
+1. 将 `apps/auth/casdoor/env.example` 复制到仓库外的私有文件，填写域名、三个独立的 MySQL 长随机十六进制密码（`MYSQL_ROOT_PASSWORD`、`APP_DB_PASSWORD`、`AUTH_DB_PASSWORD`）、两个内部签名密钥及容器内可达的 `MYSQL_DSN`。Compose 中的 `db` 服务仅托管认证与 Casdoor 的 MySQL 8.4（`seller_ops` 与 `casdoor`）；初筛 MySQL 仍需单独预建数据库和账号以保持隔离。以下命令用 `/path/to/seller.env` 指代该文件。
 2. 先只启动数据库和 Casdoor，用回环端口完成初始化。
 
    ```sh
@@ -10,6 +10,12 @@
    ```
 
    通过 SSH 的 `-L 18000:127.0.0.1:18000` 在本机浏览器访问 `http://localhost:18000`。立即修改初始化管理员密码。新建一个身份组织和 OIDC 应用，关闭公开注册，配置精确回调 `https://<APP_DOMAIN>/api/auth/callback`，使用签名 ID Token，并确认登录返回标准的 `iss`、`sub`、`nonce`、`email` 和 `email_verified` 声明。录入测试账号并完成邮箱验证。将客户端 ID 和密钥填入环境文件。
+   Casdoor 完成初始化建表后，对 `casdoor` MySQL 库执行一次幂等全局用户名唯一约束脚本：
+
+   ```sh
+   docker compose --env-file /path/to/seller.env -p seller-test exec -T db \
+     sh -c 'MYSQL_PWD="$AUTH_DB_PASSWORD" mysql -ucasdoor casdoor' < apps/auth/casdoor/global-usernames.mysql.sql
+   ```
 3. 将两个测试域名指向测试服务器，启动测试栈。这里省略 bootstrap 文件以移除 Casdoor 的回环端口映射。
 
    ```sh
@@ -18,9 +24,14 @@
    ```
 
 4. 测试账号使用已验证邮箱登录，系统自动绑定租户，不提供工作区切换。验证不同账号/租户的商品、成员和业务数据隔离；同时检查 `backend` 的聚合健康和后台任务。
-5. 验收后再安排切换正式入口。切换前备份旧部署配置与数据库，并单独备份认证 PostgreSQL 的 `casdoor`、`seller_ops` 以及独立 MySQL 初筛数据库。回滚时恢复旧入口与配置，保留新数据库卷。
+5. 验收后再安排切换正式入口。切换前备份旧部署配置与数据库，并单独备份认证库 `casdoor`、`seller_ops` 以及独立 MySQL 初筛数据库。若从既有 PostgreSQL 认证环境升级：
+   - 先停止 `api` 与 `casdoor` 冻结写入，保留原 PostgreSQL `database` 卷不动。
+   - 在私有 `.env` 中补充 `MYSQL_ROOT_PASSWORD`（缺失时 `docker compose config` 会直接拒绝启动，防止误入空库），启动 MySQL `db`（`auth-mysql-data` 卷）；短暂启动一次 `casdoor` 初始化 `casdoor` 表结构后停止 `casdoor`。
+   - 传入 `PG_AUTH_URL`、`PG_CASDOOR_URL` 与 MySQL 连接参数执行 `scripts/migrate-auth-pg-to-mysql.sh`（自动串联 `scripts/migrate-casdoor-pg-to-mysql.sh`）：严格保留 `seller_ops` 全部 ID 与 `casdoor_org`、迁入 Casdoor 历史组织/应用/用户/证书，并应用 `apps/auth/casdoor/global-usernames.mysql.sql`。
+   - 执行 `scripts/migrate-auth-pg-to-mysql.sh --verify-only` 核对 `seller_ops` 六张核心表与 Casdoor 关键表的行数及 hex 编码字段/ID 校验和，通过后再启动 `casdoor` 与 `api`。
+   - 回滚时停止新容器，恢复上一版本配置与 `.env`（切回未改动的原 PostgreSQL `database` 卷），保留新数据库卷以便排查。
 
-认证 Go 数据库集成测试需要一个空的临时 PostgreSQL 数据库。设置 `TEST_DATABASE_URL` 后，在 `apps/auth` 运行 `go test ./...`。测试会写入测试账号和工作区。初筛测试使用 `MYSQL_TEST_DSN`、`MYSQL_TEST_DATABASE` 指向新建空的 `*_test` MySQL 库，并在 `apps/backend` 执行 `go test -race -p 1 ./...`。
+认证 Go 数据库集成测试需要一个空的临时 MySQL 8.4 数据库。设置 `TEST_DATABASE_URL`（如 `root:test-password@tcp(127.0.0.1:33306)/seller_test?charset=utf8mb4&parseTime=True&loc=UTC`）后，在 `apps/auth` 运行 `go test -race ./...`。测试会写入测试账号和工作区。初筛测试使用 `MYSQL_TEST_DSN`、`MYSQL_TEST_DATABASE` 指向新建空的 `*_test` MySQL 库，并在 `apps/backend` 执行 `go test -race -p 1 ./...`。
 
 ## Proto 元数据传输
 

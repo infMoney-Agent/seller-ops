@@ -19,7 +19,7 @@
 | 辅助 | `ps_jobs` | 异步任务、批量预览/执行/撤销结果、幂等回执 |
 | 辅助 | `ps_review_events` | 人工操作前后快照、版本、操作人和审计 |
 
-材质、尺寸、重量及包装数量直接放商品主表。同父体用于关联复核和归类；销量、价格和利润仍区分各子 ASIN。详细字段、索引和历史迁移规则见 [数据库设计](product-screening-database.md) 与 [DDL快照](product-screening-schema.sql)。
+材质、尺寸、重量及包装数量直接放商品主表。同父体用于关联复核和归类；销量、价格和利润仍区分各子 ASIN。详细字段、索引和迁移规则见 [数据库设计](product-screening-database.md) 与 GORM 模型定义（`apps/backend/internal/model`）。
 
 ## 页面与行为
 
