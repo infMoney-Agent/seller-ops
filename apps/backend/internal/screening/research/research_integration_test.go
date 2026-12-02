@@ -12,9 +12,9 @@ import (
 
 	"seller-ops/backend/internal/db"
 	"seller-ops/backend/internal/model"
-	"seller-ops/backend/internal/screening/research/application"
-	"seller-ops/backend/internal/screening/research/domain"
-	"seller-ops/backend/internal/screening/research/infrastructure"
+	"seller-ops/backend/internal/application/research"
+	"seller-ops/backend/internal/domain/research"
+	"seller-ops/backend/internal/infrastructure/research"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
 

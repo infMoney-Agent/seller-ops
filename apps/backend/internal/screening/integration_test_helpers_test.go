@@ -6,13 +6,13 @@ import (
 	"net/url"
 	"strconv"
 
-	"seller-ops/backend/internal/screening/application"
+	"seller-ops/backend/internal/application/screening"
 	"seller-ops/backend/internal/screening/data"
-	"seller-ops/backend/internal/screening/domain"
-	"seller-ops/backend/internal/screening/infrastructure"
-	"seller-ops/backend/internal/screening/interfaces"
-	researchapp "seller-ops/backend/internal/screening/research/application"
-	researchinfra "seller-ops/backend/internal/screening/research/infrastructure"
+	"seller-ops/backend/internal/domain/screening"
+	"seller-ops/backend/internal/infrastructure/screening"
+	"seller-ops/backend/internal/interfaces/screening"
+	researchapp "seller-ops/backend/internal/application/research"
+	researchinfra "seller-ops/backend/internal/infrastructure/research"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
 
@@ -68,7 +68,7 @@ func publicJSON(v any) any                     { return domain.PublicJSON(v) }
 func parseUintID(raw string) (uint64, error)   { return strconv.ParseUint(raw, 10, 64) }
 func parseFloatAny(raw any) float64            { v, _ := strconv.ParseFloat(str(raw), 64); return v }
 func normalizeQueryMonth(raw string) string    { return infrastructure.NormalizeQueryMonth(raw) }
-func validateFilters(v url.Values) error       { return domain.ValidateFilters(v) }
+func validateFilters(v url.Values) error       { return domain.ValidateFilters(domain.QueryParams(v)) }
 func trademarkFacets(rows []Object) []Object   { return domain.TrademarkFacets(rows) }
 func pendingReviewCategories(nodes []*reviewCategoryNode) []*reviewCategoryNode {
 	return domain.PendingReviewCategories(nodes)
@@ -117,6 +117,7 @@ func (s *service) wired() (*infrastructure.GORMRepository, *application.Service,
 	if s.gormStore != nil && s.gormStore.DB() != nil {
 		uow := researchinfra.NewGORMUnitOfWork(s.gormStore.DB())
 		researchSvc = researchapp.NewService(uow, researchapp.RealClock{})
+		researchSvc.SetTableParser(researchinfra.ParseImportTable)
 	}
 	h := interfaces.NewHandler(app, s.cfg, researchSvc)
 	return repo, app, h
@@ -164,11 +165,11 @@ func (s *service) resolveWorkspaceID(ctx context.Context, a identity) (uint64, e
 }
 func (s *service) gormProductsUsecase(ctx context.Context, a identity, params url.Values) (any, error) {
 	_, app, _ := s.wired()
-	return app.ListProducts(ctx, a, params)
+	return app.ListProducts(ctx, a, domain.QueryParams(params))
 }
 func (s *service) gormSummaryUsecase(ctx context.Context, a identity, params url.Values) (any, error) {
 	_, app, _ := s.wired()
-	return app.Summary(ctx, a, params)
+	return app.Summary(ctx, a, domain.QueryParams(params))
 }
 func (s *service) gormGetProductUsecase(ctx context.Context, a identity, id string) (any, error) {
 	_, app, _ := s.wired()
@@ -176,23 +177,23 @@ func (s *service) gormGetProductUsecase(ctx context.Context, a identity, id stri
 }
 func (s *service) gormGetProductFamilyUsecase(ctx context.Context, a identity, id string, q url.Values) (any, error) {
 	_, app, _ := s.wired()
-	return app.GetProductFamily(ctx, a, id, q)
+	return app.GetProductFamily(ctx, a, id, domain.QueryParams(q))
 }
 func (s *service) gormGetProductMonthlyUsecase(ctx context.Context, a identity, id string, q url.Values) (any, error) {
 	_, app, _ := s.wired()
-	return app.GetProductMonthly(ctx, a, id, q)
+	return app.GetProductMonthly(ctx, a, id, domain.QueryParams(q))
 }
 func (s *service) gormTrademarkOptionsUsecase(ctx context.Context, a identity, params url.Values) (any, error) {
 	_, app, _ := s.wired()
-	return app.TrademarkOptions(ctx, a, params)
+	return app.TrademarkOptions(ctx, a, domain.QueryParams(params))
 }
 func (s *service) gormReviewWorkspaceUsecase(ctx context.Context, a identity, params url.Values) (any, error) {
 	_, app, _ := s.wired()
-	return app.ReviewWorkspace(ctx, a, params)
+	return app.ReviewWorkspace(ctx, a, domain.QueryParams(params))
 }
 func (s *service) gormReviewCategoriesUsecase(ctx context.Context, a identity, params url.Values) (any, error) {
 	_, app, _ := s.wired()
-	return app.ReviewCategories(ctx, a, params)
+	return app.ReviewCategories(ctx, a, domain.QueryParams(params))
 }
 func (s *service) gormReviewProduct(ctx context.Context, a identity, id string, cmd ReviewProductCommand) (Object, error) {
 	_, app, _ := s.wired()
@@ -216,7 +217,7 @@ func (s *service) gormApplyBatch(ctx context.Context, a identity, id string, for
 }
 func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, params url.Values) (any, error) {
 	_, app, _ := s.wired()
-	return app.ProfitProducts(ctx, a, params)
+	return app.ProfitProducts(ctx, a, domain.QueryParams(params))
 }
 func (s *service) gormCalculateProfit(ctx context.Context, a identity, cmd CalculateProfitCommand) (*domain.ProfitCalculationResult, error) {
 	_, app, _ := s.wired()
@@ -266,11 +267,11 @@ func (s *service) gormListImports(ctx context.Context, a identity, page, pageSiz
 }
 func (s *service) gormListProductProfitScenariosUsecase(ctx context.Context, a identity, id string, q url.Values) (any, error) {
 	_, app, _ := s.wired()
-	return app.ListProductProfitScenarios(ctx, a, id, q)
+	return app.ListProductProfitScenarios(ctx, a, id, domain.QueryParams(q))
 }
 func (s *service) gormListProductObservationsUsecase(ctx context.Context, a identity, id string, q url.Values) (any, error) {
 	_, app, _ := s.wired()
-	return app.ListProductObservations(ctx, a, id, q)
+	return app.ListProductObservations(ctx, a, id, domain.QueryParams(q))
 }
 func (s *service) gormGetProductObservationSourceUsecase(ctx context.Context, a identity, id, rowID string) (any, error) {
 	_, app, _ := s.wired()
@@ -278,7 +279,7 @@ func (s *service) gormGetProductObservationSourceUsecase(ctx context.Context, a 
 }
 func (s *service) gormListProductHistoryUsecase(ctx context.Context, a identity, id string, q url.Values) (any, error) {
 	_, app, _ := s.wired()
-	return app.ListProductHistory(ctx, a, id, q)
+	return app.ListProductHistory(ctx, a, id, domain.QueryParams(q))
 }
 func (s *service) gormListProductReferencesUsecase(ctx context.Context, a identity, id string) (any, error) {
 	_, app, _ := s.wired()
@@ -286,7 +287,7 @@ func (s *service) gormListProductReferencesUsecase(ctx context.Context, a identi
 }
 func (s *service) gormListParentMonthlyUsecase(ctx context.Context, a identity, q url.Values) (any, error) {
 	_, app, _ := s.wired()
-	return app.ListParentMonthly(ctx, a, q)
+	return app.ListParentMonthly(ctx, a, domain.QueryParams(q))
 }
 func (s *service) gormListMonthsUsecase(ctx context.Context, a identity) (any, error) {
 	_, app, _ := s.wired()
@@ -322,7 +323,7 @@ func (s *service) gormGetPublicJob(ctx context.Context, a identity, id string) (
 }
 func (s *service) gormListReviewBatchesPersisted(ctx context.Context, a identity, q url.Values) (any, error) {
 	_, app, _ := s.wired()
-	return app.ListReviewBatches(ctx, a, q)
+	return app.ListReviewBatches(ctx, a, domain.QueryParams(q))
 }
 func (s *service) gormGetReviewBatchUsecase(ctx context.Context, a identity, id string) (any, error) {
 	_, app, _ := s.wired()

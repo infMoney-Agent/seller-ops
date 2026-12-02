@@ -1,0 +1,704 @@
+package application
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"math/big"
+	"sort"
+	"strings"
+
+	"seller-ops/backend/internal/domain/research"
+)
+
+func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearchInput) (*ListResearchOutput, error) {
+	if err := requireReadAccess(actor); err != nil {
+		return nil, err
+	}
+	spec, err := domain.NormalizeMarketplace(in.Marketplace)
+	if err != nil {
+		return nil, err
+	}
+	windowMonths, err := domain.ValidateWindowMonths(in.WindowMonths)
+	if err != nil {
+		return nil, err
+	}
+	now := s.clock.Now().UTC()
+	endMonth, endMonthStr, incomplete, err := domain.ResolveEndMonth(in.EndMonth, now, spec.Location)
+	if err != nil {
+		return nil, err
+	}
+	curMonth, _ := domain.CurrentMarketplaceMonth(now, spec.Location)
+
+	page := in.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := in.PageSize
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	minMarginBP := int32(2500)
+	if in.MinProfitMarginBP != nil {
+		minMarginBP = *in.MinProfitMarginBP
+	}
+
+	statusSet := map[domain.Status]bool{}
+	for _, st := range in.Statuses {
+		if err := domain.ValidateStatus(st); err != nil {
+			return nil, err
+		}
+		statusSet[st] = true
+	}
+
+	var out *ListResearchOutput
+	err = s.uow.WithinReadOnly(ctx, func(rs ReadStores) error {
+		records, err := rs.Research.ListAll(ctx, actor.WorkspaceID, spec.Code)
+		if err != nil {
+			return err
+		}
+		if len(records) == 0 {
+			out = &ListResearchOutput{
+				Items:        []ListResearchItemDTO{},
+				Total:        0,
+				Kpis:         KpisDTO{},
+				EndMonth:     endMonthStr,
+				Page:         page,
+				PageSize:     pageSize,
+				CalculatedAt: now,
+			}
+			return nil
+		}
+
+		researchIDs := make([]uint64, len(records))
+		targetASINs := make([]string, len(records))
+		allASINSet := make(map[string]bool, len(records)*2)
+		for i, r := range records {
+			researchIDs[i] = r.ID
+			targetASINs[i] = r.TargetASIN
+			allASINSet[r.TargetASIN] = true
+		}
+
+		compsByRec, err := rs.Research.ListCompetitorsByResearchIDs(ctx, actor.WorkspaceID, spec.Code, researchIDs)
+		if err != nil {
+			return err
+		}
+		for _, comps := range compsByRec {
+			for _, c := range comps {
+				if c.IsSelected {
+					allASINSet[c.CompetitorASIN] = true
+				}
+			}
+		}
+		allASINs := make([]string, 0, len(allASINSet))
+		for asin := range allASINSet {
+			allASINs = append(allASINs, asin)
+		}
+
+		productsByASIN, err := rs.Facts.GetProductsByASINs(ctx, actor.WorkspaceID, spec.Code, allASINs)
+		if err != nil {
+			return err
+		}
+		sinceMonth := endMonth.AddDate(0, -23, 0)
+		monthlyByASIN, err := rs.Facts.ListProductMonthlyByASINs(ctx, actor.WorkspaceID, spec.Code, targetASINs, sinceMonth, endMonth)
+		if err != nil {
+			return err
+		}
+		kwLinksByRec, err := rs.Research.ListKeywordLinksByResearchIDs(ctx, actor.WorkspaceID, spec.Code, researchIDs)
+		if err != nil {
+			return err
+		}
+		firstKWIDs := make([]uint64, 0, len(records))
+		kwSeen := map[uint64]bool{}
+		for _, links := range kwLinksByRec {
+			if len(links) > 0 && !kwSeen[links[0].KeywordID] {
+				kwSeen[links[0].KeywordID] = true
+				firstKWIDs = append(firstKWIDs, links[0].KeywordID)
+			}
+		}
+		kwByID, err := rs.Keywords.GetByIDs(ctx, actor.WorkspaceID, spec.Code, firstKWIDs)
+		if err != nil {
+			return err
+		}
+		latestKWMonthly, err := rs.Keywords.GetLatestKeywordMonthlyByIDs(ctx, actor.WorkspaceID, spec.Code, firstKWIDs, endMonth)
+		if err != nil {
+			return err
+		}
+
+		upstreamByASIN, err := rs.Upstream.GetByASINs(ctx, actor.WorkspaceID, targetASINs)
+		if err != nil {
+			return domain.Unavailable("上游初筛/利润服务暂不可用", err)
+		}
+
+		activePlansByRec, err := rs.Research.ListActiveCostPlanSummaries(ctx, actor.WorkspaceID, spec.Code, researchIDs)
+		if err != nil {
+			return err
+		}
+
+		kwQuery := strings.ToLower(strings.TrimSpace(in.Keyword))
+		filtered := make([]ListResearchItemDTO, 0, len(records))
+
+		for _, rec := range records {
+			if len(statusSet) > 0 && !statusSet[rec.Status] {
+				continue
+			}
+			prod := productsByASIN[rec.TargetASIN]
+			if prod.ASIN == "" {
+				prod = ProductFact{ASIN: rec.TargetASIN, Currency: spec.Currency}
+			}
+			if kwQuery != "" {
+				matchASIN := strings.EqualFold(rec.TargetASIN, kwQuery)
+				matchTitle := prod.Title != nil && strings.Contains(strings.ToLower(*prod.Title), kwQuery)
+				if !matchASIN && !matchTitle {
+					continue
+				}
+			}
+			up := upstreamByASIN[rec.TargetASIN]
+			if in.ManualStatus != nil && *in.ManualStatus != "" {
+				if up.ManualStatus == nil || *up.ManualStatus != *in.ManualStatus {
+					continue
+				}
+			}
+			if in.HighMarginOnly {
+				if up.ProfitMarginBP == nil || *up.ProfitMarginBP < minMarginBP {
+					continue
+				}
+			}
+
+			obs := monthlyByASIN[rec.TargetASIN]
+			stats := domain.ComputeWindowStats(obs, endMonth, windowMonths, incomplete)
+			if in.UptrendOnly && stats.Trend != domain.TrendUptrend {
+				continue
+			}
+
+			sparkline := domain.BuildMonthlySeries(obs, endMonth, int(windowMonths), curMonth)
+			comps := compsByRec[rec.ID]
+			compSnaps := make([]domain.ProductPriceSnapshot, 0, len(comps))
+			for _, c := range comps {
+				cp := productsByASIN[c.CompetitorASIN]
+				compSnaps = append(compSnaps, domain.ProductPriceSnapshot{
+					ASIN:       c.CompetitorASIN,
+					Currency:   cp.Currency,
+					PriceMinor: cp.PriceMinor,
+					PriceAsOf:  cp.PriceAsOf,
+					Selected:   c.IsSelected,
+				})
+			}
+			comparison := domain.ComputeComparison(domain.ProductPriceSnapshot{
+				ASIN:       prod.ASIN,
+				Currency:   prod.Currency,
+				PriceMinor: prod.PriceMinor,
+				PriceAsOf:  prod.PriceAsOf,
+			}, compSnaps, now)
+
+			var firstKW *KeywordSummaryDTO
+			if links := kwLinksByRec[rec.ID]; len(links) > 0 {
+				if kw, ok := kwByID[links[0].KeywordID]; ok {
+					dto := &KeywordSummaryDTO{ID: kw.ID, Text: kw.Keyword}
+					if km, ok := latestKWMonthly[kw.ID]; ok && km.SearchVolume != nil {
+						dto.LatestSearchVolume = km.SearchVolume
+						ms := km.StatMonth.Format("2006-01")
+						dto.LatestMonth = &ms
+					}
+					firstKW = dto
+				}
+			}
+
+			var activePlan *CostPlanSummaryDTO
+			if ap, ok := activePlansByRec[rec.ID]; ok {
+				cp := ap
+				activePlan = &cp
+			}
+
+			filtered = append(filtered, ListResearchItemDTO{
+				Record:          rec,
+				Product:         prod,
+				Upstream:        up,
+				Stats:           stats,
+				Sparkline:       sparkline,
+				FirstKeyword:    firstKW,
+				CompetitorCount: int32(len(comps)),
+				Comparison:      comparison,
+				ActiveCostPlan:  activePlan,
+			})
+		}
+
+		// 在完整过滤集合上计算 4 项 KPI
+		kpis := KpisDTO{ResearchCount: int64(len(filtered))}
+		salesSum := new(big.Int)
+		for _, item := range filtered {
+			if item.Record.Status == domain.StatusApproved {
+				kpis.ApprovedCount++
+			}
+			if item.Stats.AvgMonthlySales != nil {
+				salesSum.Add(salesSum, big.NewInt(*item.Stats.AvgMonthlySales))
+				kpis.ValidProductCount++
+			}
+			kpis.CompetitorLinkCount += int64(item.CompetitorCount)
+		}
+		if kpis.ValidProductCount > 0 {
+			avgRat := new(big.Rat).SetFrac(salesSum, big.NewInt(kpis.ValidProductCount))
+			// round half away from zero
+			half := big.NewRat(1, 2)
+			avgRat.Add(avgRat, half)
+			q := new(big.Int).Quo(avgRat.Num(), avgRat.Denom())
+			if q.IsInt64() {
+				v := q.Int64()
+				kpis.AvgMonthlySales = &v
+			}
+		}
+
+		// 排序（白名单 + 缺失排最后 + id 稳定兜底）
+		sortResearchItems(filtered, in.SortBy, in.Descending)
+
+		total := int64(len(filtered))
+		start := int((page - 1) * pageSize)
+		if start > len(filtered) {
+			start = len(filtered)
+		}
+		end := start + int(pageSize)
+		if end > len(filtered) {
+			end = len(filtered)
+		}
+
+		out = &ListResearchOutput{
+			Items:        filtered[start:end],
+			Total:        total,
+			Kpis:         kpis,
+			EndMonth:     endMonthStr,
+			Page:         page,
+			PageSize:     pageSize,
+			CalculatedAt: now,
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func sortResearchItems(items []ListResearchItemDTO, sortBy string, desc bool) {
+	cmpInt64Ptr := func(a, b *int64) (int, bool) {
+		if a == nil && b == nil {
+			return 0, true
+		}
+		if a == nil {
+			return 1, false // nil always last
+		}
+		if b == nil {
+			return -1, false
+		}
+		if *a == *b {
+			return 0, true
+		}
+		if *a < *b {
+			if desc {
+				return 1, false
+			}
+			return -1, false
+		}
+		if desc {
+			return -1, false
+		}
+		return 1, false
+	}
+
+	sort.SliceStable(items, func(i, j int) bool {
+		a, b := items[i], items[j]
+		switch sortBy {
+		case "avg_monthly_sales":
+			if c, eq := cmpInt64Ptr(a.Stats.AvgMonthlySales, b.Stats.AvgMonthlySales); !eq {
+				return c < 0
+			}
+		case "price_minor":
+			if c, eq := cmpInt64Ptr(a.Product.PriceMinor, b.Product.PriceMinor); !eq {
+				return c < 0
+			}
+		case "profit_margin_bp":
+			var am, bm *int64
+			if a.Upstream.ProfitMarginBP != nil {
+				v := int64(*a.Upstream.ProfitMarginBP)
+				am = &v
+			}
+			if b.Upstream.ProfitMarginBP != nil {
+				v := int64(*b.Upstream.ProfitMarginBP)
+				bm = &v
+			}
+			if c, eq := cmpInt64Ptr(am, bm); !eq {
+				return c < 0
+			}
+		case "yoy_bp":
+			var ay, by *int64
+			if a.Stats.YoYBP != nil {
+				v := int64(*a.Stats.YoYBP)
+				ay = &v
+			}
+			if b.Stats.YoYBP != nil {
+				v := int64(*b.Stats.YoYBP)
+				by = &v
+			}
+			if c, eq := cmpInt64Ptr(ay, by); !eq {
+				return c < 0
+			}
+		case "competitor_count":
+			if a.CompetitorCount != b.CompetitorCount {
+				if desc {
+					return a.CompetitorCount > b.CompetitorCount
+				}
+				return a.CompetitorCount < b.CompetitorCount
+			}
+		default: // updated_at DESC, id DESC
+			if !a.Record.UpdatedAt.Equal(b.Record.UpdatedAt) {
+				if sortBy == "updated_at" && !desc {
+					return a.Record.UpdatedAt.Before(b.Record.UpdatedAt)
+				}
+				return a.Record.UpdatedAt.After(b.Record.UpdatedAt)
+			}
+		}
+		return a.Record.ID > b.Record.ID
+	})
+}
+
+func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchInput) (*ResearchDetailDTO, error) {
+	if err := requireReadAccess(actor); err != nil {
+		return nil, err
+	}
+	spec, err := domain.NormalizeMarketplace(in.Marketplace)
+	if err != nil {
+		return nil, err
+	}
+	if in.ResearchID == 0 {
+		return nil, domain.InvalidArgument("research_id 无效")
+	}
+	windowMonths, err := domain.ValidateWindowMonths(in.WindowMonths)
+	if err != nil {
+		return nil, err
+	}
+	now := s.clock.Now().UTC()
+	endMonth, endMonthStr, incomplete, err := domain.ResolveEndMonth(in.EndMonth, now, spec.Location)
+	if err != nil {
+		return nil, err
+	}
+	curMonth, _ := domain.CurrentMarketplaceMonth(now, spec.Location)
+
+	var detail *ResearchDetailDTO
+	err = s.uow.WithinReadOnly(ctx, func(rs ReadStores) error {
+		rec, err := rs.Research.GetByID(ctx, actor.WorkspaceID, spec.Code, in.ResearchID)
+		if err != nil {
+			return err
+		}
+		comps, err := rs.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+		if err != nil {
+			return err
+		}
+		kwLinks, err := rs.Research.ListKeywordLinks(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+		if err != nil {
+			return err
+		}
+
+		allASINs := make([]string, 0, len(comps)+1)
+		allASINs = append(allASINs, rec.TargetASIN)
+		for _, c := range comps {
+			allASINs = append(allASINs, c.CompetitorASIN)
+		}
+		products, err := rs.Facts.GetProductsByASINs(ctx, actor.WorkspaceID, spec.Code, allASINs)
+		if err != nil {
+			return err
+		}
+		since60 := endMonth.AddDate(0, -(domain.MaxSeriesMonths - 1), 0)
+		monthlyByASIN, err := rs.Facts.ListProductMonthlyByASINs(ctx, actor.WorkspaceID, spec.Code, allASINs, since60, endMonth)
+		if err != nil {
+			return err
+		}
+
+		kwIDs := make([]uint64, len(kwLinks))
+		for i, l := range kwLinks {
+			kwIDs[i] = l.KeywordID
+		}
+		kwByID, err := rs.Keywords.GetByIDs(ctx, actor.WorkspaceID, spec.Code, kwIDs)
+		if err != nil {
+			return err
+		}
+		kwMonthlyByID, err := rs.Keywords.ListKeywordMonthlyByIDs(ctx, actor.WorkspaceID, spec.Code, kwIDs, since60, endMonth)
+		if err != nil {
+			return err
+		}
+
+		upstreamMap, err := rs.Upstream.GetByASINs(ctx, actor.WorkspaceID, []string{rec.TargetASIN})
+		if err != nil {
+			return domain.Unavailable("上游初筛/利润服务暂不可用", err)
+		}
+		logs, err := rs.Audit.ListLogs(ctx, actor.WorkspaceID, spec.Code, rec.ID, 0, 20)
+		if err != nil {
+			return err
+		}
+
+		targetProd := products[rec.TargetASIN]
+		if targetProd.ASIN == "" {
+			targetProd = ProductFact{ASIN: rec.TargetASIN, Currency: spec.Currency}
+		}
+		targetObs := monthlyByASIN[rec.TargetASIN]
+		stats12m := domain.ComputeWindowStats(targetObs, endMonth, 12, incomplete)
+		stats24m := domain.ComputeWindowStats(targetObs, endMonth, 24, incomplete)
+		points60 := domain.BuildMonthlySeries(targetObs, endMonth, domain.MaxSeriesMonths, curMonth)
+
+		compDetails := make([]CompetitorDetailDTO, 0, len(comps))
+		compSnaps := make([]domain.ProductPriceSnapshot, 0, len(comps))
+		for _, c := range comps {
+			cp := products[c.CompetitorASIN]
+			if cp.ASIN == "" {
+				cp = ProductFact{ASIN: c.CompetitorASIN, Currency: spec.Currency}
+			}
+			cStats := domain.ComputeWindowStats(monthlyByASIN[c.CompetitorASIN], endMonth, windowMonths, incomplete)
+			cPoints := domain.BuildMonthlySeries(monthlyByASIN[c.CompetitorASIN], endMonth, domain.MaxSeriesMonths, curMonth)
+			compDetails = append(compDetails, CompetitorDetailDTO{
+				Product:   cp,
+				Role:      c.Role,
+				Selected:  c.IsSelected,
+				SortOrder: c.SortOrder,
+				Stats:     cStats,
+				Points:    cPoints,
+			})
+			compSnaps = append(compSnaps, domain.ProductPriceSnapshot{
+				ASIN:       cp.ASIN,
+				Currency:   cp.Currency,
+				PriceMinor: cp.PriceMinor,
+				PriceAsOf:  cp.PriceAsOf,
+				Selected:   c.IsSelected,
+			})
+		}
+		comparison := domain.ComputeComparison(domain.ProductPriceSnapshot{
+			ASIN:       targetProd.ASIN,
+			Currency:   targetProd.Currency,
+			PriceMinor: targetProd.PriceMinor,
+			PriceAsOf:  targetProd.PriceAsOf,
+		}, compSnaps, now)
+
+		kwDetails := make([]KeywordLinkDetailDTO, 0, len(kwLinks))
+		for _, l := range kwLinks {
+			kw := kwByID[l.KeywordID]
+			pts := kwMonthlyByID[l.KeywordID]
+			summary := KeywordSummaryDTO{ID: kw.ID, Text: kw.Keyword}
+			for i := len(pts) - 1; i >= 0; i-- {
+				if pts[i].SearchVolume != nil {
+					summary.LatestSearchVolume = pts[i].SearchVolume
+					ms := pts[i].StatMonth.Format("2006-01")
+					summary.LatestMonth = &ms
+					break
+				}
+			}
+			var asOfStr *string
+			if l.TrafficAsOf != nil {
+				v := l.TrafficAsOf.Format("2006-01-02")
+				asOfStr = &v
+			}
+			kwDetails = append(kwDetails, KeywordLinkDetailDTO{
+				Keyword:        summary,
+				RankOrder:      l.RankOrder,
+				TrafficShareBP: l.TrafficShareBP,
+				TrafficAsOf:    asOfStr,
+				Visible:        l.IsVisible,
+				Points:         pts,
+			})
+		}
+
+		warnings := []string{}
+		if stats12m.ValidSalesMonths == 0 {
+			warnings = append(warnings, "missing_sales_history")
+		}
+		if len(kwDetails) == 0 {
+			warnings = append(warnings, "missing_keywords")
+		}
+		if len(compDetails) == 0 || comparison.EffectivePriceCount == 0 {
+			warnings = append(warnings, "missing_competitor_data")
+		}
+
+		costPlans, err := rs.Research.ListCostPlans(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+		if err != nil {
+			return err
+		}
+		reviewInsights, err := rs.Research.ListReviewInsights(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+		if err != nil {
+			return err
+		}
+
+		detail = &ResearchDetailDTO{
+			Record:         *rec,
+			Product:        targetProd,
+			Upstream:       upstreamMap[rec.TargetASIN],
+			Stats12m:       stats12m,
+			Stats24m:       stats24m,
+			EndMonth:       endMonthStr,
+			Points:         points60,
+			Keywords:       kwDetails,
+			Competitors:    compDetails,
+			Comparison:     comparison,
+			RecentLogs:     logs,
+			Warnings:       warnings,
+			CostPlans:      costPlans,
+			ReviewInsights: reviewInsights,
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return detail, nil
+}
+
+type kwCursorPayload struct {
+	WS   uint64 `json:"w"`
+	Mkt  string `json:"m"`
+	Q    string `json:"q"`
+	Norm string `json:"n"`
+	ID   uint64 `json:"i"`
+}
+
+func (s *Service) SearchKeywords(ctx context.Context, actor Actor, in SearchKeywordsInput) (*SearchKeywordsOutput, error) {
+	if err := requireReadAccess(actor); err != nil {
+		return nil, err
+	}
+	spec, err := domain.NormalizeMarketplace(in.Marketplace)
+	if err != nil {
+		return nil, err
+	}
+	normQ := ""
+	if strings.TrimSpace(in.Query) != "" {
+		_, normQ, err = domain.NormalizeKeyword(in.Query)
+		if err != nil {
+			return nil, err
+		}
+	}
+	limit := int(in.PageSize)
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	var afterNorm string
+	var afterID uint64
+	if in.Cursor != nil && *in.Cursor != "" {
+		raw, err := base64.RawURLEncoding.DecodeString(*in.Cursor)
+		if err != nil {
+			return nil, domain.InvalidArgument("游标无效")
+		}
+		var cp kwCursorPayload
+		if err := json.Unmarshal(raw, &cp); err != nil || cp.WS != actor.WorkspaceID || cp.Mkt != spec.Code || cp.Q != normQ {
+			return nil, domain.InvalidArgument("游标与当前查询不匹配")
+		}
+		afterNorm = cp.Norm
+		afterID = cp.ID
+	}
+
+	now := s.clock.Now().UTC()
+	endMonth, _ := domain.DefaultEndMonth(now, spec.Location)
+	var out *SearchKeywordsOutput
+	err = s.uow.WithinReadOnly(ctx, func(rs ReadStores) error {
+		rows, err := rs.Keywords.Search(ctx, actor.WorkspaceID, spec.Code, normQ, afterNorm, afterID, limit+1)
+		if err != nil {
+			return err
+		}
+		var nextCursor *string
+		if len(rows) > limit {
+			rows = rows[:limit]
+			last := rows[len(rows)-1]
+			b, _ := json.Marshal(kwCursorPayload{WS: actor.WorkspaceID, Mkt: spec.Code, Q: normQ, Norm: last.KeywordNormalized, ID: last.ID})
+			enc := base64.RawURLEncoding.EncodeToString(b)
+			nextCursor = &enc
+		}
+		ids := make([]uint64, len(rows))
+		for i, r := range rows {
+			ids[i] = r.ID
+		}
+		latest, err := rs.Keywords.GetLatestKeywordMonthlyByIDs(ctx, actor.WorkspaceID, spec.Code, ids, endMonth)
+		if err != nil {
+			return err
+		}
+		items := make([]KeywordSummaryDTO, 0, len(rows))
+		for _, r := range rows {
+			dto := KeywordSummaryDTO{ID: r.ID, Text: r.Keyword}
+			if km, ok := latest[r.ID]; ok && km.SearchVolume != nil {
+				dto.LatestSearchVolume = km.SearchVolume
+				ms := km.StatMonth.Format("2006-01")
+				dto.LatestMonth = &ms
+			}
+			items = append(items, dto)
+		}
+		out = &SearchKeywordsOutput{Items: items, NextCursor: nextCursor}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+type logCursorPayload struct {
+	WS  uint64 `json:"w"`
+	Mkt string `json:"m"`
+	Rec uint64 `json:"r"`
+	ID  uint64 `json:"i"`
+}
+
+func (s *Service) ListLogs(ctx context.Context, actor Actor, in ListLogsInput) (*ListLogsOutput, error) {
+	if err := requireReadAccess(actor); err != nil {
+		return nil, err
+	}
+	spec, err := domain.NormalizeMarketplace(in.Marketplace)
+	if err != nil {
+		return nil, err
+	}
+	if in.ResearchID == 0 {
+		return nil, domain.InvalidArgument("research_id 无效")
+	}
+	limit := int(in.PageSize)
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	var beforeID uint64
+	if in.Cursor != nil && *in.Cursor != "" {
+		raw, err := base64.RawURLEncoding.DecodeString(*in.Cursor)
+		if err != nil {
+			return nil, domain.InvalidArgument("游标无效")
+		}
+		var cp logCursorPayload
+		if err := json.Unmarshal(raw, &cp); err != nil || cp.WS != actor.WorkspaceID || cp.Mkt != spec.Code || cp.Rec != in.ResearchID {
+			return nil, domain.InvalidArgument("游标与当前记录不匹配")
+		}
+		beforeID = cp.ID
+	}
+
+	var out *ListLogsOutput
+	err = s.uow.WithinReadOnly(ctx, func(rs ReadStores) error {
+		if _, err := rs.Research.GetByID(ctx, actor.WorkspaceID, spec.Code, in.ResearchID); err != nil {
+			return err
+		}
+		rows, err := rs.Audit.ListLogs(ctx, actor.WorkspaceID, spec.Code, in.ResearchID, beforeID, limit+1)
+		if err != nil {
+			return err
+		}
+		var nextCursor *string
+		if len(rows) > limit {
+			rows = rows[:limit]
+			last := rows[len(rows)-1]
+			b, _ := json.Marshal(logCursorPayload{WS: actor.WorkspaceID, Mkt: spec.Code, Rec: in.ResearchID, ID: last.ID})
+			enc := base64.RawURLEncoding.EncodeToString(b)
+			nextCursor = &enc
+		}
+		out = &ListLogsOutput{Items: rows, NextCursor: nextCursor}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}

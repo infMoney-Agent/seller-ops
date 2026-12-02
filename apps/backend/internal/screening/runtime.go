@@ -7,12 +7,12 @@ import (
 	"os"
 
 	"seller-ops/backend/internal/db"
-	"seller-ops/backend/internal/screening/application"
-	"seller-ops/backend/internal/screening/domain"
-	"seller-ops/backend/internal/screening/infrastructure"
-	"seller-ops/backend/internal/screening/interfaces"
-	researchapp "seller-ops/backend/internal/screening/research/application"
-	researchinfra "seller-ops/backend/internal/screening/research/infrastructure"
+	"seller-ops/backend/internal/application/screening"
+	"seller-ops/backend/internal/domain/screening"
+	"seller-ops/backend/internal/infrastructure/screening"
+	"seller-ops/backend/internal/interfaces/screening"
+	researchapp "seller-ops/backend/internal/application/research"
+	researchinfra "seller-ops/backend/internal/infrastructure/research"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
 
@@ -64,6 +64,7 @@ func newWiredRuntime(store *gormrepo.Store, cfg domain.Config) *Runtime {
 	if store != nil && store.DB() != nil {
 		uow := researchinfra.NewGORMUnitOfWork(store.DB())
 		researchSvc = researchapp.NewService(uow, researchapp.RealClock{})
+		researchSvc.SetTableParser(researchinfra.ParseImportTable)
 	}
 	handler := interfaces.NewHandler(app, cfg, researchSvc)
 	return &Runtime{repo: repo, app: app, handler: handler}
