@@ -14,7 +14,9 @@ import {
   type ResearchKeyword,
   type ResearchListResponse,
   type ResearchRecord,
-  type ResearchStatus
+  type ResearchStatus,
+  type ReviewInsight,
+  type ReviewInsightInput
 } from './types';
 
 async function researchFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -352,6 +354,50 @@ export async function setActiveCostPlan(params: {
     `records/${encodeURIComponent(params.researchId)}/cost-plans/${encodeURIComponent(params.planId)}/active`,
     {
       method: 'POST',
+      body: JSON.stringify({
+        marketplace: params.marketplace,
+        expectedVersion: params.expectedVersion,
+        operationId: params.operationId
+      })
+    }
+  );
+  return res.result;
+}
+
+export async function saveReviewInsight(params: {
+  marketplace: string;
+  researchId: string;
+  expectedVersion: string;
+  operationId: string;
+  insightId?: string;
+  input: ReviewInsightInput;
+}): Promise<{ result: MutationResult; insight: ReviewInsight }> {
+  const endpoint = params.insightId
+    ? `records/${encodeURIComponent(params.researchId)}/review-insights/${encodeURIComponent(params.insightId)}`
+    : `records/${encodeURIComponent(params.researchId)}/review-insights`;
+  return researchFetch<{ result: MutationResult; insight: ReviewInsight }>(endpoint, {
+    method: params.insightId ? 'PUT' : 'POST',
+    body: JSON.stringify({
+      marketplace: params.marketplace,
+      expectedVersion: params.expectedVersion,
+      operationId: params.operationId,
+      ...(params.insightId ? { insightId: params.insightId } : {}),
+      input: params.input
+    })
+  });
+}
+
+export async function deleteReviewInsight(params: {
+  marketplace: string;
+  researchId: string;
+  expectedVersion: string;
+  operationId: string;
+  insightId: string;
+}): Promise<MutationResult> {
+  const res = await researchFetch<{ result: MutationResult }>(
+    `records/${encodeURIComponent(params.researchId)}/review-insights/${encodeURIComponent(params.insightId)}`,
+    {
+      method: 'DELETE',
       body: JSON.stringify({
         marketplace: params.marketplace,
         expectedVersion: params.expectedVersion,

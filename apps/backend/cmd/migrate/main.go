@@ -16,7 +16,7 @@ import (
 func main() {
 	appEnv := flag.String("env", os.Getenv("APP_ENV"), "target environment: test | dev | prod")
 	envFile := flag.String("env-file", os.Getenv("ENV_FILE"), "path to connection.env (defaults to 43 server path if present)")
-	mode := flag.String("mode", os.Getenv("MIGRATE_MODE"), "migration mode: dry-run | apply (prod defaults to dry-run)")
+	mode := flag.String("mode", os.Getenv("MIGRATE_MODE"), "schema sync mode: dry-run | apply (syncs tables/indexes only, no data transfer; prod defaults to dry-run)")
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -49,5 +49,5 @@ func main() {
 	if err != nil {
 		log.Fatalf("migrate failed: %v", err)
 	}
-	fmt.Println("schema migration and index verification succeeded")
+	fmt.Println("schema sync (tables & indexes) and verification succeeded")
 }

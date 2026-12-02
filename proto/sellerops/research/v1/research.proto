@@ -24,6 +24,8 @@ service ResearchService {
   rpc SaveCostPlan(SaveCostPlanRequest) returns (SaveCostPlanResponse);
   rpc DeleteCostPlan(DeleteCostPlanRequest) returns (DeleteCostPlanResponse);
   rpc SetActiveCostPlan(SetActiveCostPlanRequest) returns (SetActiveCostPlanResponse);
+  rpc SaveReviewInsight(SaveReviewInsightRequest) returns (SaveReviewInsightResponse);
+  rpc DeleteReviewInsight(DeleteReviewInsightRequest) returns (DeleteReviewInsightResponse);
 }
 
 enum Status {
@@ -250,6 +252,7 @@ message Detail {
   repeated AuditLog recent_logs = 11;
   repeated string warnings = 12;
   repeated CostPlan cost_plans = 13;
+  repeated ReviewInsight review_insights = 14;
 }
 
 message MutationResult {
@@ -594,5 +597,49 @@ message SetActiveCostPlanRequest {
 }
 
 message SetActiveCostPlanResponse {
+  MutationResult result = 1;
+}
+
+message ReviewInsightInput {
+  string competitor_asin = 1;
+  string insight_type = 2; // "pain_point" or "delight_point"
+  string tag = 3;
+  int32 mention_count = 4;
+  double mention_ratio_pct = 5;
+  string sample_quote = 6;
+  string action_advice = 7;
+}
+
+message ReviewInsight {
+  uint64 id = 1;
+  int32 sort_order = 2;
+  string competitor_asin = 3;
+  string insight_type = 4;
+  string tag = 5;
+  int32 mention_count = 6;
+  double mention_ratio_pct = 7;
+  string sample_quote = 8;
+  string action_advice = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+}
+
+message SaveReviewInsightRequest {
+  MutationMeta meta = 1;
+  optional uint64 insight_id = 2;
+  ReviewInsightInput input = 3;
+}
+
+message SaveReviewInsightResponse {
+  MutationResult result = 1;
+  ReviewInsight insight = 2;
+}
+
+message DeleteReviewInsightRequest {
+  MutationMeta meta = 1;
+  uint64 insight_id = 2;
+}
+
+message DeleteReviewInsightResponse {
   MutationResult result = 1;
 }

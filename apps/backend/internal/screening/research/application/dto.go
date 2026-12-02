@@ -270,9 +270,40 @@ type ResearchDetailDTO struct {
 	Keywords    []KeywordLinkDetailDTO
 	Competitors []CompetitorDetailDTO
 	Comparison  domain.PriceComparison
-	RecentLogs  []AuditLogEntry
-	Warnings    []string
-	CostPlans   []CostPlanDTO
+	RecentLogs     []AuditLogEntry
+	Warnings       []string
+	CostPlans      []CostPlanDTO
+	ReviewInsights []ReviewInsightDTO
+}
+
+type ReviewInsightDTO struct {
+	ID              uint64
+	SortOrder       int32
+	CompetitorASIN  string
+	InsightType     string
+	Tag             string
+	MentionCount    int32
+	MentionRatioPct float64
+	SampleQuote     string
+	ActionAdvice    string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type SaveReviewInsightInput struct {
+	Meta      MutationMetaInput
+	InsightID *uint64
+	Input     domain.ReviewInsightInput
+}
+
+type SaveReviewInsightOutput struct {
+	Result  MutationResultDTO
+	Insight ReviewInsightDTO
+}
+
+type DeleteReviewInsightInput struct {
+	Meta      MutationMetaInput
+	InsightID uint64
 }
 
 type CostPlanDTO struct {

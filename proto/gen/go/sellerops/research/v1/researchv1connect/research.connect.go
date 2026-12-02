@@ -87,6 +87,12 @@ const (
 	// ResearchServiceSetActiveCostPlanProcedure is the fully-qualified name of the ResearchService's
 	// SetActiveCostPlan RPC.
 	ResearchServiceSetActiveCostPlanProcedure = "/sellerops.research.v1.ResearchService/SetActiveCostPlan"
+	// ResearchServiceSaveReviewInsightProcedure is the fully-qualified name of the ResearchService's
+	// SaveReviewInsight RPC.
+	ResearchServiceSaveReviewInsightProcedure = "/sellerops.research.v1.ResearchService/SaveReviewInsight"
+	// ResearchServiceDeleteReviewInsightProcedure is the fully-qualified name of the ResearchService's
+	// DeleteReviewInsight RPC.
+	ResearchServiceDeleteReviewInsightProcedure = "/sellerops.research.v1.ResearchService/DeleteReviewInsight"
 )
 
 // ResearchServiceClient is a client for the sellerops.research.v1.ResearchService service.
@@ -109,6 +115,8 @@ type ResearchServiceClient interface {
 	SaveCostPlan(context.Context, *connect.Request[v1.SaveCostPlanRequest]) (*connect.Response[v1.SaveCostPlanResponse], error)
 	DeleteCostPlan(context.Context, *connect.Request[v1.DeleteCostPlanRequest]) (*connect.Response[v1.DeleteCostPlanResponse], error)
 	SetActiveCostPlan(context.Context, *connect.Request[v1.SetActiveCostPlanRequest]) (*connect.Response[v1.SetActiveCostPlanResponse], error)
+	SaveReviewInsight(context.Context, *connect.Request[v1.SaveReviewInsightRequest]) (*connect.Response[v1.SaveReviewInsightResponse], error)
+	DeleteReviewInsight(context.Context, *connect.Request[v1.DeleteReviewInsightRequest]) (*connect.Response[v1.DeleteReviewInsightResponse], error)
 }
 
 // NewResearchServiceClient constructs a client for the sellerops.research.v1.ResearchService
@@ -230,6 +238,18 @@ func NewResearchServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(researchServiceMethods.ByName("SetActiveCostPlan")),
 			connect.WithClientOptions(opts...),
 		),
+		saveReviewInsight: connect.NewClient[v1.SaveReviewInsightRequest, v1.SaveReviewInsightResponse](
+			httpClient,
+			baseURL+ResearchServiceSaveReviewInsightProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("SaveReviewInsight")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteReviewInsight: connect.NewClient[v1.DeleteReviewInsightRequest, v1.DeleteReviewInsightResponse](
+			httpClient,
+			baseURL+ResearchServiceDeleteReviewInsightProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("DeleteReviewInsight")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -253,6 +273,8 @@ type researchServiceClient struct {
 	saveCostPlan           *connect.Client[v1.SaveCostPlanRequest, v1.SaveCostPlanResponse]
 	deleteCostPlan         *connect.Client[v1.DeleteCostPlanRequest, v1.DeleteCostPlanResponse]
 	setActiveCostPlan      *connect.Client[v1.SetActiveCostPlanRequest, v1.SetActiveCostPlanResponse]
+	saveReviewInsight      *connect.Client[v1.SaveReviewInsightRequest, v1.SaveReviewInsightResponse]
+	deleteReviewInsight    *connect.Client[v1.DeleteReviewInsightRequest, v1.DeleteReviewInsightResponse]
 }
 
 // EnsureResearch calls sellerops.research.v1.ResearchService.EnsureResearch.
@@ -345,6 +367,16 @@ func (c *researchServiceClient) SetActiveCostPlan(ctx context.Context, req *conn
 	return c.setActiveCostPlan.CallUnary(ctx, req)
 }
 
+// SaveReviewInsight calls sellerops.research.v1.ResearchService.SaveReviewInsight.
+func (c *researchServiceClient) SaveReviewInsight(ctx context.Context, req *connect.Request[v1.SaveReviewInsightRequest]) (*connect.Response[v1.SaveReviewInsightResponse], error) {
+	return c.saveReviewInsight.CallUnary(ctx, req)
+}
+
+// DeleteReviewInsight calls sellerops.research.v1.ResearchService.DeleteReviewInsight.
+func (c *researchServiceClient) DeleteReviewInsight(ctx context.Context, req *connect.Request[v1.DeleteReviewInsightRequest]) (*connect.Response[v1.DeleteReviewInsightResponse], error) {
+	return c.deleteReviewInsight.CallUnary(ctx, req)
+}
+
 // ResearchServiceHandler is an implementation of the sellerops.research.v1.ResearchService service.
 type ResearchServiceHandler interface {
 	EnsureResearch(context.Context, *connect.Request[v1.EnsureResearchRequest]) (*connect.Response[v1.EnsureResearchResponse], error)
@@ -365,6 +397,8 @@ type ResearchServiceHandler interface {
 	SaveCostPlan(context.Context, *connect.Request[v1.SaveCostPlanRequest]) (*connect.Response[v1.SaveCostPlanResponse], error)
 	DeleteCostPlan(context.Context, *connect.Request[v1.DeleteCostPlanRequest]) (*connect.Response[v1.DeleteCostPlanResponse], error)
 	SetActiveCostPlan(context.Context, *connect.Request[v1.SetActiveCostPlanRequest]) (*connect.Response[v1.SetActiveCostPlanResponse], error)
+	SaveReviewInsight(context.Context, *connect.Request[v1.SaveReviewInsightRequest]) (*connect.Response[v1.SaveReviewInsightResponse], error)
+	DeleteReviewInsight(context.Context, *connect.Request[v1.DeleteReviewInsightRequest]) (*connect.Response[v1.DeleteReviewInsightResponse], error)
 }
 
 // NewResearchServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -482,6 +516,18 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 		connect.WithSchema(researchServiceMethods.ByName("SetActiveCostPlan")),
 		connect.WithHandlerOptions(opts...),
 	)
+	researchServiceSaveReviewInsightHandler := connect.NewUnaryHandler(
+		ResearchServiceSaveReviewInsightProcedure,
+		svc.SaveReviewInsight,
+		connect.WithSchema(researchServiceMethods.ByName("SaveReviewInsight")),
+		connect.WithHandlerOptions(opts...),
+	)
+	researchServiceDeleteReviewInsightHandler := connect.NewUnaryHandler(
+		ResearchServiceDeleteReviewInsightProcedure,
+		svc.DeleteReviewInsight,
+		connect.WithSchema(researchServiceMethods.ByName("DeleteReviewInsight")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/sellerops.research.v1.ResearchService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ResearchServiceEnsureResearchProcedure:
@@ -520,6 +566,10 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 			researchServiceDeleteCostPlanHandler.ServeHTTP(w, r)
 		case ResearchServiceSetActiveCostPlanProcedure:
 			researchServiceSetActiveCostPlanHandler.ServeHTTP(w, r)
+		case ResearchServiceSaveReviewInsightProcedure:
+			researchServiceSaveReviewInsightHandler.ServeHTTP(w, r)
+		case ResearchServiceDeleteReviewInsightProcedure:
+			researchServiceDeleteReviewInsightHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -599,4 +649,12 @@ func (UnimplementedResearchServiceHandler) DeleteCostPlan(context.Context, *conn
 
 func (UnimplementedResearchServiceHandler) SetActiveCostPlan(context.Context, *connect.Request[v1.SetActiveCostPlanRequest]) (*connect.Response[v1.SetActiveCostPlanResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.SetActiveCostPlan is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) SaveReviewInsight(context.Context, *connect.Request[v1.SaveReviewInsightRequest]) (*connect.Response[v1.SaveReviewInsightResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.SaveReviewInsight is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) DeleteReviewInsight(context.Context, *connect.Request[v1.DeleteReviewInsightRequest]) (*connect.Response[v1.DeleteReviewInsightResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.DeleteReviewInsight is not implemented"))
 }

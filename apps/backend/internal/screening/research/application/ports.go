@@ -72,6 +72,11 @@ type ResearchRepo interface {
 	SaveCostPlan(ctx context.Context, wsID uint64, marketplace string, researchID uint64, plan *CostPlanDTO) error
 	ClearActiveCostPlans(ctx context.Context, wsID uint64, marketplace string, researchID uint64, exceptID uint64) error
 	DeleteCostPlan(ctx context.Context, wsID uint64, marketplace string, researchID uint64, planID uint64) (bool, error)
+
+	ListReviewInsights(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]ReviewInsightDTO, error)
+	GetReviewInsight(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insightID uint64) (*ReviewInsightDTO, error)
+	SaveReviewInsight(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insight *ReviewInsightDTO) error
+	DeleteReviewInsight(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insightID uint64) (bool, error)
 }
 
 type FactRepo interface {

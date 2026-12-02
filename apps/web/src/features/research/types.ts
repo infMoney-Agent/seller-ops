@@ -295,6 +295,25 @@ export interface ResearchListResponse {
   calculatedAt?: string;
 }
 
+export type ReviewInsightType = 'pain_point' | 'delight_point';
+
+export interface ReviewInsightInput {
+  competitorAsin: string;
+  insightType: ReviewInsightType;
+  tag: string;
+  mentionCount: number;
+  mentionRatioPct: number;
+  sampleQuote: string;
+  actionAdvice: string;
+}
+
+export interface ReviewInsight extends ReviewInsightInput {
+  id: string;
+  sortOrder: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface ResearchDetail {
   record: ResearchRecord;
   product: ResearchProduct;
@@ -309,6 +328,7 @@ export interface ResearchDetail {
   recentLogs: AuditLogItem[];
   warnings: string[];
   costPlans?: CostPlan[];
+  reviewInsights?: ReviewInsight[];
 }
 
 export interface MutationResult {
@@ -428,7 +448,9 @@ export const COMMAND_LABELS: Record<string, string> = {
   save_conclusion: '保存人工结论',
   SaveCostPlan: '保存详细成本方案',
   DeleteCostPlan: '删除详细成本方案',
-  SetActiveCostPlan: '切换主推成本方案'
+  SetActiveCostPlan: '切换主推成本方案',
+  SaveReviewInsight: '保存评论洞察',
+  DeleteReviewInsight: '删除评论洞察'
 };
 
 export function formatMinorUSD(minor?: string): string {

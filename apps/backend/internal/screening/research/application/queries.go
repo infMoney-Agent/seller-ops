@@ -521,21 +521,26 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 		if err != nil {
 			return err
 		}
+		reviewInsights, err := rs.Research.ListReviewInsights(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+		if err != nil {
+			return err
+		}
 
 		detail = &ResearchDetailDTO{
-			Record:      *rec,
-			Product:     targetProd,
-			Upstream:    upstreamMap[rec.TargetASIN],
-			Stats12m:    stats12m,
-			Stats24m:    stats24m,
-			EndMonth:    endMonthStr,
-			Points:      points60,
-			Keywords:    kwDetails,
-			Competitors: compDetails,
-			Comparison:  comparison,
-			RecentLogs:  logs,
-			Warnings:    warnings,
-			CostPlans:   costPlans,
+			Record:         *rec,
+			Product:        targetProd,
+			Upstream:       upstreamMap[rec.TargetASIN],
+			Stats12m:       stats12m,
+			Stats24m:       stats24m,
+			EndMonth:       endMonthStr,
+			Points:         points60,
+			Keywords:       kwDetails,
+			Competitors:    compDetails,
+			Comparison:     comparison,
+			RecentLogs:     logs,
+			Warnings:       warnings,
+			CostPlans:      costPlans,
+			ReviewInsights: reviewInsights,
 		}
 		return nil
 	})

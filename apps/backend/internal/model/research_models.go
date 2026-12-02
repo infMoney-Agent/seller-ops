@@ -214,6 +214,26 @@ type ResearchCostPlan struct {
 
 func (ResearchCostPlan) TableName() string { return "research_cost_plans" }
 
+// ResearchReviewInsight 商品调研竞品评论洞察表（差评痛点/好评爽点）
+type ResearchReviewInsight struct {
+	ID              uint64    `gorm:"primaryKey;autoIncrement"`
+	WorkspaceID     uint64    `gorm:"not null;index:idx_res_rev_ws_mkt_rec,priority:1"`
+	Marketplace     string    `gorm:"type:varchar(16);not null;index:idx_res_rev_ws_mkt_rec,priority:2"`
+	ResearchID      uint64    `gorm:"not null;index:idx_res_rev_ws_mkt_rec,priority:3"`
+	CompetitorASIN  string    `gorm:"column:competitor_asin;type:varchar(16);not null;default:''"`
+	InsightType     string    `gorm:"type:varchar(24);not null;index:idx_res_rev_ws_mkt_rec,priority:4"` // pain_point / delight_point
+	Tag             string    `gorm:"type:varchar(128);not null"`
+	MentionCount    int32     `gorm:"not null;default:0"`
+	MentionRatioPct float64   `gorm:"type:decimal(6,2);not null;default:0"`
+	SampleQuote     string    `gorm:"type:text;not null"`
+	ActionAdvice    string    `gorm:"type:varchar(512);not null;default:''"`
+	SortOrder       int32     `gorm:"not null;default:1"`
+	CreatedAt       time.Time `gorm:"type:datetime(6);not null;autoCreateTime"`
+	UpdatedAt       time.Time `gorm:"type:datetime(6);not null;autoUpdateTime"`
+}
+
+func (ResearchReviewInsight) TableName() string { return "research_review_insights" }
+
 // ResearchModels 返回商品深入调研模块的独立表模型。
 func ResearchModels() []any {
 	return []any{
@@ -227,5 +247,6 @@ func ResearchModels() []any {
 		&ResearchImportBatch{},
 		&ResearchImportRow{},
 		&ResearchCostPlan{},
+		&ResearchReviewInsight{},
 	}
 }

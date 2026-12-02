@@ -4,6 +4,7 @@ import {
   attachKeyword,
   commitImport,
   deleteCostPlan,
+  deleteReviewInsight,
   ensureResearch,
   getResearchDetail,
   listLogs,
@@ -14,6 +15,7 @@ import {
   resolveImportConflicts,
   saveConclusion,
   saveCostPlan,
+  saveReviewInsight,
   searchKeywords,
   setActiveCostPlan,
   setCompetitor,
@@ -152,6 +154,14 @@ export function useResearchMutations(marketplace: string, researchId: string) {
     }),
     setActiveCostPlan: useMutation({
       mutationFn: setActiveCostPlan,
+      onSuccess: invalidateRecord
+    }),
+    saveReviewInsight: useMutation({
+      mutationFn: saveReviewInsight,
+      onSuccess: invalidateRecord
+    }),
+    deleteReviewInsight: useMutation({
+      mutationFn: deleteReviewInsight,
       onSuccess: invalidateRecord
     })
   };

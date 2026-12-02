@@ -490,21 +490,26 @@ func (h *ConnectHandler) GetResearch(ctx context.Context, req *connect.Request[r
 	for i, cp := range d.CostPlans {
 		costPlans[i] = toProtoCostPlan(cp)
 	}
+	reviewInsights := make([]*researchv1.ReviewInsight, len(d.ReviewInsights))
+	for i, ri := range d.ReviewInsights {
+		reviewInsights[i] = toProtoReviewInsight(ri)
+	}
 	return connect.NewResponse(&researchv1.GetResearchResponse{
 		Detail: &researchv1.Detail{
-			Record:      toProtoRecord(d.Record),
-			Product:     toProtoProduct(d.Product),
-			Upstream:    toProtoUpstream(d.Upstream),
-			Stats_12M:   toProtoStats(d.Stats12m),
-			Stats_24M:   toProtoStats(d.Stats24m),
-			EndMonth:    d.EndMonth,
-			Points:      pts,
-			Keywords:    kws,
-			Competitors: comps,
-			Comparison:  toProtoComparison(d.Comparison),
-			RecentLogs:  logs,
-			Warnings:    d.Warnings,
-			CostPlans:   costPlans,
+			Record:         toProtoRecord(d.Record),
+			Product:        toProtoProduct(d.Product),
+			Upstream:       toProtoUpstream(d.Upstream),
+			Stats_12M:      toProtoStats(d.Stats12m),
+			Stats_24M:      toProtoStats(d.Stats24m),
+			EndMonth:       d.EndMonth,
+			Points:         pts,
+			Keywords:       kws,
+			Competitors:    comps,
+			Comparison:     toProtoComparison(d.Comparison),
+			RecentLogs:     logs,
+			Warnings:       d.Warnings,
+			CostPlans:      costPlans,
+			ReviewInsights: reviewInsights,
 		},
 	}), nil
 }
