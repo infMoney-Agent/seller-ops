@@ -75,8 +75,10 @@ type ResearchRepo interface {
 	DeleteCostPlan(ctx context.Context, wsID uint64, marketplace string, researchID uint64, planID uint64) (bool, error)
 
 	ListReviewInsights(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]ReviewInsightDTO, error)
+	ListReviewInsightsByASINForUpdate(ctx context.Context, wsID uint64, marketplace string, researchID uint64, asin string) ([]ReviewInsightDTO, error)
 	GetReviewInsight(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insightID uint64) (*ReviewInsightDTO, error)
 	SaveReviewInsight(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insight *ReviewInsightDTO) error
+	OverwriteReviewInsightFromScrape(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insight *ReviewInsightDTO) error
 	DeleteReviewInsight(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insightID uint64) (bool, error)
 }
 

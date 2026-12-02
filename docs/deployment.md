@@ -42,3 +42,14 @@
 On small hosts use NEXT_BUILD_CPUS=1 and NODE_OPTIONS=--max-old-space-size=2048 for production builds. Build outside the live Web directory.
 
 Casdoor SQLite schema synchronization cannot read expression indexes such as user(lower(trim(name))). Global normalized username uniqueness is already enforced by seller_ops_user_name_insert and seller_ops_user_name_update triggers. Retain both triggers; do not add the redundant expression index. Back up the database before repairing an existing incompatible index. Verify Casdoor startup and authentication after a restart.
+
+## 亚马逊采集浏览器伴生容器（scraper-browser）
+
+`compose.yaml` 已内置 `scraper-browser` 服务（默认镜像 `ghcr.io/browserless/chromium:latest`，`shm_size: 1gb`），`backend` 默认通过 `SCRAPER_BROWSER_URL=ws://scraper-browser:3000` 连接该容器。
+
+- **团队免配置使用**：采集浏览器运行在服务端，访问网页的成员无需安装任何本地浏览器或插件。
+- **可选环境变量**：
+  - `SCRAPER_BROWSER_IMAGE`：自定义浏览器镜像（如私有镜像源）。
+  - `SCRAPER_BROWSER_URL`：覆盖默认伴生容器地址，同时支持 `ws://`/`wss://`（Browserless）与 `http://`（标准 Chrome DevTools `/json/version`）。
+  - `SCRAPER_BROWSER_CONCURRENT` / `SCRAPER_BROWSER_TIMEOUT_MS`：控制伴生容器最大并发与单次超时（默认 4 并发 / 60000ms）。
+  - `SCRAPER_PROXY_URL`：可选，配置服务端 HTTP/SOCKS5 代理以降低亚马逊验证码触发率。

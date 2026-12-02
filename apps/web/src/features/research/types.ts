@@ -296,7 +296,7 @@ export interface ResearchListResponse {
   calculatedAt?: string;
 }
 
-export type ReviewInsightType = 'pain_point' | 'delight_point';
+export type ReviewInsightType = 'review' | 'pain_point' | 'delight_point';
 
 export interface ReviewInsightInput {
   competitorAsin: string;
@@ -311,8 +311,116 @@ export interface ReviewInsightInput {
 export interface ReviewInsight extends ReviewInsightInput {
   id: string;
   sortOrder: number;
+  reviewTitle?: string;
+  rating?: number;
+  authorName?: string;
+  reviewDate?: string;
+  verifiedPurchase?: boolean;
+  helpfulVotes?: number;
+  externalReviewId?: string;
+  reviewUrl?: string;
+  source?: string;
+  observedAt?: string;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface ResearchAmazonFieldChange {
+  field: string;
+  label: string;
+  oldDisplay: string;
+  newDisplay: string;
+  rawText?: string;
+}
+
+export interface ResearchAmazonFieldDiff {
+  field: string;
+  label: string;
+  currentDisplay: string;
+  incomingDisplay: string;
+  incomingRaw?: string;
+}
+
+export interface FetchResearchProductFromAmazonResult {
+  product?: ResearchProduct;
+  filledFields: ResearchAmazonFieldChange[];
+  unchangedFields: string[];
+  pendingDiffs: ResearchAmazonFieldDiff[];
+  unavailableFields: string[];
+  confirmToken: string;
+  warnings: string[];
+  source: string;
+  observedAt?: string;
+}
+
+export interface ConfirmResearchAmazonProductDiffsResult {
+  product?: ResearchProduct;
+  appliedFields: ResearchAmazonFieldChange[];
+  skippedFields: string[];
+  staleDiffs: ResearchAmazonFieldDiff[];
+  nextConfirmToken: string;
+  conflict: boolean;
+}
+
+export interface OverwrittenManualReview {
+  reviewId: string;
+  previousInsightType: string;
+  previousTag: string;
+  sampleQuote: string;
+}
+
+export interface ResearchAmazonReviewDiff {
+  reviewId: string;
+  externalReviewId: string;
+  currentTitle: string;
+  currentBody: string;
+  currentRating?: number;
+  currentInsightType: string;
+  incomingTitle: string;
+  incomingBody: string;
+  incomingRating?: number;
+  incomingAuthor: string;
+  incomingReviewDate: string;
+  incomingVerified?: boolean;
+  incomingHelpfulVotes?: number;
+  incomingReviewUrl: string;
+}
+
+export interface FetchResearchReviewsFromAmazonResult {
+  page: number;
+  hasNextPage: boolean;
+  nextPage: number;
+  isDetailSample: boolean;
+  insertedCount: number;
+  overwrittenManualCount: number;
+  updatedScrapedCount: number;
+  overwrittenManualReviews: OverwrittenManualReview[];
+  pendingDiffs: ResearchAmazonReviewDiff[];
+  confirmToken: string;
+  warnings: string[];
+  source: string;
+  observedAt?: string;
+}
+
+export interface ConfirmResearchAmazonReviewDiffsResult {
+  appliedReviewIds: string[];
+  skippedReviewIds: string[];
+  staleDiffs: ResearchAmazonReviewDiff[];
+  nextConfirmToken: string;
+  conflict: boolean;
+}
+
+export interface ReviewSampleStats {
+  totalCount: number;
+  ratedCount: number;
+  ratingDistribution: Record<string, number>;
+  verifiedKnownCount: number;
+  verifiedTrueCount: number;
+}
+
+export interface ListResearchReviewsResult {
+  reviews: ReviewInsight[];
+  stats: ReviewSampleStats;
 }
 
 export interface ResearchDetail {

@@ -52,6 +52,8 @@ services:
         condition: service_completed_successfully
       ecom-redis:
         condition: service_healthy
+      scraper-browser:
+        condition: service_healthy
     environment: &backend-env
       BACKEND_ADDR: :8000
       APP_ENV: ${APP_ENV:-prod}
@@ -76,6 +78,7 @@ services:
       AMAZON_ADS_CLIENT_SECRET: ${AMAZON_ADS_CLIENT_SECRET:-}
       AMAZON_ADS_REFRESH_TOKEN: ${AMAZON_ADS_REFRESH_TOKEN:-}
       AMAZON_ADS_PROFILE_ID: ${AMAZON_ADS_PROFILE_ID:-}
+      SCRAPER_BROWSER_URL: ${SCRAPER_BROWSER_URL:-ws://scraper-browser:3000}
       SCRAPER_PROXY_URL: ${SCRAPER_PROXY_URL:-}
     volumes:
       - ecom-data:/data
@@ -130,6 +133,20 @@ services:
       interval: 5s
       timeout: 3s
       retries: 15
+  scraper-browser:
+    profiles: [app]
+    image: ${SCRAPER_BROWSER_IMAGE:-ghcr.io/browserless/chromium:latest}
+    restart: on-failure
+    shm_size: 1gb
+    environment:
+      CONCURRENT: ${SCRAPER_BROWSER_CONCURRENT:-4}
+      TIMEOUT: ${SCRAPER_BROWSER_TIMEOUT_MS:-60000}
+      DEFAULT_LAUNCH_ARGS: '["--no-sandbox","--disable-dev-shm-usage","--lang=en-US"]'
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/pressure').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 volumes:
   ecom-data:
   screening-data:

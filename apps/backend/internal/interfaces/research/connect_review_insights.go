@@ -26,21 +26,34 @@ func fromProtoReviewInsightInput(m *researchv1.ReviewInsightInput) domain.Review
 	}
 }
 
-// toProtoReviewInsight 将领域复核/评论评论洞察转换为 Proto 协议结构。
+// toProtoReviewInsight 将领域统一评论/洞察记录转换为 Proto 协议结构。
 func toProtoReviewInsight(r application.ReviewInsightDTO) *researchv1.ReviewInsight {
-	return &researchv1.ReviewInsight{
-		Id:              r.ID,
-		SortOrder:       r.SortOrder,
-		CompetitorAsin:  r.CompetitorASIN,
-		InsightType:     r.InsightType,
-		Tag:             r.Tag,
-		MentionCount:    r.MentionCount,
-		MentionRatioPct: r.MentionRatioPct,
-		SampleQuote:     r.SampleQuote,
-		ActionAdvice:    r.ActionAdvice,
-		CreatedAt:       timestamppb.New(r.CreatedAt.UTC()),
-		UpdatedAt:       timestamppb.New(r.UpdatedAt.UTC()),
+	out := &researchv1.ReviewInsight{
+		Id:               r.ID,
+		SortOrder:        r.SortOrder,
+		CompetitorAsin:   r.CompetitorASIN,
+		InsightType:      r.InsightType,
+		Tag:              r.Tag,
+		MentionCount:     r.MentionCount,
+		MentionRatioPct:  r.MentionRatioPct,
+		SampleQuote:      r.SampleQuote,
+		ActionAdvice:     r.ActionAdvice,
+		ReviewTitle:      r.ReviewTitle,
+		Rating:           r.Rating,
+		AuthorName:       r.AuthorName,
+		ReviewDate:       r.ReviewDate,
+		VerifiedPurchase: r.VerifiedPurchase,
+		HelpfulVotes:     r.HelpfulVotes,
+		ExternalReviewId: r.ExternalReviewID,
+		ReviewUrl:        r.ReviewURL,
+		Source:           r.Source,
+		CreatedAt:        timestamppb.New(r.CreatedAt.UTC()),
+		UpdatedAt:        timestamppb.New(r.UpdatedAt.UTC()),
 	}
+	if r.ObservedAt != nil {
+		out.ObservedAt = timestamppb.New(r.ObservedAt.UTC())
+	}
+	return out
 }
 
 // SaveReviewInsight 保存复核/评论评论洞察。

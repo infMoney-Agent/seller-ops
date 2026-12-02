@@ -7,12 +7,20 @@ import {
   AttachKeywordResponseSchema,
   CommitImportRequestSchema,
   CommitImportResponseSchema,
+  ConfirmAmazonProductDiffsRequestSchema,
+  ConfirmAmazonProductDiffsResponseSchema,
+  ConfirmAmazonReviewDiffsRequestSchema,
+  ConfirmAmazonReviewDiffsResponseSchema,
   DeleteCostPlanRequestSchema,
   DeleteCostPlanResponseSchema,
   DeleteReviewInsightRequestSchema,
   DeleteReviewInsightResponseSchema,
   EnsureResearchRequestSchema,
   EnsureResearchResponseSchema,
+  FetchProductFromAmazonRequestSchema,
+  FetchProductFromAmazonResponseSchema,
+  FetchReviewsFromAmazonRequestSchema,
+  FetchReviewsFromAmazonResponseSchema,
   GetImportPreviewRequestSchema,
   GetImportPreviewResponseSchema,
   GetResearchRequestSchema,
@@ -21,6 +29,8 @@ import {
   ListLogsResponseSchema,
   ListResearchRequestSchema,
   ListResearchResponseSchema,
+  ListReviewsRequestSchema,
+  ListReviewsResponseSchema,
   RemoveCompetitorRequestSchema,
   RemoveCompetitorResponseSchema,
   RemoveKeywordRequestSchema,
@@ -576,6 +586,121 @@ export async function dispatchResearchRPC(
       rpcCallOptions('CommitImport', session, secret, signal)
     );
     return { status: 200, body: toJson(CommitImportResponseSchema, res, TO_JSON_OPTS) };
+  }
+
+  // POST records/{id}/products/{asin}/amazon/fetch
+  m =
+    method === 'POST'
+      ? new RegExp(`^records/${uintId}/products/([A-Za-z0-9]{10})/amazon/fetch$`).exec(path)
+      : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const req = fromJson(
+      FetchProductFromAmazonRequestSchema,
+      {
+        key: { marketplace: String(body.marketplace || mp).toUpperCase(), researchId: m[1] },
+        asin: m[2].toUpperCase()
+      },
+      { ignoreUnknownFields: true }
+    );
+    const res = await client.fetchProductFromAmazon(
+      req,
+      rpcCallOptions('FetchProductFromAmazon', session, secret, signal)
+    );
+    return { status: 200, body: toJson(FetchProductFromAmazonResponseSchema, res, TO_JSON_OPTS) };
+  }
+
+  // POST records/{id}/products/{asin}/amazon/confirm
+  m =
+    method === 'POST'
+      ? new RegExp(`^records/${uintId}/products/([A-Za-z0-9]{10})/amazon/confirm$`).exec(path)
+      : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const req = fromJson(
+      ConfirmAmazonProductDiffsRequestSchema,
+      {
+        key: { marketplace: String(body.marketplace || mp).toUpperCase(), researchId: m[1] },
+        asin: m[2].toUpperCase(),
+        confirmToken: String(body.confirmToken ?? body.confirm_token ?? ''),
+        selectedFields: (body.selectedFields ?? body.selected_fields ?? []) as string[]
+      },
+      { ignoreUnknownFields: true }
+    );
+    const res = await client.confirmAmazonProductDiffs(
+      req,
+      rpcCallOptions('ConfirmAmazonProductDiffs', session, secret, signal)
+    );
+    return {
+      status: 200,
+      body: toJson(ConfirmAmazonProductDiffsResponseSchema, res, TO_JSON_OPTS)
+    };
+  }
+
+  // POST records/{id}/reviews/amazon/fetch
+  m = method === 'POST' ? new RegExp(`^records/${uintId}/reviews/amazon/fetch$`).exec(path) : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const req = fromJson(
+      FetchReviewsFromAmazonRequestSchema,
+      {
+        key: { marketplace: String(body.marketplace || mp).toUpperCase(), researchId: m[1] },
+        asin: String(body.asin || '').toUpperCase(),
+        page: Number(body.page || 1)
+      },
+      { ignoreUnknownFields: true }
+    );
+    const res = await client.fetchReviewsFromAmazon(
+      req,
+      rpcCallOptions('FetchReviewsFromAmazon', session, secret, signal)
+    );
+    return { status: 200, body: toJson(FetchReviewsFromAmazonResponseSchema, res, TO_JSON_OPTS) };
+  }
+
+  // POST records/{id}/reviews/amazon/confirm
+  m =
+    method === 'POST' ? new RegExp(`^records/${uintId}/reviews/amazon/confirm$`).exec(path) : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const req = fromJson(
+      ConfirmAmazonReviewDiffsRequestSchema,
+      {
+        key: { marketplace: String(body.marketplace || mp).toUpperCase(), researchId: m[1] },
+        asin: String(body.asin || '').toUpperCase(),
+        confirmToken: String(body.confirmToken ?? body.confirm_token ?? ''),
+        selectedReviewIds: (body.selectedReviewIds ?? body.selected_review_ids ?? []) as string[]
+      },
+      { ignoreUnknownFields: true }
+    );
+    const res = await client.confirmAmazonReviewDiffs(
+      req,
+      rpcCallOptions('ConfirmAmazonReviewDiffs', session, secret, signal)
+    );
+    return {
+      status: 200,
+      body: toJson(ConfirmAmazonReviewDiffsResponseSchema, res, TO_JSON_OPTS)
+    };
+  }
+
+  // GET records/{id}/reviews
+  m = method === 'GET' ? new RegExp(`^records/${uintId}/reviews$`).exec(path) : null;
+  if (m) {
+    const req = fromJson(
+      ListReviewsRequestSchema,
+      {
+        key: { marketplace: mp, researchId: m[1] },
+        asin: (url.searchParams.get('asin') || '').toUpperCase(),
+        insightType: url.searchParams.get('insight_type') || '',
+        rating: parseIntParam(url.searchParams.get('rating'), 0) ?? 0,
+        keyword: url.searchParams.get('keyword') || ''
+      },
+      { ignoreUnknownFields: true }
+    );
+    const res = await client.listReviews(
+      req,
+      rpcCallOptions('ListReviews', session, secret, signal)
+    );
+    return { status: 200, body: toJson(ListReviewsResponseSchema, res, TO_JSON_OPTS) };
   }
 
   return null;

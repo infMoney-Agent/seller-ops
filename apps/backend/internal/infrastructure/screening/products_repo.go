@@ -221,6 +221,41 @@ func gormItemToObject(d gormrepo.ScreeningItemWithDetails) Object {
 	var source Object
 	if len(it.SourceData) > 0 && json.Unmarshal(it.SourceData, &source) == nil {
 		mutable := map[string]bool{"id": true, "created_at": true, "updated_at": true, "review_status": true, "manual_status": true, "review_note": true, "reviewed_by": true, "reviewed_at": true, "decision": true, "machine_result": true, "reasons": true, "parent_asin": true, "is_parent": true, "child_count": true, "family_count": true, "active_profit_calc": true, "profit_output": true, "profit_calc_status": true, "latest_calc_id": true, "profit_margin": true, "estimated_profit": true, "data_revision": true, "review_revision": true}
+		// 规范化业务列有非空值时优先以数据库列为准，避免旧 SourceData 投影覆盖已更新字段
+		if strings.TrimSpace(it.TitleEn) != "" {
+			mutable["title"] = true
+		}
+		if strings.TrimSpace(it.Brand) != "" {
+			mutable["brand"] = true
+		}
+		if strings.TrimSpace(it.ImageURL) != "" {
+			mutable["image_url"] = true
+		}
+		if strings.TrimSpace(it.ListingPeriod) != "" {
+			mutable["listing_date"] = true
+		}
+		if it.LatestPrice > 0 {
+			mutable["price_usd"] = true
+			mutable["latest_price"] = true
+		}
+		if it.Rating > 0 {
+			mutable["rating"] = true
+		}
+		if it.ReviewCount > 0 {
+			mutable["review_count"] = true
+		}
+		if strings.TrimSpace(it.ItemDimensions) != "" {
+			mutable["product_dimensions"] = true
+		}
+		if strings.TrimSpace(it.PackageDimensions) != "" {
+			mutable["package_dimensions"] = true
+		}
+		if it.NetWeightGrams > 0 {
+			mutable["weight_g"] = true
+		}
+		if it.GrossWeightGrams > 0 {
+			mutable["package_weight_g"] = true
+		}
 		for key, value := range source {
 			if key != "source_monthly_history" && key != "source_family_rank" && !mutable[key] {
 				out[key] = value

@@ -214,22 +214,32 @@ type ResearchCostPlan struct {
 
 func (ResearchCostPlan) TableName() string { return "research_cost_plans" }
 
-// ResearchReviewInsight 商品调研竞品评论洞察表（差评痛点/好评爽点）
+// ResearchReviewInsight 商品调研统一评论与人工洞察表（普通评论/差评痛点/好评爽点共用一表）
 type ResearchReviewInsight struct {
-	ID              uint64    `gorm:"primaryKey;autoIncrement"`
-	WorkspaceID     uint64    `gorm:"not null;index:idx_res_rev_ws_mkt_rec,priority:1"`
-	Marketplace     string    `gorm:"type:varchar(16);not null;index:idx_res_rev_ws_mkt_rec,priority:2"`
-	ResearchID      uint64    `gorm:"not null;index:idx_res_rev_ws_mkt_rec,priority:3"`
-	CompetitorASIN  string    `gorm:"column:competitor_asin;type:varchar(16);not null;default:''"`
-	InsightType     string    `gorm:"type:varchar(24);not null;index:idx_res_rev_ws_mkt_rec,priority:4"` // pain_point / delight_point
-	Tag             string    `gorm:"type:varchar(128);not null"`
-	MentionCount    int32     `gorm:"not null;default:0"`
-	MentionRatioPct float64   `gorm:"type:decimal(6,2);not null;default:0"`
-	SampleQuote     string    `gorm:"type:text;not null"`
-	ActionAdvice    string    `gorm:"type:varchar(512);not null;default:''"`
-	SortOrder       int32     `gorm:"not null;default:1"`
-	CreatedAt       time.Time `gorm:"type:datetime(6);not null;autoCreateTime"`
-	UpdatedAt       time.Time `gorm:"type:datetime(6);not null;autoUpdateTime"`
+	ID               uint64     `gorm:"primaryKey;autoIncrement"`
+	WorkspaceID      uint64     `gorm:"not null;index:idx_res_rev_ws_mkt_rec,priority:1;index:idx_res_rev_ws_asin_ext,priority:1"`
+	Marketplace      string     `gorm:"type:varchar(16);not null;index:idx_res_rev_ws_mkt_rec,priority:2;index:idx_res_rev_ws_asin_ext,priority:2"`
+	ResearchID       uint64     `gorm:"not null;index:idx_res_rev_ws_mkt_rec,priority:3;index:idx_res_rev_ws_asin_ext,priority:3"`
+	CompetitorASIN   string     `gorm:"column:competitor_asin;type:varchar(16);not null;default:'';index:idx_res_rev_ws_asin_ext,priority:4"`
+	InsightType      string     `gorm:"type:varchar(24);not null;index:idx_res_rev_ws_mkt_rec,priority:4"` // review / pain_point / delight_point
+	Tag              string     `gorm:"type:varchar(128);not null;default:''"`
+	MentionCount     int32      `gorm:"not null;default:0"`
+	MentionRatioPct  float64    `gorm:"type:decimal(6,2);not null;default:0"`
+	SampleQuote      string     `gorm:"type:text;not null"`
+	ActionAdvice     string     `gorm:"type:varchar(512);not null;default:''"`
+	SortOrder        int32      `gorm:"not null;default:1"`
+	ReviewTitle      string     `gorm:"type:varchar(512);not null;default:''"`
+	Rating           *int16     `gorm:""`
+	AuthorName       string     `gorm:"type:varchar(128);not null;default:''"`
+	ReviewDate       string     `gorm:"type:varchar(64);not null;default:''"`
+	VerifiedPurchase *bool      `gorm:""`
+	HelpfulVotes     *int32     `gorm:""`
+	ExternalReviewID string     `gorm:"type:varchar(64);not null;default:'';index:idx_res_rev_ws_asin_ext,priority:5"`
+	ReviewURL        string     `gorm:"type:varchar(1024);not null;default:''"`
+	Source           string     `gorm:"type:varchar(32);not null;default:'manual'"`
+	ObservedAt       *time.Time `gorm:"type:datetime(6)"`
+	CreatedAt        time.Time  `gorm:"type:datetime(6);not null;autoCreateTime"`
+	UpdatedAt        time.Time  `gorm:"type:datetime(6);not null;autoUpdateTime"`
 }
 
 func (ResearchReviewInsight) TableName() string { return "research_review_insights" }

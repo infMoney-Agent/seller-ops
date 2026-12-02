@@ -516,6 +516,95 @@ func (s *service) CreateProfitBatch(ctx context.Context, req *connect.Request[sc
 	return screeningRPCResponse(&screeningv1.CreateProfitBatchResponse{}, value, err)
 }
 
+// FetchProductFromAmazon 按初筛商品 ID 从亚马逊获取资料，空值直接补齐并返回待确认差异。
+func (s *service) FetchProductFromAmazon(ctx context.Context, req *connect.Request[screeningv1.FetchProductFromAmazonRequest]) (*connect.Response[screeningv1.FetchProductFromAmazonResponse], error) {
+	id := req.Msg.GetId()
+	a, err := s.validateScreeningResourceArgs(ctx, id)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	res, err := s.app.FetchProductFromAmazon(ctx, a, id)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	resp := &screeningv1.FetchProductFromAmazonResponse{
+		UnchangedFields:   res.UnchangedFields,
+		UnavailableFields: res.UnavailableFields,
+		ConfirmToken:      res.ConfirmToken,
+		Warnings:          res.Warnings,
+		Source:            res.Source,
+		ObservedAt:        res.ObservedAt,
+	}
+	if res.Product != nil {
+		prodMsg := &screeningv1.Product{}
+		if pErr := rpccompat.FromLegacy(prodMsg, publicJSON(res.Product)); pErr == nil {
+			resp.Product = prodMsg
+		}
+	}
+	for _, f := range res.FilledFields {
+		resp.FilledFields = append(resp.FilledFields, &screeningv1.AmazonFieldChange{
+			Field:      f.Field,
+			Label:      f.Label,
+			OldDisplay: f.OldDisplay,
+			NewDisplay: f.NewDisplay,
+			RawText:    f.RawText,
+		})
+	}
+	for _, d := range res.PendingDiffs {
+		resp.PendingDiffs = append(resp.PendingDiffs, &screeningv1.AmazonFieldDiff{
+			Field:           d.Field,
+			Label:           d.Label,
+			CurrentDisplay:  d.CurrentDisplay,
+			IncomingDisplay: d.IncomingDisplay,
+			IncomingRaw:     d.IncomingRaw,
+		})
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// ConfirmAmazonProductDiffs 校验签名确认凭证并按用户选择的字段核对旧值后写入初筛商品。
+func (s *service) ConfirmAmazonProductDiffs(ctx context.Context, req *connect.Request[screeningv1.ConfirmAmazonProductDiffsRequest]) (*connect.Response[screeningv1.ConfirmAmazonProductDiffsResponse], error) {
+	id := req.Msg.GetId()
+	a, err := s.validateScreeningResourceArgs(ctx, id)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	res, err := s.app.ConfirmAmazonProductDiffs(ctx, a, id, req.Msg.GetConfirmToken(), req.Msg.GetSelectedFields())
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	resp := &screeningv1.ConfirmAmazonProductDiffsResponse{
+		SkippedFields:    res.SkippedFields,
+		NextConfirmToken: res.NextConfirmToken,
+		Conflict:         res.Conflict,
+	}
+	if res.Product != nil {
+		prodMsg := &screeningv1.Product{}
+		if pErr := rpccompat.FromLegacy(prodMsg, publicJSON(res.Product)); pErr == nil {
+			resp.Product = prodMsg
+		}
+	}
+	for _, f := range res.AppliedFields {
+		resp.AppliedFields = append(resp.AppliedFields, &screeningv1.AmazonFieldChange{
+			Field:      f.Field,
+			Label:      f.Label,
+			OldDisplay: f.OldDisplay,
+			NewDisplay: f.NewDisplay,
+			RawText:    f.RawText,
+		})
+	}
+	for _, d := range res.StaleDiffs {
+		resp.StaleDiffs = append(resp.StaleDiffs, &screeningv1.AmazonFieldDiff{
+			Field:           d.Field,
+			Label:           d.Label,
+			CurrentDisplay:  d.CurrentDisplay,
+			IncomingDisplay: d.IncomingDisplay,
+			IncomingRaw:     d.IncomingRaw,
+		})
+	}
+	return connect.NewResponse(resp), nil
+}
+
 // validateScreeningResourceArgs 校验初筛资源args。
 func (s *service) validateScreeningResourceArgs(ctx context.Context, ids ...string) (identity, error) {
 	a, err := rpcActor(ctx)

@@ -36,7 +36,7 @@ const routes = [
   ['DELETE', `imports/${resourceId}`],
   [
     'POST',
-    `imports/${resourceId}/commit|policies/${resourceId}/(test|activate)|review-batches/${resourceId}/(apply|undo)|products/${resourceId}/profit-scenarios|jobs/${resourceId}/retry`
+    `imports/${resourceId}/commit|policies/${resourceId}/(test|activate)|review-batches/${resourceId}/(apply|undo)|products/${resourceId}/profit-scenarios|products/${resourceId}/amazon/(fetch|confirm)|jobs/${resourceId}/retry`
   ]
 ] as const;
 

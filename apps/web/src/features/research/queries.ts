@@ -3,12 +3,17 @@ import { useSellerSession } from '@/features/auth/session';
 import {
   attachKeyword,
   commitImport,
+  confirmResearchAmazonProductDiffs,
+  confirmResearchAmazonReviewDiffs,
   deleteCostPlan,
   deleteReviewInsight,
   ensureResearch,
+  fetchResearchProductFromAmazon,
+  fetchResearchReviewsFromAmazon,
   getResearchDetail,
   listLogs,
   listResearch,
+  listResearchReviews,
   removeCompetitor,
   removeKeyword,
   reorderKeywords,
@@ -163,6 +168,22 @@ export function useResearchMutations(marketplace: string, researchId: string) {
     deleteReviewInsight: useMutation({
       mutationFn: deleteReviewInsight,
       onSuccess: invalidateRecord
+    }),
+    fetchProductFromAmazon: useMutation({
+      mutationFn: fetchResearchProductFromAmazon,
+      onSuccess: invalidateRecord
+    }),
+    confirmAmazonProductDiffs: useMutation({
+      mutationFn: confirmResearchAmazonProductDiffs,
+      onSuccess: invalidateRecord
+    }),
+    fetchReviewsFromAmazon: useMutation({
+      mutationFn: fetchResearchReviewsFromAmazon,
+      onSuccess: invalidateRecord
+    }),
+    confirmAmazonReviewDiffs: useMutation({
+      mutationFn: confirmResearchAmazonReviewDiffs,
+      onSuccess: invalidateRecord
     })
   };
 }
@@ -189,4 +210,4 @@ export function useResolveImportConflicts() {
   });
 }
 
-export { listLogs };
+export { listLogs, listResearchReviews };

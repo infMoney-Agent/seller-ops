@@ -6,6 +6,9 @@ import { cn } from '@/lib/utils';
 import {
   ResearchApiError,
   newOperationId,
+  type ConfirmResearchAmazonReviewDiffsResult,
+  type FetchResearchReviewsFromAmazonResult,
+  type ResearchAmazonReviewDiff,
   type ReviewInsight,
   type ReviewInsightInput,
   type ReviewInsightType
@@ -37,8 +40,23 @@ interface Props {
     operationId: string;
     insightId: string;
   }) => Promise<unknown>;
+  onFetchReviews?: (params: {
+    marketplace: string;
+    researchId: string;
+    asin: string;
+    page?: number;
+  }) => Promise<FetchResearchReviewsFromAmazonResult>;
+  onConfirmReviewDiffs?: (params: {
+    marketplace: string;
+    researchId: string;
+    asin: string;
+    confirmToken: string;
+    selectedReviewIds: string[];
+  }) => Promise<ConfirmResearchAmazonReviewDiffsResult>;
   isSaving: boolean;
   isDeleting: boolean;
+  isFetchingReviews?: boolean;
+  isConfirmingReviewDiffs?: boolean;
   onConflict?: (err: ResearchApiError) => void;
 }
 
@@ -60,8 +78,12 @@ export function ResearchReviewSection({
   competitorOptions,
   onSaveInsight,
   onDeleteInsight,
+  onFetchReviews,
+  onConfirmReviewDiffs,
   isSaving,
   isDeleting,
+  isFetchingReviews = false,
+  isConfirmingReviewDiffs = false,
   onConflict
 }: Props) {
   const uid = useId();
@@ -69,6 +91,16 @@ export function ResearchReviewSection({
   const formHeadingId = `${uid}-form-heading`;
 
   const [filter, setFilter] = useState<'all' | ReviewInsightType>('all');
+  const [asinFilter, setAsinFilter] = useState('');
+  const [ratingFilter, setRatingFilter] = useState<number>(0);
+  const [keywordFilter, setKeywordFilter] = useState('');
+  const [fetchAsin, setFetchAsin] = useState(() => competitorOptions[0]?.asin || '');
+  const [fetchResult, setFetchResult] = useState<FetchResearchReviewsFromAmazonResult | null>(null);
+  const [pendingReviewDiffs, setPendingReviewDiffs] = useState<ResearchAmazonReviewDiff[]>([]);
+  const [reviewConfirmToken, setReviewConfirmToken] = useState('');
+  const [selectedDiffIds, setSelectedDiffIds] = useState<Record<string, boolean>>({});
+  const [showOverwrittenManuals, setShowOverwrittenManuals] = useState(false);
+
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [form, setForm] = useState<ReviewInsightInput>(EMPTY_FORM);
@@ -77,14 +109,39 @@ export function ResearchReviewSection({
     null
   );
 
+  const effectiveFetchAsin = fetchAsin || competitorOptions[0]?.asin || '';
+  const hasUnsavedDraft =
+    formOpen &&
+    (form.tag.trim() !== '' || form.sampleQuote.trim() !== '' || form.actionAdvice.trim() !== '');
+
   const counts = useMemo(() => {
     let pain = 0;
     let delight = 0;
+    let review = 0;
     for (const r of insights) {
       if (r.insightType === 'pain_point') pain++;
       else if (r.insightType === 'delight_point') delight++;
+      else review++;
     }
-    return { all: insights.length, pain, delight };
+    return { all: insights.length, pain, delight, review };
+  }, [insights]);
+
+  const sampleStats = useMemo(() => {
+    const dist: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    let rated = 0;
+    let vpKnown = 0;
+    let vpTrue = 0;
+    for (const r of insights) {
+      if (r.rating !== undefined && r.rating >= 1 && r.rating <= 5) {
+        rated++;
+        dist[r.rating]++;
+      }
+      if (r.verifiedPurchase !== undefined) {
+        vpKnown++;
+        if (r.verifiedPurchase) vpTrue++;
+      }
+    }
+    return { dist, rated, vpKnown, vpTrue };
   }, [insights]);
 
   const topPain = useMemo(() => insights.find((r) => r.insightType === 'pain_point'), [insights]);
@@ -94,11 +151,31 @@ export function ResearchReviewSection({
   );
 
   const visibleInsights = useMemo(() => {
-    if (filter === 'all') return insights;
-    return insights.filter((r) => r.insightType === filter);
-  }, [insights, filter]);
+    const kw = keywordFilter.trim().toLowerCase();
+    return insights.filter((r) => {
+      if (filter !== 'all' && r.insightType !== filter) return false;
+      if (asinFilter && (r.competitorAsin || '').toUpperCase() !== asinFilter.toUpperCase()) {
+        return false;
+      }
+      if (ratingFilter >= 1 && ratingFilter <= 5 && r.rating !== ratingFilter) {
+        return false;
+      }
+      if (kw) {
+        const hay =
+          `${r.reviewTitle || ''} ${r.sampleQuote || ''} ${r.tag || ''} ${r.actionAdvice || ''} ${r.authorName || ''}`.toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    });
+  }, [insights, filter, asinFilter, ratingFilter, keywordFilter]);
+
+  const confirmDiscardDraft = () => {
+    if (!hasUnsavedDraft) return true;
+    return window.confirm('当前编辑表单有未保存内容，确定切换并放弃当前草稿吗？');
+  };
 
   const openCreateForm = () => {
+    if (!confirmDiscardDraft()) return;
     setEditingId(undefined);
     setForm({
       ...EMPTY_FORM,
@@ -109,12 +186,13 @@ export function ResearchReviewSection({
     setFormOpen(true);
   };
 
-  const openEditForm = (item: ReviewInsight) => {
+  const openEditForm = (item: ReviewInsight, overrideType?: ReviewInsightType) => {
+    if (editingId !== item.id && !confirmDiscardDraft()) return;
     setEditingId(item.id);
     setForm({
       competitorAsin: item.competitorAsin || '',
-      insightType: item.insightType,
-      tag: item.tag,
+      insightType: overrideType || item.insightType,
+      tag: item.tag || '',
       mentionCount: item.mentionCount,
       mentionRatioPct: item.mentionRatioPct,
       sampleQuote: item.sampleQuote || '',
@@ -125,6 +203,73 @@ export function ResearchReviewSection({
     setFormOpen(true);
   };
 
+  async function handleFetchReviews(page: number) {
+    if (!onFetchReviews || !effectiveFetchAsin) return;
+    if (!confirmDiscardDraft()) return;
+    setStatusMessage(null);
+    try {
+      const res = await onFetchReviews({
+        marketplace,
+        researchId,
+        asin: effectiveFetchAsin,
+        page
+      });
+      setFetchResult(res);
+      setPendingReviewDiffs(res.pendingDiffs || []);
+      setReviewConfirmToken(res.confirmToken || '');
+      const sel: Record<string, boolean> = {};
+      for (const d of res.pendingDiffs || []) sel[d.reviewId] = true;
+      setSelectedDiffIds(sel);
+      setShowOverwrittenManuals(false);
+    } catch (err) {
+      setStatusMessage({
+        type: 'err',
+        text: err instanceof Error ? err.message : '获取亚马逊评论失败。'
+      });
+    }
+  }
+
+  async function handleConfirmReviewDiffs() {
+    if (!onConfirmReviewDiffs || !reviewConfirmToken || !effectiveFetchAsin) return;
+    const ids = pendingReviewDiffs
+      .filter((d) => selectedDiffIds[d.reviewId])
+      .map((d) => d.reviewId);
+    if (ids.length === 0) return;
+    setStatusMessage(null);
+    try {
+      const res = await onConfirmReviewDiffs({
+        marketplace,
+        researchId,
+        asin: effectiveFetchAsin,
+        confirmToken: reviewConfirmToken,
+        selectedReviewIds: ids
+      });
+      if (res.conflict && res.staleDiffs.length > 0) {
+        setPendingReviewDiffs(res.staleDiffs);
+        setReviewConfirmToken(res.nextConfirmToken);
+        const sel: Record<string, boolean> = {};
+        for (const d of res.staleDiffs) sel[d.reviewId] = true;
+        setSelectedDiffIds(sel);
+        setStatusMessage({
+          type: 'err',
+          text: '部分评论在确认前已被修改，已刷新最新差异，请重新核对。'
+        });
+        return;
+      }
+      setPendingReviewDiffs([]);
+      setReviewConfirmToken('');
+      setStatusMessage({
+        type: 'ok',
+        text: `已覆盖 ${res.appliedReviewIds.length} 条差异评论。`
+      });
+    } catch (err) {
+      setStatusMessage({
+        type: 'err',
+        text: err instanceof Error ? err.message : '确认覆盖评论失败。'
+      });
+    }
+  }
+
   const closeForm = () => {
     setFormOpen(false);
     setEditingId(undefined);
@@ -134,9 +279,13 @@ export function ResearchReviewSection({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const trimmedTag = form.tag.trim();
-    if (!trimmedTag) {
-      setTagError('请输入评论标签关键词（如：边缘脱线 / 洗后掉毛）');
+    if (form.insightType !== 'review' && !trimmedTag) {
+      setTagError('痛点/爽点必须填写标签关键词（如：边缘脱线 / 洗后掉毛）');
       document.getElementById(`${uid}-tag`)?.focus();
+      return;
+    }
+    if (form.insightType === 'review' && !form.sampleQuote.trim()) {
+      setTagError('普通评论正文不能为空');
       return;
     }
     setTagError(null);
@@ -250,6 +399,18 @@ export function ResearchReviewSection({
             >
               好评爽点 ({counts.delight})
             </button>
+            <button
+              type='button'
+              onClick={() => setFilter('review')}
+              className={cn(
+                'rounded-md px-2.5 py-1 font-medium transition-colors',
+                filter === 'review'
+                  ? 'bg-background text-blue-600 shadow-2xs dark:text-blue-400'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              普通评论 ({counts.review})
+            </button>
           </div>
 
           <button
@@ -263,6 +424,194 @@ export function ResearchReviewSection({
             录入洞察
           </button>
         </div>
+      </div>
+
+      {/* Amazon Review Fetch + Filter Toolbar */}
+      <div className='space-y-2.5 rounded-xl border border-border/60 bg-muted/20 p-3 text-xs'>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          {onFetchReviews ? (
+            <div className='flex flex-wrap items-center gap-2'>
+              <select
+                aria-label='选择要采集评论的商品 ASIN'
+                value={effectiveFetchAsin}
+                onChange={(e) => setFetchAsin(e.target.value)}
+                className='h-7 rounded-md border bg-background px-2 text-xs'
+              >
+                {competitorOptions.map((opt) => (
+                  <option key={opt.asin} value={opt.asin}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type='button'
+                disabled={isFetchingReviews || !effectiveFetchAsin}
+                onClick={() => void handleFetchReviews(1)}
+                className='inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15 disabled:opacity-50'
+              >
+                {isFetchingReviews ? <Icons.spinner className='size-3 animate-spin' /> : null}
+                从亚马逊获取评论
+              </button>
+              {fetchResult?.hasNextPage && fetchResult.nextPage > 0 ? (
+                <button
+                  type='button'
+                  disabled={isFetchingReviews}
+                  onClick={() => void handleFetchReviews(fetchResult.nextPage)}
+                  className='rounded-md border px-2.5 py-1 text-xs hover:bg-muted disabled:opacity-50'
+                >
+                  继续获取第 {fetchResult.nextPage} 页
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className='flex flex-wrap items-center gap-1.5'>
+            <select
+              aria-label='按商品 ASIN 筛选评论'
+              value={asinFilter}
+              onChange={(e) => setAsinFilter(e.target.value)}
+              className='h-7 rounded-md border bg-background px-2 text-xs'
+            >
+              <option value=''>全部商品</option>
+              {competitorOptions.map((opt) => (
+                <option key={opt.asin} value={opt.asin}>
+                  {opt.asin}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label='按星级筛选评论'
+              value={ratingFilter}
+              onChange={(e) => setRatingFilter(Number(e.target.value))}
+              className='h-7 rounded-md border bg-background px-2 text-xs'
+            >
+              <option value={0}>全部星级</option>
+              {[5, 4, 3, 2, 1].map((s) => (
+                <option key={s} value={s}>
+                  {s}★
+                </option>
+              ))}
+            </select>
+            <input
+              type='search'
+              aria-label='按关键词搜索评论'
+              value={keywordFilter}
+              onChange={(e) => setKeywordFilter(e.target.value)}
+              placeholder='搜索正文/标签/作者...'
+              className='h-7 w-40 rounded-md border bg-background px-2 text-xs'
+            />
+          </div>
+        </div>
+
+        {sampleStats.rated > 0 || sampleStats.vpKnown > 0 ? (
+          <div className='flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground'>
+            <span>当前已采集样本星级分布（有效 {sampleStats.rated} 条）：</span>
+            {[5, 4, 3, 2, 1].map((s) => (
+              <span key={s} className='tabular-nums'>
+                {s}★ {sampleStats.dist[s]}
+              </span>
+            ))}
+            {sampleStats.vpKnown > 0 ? (
+              <span className='tabular-nums'>
+                · VP 占比 {((sampleStats.vpTrue / sampleStats.vpKnown) * 100).toFixed(0)}%（
+                {sampleStats.vpTrue}/{sampleStats.vpKnown}）
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
+        {fetchResult ? (
+          <div className='space-y-2 rounded-lg border border-blue-500/30 bg-blue-500/[0.04] p-2.5 text-[11px]'>
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <span>
+                第 {fetchResult.page} 页获取完成
+                {fetchResult.isDetailSample ? '（详情页展示样本）' : ''}：新增{' '}
+                <strong>{fetchResult.insertedCount}</strong> 条，覆盖{' '}
+                <strong>{fetchResult.overwrittenManualCount}</strong> 条人工记录，更新{' '}
+                <strong>{fetchResult.updatedScrapedCount}</strong> 条采集记录，
+                <strong>{pendingReviewDiffs.length}</strong> 条差异待确认。
+              </span>
+              {fetchResult.overwrittenManualReviews.length > 0 ? (
+                <button
+                  type='button'
+                  onClick={() => setShowOverwrittenManuals((v) => !v)}
+                  className='text-primary hover:underline'
+                >
+                  {showOverwrittenManuals ? '收起被覆盖的人工记录' : '查看被覆盖的人工记录'}
+                </button>
+              ) : null}
+            </div>
+            {fetchResult.warnings.length > 0 ? (
+              <div className='text-amber-800 dark:text-amber-300'>
+                提示：{fetchResult.warnings.join('；')}
+              </div>
+            ) : null}
+            {showOverwrittenManuals && fetchResult.overwrittenManualReviews.length > 0 ? (
+              <ul className='list-disc space-y-1 pl-4 text-muted-foreground'>
+                {fetchResult.overwrittenManualReviews.map((om) => (
+                  <li key={om.reviewId}>
+                    原分类 {om.previousInsightType}
+                    {om.previousTag ? `（${om.previousTag}）` : ''}：{om.sampleQuote.slice(0, 100)}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {pendingReviewDiffs.length > 0 ? (
+              <div className='space-y-2 pt-1'>
+                {pendingReviewDiffs.map((d) => (
+                  <label
+                    key={d.reviewId}
+                    className='flex items-start gap-2 rounded-md border bg-card p-2'
+                  >
+                    <input
+                      type='checkbox'
+                      checked={Boolean(selectedDiffIds[d.reviewId])}
+                      onChange={(e) =>
+                        setSelectedDiffIds((prev) => ({ ...prev, [d.reviewId]: e.target.checked }))
+                      }
+                    />
+                    <div className='min-w-0 flex-1 space-y-1'>
+                      <div className='font-medium'>
+                        评论 #{d.reviewId}
+                        {d.externalReviewId ? ` (${d.externalReviewId})` : ''}
+                      </div>
+                      <div className='text-muted-foreground'>
+                        当前：{d.currentRating ? `${d.currentRating}★ ` : ''}
+                        {d.currentTitle ? `【${d.currentTitle}】` : ''}
+                        {d.currentBody}
+                      </div>
+                      <div className='text-foreground'>
+                        最新：{d.incomingRating ? `${d.incomingRating}★ ` : ''}
+                        {d.incomingTitle ? `【${d.incomingTitle}】` : ''}
+                        {d.incomingBody}
+                      </div>
+                    </div>
+                  </label>
+                ))}
+                <div className='flex justify-end gap-2'>
+                  <button
+                    type='button'
+                    onClick={() => {
+                      setPendingReviewDiffs([]);
+                      setReviewConfirmToken('');
+                    }}
+                    className='rounded border px-2 py-1 text-muted-foreground hover:bg-muted'
+                  >
+                    忽略差异
+                  </button>
+                  <button
+                    type='button'
+                    disabled={isConfirmingReviewDiffs}
+                    onClick={() => void handleConfirmReviewDiffs()}
+                    className='rounded bg-primary px-2.5 py-1 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
+                  >
+                    {isConfirmingReviewDiffs ? '覆盖中...' : '确认覆盖选中评论'}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {/* Top Insights Summary Strip */}
@@ -517,6 +866,8 @@ export function ResearchReviewSection({
         <div className='grid gap-3 md:grid-cols-2'>
           {visibleInsights.map((item) => {
             const isPain = item.insightType === 'pain_point';
+            const isDelight = item.insightType === 'delight_point';
+            const isRawReview = !isPain && !isDelight;
             const barWidth = Math.min(100, Math.max(0, item.mentionRatioPct));
             return (
               <article
@@ -525,7 +876,9 @@ export function ResearchReviewSection({
                   'flex flex-col justify-between gap-2.5 rounded-xl border p-3.5 text-xs transition-colors',
                   isPain
                     ? 'border-rose-500/25 bg-rose-500/[0.03]'
-                    : 'border-emerald-500/25 bg-emerald-500/[0.03]'
+                    : isDelight
+                      ? 'border-emerald-500/25 bg-emerald-500/[0.03]'
+                      : 'border-border/70 bg-muted/15'
                 )}
               >
                 <div className='space-y-2'>
@@ -537,24 +890,59 @@ export function ResearchReviewSection({
                           'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold',
                           isPain
                             ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                            : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : isDelight
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-blue-500/12 text-blue-700 dark:text-blue-300'
                         )}
                       >
                         {isPain ? (
                           <Icons.ecomThumbsDown className='size-3' />
-                        ) : (
+                        ) : isDelight ? (
                           <Icons.ecomThumbsUp className='size-3' />
-                        )}
-                        {isPain ? '差评痛点' : '好评爽点'}
+                        ) : null}
+                        {isPain ? '差评痛点' : isDelight ? '好评爽点' : '普通评论'}
                       </span>
                       {item.competitorAsin ? (
                         <span className='rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground'>
                           {item.competitorAsin}
                         </span>
                       ) : null}
+                      {item.rating !== undefined && item.rating >= 1 && item.rating <= 5 ? (
+                        <span className='rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-300'>
+                          {item.rating}★
+                        </span>
+                      ) : null}
+                      {item.verifiedPurchase === true ? (
+                        <span className='rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300'>
+                          VP
+                        </span>
+                      ) : null}
+                      {item.source ? (
+                        <span className='text-[10px] text-muted-foreground'>
+                          {item.source === 'manual' ? '人工' : '亚马逊采集'}
+                        </span>
+                      ) : null}
                     </div>
 
                     <div className='flex shrink-0 items-center gap-2'>
+                      {isRawReview ? (
+                        <>
+                          <button
+                            type='button'
+                            onClick={() => openEditForm(item, 'pain_point')}
+                            className='text-[11px] text-rose-600 hover:underline dark:text-rose-400'
+                          >
+                            设为痛点
+                          </button>
+                          <button
+                            type='button'
+                            onClick={() => openEditForm(item, 'delight_point')}
+                            className='text-[11px] text-emerald-600 hover:underline dark:text-emerald-400'
+                          >
+                            设为爽点
+                          </button>
+                        </>
+                      ) : null}
                       <button
                         type='button'
                         onClick={() => openEditForm(item)}
@@ -573,38 +961,63 @@ export function ResearchReviewSection({
                     </div>
                   </div>
 
-                  {/* Tag & Ratio */}
-                  <div className='flex items-baseline justify-between gap-2'>
-                    <h4 className='text-sm font-semibold leading-snug'>{item.tag}</h4>
-                    <div className='shrink-0 text-right tabular-nums'>
-                      <span
-                        className={cn(
-                          'text-sm font-bold',
-                          isPain
-                            ? 'text-rose-600 dark:text-rose-400'
-                            : 'text-emerald-600 dark:text-emerald-400'
-                        )}
-                      >
-                        {item.mentionRatioPct.toFixed(1)}%
-                      </span>
-                      {item.mentionCount > 0 ? (
-                        <span className='ml-1 text-[11px] text-muted-foreground'>
-                          ({item.mentionCount} 条)
-                        </span>
+                  {/* Tag & Ratio or Review Title */}
+                  {!isRawReview ? (
+                    <>
+                      <div className='flex items-baseline justify-between gap-2'>
+                        <h4 className='text-sm font-semibold leading-snug'>{item.tag}</h4>
+                        <div className='shrink-0 text-right tabular-nums'>
+                          <span
+                            className={cn(
+                              'text-sm font-bold',
+                              isPain
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-emerald-600 dark:text-emerald-400'
+                            )}
+                          >
+                            {item.mentionRatioPct.toFixed(1)}%
+                          </span>
+                          {item.mentionCount > 0 ? (
+                            <span className='ml-1 text-[11px] text-muted-foreground'>
+                              ({item.mentionCount} 条)
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                      <div className='h-1.5 w-full overflow-hidden rounded-full bg-muted'>
+                        <div
+                          style={{ width: `${barWidth}%` }}
+                          className={cn(
+                            'h-full rounded-full',
+                            isPain ? 'bg-rose-500' : 'bg-emerald-500'
+                          )}
+                        />
+                      </div>
+                    </>
+                  ) : item.reviewTitle ? (
+                    <h4 className='text-sm font-semibold leading-snug'>{item.reviewTitle}</h4>
+                  ) : null}
+
+                  {/* Review meta (author / date / link) */}
+                  {item.authorName || item.reviewDate || item.reviewUrl ? (
+                    <div className='flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground'>
+                      {item.authorName ? <span>{item.authorName}</span> : null}
+                      {item.reviewDate ? <span>{item.reviewDate}</span> : null}
+                      {item.helpfulVotes !== undefined && item.helpfulVotes > 0 ? (
+                        <span>{item.helpfulVotes} 人觉得有用</span>
+                      ) : null}
+                      {item.reviewUrl ? (
+                        <a
+                          href={item.reviewUrl}
+                          target='_blank'
+                          rel='noreferrer'
+                          className='text-primary hover:underline'
+                        >
+                          查看原文
+                        </a>
                       ) : null}
                     </div>
-                  </div>
-
-                  {/* Ratio progress bar */}
-                  <div className='h-1.5 w-full overflow-hidden rounded-full bg-muted'>
-                    <div
-                      style={{ width: `${barWidth}%` }}
-                      className={cn(
-                        'h-full rounded-full',
-                        isPain ? 'bg-rose-500' : 'bg-emerald-500'
-                      )}
-                    />
-                  </div>
+                  ) : null}
 
                   {/* Sample quote */}
                   {item.sampleQuote ? (

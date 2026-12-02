@@ -10,6 +10,7 @@ import (
 	"seller-ops/backend/internal/application/screening"
 	"seller-ops/backend/internal/db"
 	"seller-ops/backend/internal/domain/screening"
+	"seller-ops/backend/internal/infrastructure/amazonscraper"
 	researchinfra "seller-ops/backend/internal/infrastructure/research"
 	"seller-ops/backend/internal/infrastructure/screening"
 	"seller-ops/backend/internal/interfaces/screening"
@@ -61,12 +62,15 @@ func NewGORMRuntime(ctx context.Context) (*Runtime, error) {
 // newWiredRuntime 装配基础设施、应用层与接口层运行态。
 func newWiredRuntime(store *gormrepo.Store, cfg domain.Config) *Runtime {
 	repo := infrastructure.NewGORMRepository(store, cfg)
+	scraper := amazonscraper.NewBrowserScraper(amazonscraper.ConfigFromEnv())
 	app := application.NewService(repo)
+	app.SetAmazonSource(scraper, cfg.Secret)
 	var researchSvc *researchapp.Service
 	if store != nil && store.DB() != nil {
 		uow := researchinfra.NewGORMUnitOfWork(store.DB())
 		researchSvc = researchapp.NewService(uow, researchapp.RealClock{})
 		researchSvc.SetTableParser(researchinfra.ParseImportTable)
+		researchSvc.SetAmazonSource(scraper, cfg.Secret)
 	}
 	handler := interfaces.NewHandler(app, cfg, researchSvc)
 	return &Runtime{repo: repo, app: app, handler: handler}

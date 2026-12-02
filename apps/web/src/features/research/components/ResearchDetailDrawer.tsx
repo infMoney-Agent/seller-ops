@@ -16,6 +16,7 @@ import {
 import { Icons } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { listLogs, useKeywordSearch, useResearchDetail, useResearchMutations } from '../queries';
+import { AmazonFieldSyncCard } from '@/features/screening/components/AmazonFieldSyncCard';
 import { ResearchCostPlanSection } from './ResearchCostPlanSection';
 import { ResearchReviewSection } from './ResearchReviewSection';
 import {
@@ -35,6 +36,7 @@ import {
   newOperationId,
   type AuditLogItem,
   type CompetitorRole,
+  type FetchResearchProductFromAmazonResult,
   type KeywordLink,
   type MonthlyPoint,
   type ResearchStatus
@@ -1136,6 +1138,10 @@ export default function ResearchDetailDrawer({
   } | null>(null);
   const [actionError, setActionError] = useState('');
   const [actionNotice, setActionNotice] = useState('');
+  const [amazonSyncAsin, setAmazonSyncAsin] = useState('');
+  const [amazonSyncResult, setAmazonSyncResult] =
+    useState<FetchResearchProductFromAmazonResult | null>(null);
+  const [amazonFetchingAsin, setAmazonFetchingAsin] = useState('');
 
   // Sync draft when opening a different record or after clean save
   useEffect(() => {
@@ -1490,6 +1496,26 @@ export default function ResearchDetailDrawer({
     return Array.from(set);
   }, [detail]);
 
+  async function handleFetchAmazonProduct(asin: string) {
+    if (!detail) return;
+    setActionError('');
+    setActionNotice('');
+    setAmazonFetchingAsin(asin);
+    try {
+      const res = await mutations.fetchProductFromAmazon.mutateAsync({
+        marketplace,
+        researchId: detail.record.id,
+        asin
+      });
+      setAmazonSyncAsin(asin);
+      setAmazonSyncResult(res);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : '从亚马逊获取商品资料失败。');
+    } finally {
+      setAmazonFetchingAsin('');
+    }
+  }
+
   const isPointerOutsideDialog = (e: ReactPointerEvent<HTMLDialogElement>) => {
     const el = dialogRef.current;
     if (!el) return false;
@@ -1561,14 +1587,29 @@ export default function ResearchDetailDrawer({
               {detail?.product.title || '暂无商品标题'}
             </p>
           </div>
-          <button
-            type='button'
-            onClick={handleRequestClose}
-            aria-label='关闭调研详情'
-            className='rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground'
-          >
-            <Icons.close className='size-4' />
-          </button>
+          <div className='flex items-center gap-2'>
+            {detail ? (
+              <button
+                type='button'
+                disabled={amazonFetchingAsin !== ''}
+                onClick={() => void handleFetchAmazonProduct(detail.product.asin)}
+                className='inline-flex items-center gap-1 rounded-md border border-border/80 bg-background px-2.5 py-1.5 text-[11px] font-medium text-foreground hover:bg-muted disabled:opacity-50'
+              >
+                {amazonFetchingAsin === detail.product.asin ? (
+                  <Icons.spinner className='size-3 animate-spin' />
+                ) : null}
+                从亚马逊获取资料
+              </button>
+            ) : null}
+            <button
+              type='button'
+              onClick={handleRequestClose}
+              aria-label='关闭调研详情'
+              className='rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground'
+            >
+              <Icons.close className='size-4' />
+            </button>
+          </div>
         </div>
 
         {/* Single-row Horizontal Tab Bar */}
@@ -1686,6 +1727,43 @@ export default function ResearchDetailDrawer({
                       </ul>
                     </div>
                   ) : null}
+                </div>
+              ) : null}
+
+              {amazonSyncResult ? (
+                <div className='mb-5'>
+                  <AmazonFieldSyncCard
+                    fetchResult={{
+                      asinLabel: amazonSyncAsin,
+                      filledFields: amazonSyncResult.filledFields || [],
+                      unchangedFields: amazonSyncResult.unchangedFields || [],
+                      pendingDiffs: amazonSyncResult.pendingDiffs || [],
+                      unavailableFields: amazonSyncResult.unavailableFields || [],
+                      confirmToken: amazonSyncResult.confirmToken || '',
+                      warnings: amazonSyncResult.warnings || []
+                    }}
+                    confirming={mutations.confirmAmazonProductDiffs.isPending}
+                    onConfirm={async (confirmToken, selectedFields) => {
+                      const res = await mutations.confirmAmazonProductDiffs.mutateAsync({
+                        marketplace,
+                        researchId: detail.record.id,
+                        asin: amazonSyncAsin,
+                        confirmToken,
+                        selectedFields
+                      });
+                      return {
+                        appliedFields: res.appliedFields || [],
+                        skippedFields: res.skippedFields || [],
+                        staleDiffs: res.staleDiffs || [],
+                        nextConfirmToken: res.nextConfirmToken || '',
+                        conflict: Boolean(res.conflict)
+                      };
+                    }}
+                    onDismiss={() => {
+                      setAmazonSyncResult(null);
+                      setAmazonSyncAsin('');
+                    }}
+                  />
                 </div>
               ) : null}
 
@@ -2279,14 +2357,30 @@ export default function ResearchDetailDrawer({
                                   </td>
                                   <td className='px-2.5 py-2'>{TREND_LABELS[comp.stats.trend]}</td>
                                   <td className='px-2.5 py-2'>
-                                    <button
-                                      type='button'
-                                      disabled={mutations.removeCompetitor.isPending}
-                                      onClick={() => void handleRemoveCompetitor(comp.product.asin)}
-                                      className='text-destructive hover:underline'
-                                    >
-                                      移除
-                                    </button>
+                                    <div className='flex items-center gap-2'>
+                                      <button
+                                        type='button'
+                                        disabled={amazonFetchingAsin !== ''}
+                                        onClick={() =>
+                                          void handleFetchAmazonProduct(comp.product.asin)
+                                        }
+                                        className='text-primary hover:underline disabled:opacity-40'
+                                      >
+                                        {amazonFetchingAsin === comp.product.asin
+                                          ? '获取中...'
+                                          : '获取资料'}
+                                      </button>
+                                      <button
+                                        type='button'
+                                        disabled={mutations.removeCompetitor.isPending}
+                                        onClick={() =>
+                                          void handleRemoveCompetitor(comp.product.asin)
+                                        }
+                                        className='text-destructive hover:underline'
+                                      >
+                                        移除
+                                      </button>
+                                    </div>
                                   </td>
                                 </tr>
                               );
@@ -2327,8 +2421,16 @@ export default function ResearchDetailDrawer({
                     ]}
                     onSaveInsight={(params) => mutations.saveReviewInsight.mutateAsync(params)}
                     onDeleteInsight={(params) => mutations.deleteReviewInsight.mutateAsync(params)}
+                    onFetchReviews={(params) =>
+                      mutations.fetchReviewsFromAmazon.mutateAsync(params)
+                    }
+                    onConfirmReviewDiffs={(params) =>
+                      mutations.confirmAmazonReviewDiffs.mutateAsync(params)
+                    }
                     isSaving={mutations.saveReviewInsight.isPending}
                     isDeleting={mutations.deleteReviewInsight.isPending}
+                    isFetchingReviews={mutations.fetchReviewsFromAmazon.isPending}
+                    isConfirmingReviewDiffs={mutations.confirmAmazonReviewDiffs.isPending}
                     onConflict={(err) =>
                       setConflictBanner({
                         message: err.message,

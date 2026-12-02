@@ -3,10 +3,15 @@ import {
   type AuditLogItem,
   type CommitImportResult,
   type CompetitorRole,
+  type ConfirmResearchAmazonProductDiffsResult,
+  type ConfirmResearchAmazonReviewDiffsResult,
   type ConflictChoice,
   type CostPlan,
   type CostPlanInput,
+  type FetchResearchProductFromAmazonResult,
+  type FetchResearchReviewsFromAmazonResult,
   type ListResearchFilters,
+  type ListResearchReviewsResult,
   type MutationResult,
   type ResearchDetail,
   type ResearchImportKind,
@@ -507,4 +512,97 @@ export async function commitImport(params: {
       previewToken: params.previewToken
     })
   });
+}
+
+export async function fetchResearchProductFromAmazon(params: {
+  marketplace: string;
+  researchId: string;
+  asin: string;
+}): Promise<FetchResearchProductFromAmazonResult> {
+  return researchFetch<FetchResearchProductFromAmazonResult>(
+    `records/${encodeURIComponent(params.researchId)}/products/${encodeURIComponent(params.asin)}/amazon/fetch`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ marketplace: params.marketplace })
+    }
+  );
+}
+
+export async function confirmResearchAmazonProductDiffs(params: {
+  marketplace: string;
+  researchId: string;
+  asin: string;
+  confirmToken: string;
+  selectedFields: string[];
+}): Promise<ConfirmResearchAmazonProductDiffsResult> {
+  return researchFetch<ConfirmResearchAmazonProductDiffsResult>(
+    `records/${encodeURIComponent(params.researchId)}/products/${encodeURIComponent(params.asin)}/amazon/confirm`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        marketplace: params.marketplace,
+        confirmToken: params.confirmToken,
+        selectedFields: params.selectedFields
+      })
+    }
+  );
+}
+
+export async function fetchResearchReviewsFromAmazon(params: {
+  marketplace: string;
+  researchId: string;
+  asin: string;
+  page?: number;
+}): Promise<FetchResearchReviewsFromAmazonResult> {
+  return researchFetch<FetchResearchReviewsFromAmazonResult>(
+    `records/${encodeURIComponent(params.researchId)}/reviews/amazon/fetch`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        marketplace: params.marketplace,
+        asin: params.asin,
+        page: params.page ?? 1
+      })
+    }
+  );
+}
+
+export async function confirmResearchAmazonReviewDiffs(params: {
+  marketplace: string;
+  researchId: string;
+  asin: string;
+  confirmToken: string;
+  selectedReviewIds: string[];
+}): Promise<ConfirmResearchAmazonReviewDiffsResult> {
+  return researchFetch<ConfirmResearchAmazonReviewDiffsResult>(
+    `records/${encodeURIComponent(params.researchId)}/reviews/amazon/confirm`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        marketplace: params.marketplace,
+        asin: params.asin,
+        confirmToken: params.confirmToken,
+        selectedReviewIds: params.selectedReviewIds
+      })
+    }
+  );
+}
+
+export async function listResearchReviews(params: {
+  marketplace: string;
+  researchId: string;
+  asin?: string;
+  insightType?: string;
+  rating?: number;
+  keyword?: string;
+}): Promise<ListResearchReviewsResult> {
+  const qs = new URLSearchParams({ marketplace: params.marketplace });
+  if (params.asin) qs.set('asin', params.asin);
+  if (params.insightType) qs.set('insight_type', params.insightType);
+  if (params.rating) qs.set('rating', String(params.rating));
+  if (params.keyword) qs.set('keyword', params.keyword);
+  return researchFetch<ListResearchReviewsResult>(
+    `records/${encodeURIComponent(params.researchId)}/reviews?${qs.toString()}`,
+    { method: 'GET' }
+  );
 }
