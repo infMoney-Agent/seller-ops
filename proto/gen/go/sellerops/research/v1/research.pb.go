@@ -946,6 +946,7 @@ type Upstream struct {
 	ProfitMarginBp  *int32                 `protobuf:"varint,3,opt,name=profit_margin_bp,json=profitMarginBp,proto3,oneof" json:"profit_margin_bp,omitempty"`
 	UnitProfitMinor *int64                 `protobuf:"varint,4,opt,name=unit_profit_minor,json=unitProfitMinor,proto3,oneof" json:"unit_profit_minor,omitempty"`
 	CalculatedAt    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=calculated_at,json=calculatedAt,proto3,oneof" json:"calculated_at,omitempty"`
+	ImageUrl        *string                `protobuf:"bytes,6,opt,name=image_url,json=imageUrl,proto3,oneof" json:"image_url,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1013,6 +1014,13 @@ func (x *Upstream) GetCalculatedAt() *timestamppb.Timestamp {
 		return x.CalculatedAt
 	}
 	return nil
+}
+
+func (x *Upstream) GetImageUrl() string {
+	if x != nil && x.ImageUrl != nil {
+		return *x.ImageUrl
+	}
+	return ""
 }
 
 type Keyword struct {
@@ -5750,17 +5758,20 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\bwarnings\x18\x06 \x03(\tR\bwarningsB\x14\n" +
 	"\x12_avg_monthly_salesB\t\n" +
 	"\a_yoy_bpB\x17\n" +
-	"\x15_peak_valley_ratio_bp\"\xc3\x02\n" +
+	"\x15_peak_valley_ratio_bp\"\xf3\x02\n" +
 	"\bUpstream\x12\x18\n" +
 	"\amatched\x18\x01 \x01(\bR\amatched\x12(\n" +
 	"\rmanual_status\x18\x02 \x01(\tH\x00R\fmanualStatus\x88\x01\x01\x12-\n" +
 	"\x10profit_margin_bp\x18\x03 \x01(\x05H\x01R\x0eprofitMarginBp\x88\x01\x01\x12/\n" +
 	"\x11unit_profit_minor\x18\x04 \x01(\x03H\x02R\x0funitProfitMinor\x88\x01\x01\x12D\n" +
-	"\rcalculated_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampH\x03R\fcalculatedAt\x88\x01\x01B\x10\n" +
+	"\rcalculated_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampH\x03R\fcalculatedAt\x88\x01\x01\x12 \n" +
+	"\timage_url\x18\x06 \x01(\tH\x04R\bimageUrl\x88\x01\x01B\x10\n" +
 	"\x0e_manual_statusB\x13\n" +
 	"\x11_profit_margin_bpB\x14\n" +
 	"\x12_unit_profit_minorB\x10\n" +
-	"\x0e_calculated_at\"\xb6\x01\n" +
+	"\x0e_calculated_atB\f\n" +
+	"\n" +
+	"_image_url\"\xb6\x01\n" +
 	"\aKeyword\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x125\n" +

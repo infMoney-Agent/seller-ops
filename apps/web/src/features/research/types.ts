@@ -67,6 +67,7 @@ export interface ResearchStats {
 }
 
 export interface UpstreamSummary {
+  imageUrl?: string;
   matched: boolean;
   manualStatus?: string;
   profitMarginBp?: number;

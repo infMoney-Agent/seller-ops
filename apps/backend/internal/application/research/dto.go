@@ -100,6 +100,7 @@ type KeywordMonthlyFact struct {
 }
 
 type UpstreamSummary struct {
+	ImageURL        *string
 	Matched         bool
 	ManualStatus    *string
 	ProfitMarginBP  *int32

@@ -139,6 +139,7 @@ message Upstream {
   optional int32 profit_margin_bp = 3;
   optional int64 unit_profit_minor = 4;
   optional google.protobuf.Timestamp calculated_at = 5;
+  optional string image_url = 6;
 }
 
 message Keyword {

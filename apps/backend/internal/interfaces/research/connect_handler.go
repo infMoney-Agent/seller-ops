@@ -250,6 +250,7 @@ func toProtoStats(s domain.WindowStats) *researchv1.Stats {
 func toProtoUpstream(u application.UpstreamSummary) *researchv1.Upstream {
 	return &researchv1.Upstream{
 		Matched:         u.Matched,
+		ImageUrl:        u.ImageURL,
 		ManualStatus:    u.ManualStatus,
 		ProfitMarginBp:  u.ProfitMarginBP,
 		UnitProfitMinor: u.UnitProfitMinor,

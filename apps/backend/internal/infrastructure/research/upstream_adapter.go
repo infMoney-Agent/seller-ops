@@ -27,13 +27,17 @@ func (a *gormUpstreamAdapter) GetByASINs(ctx context.Context, wsID uint64, asins
 	for _, chunk := range chunkStrings(asins, batchChunkSize) {
 		var items []model.ScreeningItem
 		if err := a.db.WithContext(ctx).
-			Select("id", "asin", "manual_status", "profit_calc_status", "latest_calc_id", "profit_margin", "estimated_profit").
+			Select("id", "asin", "image_url", "manual_status", "profit_calc_status", "latest_calc_id", "profit_margin", "estimated_profit").
 			Where("workspace_id = ? AND asin IN ? AND deleted_at IS NULL", wsID, chunk).
 			Find(&items).Error; err != nil {
 			return nil, err
 		}
 		for _, it := range items {
 			summary := application.UpstreamSummary{Matched: true}
+			if it.ImageURL != "" {
+				imageURL := it.ImageURL
+				summary.ImageURL = &imageURL
+			}
 			if it.ManualStatus != "" {
 				ms := it.ManualStatus
 				summary.ManualStatus = &ms

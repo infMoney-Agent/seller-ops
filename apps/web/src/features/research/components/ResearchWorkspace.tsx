@@ -1,6 +1,11 @@
 'use client';
 
+/* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- Named scroll region must support keyboard scrolling. */
+
 import { useEffect, useId, useMemo, useState } from 'react';
+import Image from 'next/image';
+import { Dialog, DialogTrigger } from '@/components/ui/dialog';
+import DataDialogContent from '@/features/screening/components/DataDialogContent';
 import { Icons } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { useEnsureResearch, useResearchList } from '../queries';
@@ -13,6 +18,7 @@ import {
   formatMinorUSD,
   type ListResearchFilters,
   type MonthlyPoint,
+  type ResearchListItem,
   type ResearchStatus
 } from '../types';
 import ResearchDetailDrawer from './ResearchDetailDrawer';
@@ -102,6 +108,154 @@ function trendBadgeClass(trend: string): string {
     return 'bg-rose-500/12 text-rose-700 dark:text-rose-300';
   }
   return 'bg-muted text-muted-foreground';
+}
+
+const UPSTREAM_STATUS: Record<string, { label: string; className: string }> = {
+  approved: {
+    label: '人工保留',
+    className: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+  },
+  rejected: { label: '人工淘汰', className: 'bg-rose-500/10 text-rose-700 dark:text-rose-300' },
+  unsure: { label: '人工观察', className: 'bg-amber-500/10 text-amber-700 dark:text-amber-300' },
+  pending: { label: '待人工复核', className: 'bg-muted text-muted-foreground' }
+};
+
+function ResearchProductImage({ item }: { item: ResearchListItem }) {
+  const [imageOpen, setImageOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const imageUrl = item.upstream.imageUrl;
+  const title = item.product.title || item.record.targetAsin;
+  return (
+    <div className='shrink-0'>
+      {imageUrl && !failed ? (
+        <Dialog open={imageOpen} onOpenChange={setImageOpen}>
+          <DialogTrigger
+            aria-label={'查看大图 ' + item.record.targetAsin}
+            title='点击查看大图'
+            className='group/img block cursor-zoom-in rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+          >
+            <Image
+              unoptimized
+              width={96}
+              height={96}
+              src={imageUrl}
+              alt=''
+              className='size-24 rounded-xl border bg-white object-contain p-1 transition-transform group-hover/img:scale-105 group-hover/img:border-primary/50'
+              loading='lazy'
+              referrerPolicy='no-referrer'
+              onError={() => setFailed(true)}
+            />
+          </DialogTrigger>
+          <DataDialogContent title={'商品主图 · ' + item.record.targetAsin} description={title}>
+            <div className='flex min-h-full items-center justify-center'>
+              <Image
+                unoptimized
+                width={800}
+                height={800}
+                src={imageUrl}
+                alt={title}
+                className='max-h-[65vh] w-auto max-w-full rounded-lg border bg-white object-contain'
+                referrerPolicy='no-referrer'
+              />
+            </div>
+          </DataDialogContent>
+        </Dialog>
+      ) : (
+        <div className='flex size-24 flex-col items-center justify-center gap-2 rounded-xl border bg-muted/60 text-muted-foreground'>
+          <Icons.product aria-hidden='true' className='size-7 opacity-60' />
+          <span className='text-[10px]'>{failed ? '图片加载失败' : '暂无主图'}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProfitSummary({ item }: { item: ResearchListItem }) {
+  const status = item.upstream.matched
+    ? UPSTREAM_STATUS[item.upstream.manualStatus || ''] || {
+        label: '已关联初筛',
+        className: 'bg-muted text-muted-foreground'
+      }
+    : { label: '未关联初筛', className: 'bg-muted text-muted-foreground' };
+  const plan = item.activeCostPlan;
+  const margin = plan
+    ? plan.netMarginPct
+    : item.upstream.profitMarginBp === undefined
+      ? undefined
+      : item.upstream.profitMarginBp / 100;
+  const marginClass =
+    margin !== undefined && margin < 0
+      ? 'text-rose-700 dark:text-rose-300'
+      : margin !== undefined && margin >= 25
+        ? 'text-emerald-700 dark:text-emerald-300'
+        : 'text-foreground';
+  return (
+    <div className='space-y-2.5'>
+      <span
+        className={cn('inline-flex rounded-md px-2 py-1 text-[11px] font-medium', status.className)}
+      >
+        {status.label}
+      </span>
+      <dl className='grid max-w-[190px] grid-cols-[1fr_auto] items-baseline gap-x-4 gap-y-1.5 text-[11px]'>
+        <dt className='text-muted-foreground'>{plan ? '精算净利率' : '估算毛利率'}</dt>
+        <dd className={cn('text-sm font-semibold tabular-nums', marginClass)}>
+          {margin === undefined ? '暂无' : margin.toFixed(1) + '%'}
+        </dd>
+        <dt className='text-muted-foreground'>{plan ? '精算单件净利' : '估算单件毛利'}</dt>
+        <dd className='font-medium tabular-nums'>
+          {plan
+            ? '$' + plan.netProfitUsd.toFixed(2)
+            : formatMinorUSD(item.upstream.unitProfitMinor)}
+        </dd>
+        <dt className='text-muted-foreground'>当前售价</dt>
+        <dd className='font-medium tabular-nums'>{formatMinorUSD(item.product.priceMinor)}</dd>
+      </dl>
+    </div>
+  );
+}
+
+function CompetitionSummary({ item }: { item: ResearchListItem }) {
+  const gap = item.comparison.priceGapBp;
+  const hasGap = gap !== undefined && Number.isFinite(gap);
+  return (
+    <div className='space-y-2 text-[11px]'>
+      <div className='font-medium text-foreground'>
+        已关联 <span className='text-sm font-semibold tabular-nums'>{item.competitorCount}</span>{' '}
+        个竞品
+      </div>
+      {item.competitorCount > 0 ? (
+        <>
+          <div className='text-muted-foreground'>
+            竞品均价{' '}
+            <span className='font-medium text-foreground tabular-nums'>
+              {formatMinorUSD(item.comparison.competitorAvgPriceMinor)}
+            </span>
+          </div>
+          <div
+            className={cn(
+              'font-medium tabular-nums',
+              hasGap && gap > 0
+                ? 'text-amber-700 dark:text-amber-300'
+                : hasGap && gap < 0
+                  ? 'text-emerald-700 dark:text-emerald-300'
+                  : 'text-muted-foreground'
+            )}
+          >
+            {hasGap
+              ? gap === 0
+                ? '与竞品均价持平'
+                : (gap > 0 ? '高于竞品均价 ' : '低于竞品均价 ') + formatBpPercent(Math.abs(gap))
+              : '价格数据不足，暂无法比较'}
+          </div>
+          <div className='text-muted-foreground'>
+            有效价格样本 {item.comparison.effectivePriceCount} 个
+          </div>
+        </>
+      ) : (
+        <p className='text-muted-foreground'>添加竞品后查看价格对比</p>
+      )}
+    </div>
+  );
 }
 
 interface ResearchWorkspaceProps {
@@ -201,9 +355,9 @@ export default function ResearchWorkspace({
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
-    <div className='space-y-4'>
+    <div className='min-w-0 space-y-5'>
       {/* Top Action Bar */}
-      <div className='flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3.5'>
+      <div className='flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-4 shadow-xs'>
         <div className='flex flex-wrap items-center gap-2.5'>
           <span className='inline-flex items-center gap-1 rounded-md bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary'>
             US 站 · USD
@@ -244,6 +398,7 @@ export default function ResearchWorkspace({
             <span>截止月</span>
             <input
               type='month'
+              aria-label='统计截止月'
               value={endMonth}
               onChange={(e) => {
                 setEndMonth(e.target.value);
@@ -266,6 +421,7 @@ export default function ResearchWorkspace({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void handleQuickEnsure();
               }}
+              aria-label='新建或打开调研的 ASIN'
               placeholder='输入 ASIN 新建/打开调研'
               className='w-44 rounded-md border bg-background px-2.5 py-1.5 font-mono text-xs'
             />
@@ -296,193 +452,243 @@ export default function ResearchWorkspace({
         </div>
       ) : null}
 
-      {/* 4 KPI Cards (explicitly labeled 按子 ASIN) */}
-      <div className='grid gap-3 sm:grid-cols-2 lg:grid-cols-4'>
-        <div className='rounded-lg border bg-card p-3.5'>
-          <div className='flex items-center justify-between text-xs text-muted-foreground'>
-            <span>调研商品数</span>
-            <span className='rounded bg-muted px-1.5 py-0.5 text-[10px]'>按子 ASIN</span>
-          </div>
-          <div className='mt-1.5 text-2xl font-semibold'>
-            {data ? formatInteger(data.kpis.researchCount) : '—'}
-          </div>
-        </div>
-        <div className='rounded-lg border bg-card p-3.5'>
-          <div className='flex items-center justify-between text-xs text-muted-foreground'>
-            <span>建议开发</span>
-            <span className='rounded bg-muted px-1.5 py-0.5 text-[10px]'>按子 ASIN</span>
-          </div>
-          <div className='mt-1.5 text-2xl font-semibold text-emerald-600 dark:text-emerald-400'>
-            {data ? formatInteger(data.kpis.approvedCount) : '—'}
-          </div>
-        </div>
-        <div className='rounded-lg border bg-card p-3.5'>
-          <div className='flex items-center justify-between text-xs text-muted-foreground'>
-            <span>平均月销（有效样本）</span>
-            <span className='rounded bg-muted px-1.5 py-0.5 text-[10px]'>按子 ASIN</span>
-          </div>
-          <div className='mt-1.5 text-2xl font-semibold'>
-            {data ? formatInteger(data.kpis.avgMonthlySales) : '—'}
-          </div>
-          <div className='mt-0.5 text-[11px] text-muted-foreground'>
-            有效样本 {data ? formatInteger(data.kpis.validProductCount) : '—'} 个
-          </div>
-        </div>
-        <div className='rounded-lg border bg-card p-3.5'>
-          <div className='flex items-center justify-between text-xs text-muted-foreground'>
-            <span>已关联竞品数</span>
-            <span className='rounded bg-muted px-1.5 py-0.5 text-[10px]'>按子 ASIN</span>
-          </div>
-          <div className='mt-1.5 text-2xl font-semibold'>
-            {data ? formatInteger(data.kpis.competitorLinkCount) : '—'}
-          </div>
-        </div>
+      {/* Summary counts reflect the current server-side filters. */}
+      <div className='grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-4'>
+        <article className='flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-5'>
+          <header className='flex flex-wrap items-center justify-between gap-2'>
+            <h2 className='text-sm font-medium text-muted-foreground'>调研池商品数</h2>
+            <span className='rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground'>
+              当前筛选结果
+            </span>
+          </header>
+          <p className='flex flex-wrap items-baseline gap-x-2 gap-y-1'>
+            <span className='text-4xl font-semibold tracking-tight tabular-nums'>
+              {data ? formatInteger(data.kpis.researchCount) : '—'}
+            </span>
+            <span className='text-xs text-muted-foreground'>个商品 · 按子 ASIN</span>
+          </p>
+        </article>
+        <article className='flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-5'>
+          <header className='flex flex-wrap items-center justify-between gap-2'>
+            <h2 className='text-sm font-medium text-muted-foreground'>建议开发</h2>
+            <span className='rounded-full bg-emerald-500/10 px-2.5 py-1 text-[11px] text-emerald-700 dark:text-emerald-300'>
+              人工调研结论
+            </span>
+          </header>
+          <p className='flex flex-wrap items-baseline gap-x-2 gap-y-1'>
+            <span className='text-4xl font-semibold tracking-tight text-emerald-600 tabular-nums dark:text-emerald-400'>
+              {data ? formatInteger(data.kpis.approvedCount) : '—'}
+            </span>
+            <span className='text-xs text-muted-foreground'>个商品 · 按子 ASIN</span>
+          </p>
+        </article>
+        <article className='flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-5'>
+          <header className='flex flex-wrap items-center justify-between gap-2'>
+            <h2 className='text-sm font-medium text-muted-foreground'>已关联竞品数</h2>
+            <span className='rounded-full bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-700 dark:text-amber-300'>
+              竞品对比
+            </span>
+          </header>
+          <p className='flex flex-wrap items-baseline gap-x-2 gap-y-1'>
+            <span className='text-4xl font-semibold tracking-tight tabular-nums'>
+              {data ? formatInteger(data.kpis.competitorLinkCount) : '—'}
+            </span>
+            <span className='text-xs text-muted-foreground'>条关联 · 同一竞品可重复计数</span>
+          </p>
+        </article>
       </div>
 
       {/* Filter Bar */}
-      <div className='flex flex-wrap items-center gap-2.5 rounded-lg border bg-card p-3 text-xs'>
-        <div className='relative min-w-[200px] flex-1'>
-          <Icons.search className='pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground' />
-          <input
-            type='text'
-            value={keyword}
-            onChange={(e) => {
-              setKeyword(e.target.value);
-              setPage(1);
-            }}
-            placeholder='搜索 ASIN / 标题 / 结论备注...'
-            className='w-full rounded-md border bg-background py-1.5 pr-3 pl-8 text-xs'
-          />
+      <div className='rounded-2xl border bg-card p-4 text-xs shadow-xs'>
+        <div className='flex flex-wrap items-center gap-3'>
+          <div className='relative w-full sm:w-72 sm:flex-none'>
+            <Icons.search className='pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground' />
+            <input
+              type='text'
+              value={keyword}
+              onChange={(e) => {
+                setKeyword(e.target.value);
+                setPage(1);
+              }}
+              aria-label='搜索 ASIN、标题或结论备注'
+              placeholder='搜索 ASIN / 标题 / 结论备注...'
+              className='w-full rounded-md border bg-background py-1.5 pr-3 pl-8 text-xs'
+            />
+          </div>
+
+          <div className='flex flex-wrap items-center gap-1.5'>
+            <button
+              type='button'
+              aria-pressed={statuses.length === 0}
+              onClick={() => {
+                setStatuses([]);
+                setPage(1);
+              }}
+              className={cn(
+                'min-h-8 rounded-lg px-3 py-1.5 font-medium transition-colors',
+                statuses.length === 0
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-muted/70 text-muted-foreground hover:bg-muted'
+              )}
+            >
+              全部
+            </button>
+            {ALL_STATUSES.map((st) => {
+              const active = statuses.includes(st);
+              return (
+                <button
+                  key={st}
+                  type='button'
+                  aria-pressed={active}
+                  onClick={() => toggleStatus(st)}
+                  className={cn(
+                    'min-h-8 rounded-lg border px-3 py-1.5 text-xs transition-colors',
+                    active ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted'
+                  )}
+                >
+                  {STATUS_LABELS[st]}
+                </button>
+              );
+            })}
+          </div>
         </div>
-
-        <div className='flex flex-wrap items-center gap-1'>
-          {ALL_STATUSES.map((st) => {
-            const active = statuses.includes(st);
-            return (
-              <button
-                key={st}
-                type='button'
-                onClick={() => toggleStatus(st)}
-                className={cn(
-                  'rounded-md border px-2.5 py-1 text-xs transition-colors',
-                  active ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted'
-                )}
-              >
-                {STATUS_LABELS[st]}
-              </button>
-            );
-          })}
-        </div>
-
-        <select
-          value={manualStatus}
-          onChange={(e) => {
-            setManualStatus(e.target.value);
-            setPage(1);
-          }}
-          className='rounded-md border bg-background px-2 py-1 text-xs'
-        >
-          <option value=''>全部上游初筛状态</option>
-          <option value='pending'>初筛待处理</option>
-          <option value='keep'>初筛保留</option>
-          <option value='watch'>初筛观察</option>
-          <option value='reject'>初筛淘汰</option>
-        </select>
-
-        <label className='inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1'>
-          <input
-            type='checkbox'
-            checked={highMarginOnly}
-            onChange={(e) => {
-              setHighMarginOnly(e.target.checked);
-              setPage(1);
-            }}
-          />
-          <span>高毛利 ≥</span>
-          <input
-            type='number'
-            min={0}
-            max={100}
-            value={minMarginPct}
-            onChange={(e) => {
-              setMinMarginPct(Math.max(0, Math.min(100, Number(e.target.value) || 0)));
-              setPage(1);
-            }}
-            className='w-11 rounded border bg-background px-1 py-0.5 text-center text-xs'
-          />
-          <span>%</span>
-        </label>
-
-        <label className='inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1'>
-          <input
-            type='checkbox'
-            checked={uptrendOnly}
-            onChange={(e) => {
-              setUptrendOnly(e.target.checked);
-              setPage(1);
-            }}
-          />
-          <span>仅看上升趋势</span>
-        </label>
-
-        <div className='ml-auto flex items-center gap-1.5'>
+        <div className='mt-4 flex flex-wrap items-center gap-3 border-t pt-3'>
           <select
-            value={sortBy}
+            aria-label='上游初筛状态'
+            value={manualStatus}
             onChange={(e) => {
-              setSortBy(e.target.value);
+              setManualStatus(e.target.value);
               setPage(1);
             }}
             className='rounded-md border bg-background px-2 py-1 text-xs'
           >
-            <option value='updated_at'>按更新时间</option>
-            <option value='avg_monthly_sales'>按月均销量</option>
-            <option value='profit_margin'>按上游毛利率</option>
-            <option value='price_gap'>按竞品价格差</option>
+            <option value=''>全部上游初筛状态</option>
+            <option value='pending'>初筛待处理</option>
+            <option value='keep'>初筛保留</option>
+            <option value='watch'>初筛观察</option>
+            <option value='reject'>初筛淘汰</option>
           </select>
-          <button
-            type='button'
-            onClick={() => setDescending((d) => !d)}
-            className='rounded-md border px-2 py-1 hover:bg-muted'
-          >
-            {descending ? '降序' : '升序'}
-          </button>
+
+          <div className='inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1'>
+            <label className='inline-flex min-h-6 items-center gap-1.5'>
+              <input
+                type='checkbox'
+                aria-label='仅看高于上游毛利率下限的商品'
+                checked={highMarginOnly}
+                onChange={(e) => {
+                  setHighMarginOnly(e.target.checked);
+                  setPage(1);
+                }}
+              />
+              <span>上游毛利 ≥</span>
+            </label>
+            <input
+              type='number'
+              aria-label='上游毛利率下限（%）'
+              min={0}
+              max={100}
+              value={minMarginPct}
+              onChange={(e) => {
+                setMinMarginPct(Math.max(0, Math.min(100, Number(e.target.value) || 0)));
+                setPage(1);
+              }}
+              className='w-11 rounded border bg-background px-1 py-0.5 text-center text-xs'
+            />
+            <span>%</span>
+          </div>
+
+          <label className='inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1'>
+            <input
+              type='checkbox'
+              aria-label='仅看上升趋势'
+              checked={uptrendOnly}
+              onChange={(e) => {
+                setUptrendOnly(e.target.checked);
+                setPage(1);
+              }}
+            />
+            <span>仅看上升趋势</span>
+          </label>
+
+          <div className='ml-auto flex items-center gap-1.5'>
+            <select
+              aria-label='排序依据'
+              value={sortBy}
+              onChange={(e) => {
+                setSortBy(e.target.value);
+                setPage(1);
+              }}
+              className='rounded-md border bg-background px-2 py-1 text-xs'
+            >
+              <option value='updated_at'>按更新时间</option>
+              <option value='avg_monthly_sales'>按月均销量</option>
+              <option value='profit_margin'>按上游毛利率</option>
+              <option value='price_gap'>按竞品价格差</option>
+            </select>
+            <button
+              type='button'
+              onClick={() => setDescending((d) => !d)}
+              className='rounded-md border px-2 py-1 hover:bg-muted'
+            >
+              {descending ? '降序' : '升序'}
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Responsive Data Table */}
-      <div className='rounded-lg border bg-card'>
-        <div tabIndex={0} role='region' aria-label='商品调研工作台列表' className='overflow-x-auto'>
-          <table className='w-full min-w-[980px] border-collapse text-left text-xs'>
-            <thead className='sticky top-0 z-10 border-b bg-muted/70 text-muted-foreground'>
+      <div className='overflow-hidden rounded-2xl border bg-card shadow-xs'>
+        {/* Keyboard focus enables horizontal scrolling of this named table region. */}
+        {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+        <div
+          tabIndex={0}
+          role='region'
+          aria-label='商品调研工作台列表'
+          className='max-h-[70vh] overflow-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+        >
+          <table className='w-full min-w-[1320px] border-separate border-spacing-0 text-left text-xs'>
+            <caption className='sr-only'>
+              商品调研候选列表：初筛利润、销量趋势、竞品价格和调研结论
+            </caption>
+            <thead className='sticky top-0 z-10 bg-muted text-muted-foreground'>
               <tr>
-                <th className='px-3 py-2.5 font-medium'>商品 ASIN / 标题</th>
-                <th className='px-3 py-2.5 font-medium'>调研状态</th>
-                <th className='px-3 py-2.5 font-medium'>上游初筛 / 毛利</th>
-                <th className='px-3 py-2.5 font-medium'>售价</th>
-                <th className='min-w-[260px] px-3 py-2.5 font-medium'>近 1～2 年销量表现</th>
-                <th className='px-3 py-2.5 font-medium'>核心词</th>
-                <th className='px-3 py-2.5 font-medium'>竞品 / 价格差</th>
-                <th className='px-3 py-2.5 font-medium'>更新时间</th>
-                <th className='px-3 py-2.5 text-right font-medium'>操作</th>
+                <th scope='col' className='w-[28%] border-b px-5 py-3.5 font-medium'>
+                  商品信息
+                </th>
+                <th scope='col' className='w-[17%] border-b px-4 py-3.5 font-medium'>
+                  初筛与利润
+                </th>
+                <th scope='col' className='w-[23%] border-b px-4 py-3.5 font-medium'>
+                  近 1～2 年销量表现
+                </th>
+                <th scope='col' className='w-[17%] border-b px-4 py-3.5 font-medium'>
+                  竞品格局摘要
+                </th>
+                <th scope='col' className='w-[11%] border-b px-4 py-3.5 font-medium'>
+                  调研结论与备注
+                </th>
+                <th scope='col' className='w-[6%] border-b px-5 py-3.5 text-right font-medium'>
+                  操作
+                </th>
               </tr>
             </thead>
             <tbody className='divide-y'>
               {listQuery.isLoading ? (
                 <tr>
-                  <td colSpan={9} className='px-4 py-12 text-center text-muted-foreground'>
+                  <td colSpan={6} className='px-4 py-12 text-center text-muted-foreground'>
                     <Icons.spinner className='mr-2 inline size-4 animate-spin' />
                     正在加载商品调研列表...
                   </td>
                 </tr>
               ) : listQuery.isError ? (
                 <tr>
-                  <td colSpan={9} className='px-4 py-10 text-center text-destructive'>
+                  <td colSpan={6} className='px-4 py-10 text-center text-destructive'>
                     {(listQuery.error as Error)?.message || '加载失败'}
                   </td>
                 </tr>
               ) : !data || data.items.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className='px-4 py-12 text-center text-muted-foreground'>
+                  <td colSpan={6} className='px-4 py-12 text-center text-muted-foreground'>
                     暂无调研记录。可在上方输入 ASIN
                     开始调研，或在「商品库」「利润表」中点击「调研」快速进入。
                   </td>
@@ -492,52 +698,59 @@ export default function ResearchWorkspace({
                   <tr
                     key={item.record.id}
                     className='cursor-pointer transition-colors hover:bg-muted/40'
-                    onClick={() => setActiveRecordId(item.record.id)}
+                    onClick={(event) => {
+                      if (
+                        event.target instanceof Element &&
+                        (event.target.closest('button') ||
+                          !event.currentTarget.contains(event.target))
+                      )
+                        return;
+                      setActiveRecordId(item.record.id);
+                    }}
                   >
-                    <td className='max-w-[240px] px-3 py-2.5'>
-                      <div className='font-mono font-semibold'>{item.record.targetAsin}</div>
-                      <div className='mt-0.5 truncate text-[11px] text-muted-foreground'>
-                        {item.product.title || '暂无标题'}
-                      </div>
-                    </td>
-                    <td className='px-3 py-2.5'>
-                      <span
-                        className={cn(
-                          'inline-flex rounded px-2 py-0.5 text-[11px] font-medium',
-                          STATUS_BADGE_CLASSES[item.record.status]
-                        )}
-                      >
-                        {STATUS_LABELS[item.record.status] || item.record.status}
-                      </span>
-                    </td>
-                    <td className='px-3 py-2.5'>
-                      <div>
-                        {item.upstream.matched ? item.upstream.manualStatus || '已匹配' : '未关联'}
-                      </div>
-                      {item.activeCostPlan ? (
-                        <div className='text-[11px] font-medium text-emerald-700 dark:text-emerald-400 tabular-nums'>
-                          精算 {item.activeCostPlan.netMarginPct.toFixed(1)}% · $
-                          {item.activeCostPlan.netProfitUsd.toFixed(2)}
+                    <th
+                      scope='row'
+                      className='min-w-[360px] border-b px-5 py-5 align-top font-normal'
+                    >
+                      <div className='flex items-start gap-3'>
+                        <ResearchProductImage
+                          key={item.upstream.imageUrl || item.record.targetAsin}
+                          item={item}
+                        />
+                        <div className='min-w-0'>
+                          <div className='line-clamp-2 text-sm leading-6 font-semibold'>
+                            {item.product.title || '暂无商品标题'}
+                          </div>
+                          <div className='mt-2 flex flex-wrap items-center gap-1.5 text-[11px]'>
+                            <span className='rounded-md bg-muted px-2 py-1 font-mono font-medium'>
+                              {item.record.targetAsin}
+                            </span>
+                            {item.product.fulfillment ? (
+                              <span className='rounded-md bg-sky-500/10 px-2 py-1 text-sky-700 dark:text-sky-300'>
+                                {item.product.fulfillment}
+                              </span>
+                            ) : null}
+                          </div>
+                          {item.product.parentAsin ? (
+                            <div className='mt-1.5 font-mono text-[11px] text-muted-foreground'>
+                              父体 {item.product.parentAsin}
+                            </div>
+                          ) : null}
                         </div>
-                      ) : (
-                        <div className='text-[11px] text-muted-foreground'>
-                          估算 {formatBpPercent(item.upstream.profitMarginBp)} ·{' '}
-                          {formatMinorUSD(item.upstream.unitProfitMinor)}
-                        </div>
-                      )}
+                      </div>
+                    </th>
+                    <td className='min-w-[190px] border-b px-4 py-5 align-top'>
+                      <ProfitSummary item={item} />
                     </td>
-                    <td className='px-3 py-2.5 font-medium'>
-                      {formatMinorUSD(item.product.priceMinor)}
-                    </td>
-                    <td className='min-w-[260px] px-3 py-2.5'>
+                    <td className='min-w-[290px] border-b px-4 py-5 align-top'>
                       {(() => {
                         const totalSales = item.sparkline.reduce(
                           (acc, p) => acc + (p.sales !== undefined ? Number(p.sales) : 0),
                           0
                         );
                         const hasSales = item.sparkline.some((p) => p.sales !== undefined);
-                        const latestBsr = [...item.sparkline]
-                          .reverse()
+                        const latestBsr = item.sparkline
+                          .toReversed()
                           .find((p) => p.bsrRank !== undefined)?.bsrRank;
                         return (
                           <div className='space-y-1.5'>
@@ -574,38 +787,54 @@ export default function ResearchWorkspace({
                                 {latestBsr ? ` · BSR #${formatInteger(latestBsr)}` : ''}
                               </span>
                             </div>
+                            {item.firstKeyword ? (
+                              <div className='flex min-w-0 items-center gap-1.5 border-t pt-2 text-[11px] text-muted-foreground'>
+                                <span className='shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-700 dark:text-amber-300'>
+                                  核心词
+                                </span>
+                                <span className='max-w-[130px] truncate font-medium text-foreground'>
+                                  {item.firstKeyword.text}
+                                </span>
+                                <span className='shrink-0'>
+                                  月搜 {formatInteger(item.firstKeyword.latestSearchVolume)}
+                                </span>
+                              </div>
+                            ) : null}
                           </div>
                         );
                       })()}
                     </td>
-                    <td className='max-w-[140px] px-3 py-2.5'>
-                      {item.firstKeyword ? (
-                        <div>
-                          <div className='truncate font-medium'>{item.firstKeyword.text}</div>
-                          <div className='text-[10px] text-muted-foreground'>
-                            搜 {formatInteger(item.firstKeyword.latestSearchVolume)}
-                          </div>
-                        </div>
-                      ) : (
-                        <span className='text-muted-foreground'>暂无</span>
-                      )}
+                    <td className='min-w-[190px] border-b px-4 py-5 align-top'>
+                      <CompetitionSummary item={item} />
                     </td>
-                    <td className='px-3 py-2.5'>
-                      <div>{item.competitorCount} 个</div>
-                      <div className='text-[11px] text-muted-foreground'>
-                        价差 {formatBpPercent(item.comparison.priceGapBp, true)}
+                    <td className='min-w-[170px] border-b px-4 py-5 align-top'>
+                      <span
+                        className={cn(
+                          'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium',
+                          STATUS_BADGE_CLASSES[item.record.status]
+                        )}
+                      >
+                        <span aria-hidden='true' className='size-1.5 rounded-full bg-current' />
+                        {STATUS_LABELS[item.record.status]}
+                      </span>
+                      <p className='mt-2 line-clamp-2 leading-5 text-muted-foreground'>
+                        {item.record.noteSummary || '待补充调研结论'}
+                      </p>
+                      <div className='mt-2 text-[10px] text-muted-foreground'>
+                        更新 {formatDateTimeShort(item.record.updatedAt)}
                       </div>
                     </td>
-                    <td className='px-3 py-2.5 text-[11px] text-muted-foreground'>
-                      {formatDateTimeShort(item.record.updatedAt)}
-                    </td>
-                    <td className='px-3 py-2.5 text-right' onClick={(e) => e.stopPropagation()}>
+                    <td
+                      className='border-b px-5 py-5 text-right align-top'
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
                         type='button'
                         onClick={() => setActiveRecordId(item.record.id)}
-                        className='rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted'
+                        aria-label={'深度调研 ' + item.record.targetAsin}
+                        className='min-h-9 whitespace-nowrap rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90'
                       >
-                        详情
+                        深度调研
                       </button>
                     </td>
                   </tr>
