@@ -10,11 +10,12 @@ import (
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/application/research"
 	"seller-ops/backend/internal/domain/research"
+	"seller-ops/backend/internal/model"
 )
 
+// decodeProvenance 解码溯源。
 func decodeProvenance(raw datatypes.JSON) application.FieldProvenanceMap {
 	out := application.FieldProvenanceMap{}
 	if len(raw) > 0 {
@@ -23,6 +24,7 @@ func decodeProvenance(raw datatypes.JSON) application.FieldProvenanceMap {
 	return out
 }
 
+// encodeProvenance 编码溯源。
 func encodeProvenance(m application.FieldProvenanceMap) datatypes.JSON {
 	if m == nil {
 		return datatypes.JSON([]byte("{}"))
@@ -42,6 +44,7 @@ type gormFactRepo struct {
 	db *gorm.DB
 }
 
+// EnsureProductPlaceholder 幂等确保商品占位商品资料。
 func (r *gormFactRepo) EnsureProductPlaceholder(ctx context.Context, wsID uint64, marketplace, currency, asin string, now time.Time) error {
 	row := model.ResearchProduct{
 		WorkspaceID:     wsID,
@@ -61,6 +64,7 @@ func (r *gormFactRepo) EnsureProductPlaceholder(ctx context.Context, wsID uint64
 	return translateErr(err)
 }
 
+// toProductFact 转换为商品事实数据。
 func toProductFact(m model.ResearchProduct) application.ProductFact {
 	return application.ProductFact{
 		ID:               m.ID,
@@ -85,6 +89,7 @@ func toProductFact(m model.ResearchProduct) application.ProductFact {
 	}
 }
 
+// GetProductsByASINs 获取商品列表按asins。
 func (r *gormFactRepo) GetProductsByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (map[string]application.ProductFact, error) {
 	out := make(map[string]application.ProductFact, len(asins))
 	for _, chunk := range chunkStrings(asins, batchChunkSize) {
@@ -234,6 +239,7 @@ func (r *gormFactRepo) ListSiblingASINs(ctx context.Context, wsID uint64, market
 	return out, nil
 }
 
+// parseFlexibleLaunchDate 解析flexiblelaunch日期。
 func parseFlexibleLaunchDate(raw string) (time.Time, bool) {
 	v := strings.TrimSpace(raw)
 	if v == "" {
@@ -252,6 +258,7 @@ func parseFlexibleLaunchDate(raw string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+// LockProductsByASINs 加锁查询商品列表按asins。
 func (r *gormFactRepo) LockProductsByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (map[string]application.ProductFact, error) {
 	out := make(map[string]application.ProductFact, len(asins))
 	for _, chunk := range chunkStrings(asins, batchChunkSize) {
@@ -270,6 +277,7 @@ func (r *gormFactRepo) LockProductsByASINs(ctx context.Context, wsID uint64, mar
 	return out, nil
 }
 
+// SaveProductFact 保存商品事实数据。
 func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketplace string, fact application.ProductFact, isNew bool) error {
 	if isNew {
 		row := model.ResearchProduct{
@@ -324,6 +332,7 @@ func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketp
 	return nil
 }
 
+// screeningMonthlyToSalesPtr 在基础设施层处理初筛月度时序转换为销量ptr。
 func screeningMonthlyToSalesPtr(m model.ScreeningItemMonthlyMetric) *int64 {
 	if m.ChildSales != nil {
 		v := int64(*m.ChildSales)
@@ -336,6 +345,7 @@ func screeningMonthlyToSalesPtr(m model.ScreeningItemMonthlyMetric) *int64 {
 	return nil
 }
 
+// screeningMonthlyToPricePtr 在基础设施层处理初筛月度时序转换为价格ptr。
 func screeningMonthlyToPricePtr(m model.ScreeningItemMonthlyMetric) *int64 {
 	if m.SellingPrice <= 0 {
 		return nil
@@ -346,6 +356,7 @@ func screeningMonthlyToPricePtr(m model.ScreeningItemMonthlyMetric) *int64 {
 	return nil
 }
 
+// screeningMonthlyToBSRPtr 在基础设施层处理初筛月度时序转换为BSRptr。
 func screeningMonthlyToBSRPtr(m model.ScreeningItemMonthlyMetric) *int64 {
 	if m.BSRRank == nil || *m.BSRRank <= 0 {
 		return nil
@@ -354,6 +365,7 @@ func screeningMonthlyToBSRPtr(m model.ScreeningItemMonthlyMetric) *int64 {
 	return &v
 }
 
+// ListProductMonthlyByASINs 查询列表：商品月度时序按asins。
 func (r *gormFactRepo) ListProductMonthlyByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string, sinceMonth, endMonth time.Time) (map[string][]domain.MonthlyObservation, error) {
 	out := make(map[string][]domain.MonthlyObservation, len(asins))
 	if len(asins) == 0 {
@@ -395,6 +407,7 @@ func (r *gormFactRepo) ListProductMonthlyByASINs(ctx context.Context, wsID uint6
 	return out, nil
 }
 
+// LockProductMonthly 加锁查询商品月度时序。
 func (r *gormFactRepo) LockProductMonthly(ctx context.Context, wsID uint64, marketplace string, keys []application.ProductMonthlyKey) (map[application.ProductMonthlyKey]application.ProductMonthlyFact, error) {
 	out := make(map[application.ProductMonthlyKey]application.ProductMonthlyFact, len(keys))
 	asinSet := map[string]bool{}
@@ -459,6 +472,7 @@ func (r *gormFactRepo) LockProductMonthly(ctx context.Context, wsID uint64, mark
 	return out, nil
 }
 
+// SaveProductMonthlyFact 保存商品月度时序事实数据。
 func (r *gormFactRepo) SaveProductMonthlyFact(ctx context.Context, wsID uint64, marketplace string, fact application.ProductMonthlyFact, isNew bool) error {
 	statMonth := fact.StatMonth.Format("2006-01")
 	var sellingPrice float64
@@ -557,6 +571,7 @@ type gormKeywordRepo struct {
 	db *gorm.DB
 }
 
+// toKeywordFact 转换为关键词事实数据。
 func toKeywordFact(m model.ResearchKeyword) application.KeywordFact {
 	return application.KeywordFact{
 		ID:                m.ID,
@@ -573,6 +588,7 @@ func toKeywordFact(m model.ResearchKeyword) application.KeywordFact {
 	}
 }
 
+// GetByID 获取按ID。
 func (r *gormKeywordRepo) GetByID(ctx context.Context, wsID uint64, marketplace string, id uint64) (*application.KeywordFact, error) {
 	var row model.ResearchKeyword
 	err := r.db.WithContext(ctx).
@@ -588,6 +604,7 @@ func (r *gormKeywordRepo) GetByID(ctx context.Context, wsID uint64, marketplace 
 	return &f, nil
 }
 
+// GetByIDs 获取按ids。
 func (r *gormKeywordRepo) GetByIDs(ctx context.Context, wsID uint64, marketplace string, ids []uint64) (map[uint64]application.KeywordFact, error) {
 	out := make(map[uint64]application.KeywordFact, len(ids))
 	for _, chunk := range chunkUint64s(ids, batchChunkSize) {
@@ -604,6 +621,7 @@ func (r *gormKeywordRepo) GetByIDs(ctx context.Context, wsID uint64, marketplace
 	return out, nil
 }
 
+// GetByNormalizedList 获取按归一化列表。
 func (r *gormKeywordRepo) GetByNormalizedList(ctx context.Context, wsID uint64, marketplace string, normalized []string) (map[string]application.KeywordFact, error) {
 	out := make(map[string]application.KeywordFact, len(normalized))
 	for _, chunk := range chunkStrings(normalized, batchChunkSize) {
@@ -620,6 +638,7 @@ func (r *gormKeywordRepo) GetByNormalizedList(ctx context.Context, wsID uint64, 
 	return out, nil
 }
 
+// LockByNormalizedList 加锁查询按归一化列表。
 func (r *gormKeywordRepo) LockByNormalizedList(ctx context.Context, wsID uint64, marketplace string, normalized []string) (map[string]application.KeywordFact, error) {
 	out := make(map[string]application.KeywordFact, len(normalized))
 	for _, chunk := range chunkStrings(normalized, batchChunkSize) {
@@ -638,6 +657,7 @@ func (r *gormKeywordRepo) LockByNormalizedList(ctx context.Context, wsID uint64,
 	return out, nil
 }
 
+// EnsureKeyword 幂等确保关键词。
 func (r *gormKeywordRepo) EnsureKeyword(ctx context.Context, wsID uint64, marketplace string, display, normalized, source string, sourceAsOf *time.Time, batchID *uint64, now time.Time) (*application.KeywordFact, error) {
 	row := model.ResearchKeyword{
 		WorkspaceID:       wsID,
@@ -669,6 +689,7 @@ func (r *gormKeywordRepo) EnsureKeyword(ctx context.Context, wsID uint64, market
 	return &f, nil
 }
 
+// escapeLikeLiteral 在基础设施层处理escapelikeliteral。
 func escapeLikeLiteral(s string) string {
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	s = strings.ReplaceAll(s, `%`, `\%`)
@@ -676,6 +697,7 @@ func escapeLikeLiteral(s string) string {
 	return s
 }
 
+// Search 搜索相关数据。
 func (r *gormKeywordRepo) Search(ctx context.Context, wsID uint64, marketplace, normalizedQuery string, afterNorm string, afterID uint64, limit int) ([]application.KeywordFact, error) {
 	q := r.db.WithContext(ctx).
 		Where("workspace_id = ? AND marketplace = ?", wsID, marketplace)
@@ -696,6 +718,7 @@ func (r *gormKeywordRepo) Search(ctx context.Context, wsID uint64, marketplace, 
 	return out, nil
 }
 
+// toKeywordMonthlyFact 转换为关键词月度时序事实数据。
 func toKeywordMonthlyFact(m model.ResearchKeywordMonthlyMetric) application.KeywordMonthlyFact {
 	return application.KeywordMonthlyFact{
 		ID:              m.ID,
@@ -716,6 +739,7 @@ func toKeywordMonthlyFact(m model.ResearchKeywordMonthlyMetric) application.Keyw
 	}
 }
 
+// ListKeywordMonthlyByIDs 查询列表：关键词月度时序按ids。
 func (r *gormKeywordRepo) ListKeywordMonthlyByIDs(ctx context.Context, wsID uint64, marketplace string, keywordIDs []uint64, sinceMonth, endMonth time.Time) (map[uint64][]application.KeywordMonthlyFact, error) {
 	out := make(map[uint64][]application.KeywordMonthlyFact, len(keywordIDs))
 	for _, chunk := range chunkUint64s(keywordIDs, batchChunkSize) {
@@ -733,6 +757,7 @@ func (r *gormKeywordRepo) ListKeywordMonthlyByIDs(ctx context.Context, wsID uint
 	return out, nil
 }
 
+// GetLatestKeywordMonthlyByIDs 获取最新关键词月度时序按ids。
 func (r *gormKeywordRepo) GetLatestKeywordMonthlyByIDs(ctx context.Context, wsID uint64, marketplace string, keywordIDs []uint64, endMonth time.Time) (map[uint64]application.KeywordMonthlyFact, error) {
 	out := make(map[uint64]application.KeywordMonthlyFact, len(keywordIDs))
 	for _, chunk := range chunkUint64s(keywordIDs, batchChunkSize) {
@@ -752,6 +777,7 @@ func (r *gormKeywordRepo) GetLatestKeywordMonthlyByIDs(ctx context.Context, wsID
 	return out, nil
 }
 
+// LockKeywordMonthly 加锁查询关键词月度时序。
 func (r *gormKeywordRepo) LockKeywordMonthly(ctx context.Context, wsID uint64, marketplace string, keys []application.KeywordMonthlyKey) (map[application.KeywordMonthlyKey]application.KeywordMonthlyFact, error) {
 	out := make(map[application.KeywordMonthlyKey]application.KeywordMonthlyFact, len(keys))
 	idSet := map[uint64]bool{}
@@ -784,6 +810,7 @@ func (r *gormKeywordRepo) LockKeywordMonthly(ctx context.Context, wsID uint64, m
 	return out, nil
 }
 
+// SaveKeywordMonthlyFact 保存关键词月度时序事实数据。
 func (r *gormKeywordRepo) SaveKeywordMonthlyFact(ctx context.Context, wsID uint64, marketplace string, fact application.KeywordMonthlyFact, isNew bool) error {
 	if isNew {
 		row := model.ResearchKeywordMonthlyMetric{

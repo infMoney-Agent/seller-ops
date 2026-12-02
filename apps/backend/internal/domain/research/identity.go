@@ -49,6 +49,7 @@ var marketplaceWhitelist = map[string]MarketplaceSpec{
 	},
 }
 
+// init 初始化包级静态配置与默认规则。
 func init() {
 	for code, spec := range marketplaceWhitelist {
 		loc, err := time.LoadLocation(spec.Timezone)

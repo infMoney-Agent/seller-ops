@@ -34,6 +34,7 @@ type ImportList struct {
 	Total          int64
 }
 
+// importObject 导入对象。
 func importObject(v any) Object {
 	if value, ok := v.(map[string]any); ok {
 		return value
@@ -41,6 +42,7 @@ func importObject(v any) Object {
 	return Object{}
 }
 
+// Legacy 转换为兼容旧版接口的通用对象结构。
 func (r ImportListRecord) Legacy() Object {
 	out := Object{}
 	for key, value := range r.LegacyFields {
@@ -59,6 +61,7 @@ func (r ImportListRecord) Legacy() Object {
 	return out
 }
 
+// Legacy 转换为兼容旧版接口的通用对象结构。
 func (r *ImportList) Legacy() Object {
 	items := []Object{}
 	for _, item := range r.Items {
@@ -67,6 +70,7 @@ func (r *ImportList) Legacy() Object {
 	return Object{"items": items, "page": r.Page, "page_size": r.PageSize, "total": r.Total}
 }
 
+// ImportRecord 导入主记录。
 func ImportRecord(row Object) ImportListRecord {
 	extra := Object{}
 	for key, value := range row {

@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"seller-ops/backend/internal/db"
-	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/application/research"
+	"seller-ops/backend/internal/db"
 	"seller-ops/backend/internal/domain/research"
 	"seller-ops/backend/internal/infrastructure/research"
+	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
 

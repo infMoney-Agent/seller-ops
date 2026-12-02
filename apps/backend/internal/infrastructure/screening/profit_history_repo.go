@@ -9,6 +9,7 @@ import (
 	"time"
 )
 
+// gormListProductProfitScenariosUsecase 通过 GORM 查询列表：商品利润测算方案用例。
 func (s *service) gormListProductProfitScenariosUsecase(ctx context.Context, a identity, id string, params url.Values) (any, error) {
 	ws, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {

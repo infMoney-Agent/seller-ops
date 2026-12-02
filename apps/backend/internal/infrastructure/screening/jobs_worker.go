@@ -16,8 +16,8 @@ import (
 	"github.com/xuri/excelize/v2"
 	"gorm.io/datatypes"
 	"gorm.io/gorm/clause"
-	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/domain/screening"
+	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
 
@@ -87,6 +87,7 @@ func (s *service) gormSelection(ctx context.Context, wsID uint64, cmd ProductSel
 	return ids, nil
 }
 
+// gormQueueExport 通过 GORM 入队导出。
 func (s *service) gormQueueExport(ctx context.Context, a identity, cmd ProductSelectionCommand) (*JobSubmission, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -139,6 +140,7 @@ func (s *service) gormQueueExport(ctx context.Context, a identity, cmd ProductSe
 	return &JobSubmission{JobID: strconv.FormatUint(jobID, 10), State: "queued"}, nil
 }
 
+// gormExportDownload 通过 GORM 导出下载。
 func (s *service) gormExportDownload(ctx context.Context, a identity, id string) (*domain.FileDownload, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -180,6 +182,7 @@ func (s *service) gormExportDownload(ctx context.Context, a identity, id string)
 	}, nil
 }
 
+// gormQueueProfit 通过 GORM 入队利润。
 func (s *service) gormQueueProfit(ctx context.Context, a identity, cmd QueueProfitBatchCommand) (*JobSubmission, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -233,6 +236,7 @@ func (s *service) gormQueueProfit(ctx context.Context, a identity, cmd QueueProf
 	return &JobSubmission{JobID: strconv.FormatUint(job.ID, 10), State: "queued"}, nil
 }
 
+// gormEnqueueScreen 通过 GORM 入队初筛。
 func (s *service) gormEnqueueScreen(ctx context.Context, a identity, cmd EnqueueScreenCommand, policyID string) (*JobSubmission, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -291,6 +295,7 @@ func (s *service) gormEnqueueScreen(ctx context.Context, a identity, cmd Enqueue
 	return &JobSubmission{JobID: idStr, RunID: idStr, State: "queued"}, nil
 }
 
+// gormGetPublicJob 通过 GORM 获取对外后台任务。
 func (s *service) gormGetPublicJob(ctx context.Context, a identity, id string) (Object, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -316,6 +321,7 @@ func (s *service) gormGetPublicJob(ctx context.Context, a identity, id string) (
 // 导入历史变更（RemovalPreview / DeleteImport / RetryJob / EditImport）
 // ---------------------------------------------------------------------------
 
+// gormImportRemovalPreview 通过 GORM 导入撤回清理预览。
 func (s *service) gormImportRemovalPreview(ctx context.Context, a identity, id string) (any, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -350,6 +356,7 @@ func (s *service) gormImportRemovalPreview(ctx context.Context, a identity, id s
 	}, nil
 }
 
+// gormRemoveImportHistory 通过 GORM 移除导入历史记录。
 func (s *service) gormRemoveImportHistory(ctx context.Context, a identity, id string) (any, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -460,6 +467,7 @@ func (s *service) gormRemoveImportHistory(ctx context.Context, a identity, id st
 	}, nil
 }
 
+// gormRetryJob 通过 GORM 重试后台任务。
 func (s *service) gormRetryJob(ctx context.Context, a identity, id string) (*JobSubmission, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -497,6 +505,7 @@ func (s *service) gormRetryJob(ctx context.Context, a identity, id string) (*Job
 // MySQL GORM 后台任务处理循环（parse / import / export / profit_batch / screen）
 // ---------------------------------------------------------------------------
 
+// gormWorker 在基础设施层处理任务消费者。
 func (s *service) gormWorker(ctx context.Context) error {
 	ticker := time.NewTicker(800 * time.Millisecond)
 	defer ticker.Stop()
@@ -516,6 +525,7 @@ func (s *service) gormWorker(ctx context.Context) error {
 	}
 }
 
+// gormProcessNextJob 通过 GORM 执行处理下一个后台任务。
 func (s *service) gormProcessNextJob(ctx context.Context) (bool, error) {
 	gdb := s.gormStore.DB().WithContext(ctx)
 	var jobs []model.ScreeningJob
@@ -580,6 +590,7 @@ func (s *service) gormProcessNextJob(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
+// gormExecuteExportJob 在基础设施层处理execute导出后台任务。
 func (s *service) gormExecuteExportJob(ctx context.Context, job model.ScreeningJob) (Object, error) {
 	payload := decodeObject(job.Payload)
 	rawIDs, _ := payload["product_ids"].([]any)
@@ -657,6 +668,7 @@ func (s *service) gormExecuteExportJob(ctx context.Context, job model.ScreeningJ
 	}, nil
 }
 
+// gormExecuteProfitBatchJob 在基础设施层处理execute利润批次后台任务。
 func (s *service) gormExecuteProfitBatchJob(ctx context.Context, job model.ScreeningJob) (Object, error) {
 	payload := decodeObject(job.Payload)
 	rawIDs, _ := payload["product_ids"].([]any)
@@ -727,6 +739,7 @@ func (s *service) gormExecuteProfitBatchJob(ctx context.Context, job model.Scree
 	return Object{"succeeded": succeeded, "failed": failed}, nil
 }
 
+// gormExecuteScreenJob 在基础设施层处理execute初筛后台任务。
 func (s *service) gormExecuteScreenJob(ctx context.Context, job model.ScreeningJob) (Object, error) {
 	payload := decodeObject(job.Payload)
 	policyMap, _ := payload["policy"].(map[string]any)

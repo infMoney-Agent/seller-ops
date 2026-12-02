@@ -11,6 +11,7 @@ const (
 	StatusRejected   Status = "rejected"
 )
 
+// ValidateStatus 校验状态。
 func ValidateStatus(s Status) error {
 	switch s {
 	case StatusPending, StatusInProgress, StatusApproved, StatusRejected:
@@ -30,6 +31,7 @@ const (
 	RoleSibling   Role = "sibling"
 )
 
+// ValidateRole 校验角色。
 func ValidateRole(r Role) error {
 	switch r {
 	case RoleBenchmark, RoleDirect, RoleBudget, RoleOther, RoleSibling:
@@ -57,6 +59,7 @@ const (
 	FulfillmentUnknown Fulfillment = "unknown"
 )
 
+// NormalizeFulfillment 归一化配送方式。
 func NormalizeFulfillment(raw string) (Fulfillment, error) {
 	switch raw {
 	case "FBA", "fba":

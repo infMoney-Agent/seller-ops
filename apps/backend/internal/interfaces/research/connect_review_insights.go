@@ -10,6 +10,7 @@ import (
 	researchv1 "seller-ops/contracts/sellerops/research/v1"
 )
 
+// fromProtoReviewInsightInput 将 Proto 协议复核/评论评论洞察输入参数转换为领域结构。
 func fromProtoReviewInsightInput(m *researchv1.ReviewInsightInput) domain.ReviewInsightInput {
 	if m == nil {
 		return domain.ReviewInsightInput{}
@@ -25,6 +26,7 @@ func fromProtoReviewInsightInput(m *researchv1.ReviewInsightInput) domain.Review
 	}
 }
 
+// toProtoReviewInsight 将领域复核/评论评论洞察转换为 Proto 协议结构。
 func toProtoReviewInsight(r application.ReviewInsightDTO) *researchv1.ReviewInsight {
 	return &researchv1.ReviewInsight{
 		Id:              r.ID,
@@ -41,6 +43,7 @@ func toProtoReviewInsight(r application.ReviewInsightDTO) *researchv1.ReviewInsi
 	}
 }
 
+// SaveReviewInsight 保存复核/评论评论洞察。
 func (h *ConnectHandler) SaveReviewInsight(ctx context.Context, req *connect.Request[researchv1.SaveReviewInsightRequest]) (*connect.Response[researchv1.SaveReviewInsightResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
@@ -60,6 +63,7 @@ func (h *ConnectHandler) SaveReviewInsight(ctx context.Context, req *connect.Req
 	}), nil
 }
 
+// DeleteReviewInsight 删除复核/评论评论洞察。
 func (h *ConnectHandler) DeleteReviewInsight(ctx context.Context, req *connect.Request[researchv1.DeleteReviewInsightRequest]) (*connect.Response[researchv1.DeleteReviewInsightResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {

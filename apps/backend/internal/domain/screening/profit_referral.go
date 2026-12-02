@@ -38,6 +38,7 @@ var referralRules = func() map[string]referralRule {
 }()
 var referralPathSeparator = regexp.MustCompile(`[:：>›\n/|]+`)
 
+// referralNormalize 执行领域计算与规则：平台佣金归一化。
 func referralNormalize(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
 
 var referralAliases = func() map[string]string {
@@ -50,10 +51,12 @@ var referralAliases = func() map[string]string {
 	return aliases
 }()
 
+// inferReferral 执行领域计算与规则：推断平台佣金。
 func inferReferral(p Object) string {
 	return inferReferralFromFacts(extractProductProfitFacts(p))
 }
 
+// inferReferralFromFacts 执行领域计算与规则：推断平台佣金从事实数据。
 func inferReferralFromFacts(facts ProductProfitFacts) string {
 	aliases := referralAliases
 	for _, rawField := range []string{facts.CategoryPath, facts.Category, facts.MainCategory} {
@@ -80,6 +83,7 @@ func inferReferralFromFacts(facts ProductProfitFacts) string {
 	return ""
 }
 
+// referralOptions 执行领域计算与规则：平台佣金选项列表。
 func referralOptions() []ReferralCategoryOption {
 	items := make([]ReferralCategoryOption, 0, len(referralRules))
 	for key, rule := range referralRules {
@@ -89,6 +93,7 @@ func referralOptions() []ReferralCategoryOption {
 	return items
 }
 
+// validateReferralMode 校验平台佣金模式。
 func validateReferralMode(mode, key string) error {
 	if mode != "" && mode != "auto" && mode != "manual" {
 		return fmt.Errorf("佣金模式无效")
@@ -101,7 +106,10 @@ func validateReferralMode(mode, key string) error {
 	return nil
 }
 
+// referralTierRate 执行领域计算与规则：平台佣金档位费率。
 func referralTierRate(tier []*float64) *big.Rat { return big.NewRat(int64(*tier[1]), 100) }
+
+// referralFeeFor 执行领域计算与规则：平台佣金费用用于。
 func referralFeeFor(rule referralRule, price *big.Rat) (rate, fee *big.Rat) {
 	lower, total := big.NewRat(0, 1), big.NewRat(0, 1)
 	for _, tier := range rule.Tiers {
@@ -139,6 +147,7 @@ func referralFeeFor(rule referralRule, price *big.Rat) (rate, fee *big.Rat) {
 }
 
 // Resolve only explicit known categories. Unknown browse paths remain unfilled.
+// resolveReferralFromFacts 解析平台佣金从事实数据。
 func resolveReferralFromFacts(in *ProfitInputs, facts ProductProfitFacts) ReferralResolution {
 	res := ReferralResolution{Source: "manual"}
 	if stringValue(in.CommissionMode) == "" {
@@ -190,6 +199,7 @@ func resolveReferralFromFacts(in *ProfitInputs, facts ProductProfitFacts) Referr
 
 // Solve each price bracket and minimum-fee branch, then verify the candidate
 // against the real schedule. No frozen-price blended rate is used for break-even.
+// referralBreakEven 执行领域计算与规则：平台佣金盈亏平衡。
 func referralBreakEven(rule referralRule, f, ad *big.Rat) *big.Rat {
 	var best *big.Rat
 	lower, accrued := big.NewRat(0, 1), big.NewRat(0, 1)

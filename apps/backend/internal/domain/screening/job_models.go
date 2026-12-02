@@ -57,6 +57,7 @@ type ScreenJobPayload struct {
 	Targets []ScreenTargetSnapshot `json:"targets"`
 }
 
+// decodeJobPayload 解码后台任务载荷数据。
 func decodeJobPayload[T any](job Object) (T, error) {
 	var out T
 	dec := json.NewDecoder(bytes.NewReader(encoded(job["payload"])))
@@ -72,6 +73,7 @@ type ProductSelectionCommand struct {
 	HasFilterKeys bool
 }
 
+// parseSelectionCommand 解析商品选择集领域命令。
 func parseSelectionCommand(b Object) ProductSelectionCommand {
 	cmd := ProductSelectionCommand{Filters: QueryParams{}}
 	if raw, ok := b["product_ids"].([]any); ok {
@@ -97,6 +99,7 @@ type EnqueueScreenCommand struct {
 	Selection ProductSelectionCommand
 }
 
+// parseEnqueueScreenCommand 解析入队初筛领域命令。
 func parseEnqueueScreenCommand(b Object) EnqueueScreenCommand {
 	return EnqueueScreenCommand{Selection: parseSelectionCommand(b)}
 }
@@ -109,6 +112,7 @@ type QueueProfitBatchCommand struct {
 	PeriodFilters QueryParams
 }
 
+// parseQueueProfitCommand 解析入队利润领域命令。
 func parseQueueProfitCommand(b Object) QueueProfitBatchCommand {
 	in, ok := b["inputs"].(map[string]any)
 	periodFilters := QueryParams{}
@@ -140,6 +144,7 @@ type ImportPeriodSpec struct {
 	MinimalPending    bool
 }
 
+// ToMap 将结构体转换为通用键值映射。
 func (m *ImportPeriodSpec) ToMap() Object {
 	if m.MinimalPending {
 		return Object{"period_type": m.PeriodType}
@@ -159,6 +164,7 @@ func (m *ImportPeriodSpec) ToMap() Object {
 	return out
 }
 
+// ApplyToBatch 应用转换为批次。
 func (m *ImportPeriodSpec) ApplyToBatch(batch Object) {
 	for k, v := range m.ToMap() {
 		batch[k] = v

@@ -21,6 +21,7 @@ type Clock interface {
 
 type RealClock struct{}
 
+// Now 返回当前 UTC 时间。
 func (RealClock) Now() time.Time { return time.Now().UTC() }
 
 type UnitOfWork interface {

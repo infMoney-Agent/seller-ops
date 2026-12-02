@@ -7,6 +7,7 @@ import (
 	"seller-ops/backend/internal/domain/research"
 )
 
+// SaveReviewInsight 保存复核/评论评论洞察。
 func (s *Service) SaveReviewInsight(ctx context.Context, actor Actor, in SaveReviewInsightInput) (*SaveReviewInsightOutput, error) {
 	normInput, err := domain.ValidateAndNormalizeReviewInsightInput(in.Input)
 	if err != nil {
@@ -101,6 +102,7 @@ func (s *Service) SaveReviewInsight(ctx context.Context, actor Actor, in SaveRev
 	return &SaveReviewInsightOutput{Result: *res, Insight: saved}, nil
 }
 
+// DeleteReviewInsight 删除复核/评论评论洞察。
 func (s *Service) DeleteReviewInsight(ctx context.Context, actor Actor, in DeleteReviewInsightInput) (*MutationResultDTO, error) {
 	if in.InsightID == 0 {
 		return nil, domain.InvalidArgument("洞察 ID 不能为空", domain.FieldViolation{Field: "insight_id", Description: "必填"})

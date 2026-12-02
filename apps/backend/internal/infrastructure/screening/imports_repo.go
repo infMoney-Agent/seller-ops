@@ -17,8 +17,8 @@ import (
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/domain/screening"
+	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
 
@@ -48,6 +48,7 @@ func unpackImportRecordPayload(raw datatypes.JSON) (rawData Object, normalized O
 	return
 }
 
+// gormLatestParseJob 在基础设施层处理最新解析后台任务。
 func (s *service) gormLatestParseJob(ctx context.Context, wsID uint64, importID string) (*model.ScreeningJob, Object, error) {
 	var jobs []model.ScreeningJob
 	if err := s.gormStore.DB().WithContext(ctx).
@@ -67,6 +68,7 @@ func (s *service) gormLatestParseJob(ctx context.Context, wsID uint64, importID 
 	return nil, nil, gorm.ErrRecordNotFound
 }
 
+// gormLatestImportJob 在基础设施层处理最新导入后台任务。
 func (s *service) gormLatestImportJob(ctx context.Context, wsID uint64, importID string) (*model.ScreeningJob, error) {
 	var jobs []model.ScreeningJob
 	if err := s.gormStore.DB().WithContext(ctx).
@@ -522,6 +524,7 @@ func mergeSourceMonthlyHistory(source Object, incoming []Object) {
 	source["source_monthly_history"] = list
 }
 
+// latestMonthInSource 在基础设施层处理最新月份in来源数据。
 func latestMonthInSource(source Object) string {
 	best := ""
 	if existing, ok := source["source_monthly_history"].([]any); ok {
@@ -974,6 +977,7 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 	return result, nil
 }
 
+// parseTenantFromWorkspaceCode 解析tenant从工作区编码。
 func parseTenantFromWorkspaceCode(code string) int64 {
 	if strings.HasPrefix(code, "ws-tenant-") {
 		v, _ := strconv.ParseInt(strings.TrimPrefix(code, "ws-tenant-"), 10, 64)
@@ -982,6 +986,7 @@ func parseTenantFromWorkspaceCode(code string) int64 {
 	return 0
 }
 
+// parseUserIDFromActor 解析用户ID从操作人。
 func parseUserIDFromActor(createdBy string) int64 {
 	if strings.HasPrefix(createdBy, "user-") {
 		v, _ := strconv.ParseInt(strings.TrimPrefix(createdBy, "user-"), 10, 64)

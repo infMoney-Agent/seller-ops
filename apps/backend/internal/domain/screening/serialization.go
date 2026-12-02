@@ -4,6 +4,7 @@ import "encoding/json"
 
 // PostgreSQL JSON numeric values must not become binary floating point amounts
 // in browser clients. Revisions, quantities and counts remain JSON integers.
+// publicJSON 递归清洗并规范化对外输出的 JSON 数据结构。
 func publicJSON(value any) any {
 	switch v := value.(type) {
 	case map[string]any:

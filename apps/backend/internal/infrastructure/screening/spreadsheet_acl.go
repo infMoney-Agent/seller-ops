@@ -29,6 +29,7 @@ type normalizationConfig struct {
 
 var normalConfig normalizationConfig
 
+// init 初始化包级静态配置与默认规则。
 func init() {
 	if e := json.Unmarshal(normalizationData, &normalConfig); e != nil {
 		panic(e)
@@ -47,6 +48,7 @@ type sourceRow struct {
 	Errors          []string
 }
 
+// normalizeRow 归一化明细行。
 func normalizeRow(raw Object, mapping Object) (Object, []string) {
 	data := normalConfig
 	out := Object{}
@@ -212,9 +214,13 @@ func normalizeRow(raw Object, mapping Object) (Object, []string) {
 	out["specs"] = Object{"详细参数": str(raw["详细参数"])}
 	return out, errs
 }
+
+// parseSource 解析来源数据。
 func parseSource(data []byte, name string, mapping Object, emit func(sourceRow) error) error {
 	return parseSourceReport(data, name, mapping, emit, nil)
 }
+
+// parseSourceReport 解析来源数据report。
 func parseSourceReport(data []byte, name string, mapping Object, emit func(sourceRow) error, skipped func(Object)) error {
 	if len(data) > maxUpload {
 		return fmt.Errorf("文件超过30MB")
@@ -389,6 +395,8 @@ func parseSourceReport(data []byte, name string, mapping Object, emit func(sourc
 	}
 	return parse(data, name)
 }
+
+// parseNonnegativeInt 解析非负整数。
 func parseNonnegativeInt(s string) (int64, error) {
 	var n int64
 	if !regexp.MustCompile(`^[0-9]{1,12}$`).MatchString(s) {
@@ -397,6 +405,8 @@ func parseNonnegativeInt(s string) (int64, error) {
 	_, e := fmt.Sscan(s, &n)
 	return n, e
 }
+
+// ratCompare 在基础设施层处理高精度有理数compare。
 func ratCompare(a, b string) int {
 	x, _ := newRat(a)
 	y, _ := newRat(b)
@@ -405,6 +415,8 @@ func ratCompare(a, b string) int {
 	}
 	return x.Cmp(y)
 }
+
+// period 在基础设施层处理统计周期。
 func period(b Object, required bool) (Object, error) {
 	spec, err := resolveImportPeriod(b, required)
 	if err != nil {
@@ -412,6 +424,8 @@ func period(b Object, required bool) (Object, error) {
 	}
 	return spec.ToMap(), nil
 }
+
+// resolveImportPeriod 解析导入统计周期。
 func resolveImportPeriod(b Object, required bool) (*ImportPeriodSpec, error) {
 	kind := str(b["period_type"])
 	if kind == "" {
@@ -495,6 +509,8 @@ func resolveImportPeriod(b Object, required bool) (*ImportPeriodSpec, error) {
 		DefaultSalesScope: scope,
 	}, nil
 }
+
+// nullableString 将空字符串转换为 nil，否则返回原字符串。
 func nullableString(s string) any {
 	if s == "" {
 		return nil
@@ -502,6 +518,7 @@ func nullableString(s string) any {
 	return s
 }
 
+// explanatorySheet 在基础设施层处理说明性工作表。
 func explanatorySheet(name string, headers []string, mapping Object) bool {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "notes", "说明", "说明页", "使用说明":

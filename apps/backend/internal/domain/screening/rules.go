@@ -13,6 +13,7 @@ import (
 	"time"
 )
 
+// decodeObject 将 JSON 字节反序列化为通用对象映射。
 func decodeObject(raw []byte) Object {
 	var out Object
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -20,6 +21,8 @@ func decodeObject(raw []byte) Object {
 	_ = dec.Decode(&out)
 	return out
 }
+
+// shaDigest 计算字节内容的 SHA-256 十六进制摘要。
 func shaDigest(raw []byte) string { sum := sha256.Sum256(raw); return hex.EncodeToString(sum[:]) }
 
 type rule struct {
@@ -27,6 +30,7 @@ type rule struct {
 	mandatory      bool
 }
 
+// policyRules 执行领域计算与规则：初筛策略规则。
 func policyRules(config Object) ([]rule, error) {
 	out := []rule{}
 	if raw := config["exclusion_patterns"]; raw != nil {
@@ -68,6 +72,8 @@ func policyRules(config Object) ([]rule, error) {
 	}
 	return out, nil
 }
+
+// validatePolicy 校验初筛策略。
 func validatePolicy(config Object) error {
 	if len(encoded(config)) > 128*1024 {
 		return fmt.Errorf("规则配置超过128KB")
@@ -125,6 +131,7 @@ type compiledPattern struct {
 
 var patterns sync.Map
 
+// matches 执行领域计算与规则：匹配项。
 func matches(pattern, text string) bool {
 	cached, ok := patterns.Load(pattern)
 	if !ok {
@@ -150,6 +157,8 @@ func matches(pattern, text string) bool {
 	}
 	return matched
 }
+
+// classify 按初筛策略对单个商品执行机筛分类。
 func classify(p, config Object) Object {
 	title := str(p["title"])
 	text := title + " " + str(p["category"])

@@ -6,6 +6,7 @@ import (
 	"time"
 )
 
+// validateFilters 校验筛选条件。
 func validateFilters(values QueryParams) error {
 	for key, list := range values {
 		for _, value := range list {

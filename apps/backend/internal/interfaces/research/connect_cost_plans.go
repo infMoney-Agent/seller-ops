@@ -10,6 +10,7 @@ import (
 	researchv1 "seller-ops/contracts/sellerops/research/v1"
 )
 
+// fromProtoCostPlanInput 将 Proto 协议成本方案输入参数转换为领域结构。
 func fromProtoCostPlanInput(m *researchv1.CostPlanInput) domain.CostPlanInput {
 	if m == nil {
 		return domain.CostPlanInput{}
@@ -71,6 +72,7 @@ func fromProtoCostPlanInput(m *researchv1.CostPlanInput) domain.CostPlanInput {
 	}
 }
 
+// toProtoCostPlanInput 将领域成本方案输入参数转换为 Proto 协议结构。
 func toProtoCostPlanInput(in domain.CostPlanInput) *researchv1.CostPlanInput {
 	comps := make([]*researchv1.CostComponent, len(in.Components))
 	for i, c := range in.Components {
@@ -129,6 +131,7 @@ func toProtoCostPlanInput(in domain.CostPlanInput) *researchv1.CostPlanInput {
 	}
 }
 
+// toProtoCostPlanComputed 将领域成本方案computed转换为 Proto 协议结构。
 func toProtoCostPlanComputed(c domain.CostPlanComputed) *researchv1.CostPlanComputed {
 	channels := make([]*researchv1.ShippingChannelComputed, len(c.ShippingChannels))
 	for i, ch := range c.ShippingChannels {
@@ -191,6 +194,7 @@ func toProtoCostPlanComputed(c domain.CostPlanComputed) *researchv1.CostPlanComp
 	}
 }
 
+// toProtoCostPlan 将领域成本方案转换为 Proto 协议结构。
 func toProtoCostPlan(p application.CostPlanDTO) *researchv1.CostPlan {
 	return &researchv1.CostPlan{
 		Id:        p.ID,
@@ -202,6 +206,7 @@ func toProtoCostPlan(p application.CostPlanDTO) *researchv1.CostPlan {
 	}
 }
 
+// toProtoCostPlanSummary 将领域成本方案汇总摘要转换为 Proto 协议结构。
 func toProtoCostPlanSummary(s *application.CostPlanSummaryDTO) *researchv1.CostPlanSummary {
 	if s == nil {
 		return nil
@@ -218,6 +223,7 @@ func toProtoCostPlanSummary(s *application.CostPlanSummaryDTO) *researchv1.CostP
 	}
 }
 
+// SaveCostPlan 保存成本方案。
 func (h *ConnectHandler) SaveCostPlan(ctx context.Context, req *connect.Request[researchv1.SaveCostPlanRequest]) (*connect.Response[researchv1.SaveCostPlanResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
@@ -237,6 +243,7 @@ func (h *ConnectHandler) SaveCostPlan(ctx context.Context, req *connect.Request[
 	}), nil
 }
 
+// DeleteCostPlan 删除成本方案。
 func (h *ConnectHandler) DeleteCostPlan(ctx context.Context, req *connect.Request[researchv1.DeleteCostPlanRequest]) (*connect.Response[researchv1.DeleteCostPlanResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
@@ -254,6 +261,7 @@ func (h *ConnectHandler) DeleteCostPlan(ctx context.Context, req *connect.Reques
 	}), nil
 }
 
+// SetActiveCostPlan 设置当前启用成本方案。
 func (h *ConnectHandler) SetActiveCostPlan(ctx context.Context, req *connect.Request[researchv1.SetActiveCostPlanRequest]) (*connect.Response[researchv1.SetActiveCostPlanResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {

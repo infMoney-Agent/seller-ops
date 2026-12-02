@@ -9,6 +9,7 @@ import (
 var trademarkCodePattern = regexp.MustCompile("^(0[1-9]|[12][0-9]|3[0-4])$")
 var trademarkLabelPattern = regexp.MustCompile("第([0-9]{2})类")
 
+// trademarkFacets 执行领域计算与规则：商标分类分面统计。
 func trademarkFacets(rows []Object) []Object {
 	counts := map[string]int64{}
 	for _, row := range rows {

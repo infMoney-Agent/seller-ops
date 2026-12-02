@@ -31,12 +31,15 @@ type gormReviewMember struct {
 	Month              Object `gorm:"-"`
 }
 
+// family 在基础设施层处理父子体家族。
 func (r gormReviewMember) family() string {
 	if r.ParentASIN != "" {
 		return "parent:" + r.ParentASIN
 	}
 	return "item:" + strconv.FormatUint(r.ID, 10)
 }
+
+// path 在基础设施层处理路径。
 func (r gormReviewMember) path() []string {
 	path := strings.TrimSpace(r.CategoryPath)
 	if path == "" {
@@ -50,6 +53,8 @@ func (r gormReviewMember) path() []string {
 	}
 	return splitCategoryPath(path)
 }
+
+// reviewPath 人工复核路径。
 func reviewPath(params url.Values) ([]string, error) {
 	raw := params.Get("category_path")
 	if raw == "" {
@@ -66,6 +71,8 @@ func reviewPath(params url.Values) ([]string, error) {
 	}
 	return path, nil
 }
+
+// reviewPathMatches 人工复核路径匹配项。
 func reviewPathMatches(actual, prefix []string) bool {
 	if len(actual) < len(prefix) {
 		return false
@@ -78,6 +85,7 @@ func reviewPathMatches(actual, prefix []string) bool {
 	return true
 }
 
+// gormReviewMembers 通过 GORM 人工复核members。
 func (s *service) gormReviewMembers(ctx context.Context, ws uint64, params url.Values, samples bool) ([]gormReviewMember, error) {
 	q := s.gormStore.DB().WithContext(ctx).Model(&model.ScreeningItem{}).Scopes(gormrepo.WithWorkspace(ws))
 	v := cloneQuery(params)
@@ -260,6 +268,7 @@ func (s *service) gormReviewMembers(ctx context.Context, ws uint64, params url.V
 	return rows, nil
 }
 
+// reviewMemberLess 人工复核成员less。
 func reviewMemberLess(a, b gormReviewMember) bool {
 	if a.Month != nil || b.Month != nil {
 		for _, key := range []string{"stat_month", "period_end"} {
@@ -291,6 +300,8 @@ func reviewMemberLess(a, b gormReviewMember) bool {
 	}
 	return a.SourceID < b.SourceID
 }
+
+// reviewClampPage 人工复核clamp分页。
 func reviewClampPage(page, total int) int {
 	last := (total + 49) / 50
 	if last < 1 {
@@ -301,6 +312,8 @@ func reviewClampPage(page, total int) int {
 	}
 	return page
 }
+
+// reviewPageMembers 人工复核分页members。
 func reviewPageMembers(rows []gormReviewMember, page int) []gormReviewMember {
 	start := (page - 1) * 50
 	if start > len(rows) {
@@ -313,6 +326,7 @@ func reviewPageMembers(rows []gormReviewMember, page int) []gormReviewMember {
 	return rows[start:end]
 }
 
+// gormReviewObjects 通过 GORM 人工复核objects。
 func (s *service) gormReviewObjects(ctx context.Context, ws uint64, members []gormReviewMember) (map[uint64]Object, error) {
 	ids := []uint64{}
 	seen := map[uint64]bool{}
@@ -359,6 +373,7 @@ func (s *service) gormReviewObjects(ctx context.Context, ws uint64, members []go
 	return out, nil
 }
 
+// gormReviewObject 通过 GORM 人工复核对象。
 func gormReviewObject(r gormReviewMember, base Object) Object {
 	row := Object{}
 	for key, value := range base {
@@ -397,6 +412,7 @@ func gormReviewObject(r gormReviewMember, base Object) Object {
 	return row
 }
 
+// gormReviewWorkspaceUsecase 通过 GORM 人工复核工作区用例。
 func (s *service) gormReviewWorkspaceUsecase(ctx context.Context, a identity, params url.Values) (any, error) {
 	ws, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -572,6 +588,7 @@ func (s *service) gormReviewWorkspaceUsecase(ctx context.Context, a identity, pa
 	return Object{"groups": Object{"items": []Object{}, "total": 0, "page": 1, "page_size": 20}, "counts": counts, "group": group, "items": items, "page": mp, "page_size": 50, "samples": Object{"items": sampleItems, "total": len(samples), "page": sp, "page_size": 50}}, nil
 }
 
+// gormReviewCategoriesUsecase 通过 GORM 人工复核类目树用例。
 func (s *service) gormReviewCategoriesUsecase(ctx context.Context, a identity, params url.Values) (any, error) {
 	ws, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {

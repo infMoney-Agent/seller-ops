@@ -10,16 +10,28 @@ const formulaVersion = "fba-us-v1"
 
 var profitFields = []string{"sale_price_usd", "discount_usd", "purchase_cny", "packaging_cny", "freight_cny", "other_landed_cny", "fx_cny_per_usd", "commission_rate", "fba_fee_usd", "storage_usd", "ad_rate", "return_rate", "loss_per_return_usd", "other_usd"}
 
+// add 执行高精度有理数加法运算。
 func add(a, b *big.Rat) *big.Rat { return new(big.Rat).Add(a, b) }
+
+// sub 执行高精度有理数减法运算。
 func sub(a, b *big.Rat) *big.Rat { return new(big.Rat).Sub(a, b) }
+
+// mul 执行高精度有理数乘法运算。
 func mul(a, b *big.Rat) *big.Rat { return new(big.Rat).Mul(a, b) }
+
+// div 执行高精度有理数除法运算。
 func div(a, b *big.Rat) *big.Rat { return new(big.Rat).Quo(a, b) }
 
 // Rational arithmetic keeps decimal inputs exact until formatting final outputs.
+// calculate 执行单品基础利润测算。
 func calculate(in map[string]any) (map[string]any, error) { return calculateWithFreight(in, nil) }
+
+// calculateWithFreight 测算附带头程运费。
 func calculateWithFreight(in map[string]any, freightOverride *big.Rat) (map[string]any, error) {
 	return calculateWithReferral(in, freightOverride, nil)
 }
+
+// calculateWithReferral 测算附带平台佣金。
 func calculateWithReferral(in map[string]any, freightOverride, commissionOverride *big.Rat) (map[string]any, error) {
 	parsed := parseProfitInputs(in)
 	out, err := calculateCoreTyped(parsed, freightOverride, commissionOverride)
@@ -30,6 +42,7 @@ func calculateWithReferral(in map[string]any, freightOverride, commissionOverrid
 	return out.ToMap(), nil
 }
 
+// calculateCoreTyped 测算核心强类型。
 func calculateCoreTyped(in *ProfitInputs, freightOverride, commissionOverride *big.Rat) (*ProfitOutput, error) {
 	if err := in.validateExtras(); err != nil {
 		return nil, err

@@ -7,14 +7,15 @@ import (
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/application/research"
+	"seller-ops/backend/internal/model"
 )
 
 type gormImportRepo struct {
 	db *gorm.DB
 }
 
+// toImportBatchRecord 转换为导入批次主记录。
 func toImportBatchRecord(m model.ResearchImportBatch) application.ImportBatchRecord {
 	return application.ImportBatchRecord{
 		ID:                   m.ID,
@@ -41,6 +42,7 @@ func toImportBatchRecord(m model.ResearchImportBatch) application.ImportBatchRec
 	}
 }
 
+// toImportRowRecord 转换为导入明细行主记录。
 func toImportRowRecord(m model.ResearchImportRow) application.ImportRowRecord {
 	return application.ImportRowRecord{
 		ID:             m.ID,
@@ -57,6 +59,7 @@ func toImportRowRecord(m model.ResearchImportRow) application.ImportRowRecord {
 	}
 }
 
+// CreateBatchWithRows 创建批次附带明细行。
 func (r *gormImportRepo) CreateBatchWithRows(ctx context.Context, batch *application.ImportBatchRecord, rows []application.ImportRowRecord) error {
 	mBatch := model.ResearchImportBatch{
 		WorkspaceID:          batch.WorkspaceID,
@@ -106,6 +109,7 @@ func (r *gormImportRepo) CreateBatchWithRows(ctx context.Context, batch *applica
 	return nil
 }
 
+// GetBatch 获取批次。
 func (r *gormImportRepo) GetBatch(ctx context.Context, wsID uint64, marketplace string, batchID uint64) (*application.ImportBatchRecord, error) {
 	var m model.ResearchImportBatch
 	if err := r.db.WithContext(ctx).
@@ -117,6 +121,7 @@ func (r *gormImportRepo) GetBatch(ctx context.Context, wsID uint64, marketplace 
 	return &rec, nil
 }
 
+// GetBatchForUpdate 获取批次用于更新。
 func (r *gormImportRepo) GetBatchForUpdate(ctx context.Context, wsID uint64, marketplace string, batchID uint64) (*application.ImportBatchRecord, error) {
 	var m model.ResearchImportBatch
 	if err := r.db.WithContext(ctx).
@@ -129,6 +134,7 @@ func (r *gormImportRepo) GetBatchForUpdate(ctx context.Context, wsID uint64, mar
 	return &rec, nil
 }
 
+// ListRows 查询列表：明细行。
 func (r *gormImportRepo) ListRows(ctx context.Context, wsID uint64, marketplace string, batchID uint64, page, pageSize int) ([]application.ImportRowRecord, error) {
 	if page < 1 {
 		page = 1
@@ -155,6 +161,7 @@ func (r *gormImportRepo) ListRows(ctx context.Context, wsID uint64, marketplace 
 	return out, nil
 }
 
+// ListAllRows 查询列表：全部明细行。
 func (r *gormImportRepo) ListAllRows(ctx context.Context, wsID uint64, marketplace string, batchID uint64) ([]application.ImportRowRecord, error) {
 	var rows []model.ResearchImportRow
 	if err := r.db.WithContext(ctx).
@@ -170,6 +177,7 @@ func (r *gormImportRepo) ListAllRows(ctx context.Context, wsID uint64, marketpla
 	return out, nil
 }
 
+// UpdateRowsAndBatchCounts 更新明细行与批次counts。
 func (r *gormImportRepo) UpdateRowsAndBatchCounts(ctx context.Context, batch *application.ImportBatchRecord, updatedRows []application.ImportRowRecord) error {
 	for _, row := range updatedRows {
 		if err := r.db.WithContext(ctx).
@@ -193,6 +201,7 @@ func (r *gormImportRepo) UpdateRowsAndBatchCounts(ctx context.Context, batch *ap
 		}).Error)
 }
 
+// MarkBatchCommitted 标记批次已提交。
 func (r *gormImportRepo) MarkBatchCommitted(ctx context.Context, wsID uint64, marketplace string, batchID uint64, confirmedBy string, committedAt time.Time, summaryJSON []byte) error {
 	return translateErr(r.db.WithContext(ctx).
 		Model(&model.ResearchImportBatch{}).

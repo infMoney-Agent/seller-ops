@@ -260,16 +260,16 @@ type CompetitorDetailDTO struct {
 }
 
 type ResearchDetailDTO struct {
-	Record      domain.ResearchAggregate
-	Product     ProductFact
-	Upstream    UpstreamSummary
-	Stats12m    domain.WindowStats
-	Stats24m    domain.WindowStats
-	EndMonth    string
-	Points      []domain.MonthlyPointView
-	Keywords    []KeywordLinkDetailDTO
-	Competitors []CompetitorDetailDTO
-	Comparison  domain.PriceComparison
+	Record         domain.ResearchAggregate
+	Product        ProductFact
+	Upstream       UpstreamSummary
+	Stats12m       domain.WindowStats
+	Stats24m       domain.WindowStats
+	EndMonth       string
+	Points         []domain.MonthlyPointView
+	Keywords       []KeywordLinkDetailDTO
+	Competitors    []CompetitorDetailDTO
+	Comparison     domain.PriceComparison
 	RecentLogs     []AuditLogEntry
 	Warnings       []string
 	CostPlans      []CostPlanDTO

@@ -27,6 +27,7 @@ func (s *service) ping(ctx context.Context) error {
 	return sqlDB.PingContext(ctx)
 }
 
+// validResourceID 校验有效性：资源ID。
 func (s *service) validResourceID(id string) error {
 	n, err := strconv.ParseUint(strings.TrimSpace(id), 10, 64)
 	if err != nil || n == 0 {
@@ -35,6 +36,7 @@ func (s *service) validResourceID(id string) error {
 	return nil
 }
 
+// parseUintID 解析正整数资源 ID。
 func parseUintID(id string) (uint64, error) {
 	n, err := strconv.ParseUint(strings.TrimSpace(id), 10, 64)
 	if err != nil || n == 0 {
@@ -59,6 +61,7 @@ func (s *service) resolveWorkspaceID(ctx context.Context, a identity) (uint64, e
 	return 0, notFound("工作空间不存在")
 }
 
+// mapLegacyToGORMManual 映射legacy转换为GORMmanual。
 func mapLegacyToGORMManual(status string) string {
 	switch strings.ToLower(strings.TrimSpace(status)) {
 	case "kept", "approved":
@@ -74,6 +77,7 @@ func mapLegacyToGORMManual(status string) string {
 	}
 }
 
+// mapGORMToLegacyManual 映射GORM转换为legacymanual。
 func mapGORMToLegacyManual(status string) string {
 	switch status {
 	case "approved":
@@ -87,6 +91,7 @@ func mapGORMToLegacyManual(status string) string {
 	}
 }
 
+// mapLegacyToGORMMachine 映射legacy转换为GORMmachine。
 func mapLegacyToGORMMachine(decision string) string {
 	switch strings.ToLower(strings.TrimSpace(decision)) {
 	case "passed":
@@ -102,6 +107,7 @@ func mapLegacyToGORMMachine(decision string) string {
 	}
 }
 
+// mapGORMToLegacyMachine 映射GORM转换为legacymachine。
 func mapGORMToLegacyMachine(result string) string {
 	switch result {
 	case "passed":
@@ -115,6 +121,7 @@ func mapGORMToLegacyMachine(result string) string {
 	}
 }
 
+// gormItemToObject 在基础设施层处理条目转换为对象。
 func gormItemToObject(d gormrepo.ScreeningItemWithDetails) Object {
 	it := d.Item
 	var reasons any = []any{}
@@ -240,6 +247,7 @@ func gormItemToObject(d gormrepo.ScreeningItemWithDetails) Object {
 	return out
 }
 
+// gormMonthlyToObject 在基础设施层处理月度时序转换为对象。
 func gormMonthlyToObject(m model.ScreeningItemMonthlyMetric) Object {
 	return Object{
 		"id":                  strconv.FormatUint(m.ID, 10),
@@ -259,6 +267,7 @@ func gormMonthlyToObject(m model.ScreeningItemMonthlyMetric) Object {
 	}
 }
 
+// gormProfitToObject 在基础设施层处理利润转换为对象。
 func gormProfitToObject(c model.ProfitCalculation) Object {
 	out := Object{
 		"id":                strconv.FormatUint(c.ID, 10),
@@ -299,6 +308,7 @@ func gormProfitToObject(c model.ProfitCalculation) Object {
 	return out
 }
 
+// buildGORMScreeningFilter 构建GORM初筛筛选条件。
 func buildGORMScreeningFilter(params url.Values) gormrepo.ScreeningFilter {
 	page, pageSize := queryPage(params)
 	f := gormrepo.ScreeningFilter{
@@ -375,8 +385,10 @@ func buildGORMScreeningFilter(params url.Values) gormrepo.ScreeningFilter {
 	return f
 }
 
+// NormalizeQueryMonth 归一化查询参数月份。
 func NormalizeQueryMonth(raw string) string { return normalizeQueryMonth(raw) }
 
+// normalizeQueryMonth 归一化查询参数月份。
 func normalizeQueryMonth(raw string) string {
 	s := strings.TrimSpace(raw)
 	if len(s) >= 7 {
@@ -385,6 +397,7 @@ func normalizeQueryMonth(raw string) string {
 	return s
 }
 
+// itemFamilyKey 在基础设施层处理条目父子体家族键。
 func itemFamilyKey(id uint64, parentASIN string) string {
 	if p := strings.TrimSpace(parentASIN); p != "" {
 		return "parent:" + p
@@ -392,6 +405,7 @@ func itemFamilyKey(id uint64, parentASIN string) string {
 	return "product:" + strconv.FormatUint(id, 10)
 }
 
+// stripLegacySnapshotFromSpecs 在基础设施层处理striplegacy快照从specs。
 func stripLegacySnapshotFromSpecs(obj Object) {
 	specs, ok := obj["specs"].(map[string]any)
 	if !ok {
@@ -420,6 +434,7 @@ func stripLegacySnapshotFromSpecs(obj Object) {
 	obj["specs"] = slimSpecs
 }
 
+// slimListProductObject 在基础设施层处理slim列表商品对象。
 func slimListProductObject(obj Object) Object {
 	delete(obj, "monthly_metrics")
 	delete(obj, "profit_source")
@@ -428,6 +443,7 @@ func slimListProductObject(obj Object) Object {
 	return obj
 }
 
+// gormProductsUsecase 在基础设施层处理商品列表用例。
 func (s *service) gormProductsUsecase(ctx context.Context, a identity, params url.Values) (any, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -585,6 +601,7 @@ func (s *service) gormProductsUsecase(ctx context.Context, a identity, params ur
 	}, nil
 }
 
+// isBetterFamilyRep 判断是否better父子体家族rep。
 func isBetterFamilyRep(cand, cur model.ScreeningItem) bool {
 	if cand.LatestSales != cur.LatestSales {
 		return cand.LatestSales > cur.LatestSales
@@ -595,6 +612,7 @@ func isBetterFamilyRep(cand, cur model.ScreeningItem) bool {
 	return cand.ID < cur.ID
 }
 
+// compareScreeningRep 在基础设施层处理compare初筛rep。
 func compareScreeningRep(a, b model.ScreeningItem, sortBy string, desc bool) bool {
 	var less bool
 	switch sortBy {
@@ -649,6 +667,7 @@ func compareScreeningRep(a, b model.ScreeningItem, sortBy string, desc bool) boo
 	return less
 }
 
+// derefFloat 在基础设施层处理deref浮点数。
 func derefFloat(p *float64) float64 {
 	if p == nil {
 		return -1e18
@@ -656,6 +675,7 @@ func derefFloat(p *float64) float64 {
 	return *p
 }
 
+// gormSummaryUsecase 通过 GORM 汇总统计用例。
 func (s *service) gormSummaryUsecase(ctx context.Context, a identity, params url.Values) (any, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -718,6 +738,7 @@ func (s *service) gormSummaryUsecase(ctx context.Context, a identity, params url
 	}, nil
 }
 
+// gormGetProductUsecase 通过 GORM 获取商品用例。
 func (s *service) gormGetProductUsecase(ctx context.Context, a identity, id string) (any, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -751,6 +772,7 @@ func (s *service) gormGetProductUsecase(ctx context.Context, a identity, id stri
 	}), nil
 }
 
+// gormGetProductFamilyUsecase 通过 GORM 获取商品父子体家族用例。
 func (s *service) gormGetProductFamilyUsecase(ctx context.Context, a identity, id string, params url.Values) (any, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -799,6 +821,7 @@ func (s *service) gormGetProductFamilyUsecase(ctx context.Context, a identity, i
 	}, nil
 }
 
+// gormGetProductMonthlyUsecase 通过 GORM 获取商品月度时序用例。
 func (s *service) gormGetProductMonthlyUsecase(ctx context.Context, a identity, id string, params url.Values) (any, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -884,6 +907,7 @@ func (s *service) gormGetProductMonthlyUsecase(ctx context.Context, a identity, 
 	return Object{"items": selected[start:end], "total": total, "page": p, "page_size": n}, nil
 }
 
+// gormListProductHistoryUsecase 通过 GORM 查询列表：商品历史记录用例。
 func (s *service) gormListProductHistoryUsecase(ctx context.Context, a identity, id string, params url.Values) (any, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -916,6 +940,7 @@ func (s *service) gormListProductHistoryUsecase(ctx context.Context, a identity,
 	return Object{"items": items, "total": total, "page": p, "page_size": n}, nil
 }
 
+// gormListMonthsUsecase 通过 GORM 查询列表：月份列表用例。
 func (s *service) gormListMonthsUsecase(ctx context.Context, a identity) (any, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -945,6 +970,7 @@ func (s *service) gormListMonthsUsecase(ctx context.Context, a identity) (any, e
 	return Object{"items": items}, nil
 }
 
+// gormReviewProduct 通过 GORM 人工复核商品。
 func (s *service) gormReviewProduct(ctx context.Context, a identity, id string, cmd ReviewProductCommand) (Object, error) {
 	if err := cmd.Validate(); err != nil {
 		return nil, err
@@ -982,6 +1008,7 @@ func (s *service) gormReviewProduct(ctx context.Context, a identity, id string, 
 	return val.(Object), nil
 }
 
+// gormUpdateProductCategory 通过 GORM 更新商品类目。
 func (s *service) gormUpdateProductCategory(ctx context.Context, a identity, id string, cmd UpdateCategoryCommand) (Object, error) {
 	if err := cmd.Validate(); err != nil {
 		return nil, err
@@ -1022,6 +1049,7 @@ func (s *service) gormUpdateProductCategory(ctx context.Context, a identity, id 
 	return val.(Object), nil
 }
 
+// gormSaveProfit 通过 GORM 保存利润。
 func (s *service) gormSaveProfit(ctx context.Context, a identity, id string, cmd SaveProfitScenarioCommand) (*SavedProfitScenario, error) {
 	if !cmd.HasInputs {
 		return nil, invalid("测算输入无效")
@@ -1112,6 +1140,7 @@ func (s *service) gormSaveProfit(ctx context.Context, a identity, id string, cmd
 	}, nil
 }
 
+// gormListImports 通过 GORM 查询列表：导入批次。
 func (s *service) gormListImports(ctx context.Context, a identity, p, n int) (*ImportList, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -1129,6 +1158,7 @@ func (s *service) gormListImports(ctx context.Context, a identity, p, n int) (*I
 	return &ImportList{Items: items, Page: p, PageSize: n, Total: total}, nil
 }
 
+// gormGetImport 通过 GORM 获取导入。
 func (s *service) gormGetImport(ctx context.Context, a identity, id string) (Object, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -1147,6 +1177,7 @@ func (s *service) gormGetImport(ctx context.Context, a identity, id string) (Obj
 	return obj, nil
 }
 
+// gormImportRows 通过 GORM 导入明细行。
 func (s *service) gormImportRows(ctx context.Context, a identity, id string, p, n int) (any, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -1198,6 +1229,7 @@ func (s *service) gormImportRows(ctx context.Context, a identity, id string, p, 
 	return Object{"items": items, "total": total, "page": p, "page_size": n}, nil
 }
 
+// gormImportTaskToListRecord 通过 GORM 导入任务转换为列表主记录。
 func gormImportTaskToListRecord(t model.ImportTask) ImportListRecord {
 	state := t.Status
 	switch t.Status {
@@ -1231,6 +1263,7 @@ func gormImportTaskToListRecord(t model.ImportTask) ImportListRecord {
 	}
 }
 
+// gormImportTaskToObject 通过 GORM 导入任务转换为对象。
 func gormImportTaskToObject(t model.ImportTask) Object {
 	rec := gormImportTaskToListRecord(t)
 	obj := rec.Legacy()
@@ -1239,6 +1272,7 @@ func gormImportTaskToObject(t model.ImportTask) Object {
 	return obj
 }
 
+// parseFloatAny 解析浮点数any。
 func parseFloatAny(v any) float64 {
 	if v == nil {
 		return 0
@@ -1259,6 +1293,7 @@ func parseFloatAny(v any) float64 {
 	}
 }
 
+// gormListConfigsUsecase 通过 GORM 查询列表：配置列表用例。
 func (s *service) gormListConfigsUsecase(ctx context.Context, a identity, kind string) (any, error) {
 	if _, err := s.resolveWorkspaceID(ctx, a); err != nil {
 		return nil, err
@@ -1284,6 +1319,7 @@ func (s *service) gormListConfigsUsecase(ctx context.Context, a identity, kind s
 	return Object{"items": []Object{}}, nil
 }
 
+// gormTrademarkOptionsUsecase 在基础设施层处理商标分类选项列表用例。
 func (s *service) gormTrademarkOptionsUsecase(ctx context.Context, a identity, params url.Values) (any, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -1297,7 +1333,7 @@ func (s *service) gormTrademarkOptionsUsecase(ctx context.Context, a identity, p
 	var agg []trademarkCountRow
 	if err := s.gormStore.DB().WithContext(ctx).
 		Model(&model.ScreeningItem{}).
-		Select(gormrepo.TrademarkLabelExpr + " AS label, COUNT(*) AS count").
+		Select(gormrepo.TrademarkLabelExpr+" AS label, COUNT(*) AS count").
 		Scopes(
 			gormrepo.WithWorkspace(wsID),
 			gormrepo.WithKeyword(f.Keyword),
@@ -1320,6 +1356,7 @@ func (s *service) gormTrademarkOptionsUsecase(ctx context.Context, a identity, p
 	return Object{"items": trademarkFacets(rows)}, nil
 }
 
+// splitCategoryPath 拆分类目路径。
 func splitCategoryPath(raw string) []string {
 	replacer := strings.NewReplacer(">", ":", "›", ":")
 	raw = replacer.Replace(raw)
@@ -1336,6 +1373,7 @@ func splitCategoryPath(raw string) []string {
 	return out
 }
 
+// gormListReviewBatchesUsecase 通过 GORM 查询列表：复核/评论批次列表用例。
 func (s *service) gormListReviewBatchesUsecase(ctx context.Context, a identity, params url.Values) (any, error) {
 	if _, err := s.resolveWorkspaceID(ctx, a); err != nil {
 		return nil, err
@@ -1344,6 +1382,7 @@ func (s *service) gormListReviewBatchesUsecase(ctx context.Context, a identity, 
 	return Object{"items": []Object{}, "total": int64(0), "page": p, "page_size": n}, nil
 }
 
+// gormListParentMonthlyUsecase 通过 GORM 查询列表：父体月度时序用例。
 func (s *service) gormListParentMonthlyUsecase(ctx context.Context, a identity, params url.Values) (any, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -1380,6 +1419,7 @@ func (s *service) gormListParentMonthlyUsecase(ctx context.Context, a identity, 
 	return Object{"items": items, "total": total, "page": p, "page_size": n}, nil
 }
 
+// gormListProductObservationsUsecase 通过 GORM 查询列表：商品观测记录用例。
 func (s *service) gormListProductObservationsUsecase(ctx context.Context, a identity, id string, params url.Values) (any, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -1436,6 +1476,7 @@ func (s *service) gormListProductObservationsUsecase(ctx context.Context, a iden
 	return Object{"items": items, "total": total, "page": p, "page_size": n}, nil
 }
 
+// gormListProductReferencesUsecase 通过 GORM 查询列表：商品参考期数据用例。
 func (s *service) gormListProductReferencesUsecase(ctx context.Context, a identity, id string) (any, error) {
 	if _, err := s.resolveWorkspaceID(ctx, a); err != nil {
 		return nil, err
@@ -1448,6 +1489,7 @@ var _ = sort.Strings
 
 // Archived PostgreSQL decimals are JSON numbers. The monthly RPC contract uses
 // decimal strings; leave integer counts, nulls, and existing string values intact.
+// gormArchivedMonthlyToObject 在基础设施层处理archived月度时序转换为对象。
 func gormArchivedMonthlyToObject(row Object, productID string) Object {
 	out := Object{}
 	for key, value := range row {

@@ -17,6 +17,7 @@ const ImportsRPCPrefix = "/sellerops.screening.v1.ScreeningImportService/"
 
 var importStates = map[string]screeningv1.ImportState{"uploaded": screeningv1.ImportState_IMPORT_STATE_UPLOADED, "parsing": screeningv1.ImportState_IMPORT_STATE_PARSING, "preview": screeningv1.ImportState_IMPORT_STATE_PREVIEW, "importing": screeningv1.ImportState_IMPORT_STATE_IMPORTING, "completed": screeningv1.ImportState_IMPORT_STATE_COMPLETED, "partial": screeningv1.ImportState_IMPORT_STATE_PARTIAL, "failed": screeningv1.ImportState_IMPORT_STATE_FAILED}
 
+// rpcError 处理接口请求：RPC错误。
 func rpcError(err error) *connect.Error {
 	code, message, reason := connect.CodeInternal, "初筛服务处理失败", "INTERNAL"
 	var d domainError
@@ -52,6 +53,8 @@ func rpcError(err error) *connect.Error {
 	}
 	return out
 }
+
+// importTimestamp 导入时间戳。
 func importTimestamp(raw string) (*timestamppb.Timestamp, error) {
 	if raw == "" {
 		return nil, nil
@@ -63,6 +66,8 @@ func importTimestamp(raw string) (*timestamppb.Timestamp, error) {
 	ts := timestamppb.New(v)
 	return ts, ts.CheckValid()
 }
+
+// rpcImport 处理接口请求：RPC导入。
 func rpcImport(row ImportListRecord) (*screeningv1.ImportRecord, error) {
 	state, ok := importStates[row.State]
 	if !ok {
@@ -102,6 +107,8 @@ func rpcImport(row ImportListRecord) (*screeningv1.ImportRecord, error) {
 	}
 	return &screeningv1.ImportRecord{Id: row.ID, FileName: row.FileName, State: state, Marketplace: row.Marketplace, SourcePeriod: row.SourcePeriod, ObservedOn: row.ObservedOn, SourceType: row.SourceType, PeriodType: row.PeriodType, PeriodStart: row.PeriodStart, PeriodEnd: row.PeriodEnd, DefaultSalesScope: row.DefaultSalesScope, Counts: c, Mapping: m, CreatedAt: created, CommittedAt: committed, LegacyFields: x}, nil
 }
+
+// ListImports 查询列表：导入批次。
 func (s *service) ListImports(ctx context.Context, req *connect.Request[screeningv1.ListImportsRequest]) (*connect.Response[screeningv1.ListImportsResponse], error) {
 	a, ok := ctx.Value(identityKey{}).(identity)
 	if !ok {
@@ -124,10 +131,14 @@ func (s *service) ListImports(ctx context.Context, req *connect.Request[screenin
 	response.Header().Set("Cache-Control", "no-store")
 	return response, nil
 }
+
+// registerImportsRPC 注册导入批次RPC。
 func (s *service) registerImportsRPC(mux *http.ServeMux) {
 	path, handler := screeningv1connect.NewScreeningImportServiceHandler(s, connect.WithReadMaxBytes(512*1024))
 	mux.Handle(path, s.authenticatedRPC(handler))
 }
+
+// authenticatedRPC 为 Connect RPC 请求提供内部 HMAC 签名鉴权中间件。
 func (s *service) authenticatedRPC(handler http.Handler) http.Handler {
 	writer := connect.NewErrorWriter()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -142,6 +153,7 @@ func (s *service) authenticatedRPC(handler http.Handler) http.Handler {
 	})
 }
 
+// rpcActor 从 RPC 上下文中提取已鉴权操作人身份。
 func rpcActor(ctx context.Context) (identity, error) {
 	a, ok := ctx.Value(identityKey{}).(identity)
 	if !ok {
@@ -149,6 +161,8 @@ func rpcActor(ctx context.Context) (identity, error) {
 	}
 	return a, nil
 }
+
+// rpcStruct 处理接口请求：RPC结构体。
 func rpcStruct(row Object) (*structpb.Struct, error) {
 	m, err := importStructMap(row)
 	if err != nil {
@@ -156,6 +170,8 @@ func rpcStruct(row Object) (*structpb.Struct, error) {
 	}
 	return structpb.NewStruct(m)
 }
+
+// GetImport 获取导入。
 func (s *service) GetImport(ctx context.Context, req *connect.Request[screeningv1.GetImportRequest]) (*connect.Response[screeningv1.GetImportResponse], error) {
 	a, err := rpcActor(ctx)
 	if err != nil {
@@ -174,6 +190,7 @@ func (s *service) GetImport(ctx context.Context, req *connect.Request[screeningv
 
 var importRowStates = map[string]screeningv1.ImportRowState{"valid": screeningv1.ImportRowState_IMPORT_ROW_STATE_VALID, "invalid": screeningv1.ImportRowState_IMPORT_ROW_STATE_INVALID, "committed": screeningv1.ImportRowState_IMPORT_ROW_STATE_COMMITTED}
 
+// rpcImportRow 处理接口请求：RPC导入明细行。
 func rpcImportRow(row Object) (*screeningv1.ImportPreviewRow, error) {
 	state, ok := importRowStates[str(row["state"])]
 	if !ok {
@@ -196,6 +213,8 @@ func rpcImportRow(row Object) (*screeningv1.ImportPreviewRow, error) {
 	}
 	return &screeningv1.ImportPreviewRow{Id: str(row["id"]), ImportId: str(row["import_id"]), MemberPath: str(row["member_path"]), SheetName: str(row["sheet_name"]), RowNo: int32(integer(row["row_no"])), ProductId: optionalImportString(row["product_id"]), State: state, RawData: raw, LegacyFields: legacy}, nil
 }
+
+// ListImportRows 查询列表：导入明细行。
 func (s *service) ListImportRows(ctx context.Context, req *connect.Request[screeningv1.ListImportRowsRequest]) (*connect.Response[screeningv1.ListImportRowsResponse], error) {
 	a, err := rpcActor(ctx)
 	if err != nil {
@@ -219,6 +238,7 @@ func (s *service) ListImportRows(ctx context.Context, req *connect.Request[scree
 
 var jobStates = map[string]screeningv1.JobState{"queued": screeningv1.JobState_JOB_STATE_QUEUED, "running": screeningv1.JobState_JOB_STATE_RUNNING, "succeeded": screeningv1.JobState_JOB_STATE_SUCCEEDED, "partial": screeningv1.JobState_JOB_STATE_PARTIAL, "failed": screeningv1.JobState_JOB_STATE_FAILED, "preview": screeningv1.JobState_JOB_STATE_PREVIEW, "applied": screeningv1.JobState_JOB_STATE_APPLIED, "undone": screeningv1.JobState_JOB_STATE_UNDONE}
 
+// GetJob 获取后台任务。
 func (s *service) GetJob(ctx context.Context, req *connect.Request[screeningv1.GetJobRequest]) (*connect.Response[screeningv1.GetJobResponse], error) {
 	a, err := rpcActor(ctx)
 	if err != nil {

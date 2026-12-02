@@ -7,11 +7,12 @@ import (
 
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
-	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/application/research"
 	"seller-ops/backend/internal/domain/research"
+	"seller-ops/backend/internal/model"
 )
 
+// costPlanRowToDTO 在基础设施层处理成本方案明细行转换为dto。
 func costPlanRowToDTO(row model.ResearchCostPlan) (application.CostPlanDTO, error) {
 	var in domain.CostPlanInput
 	if len(row.InputJSON) > 0 {
@@ -36,6 +37,7 @@ func costPlanRowToDTO(row model.ResearchCostPlan) (application.CostPlanDTO, erro
 	}, nil
 }
 
+// ListCostPlans 查询列表：成本方案列表。
 func (r *gormResearchRepo) ListCostPlans(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]application.CostPlanDTO, error) {
 	var rows []model.ResearchCostPlan
 	if err := r.db.WithContext(ctx).
@@ -55,6 +57,7 @@ func (r *gormResearchRepo) ListCostPlans(ctx context.Context, wsID uint64, marke
 	return out, nil
 }
 
+// ListActiveCostPlanSummaries 查询列表：当前启用成本方案summaries。
 func (r *gormResearchRepo) ListActiveCostPlanSummaries(ctx context.Context, wsID uint64, marketplace string, researchIDs []uint64) (map[uint64]application.CostPlanSummaryDTO, error) {
 	out := make(map[uint64]application.CostPlanSummaryDTO, len(researchIDs))
 	for _, chunk := range chunkUint64s(researchIDs, batchChunkSize) {
@@ -85,6 +88,7 @@ func (r *gormResearchRepo) ListActiveCostPlanSummaries(ctx context.Context, wsID
 	return out, nil
 }
 
+// GetCostPlan 获取成本方案。
 func (r *gormResearchRepo) GetCostPlan(ctx context.Context, wsID uint64, marketplace string, researchID uint64, planID uint64) (*application.CostPlanDTO, error) {
 	var row model.ResearchCostPlan
 	err := r.db.WithContext(ctx).
@@ -103,6 +107,7 @@ func (r *gormResearchRepo) GetCostPlan(ctx context.Context, wsID uint64, marketp
 	return &dto, nil
 }
 
+// SaveCostPlan 保存成本方案。
 func (r *gormResearchRepo) SaveCostPlan(ctx context.Context, wsID uint64, marketplace string, researchID uint64, plan *application.CostPlanDTO) error {
 	inBytes, err := json.Marshal(plan.Input)
 	if err != nil {
@@ -159,6 +164,7 @@ func (r *gormResearchRepo) SaveCostPlan(ctx context.Context, wsID uint64, market
 	return nil
 }
 
+// ClearActiveCostPlans 清理当前启用成本方案列表。
 func (r *gormResearchRepo) ClearActiveCostPlans(ctx context.Context, wsID uint64, marketplace string, researchID uint64, exceptID uint64) error {
 	q := r.db.WithContext(ctx).Model(&model.ResearchCostPlan{}).
 		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND is_active = ?", wsID, marketplace, researchID, true)
@@ -168,6 +174,7 @@ func (r *gormResearchRepo) ClearActiveCostPlans(ctx context.Context, wsID uint64
 	return translateErr(q.Update("is_active", false).Error)
 }
 
+// DeleteCostPlan 删除成本方案。
 func (r *gormResearchRepo) DeleteCostPlan(ctx context.Context, wsID uint64, marketplace string, researchID uint64, planID uint64) (bool, error) {
 	res := r.db.WithContext(ctx).
 		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND id = ?", wsID, marketplace, researchID, planID).

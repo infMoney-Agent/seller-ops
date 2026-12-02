@@ -12,12 +12,14 @@ import (
 
 const storageRateVersion = "us-nondangerous-base-0.78-2.40-0.56-1.40"
 
+// profitDefaults 执行领域计算与规则：利润默认配置。
 func profitDefaults(in Object) {
 	parsed := parseProfitInputs(in)
 	parsed.applyDefaults()
 	parsed.applyTouchedToMap(in)
 }
 
+// applyDefaults 应用默认配置。
 func (in *ProfitInputs) applyDefaults() {
 	if stringValue(in.VolumetricDivisorCM3PerKg) == "" {
 		in.VolumetricDivisorCM3PerKg = stringPtr("5000")
@@ -46,6 +48,7 @@ func (in *ProfitInputs) applyDefaults() {
 	}
 }
 
+// validateStorageConfig 校验月度仓租配置。
 func validateStorageConfig(mode, month, rawDays string) error {
 	if mode != "" && mode != "auto" && mode != "manual" {
 		return fmt.Errorf("仓租模式无效")
@@ -66,6 +69,7 @@ func validateStorageConfig(mode, month, rawDays string) error {
 
 // Mirrors the product library's ordinary US base-storage estimate. This is
 // separate from aged inventory, utilization and dangerous-goods surcharges.
+// resolveProductStorage 解析商品月度仓租。
 func resolveProductStorage(in, p Object) Object {
 	parsed := parseProfitInputs(in)
 	res := resolveStorageFromFacts(parsed, extractProductProfitFacts(p))
@@ -89,6 +93,7 @@ func resolveProductStorage(in, p Object) Object {
 	return out
 }
 
+// resolveStorageFromFacts 解析月度仓租从事实数据。
 func resolveStorageFromFacts(in *ProfitInputs, facts ProductProfitFacts) StorageResolution {
 	res := StorageResolution{Source: "manual"}
 	if stringValue(in.StorageMode) != "auto" {

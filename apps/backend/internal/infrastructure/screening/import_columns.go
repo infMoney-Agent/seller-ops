@@ -26,6 +26,7 @@ var importedColumns = func() []importedColumn {
 	return fields
 }()
 
+// containsColumn 在基础设施层处理contains列。
 func containsColumn(columns []string, key string) bool {
 	for _, column := range columns {
 		if key == column {
@@ -37,6 +38,7 @@ func containsColumn(columns []string, key string) bool {
 
 var measurementNumber = regexp.MustCompile(`[0-9]+(?:\.[0-9]+)?`)
 
+// measurement 在基础设施层处理measurement。
 func measurement(text string, weight bool) []string {
 	text = strings.ToLower(strings.TrimSpace(text))
 	numbers := measurementNumber.FindAllString(text, -1)
@@ -80,6 +82,8 @@ func measurement(text string, weight bool) []string {
 	}
 	return numbers
 }
+
+// sourceDecimal 在基础设施层处理来源数据小数。
 func sourceDecimal(value any, percent bool) any {
 	text := strings.TrimSpace(str(value))
 	text = strings.ReplaceAll(strings.ReplaceAll(text, ",", ""), "$", "")
@@ -100,6 +104,8 @@ func sourceDecimal(value any, percent bool) any {
 	}
 	return valueRat.FloatString(6)
 }
+
+// normalizeImportedColumns 归一化imported列映射。
 func normalizeImportedColumns(n Object) {
 	for _, field := range importedColumns {
 		if strings.HasPrefix(field.Type, "numeric") {

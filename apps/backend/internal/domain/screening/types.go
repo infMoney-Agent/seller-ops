@@ -40,6 +40,7 @@ type normalizationConfig struct {
 
 var normalConfig normalizationConfig
 
+// init 初始化包级静态配置与默认规则。
 func init() {
 	if e := json.Unmarshal(data.Normalization, &normalConfig); e != nil {
 		panic(e)
@@ -62,6 +63,7 @@ var (
 	parameterColumns = ParameterColumns
 )
 
+// containsColumn 执行领域计算与规则：contains列。
 func containsColumn(columns []string, key string) bool {
 	for _, column := range columns {
 		if key == column {
@@ -71,6 +73,7 @@ func containsColumn(columns []string, key string) bool {
 	return false
 }
 
+// ratCompare 执行领域计算与规则：高精度有理数compare。
 func ratCompare(a, b string) int {
 	x, okX := new(big.Rat).SetString(strings.TrimSpace(a))
 	y, okY := new(big.Rat).SetString(strings.TrimSpace(b))
@@ -80,6 +83,7 @@ func ratCompare(a, b string) int {
 	return x.Cmp(y)
 }
 
+// UUID 生成随机 UUID 字符串。
 func UUID() string {
 	var b [16]byte
 	if _, e := rand.Read(b[:]); e != nil {
@@ -90,6 +94,7 @@ func UUID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
+// Str 将任意值安全转换为字符串。
 func Str(v any) string {
 	if v == nil {
 		return ""
@@ -97,29 +102,37 @@ func Str(v any) string {
 	return fmt.Sprint(v)
 }
 
+// str 将任意值安全转换为字符串。
 func str(v any) string { return Str(v) }
 
+// Integer 将任意值安全转换为 int64 整数。
 func Integer(v any) int64 {
 	n, _ := strconv.ParseInt(Str(v), 10, 64)
 	return n
 }
 
+// integer 将任意值安全转换为 int64 整数。
 func integer(v any) int64 { return Integer(v) }
 
+// Encoded 将对象序列化为紧凑 JSON 字节。
 func Encoded(v any) []byte {
 	b, _ := json.Marshal(v)
 	return b
 }
 
+// encoded 将对象序列化为紧凑 JSON 字节。
 func encoded(v any) []byte { return Encoded(v) }
 
+// SHA256Hex 计算字节内容的 SHA-256 十六进制摘要。
 func SHA256Hex(raw []byte) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
 
+// DecodeObject 将 JSON 字节反序列化为通用对象映射。
 func DecodeObject(raw []byte) Object { return decodeObject(raw) }
 
+// NullableString 执行领域计算与规则：nullable字符串。
 func NullableString(s string) any {
 	if strings.TrimSpace(s) == "" {
 		return nil
@@ -127,10 +140,13 @@ func NullableString(s string) any {
 	return strings.TrimSpace(s)
 }
 
+// nullableString 将空字符串转换为 nil，否则返回原字符串。
 func nullableString(s string) any { return NullableString(s) }
 
+// StringValue 安全解引用字符串指针。
 func StringValue(s *string) string { return stringValue(s) }
 
+// OptionalImportString 提取可选导入字符串。
 func OptionalImportString(raw any) *string {
 	if raw == nil {
 		return nil
@@ -142,8 +158,10 @@ func OptionalImportString(raw any) *string {
 	return &v
 }
 
+// optionalImportString 提取可选导入字符串。
 func optionalImportString(raw any) *string { return OptionalImportString(raw) }
 
+// ParseNonnegativeInt 解析非负整数。
 func ParseNonnegativeInt(raw string) (int64, error) {
 	v := strings.TrimSpace(raw)
 	if v == "" {
@@ -156,8 +174,10 @@ func ParseNonnegativeInt(raw string) (int64, error) {
 	return n, nil
 }
 
+// parseNonnegativeInt 解析非负整数。
 func parseNonnegativeInt(raw string) (int64, error) { return ParseNonnegativeInt(raw) }
 
+// NormalizeImportPage 归一化导入分页。
 func NormalizeImportPage(page, pageSize int) (int, int) {
 	if page < 1 {
 		page = 1
@@ -171,6 +191,7 @@ func NormalizeImportPage(page, pageSize int) (int, int) {
 	return page, pageSize
 }
 
+// ValidateMutationBody 校验变更操作请求体。
 func ValidateMutationBody(body Object, numericIDs ...bool) error {
 	for _, key := range []string{"expected_data_revision", "expected_review_revision", "expected_monthly_revision"} {
 		if raw, present := body[key]; present {
@@ -202,6 +223,7 @@ func ValidateMutationBody(body Object, numericIDs ...bool) error {
 	return nil
 }
 
+// BuildIdempotencyHash 构建幂等哈希值。
 func BuildIdempotencyHash(method, canonicalPath, rawQuery string, body Object) string {
 	uri := "/api/v1/screening/" + strings.Trim(canonicalPath, "/")
 	rawQuery = strings.TrimPrefix(rawQuery, "?")
@@ -214,12 +236,14 @@ func BuildIdempotencyHash(method, canonicalPath, rawQuery string, body Object) s
 	return SHA256Hex(append([]byte(method+" "+uri+"\n"), Encoded(body)...))
 }
 
+// QueryPage 执行领域计算与规则：查询参数分页。
 func QueryPage(params QueryParams) (int, int) {
 	p, _ := strconv.Atoi(params.Get("page"))
 	n, _ := strconv.Atoi(params.Get("page_size"))
 	return NormalizeImportPage(p, n)
 }
 
+// CloneQuery 拷贝查询参数。
 func CloneQuery(params QueryParams) QueryParams {
 	return params.Clone()
 }

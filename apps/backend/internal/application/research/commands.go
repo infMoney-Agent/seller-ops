@@ -21,6 +21,7 @@ type Service struct {
 	tableParser ImportTableParser
 }
 
+// NewService 创建应用服务实例。
 func NewService(uow UnitOfWork, clock Clock) *Service {
 	if clock == nil {
 		clock = RealClock{}
@@ -28,10 +29,12 @@ func NewService(uow UnitOfWork, clock Clock) *Service {
 	return &Service{uow: uow, clock: clock}
 }
 
+// SetTableParser 注入外部表格解析器实现。
 func (s *Service) SetTableParser(parser ImportTableParser) {
 	s.tableParser = parser
 }
 
+// ParseImportTable 调用已注入的解析器解析上传表格文件。
 func (s *Service) ParseImportTable(fileName string, data []byte, mappingJSON string) (ParsedTable, error) {
 	if s.tableParser == nil {
 		return ParsedTable{}, domain.Internal("导入解析器未配置", nil)
@@ -39,6 +42,7 @@ func (s *Service) ParseImportTable(fileName string, data []byte, mappingJSON str
 	return s.tableParser(fileName, data, mappingJSON)
 }
 
+// requireWriteAccess 校验操作人具备当前工作区写入权限。
 func requireWriteAccess(actor Actor) error {
 	if actor.WorkspaceID == 0 || actor.UserID <= 0 {
 		return domain.Unauthenticated("无有效登录会话")
@@ -49,6 +53,7 @@ func requireWriteAccess(actor Actor) error {
 	return nil
 }
 
+// requireReadAccess 校验操作人具备当前工作区读取权限。
 func requireReadAccess(actor Actor) error {
 	if actor.WorkspaceID == 0 || actor.UserID <= 0 {
 		return domain.Unauthenticated("无有效登录会话")
@@ -56,12 +61,14 @@ func requireReadAccess(actor Actor) error {
 	return nil
 }
 
+// hashCanonicalRequest 计算规范化请求体的 SHA-256 哈希用于幂等校验。
 func hashCanonicalRequest(payload any) string {
 	raw, _ := json.Marshal(payload)
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
 
+// marshalJSON 将数据序列化为 JSON 字节。
 func marshalJSON(v any) []byte {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -260,6 +267,7 @@ func (s *Service) runRootMutation(
 	return &out, nil
 }
 
+// SetCompetitor 设置竞品。
 func (s *Service) SetCompetitor(ctx context.Context, actor Actor, in SetCompetitorInput) (*MutationResultDTO, error) {
 	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
 	if err != nil {
@@ -299,6 +307,7 @@ func (s *Service) SetCompetitor(ctx context.Context, actor Actor, in SetCompetit
 	})
 }
 
+// RemoveCompetitor 移除竞品。
 func (s *Service) RemoveCompetitor(ctx context.Context, actor Actor, in RemoveCompetitorInput) (*MutationResultDTO, error) {
 	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
 	if err != nil {
@@ -318,6 +327,7 @@ func (s *Service) RemoveCompetitor(ctx context.Context, actor Actor, in RemoveCo
 		})
 }
 
+// AttachKeyword 关联关键词。
 func (s *Service) AttachKeyword(ctx context.Context, actor Actor, in AttachKeywordInput) (*MutationResultDTO, error) {
 	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
 	if err != nil {
@@ -381,6 +391,7 @@ func (s *Service) AttachKeyword(ctx context.Context, actor Actor, in AttachKeywo
 	})
 }
 
+// RemoveKeyword 移除关键词。
 func (s *Service) RemoveKeyword(ctx context.Context, actor Actor, in RemoveKeywordInput) (*MutationResultDTO, error) {
 	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
 	if err != nil {
@@ -411,6 +422,7 @@ func (s *Service) RemoveKeyword(ctx context.Context, actor Actor, in RemoveKeywo
 		})
 }
 
+// SetKeywordVisibility 设置关键词显隐状态。
 func (s *Service) SetKeywordVisibility(ctx context.Context, actor Actor, in SetKeywordVisibilityInput) (*MutationResultDTO, error) {
 	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
 	if err != nil {
@@ -436,6 +448,7 @@ func (s *Service) SetKeywordVisibility(ctx context.Context, actor Actor, in SetK
 	})
 }
 
+// ReorderKeywords 重新排序关键词列表。
 func (s *Service) ReorderKeywords(ctx context.Context, actor Actor, in ReorderKeywordsInput) (*MutationResultDTO, error) {
 	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
 	if err != nil {
@@ -458,6 +471,7 @@ func (s *Service) ReorderKeywords(ctx context.Context, actor Actor, in ReorderKe
 		})
 }
 
+// SaveConclusion 保存调研结论。
 func (s *Service) SaveConclusion(ctx context.Context, actor Actor, in SaveConclusionInput) (*MutationResultDTO, error) {
 	return s.runRootMutation(ctx, actor, in.Meta, "SaveConclusion", map[string]any{
 		"status": in.Status, "note_trend": in.NoteTrend, "note_diff": in.NoteDiff, "note_summary": in.NoteSummary,

@@ -9,16 +9,20 @@ import (
 )
 
 // rpcInput restores the same JSON number representation used by readBody.
+// rpcInput 处理接口请求：RPC输入参数。
 func rpcInput(value *structpb.Struct) Object {
 	if value == nil {
 		return Object{}
 	}
 	return decodeObject(encoded(value.AsMap()))
 }
+
+// prepareImportMutation 处理接口请求：prepare导入变更操作。
 func prepareImportMutation(ctx context.Context, id, method, suffix string, meta *screeningv1.ImportMutationMetadata, body Object) (identity, error) {
 	return (&service{}).prepareImportMutation(ctx, id, method, suffix, meta, body)
 }
 
+// prepareImportMutation 处理接口请求：prepare导入变更操作。
 func (s *service) prepareImportMutation(ctx context.Context, id, method, suffix string, meta *screeningv1.ImportMutationMetadata, body Object) (identity, error) {
 	a, err := rpcActor(ctx)
 	if err != nil {
@@ -46,6 +50,8 @@ func (s *service) prepareImportMutation(ctx context.Context, id, method, suffix 
 	a.RequestHash = buildIdempotencyHash(method, suffix, query, body)
 	return a, nil
 }
+
+// settingsBody 处理接口请求：settings请求体。
 func settingsBody(settings *screeningv1.ImportSettings) (Object, error) {
 	if settings == nil {
 		return Object{}, nil
@@ -68,6 +74,8 @@ func settingsBody(settings *screeningv1.ImportSettings) (Object, error) {
 	}
 	return b, nil
 }
+
+// rpcImportSubmission 处理接口请求：RPC导入submission。
 func rpcImportSubmission(value any) (*screeningv1.ImportJobSubmission, error) {
 	if sub, ok := value.(*JobSubmission); ok && sub != nil {
 		extra := Object{}
@@ -102,6 +110,8 @@ func rpcImportSubmission(value any) (*screeningv1.ImportJobSubmission, error) {
 	}
 	return &screeningv1.ImportJobSubmission{JobId: str(row["job_id"]), State: str(row["state"]), ImportId: optionalImportString(row["import_id"]), LegacyFields: legacy}, nil
 }
+
+// GetImportRemovalPreview 获取导入撤回清理预览。
 func (s *service) GetImportRemovalPreview(ctx context.Context, req *connect.Request[screeningv1.GetImportRemovalPreviewRequest]) (*connect.Response[screeningv1.GetImportRemovalPreviewResponse], error) {
 	a, err := rpcActor(ctx)
 	if err != nil {
@@ -117,6 +127,8 @@ func (s *service) GetImportRemovalPreview(ctx context.Context, req *connect.Requ
 	row := value.(Object)
 	return connect.NewResponse(&screeningv1.GetImportRemovalPreviewResponse{Products: integer(row["products"]), ExclusiveProducts: integer(row["exclusive_products"]), SourceRows: integer(row["source_rows"])}), nil
 }
+
+// CommitImport 提交导入。
 func (s *service) CommitImport(ctx context.Context, req *connect.Request[screeningv1.CommitImportRequest]) (*connect.Response[screeningv1.CommitImportResponse], error) {
 	b := rpcInput(req.Msg.LegacyFields)
 	a, err := s.prepareImportMutation(ctx, req.Msg.Id, "POST", "imports/"+req.Msg.Id+"/commit", req.Msg.Mutation, b)
@@ -133,6 +145,8 @@ func (s *service) CommitImport(ctx context.Context, req *connect.Request[screeni
 	}
 	return connect.NewResponse(&screeningv1.CommitImportResponse{Submission: submission}), nil
 }
+
+// UpdateImportSettings 更新导入settings。
 func (s *service) UpdateImportSettings(ctx context.Context, req *connect.Request[screeningv1.UpdateImportSettingsRequest]) (*connect.Response[screeningv1.UpdateImportSettingsResponse], error) {
 	b, err := settingsBody(req.Msg.Settings)
 	if err != nil {
@@ -152,6 +166,8 @@ func (s *service) UpdateImportSettings(ctx context.Context, req *connect.Request
 	}
 	return connect.NewResponse(&screeningv1.UpdateImportSettingsResponse{Submission: submission}), nil
 }
+
+// RetryImportJob 重试导入后台任务。
 func (s *service) RetryImportJob(ctx context.Context, req *connect.Request[screeningv1.RetryImportJobRequest]) (*connect.Response[screeningv1.RetryImportJobResponse], error) {
 	b := rpcInput(req.Msg.LegacyFields)
 	a, err := s.prepareImportMutation(ctx, req.Msg.Id, "POST", "jobs/"+req.Msg.Id+"/retry", req.Msg.Mutation, b)
@@ -168,6 +184,8 @@ func (s *service) RetryImportJob(ctx context.Context, req *connect.Request[scree
 	}
 	return connect.NewResponse(&screeningv1.RetryImportJobResponse{Submission: submission}), nil
 }
+
+// DeleteImport 删除导入。
 func (s *service) DeleteImport(ctx context.Context, req *connect.Request[screeningv1.DeleteImportRequest]) (*connect.Response[screeningv1.DeleteImportResponse], error) {
 	a, err := s.prepareImportMutation(ctx, req.Msg.Id, "DELETE", "imports/"+req.Msg.Id, req.Msg.Mutation, nil)
 	if err != nil {

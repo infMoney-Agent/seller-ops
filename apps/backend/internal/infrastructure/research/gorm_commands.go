@@ -7,15 +7,16 @@ import (
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/application/research"
 	"seller-ops/backend/internal/domain/research"
+	"seller-ops/backend/internal/model"
 )
 
 type gormResearchRepo struct {
 	db *gorm.DB
 }
 
+// toDomainAggregate 转换为domainaggregate。
 func toDomainAggregate(m model.ResearchRecord) domain.ResearchAggregate {
 	return domain.ResearchAggregate{
 		ID:              m.ID,
@@ -33,6 +34,7 @@ func toDomainAggregate(m model.ResearchRecord) domain.ResearchAggregate {
 	}
 }
 
+// CountForUpdate 统计用于更新。
 func (r *gormResearchRepo) CountForUpdate(ctx context.Context, wsID uint64, marketplace string) (int64, error) {
 	// 锁定当前空间站点的已有调研行以串行执行 2,000 条容量校验
 	var ids []uint64
@@ -46,6 +48,7 @@ func (r *gormResearchRepo) CountForUpdate(ctx context.Context, wsID uint64, mark
 	return int64(len(ids)), nil
 }
 
+// GetByASIN 获取按ASIN。
 func (r *gormResearchRepo) GetByASIN(ctx context.Context, wsID uint64, marketplace, asin string) (*domain.ResearchAggregate, error) {
 	var row model.ResearchRecord
 	err := r.db.WithContext(ctx).
@@ -61,6 +64,7 @@ func (r *gormResearchRepo) GetByASIN(ctx context.Context, wsID uint64, marketpla
 	return &agg, nil
 }
 
+// GetByIDForUpdate 获取按ID用于更新。
 func (r *gormResearchRepo) GetByIDForUpdate(ctx context.Context, wsID uint64, marketplace string, id uint64) (*domain.ResearchAggregate, error) {
 	var row model.ResearchRecord
 	err := r.db.WithContext(ctx).
@@ -74,6 +78,7 @@ func (r *gormResearchRepo) GetByIDForUpdate(ctx context.Context, wsID uint64, ma
 	return &agg, nil
 }
 
+// GetByID 获取按ID。
 func (r *gormResearchRepo) GetByID(ctx context.Context, wsID uint64, marketplace string, id uint64) (*domain.ResearchAggregate, error) {
 	var row model.ResearchRecord
 	err := r.db.WithContext(ctx).
@@ -86,6 +91,7 @@ func (r *gormResearchRepo) GetByID(ctx context.Context, wsID uint64, marketplace
 	return &agg, nil
 }
 
+// ListAll 查询列表：全部。
 func (r *gormResearchRepo) ListAll(ctx context.Context, wsID uint64, marketplace string) ([]domain.ResearchAggregate, error) {
 	var rows []model.ResearchRecord
 	if err := r.db.WithContext(ctx).
@@ -102,6 +108,7 @@ func (r *gormResearchRepo) ListAll(ctx context.Context, wsID uint64, marketplace
 	return out, nil
 }
 
+// CreateRecord 创建主记录。
 func (r *gormResearchRepo) CreateRecord(ctx context.Context, rec *domain.ResearchAggregate) error {
 	row := model.ResearchRecord{
 		WorkspaceID:     rec.WorkspaceID,
@@ -124,6 +131,7 @@ func (r *gormResearchRepo) CreateRecord(ctx context.Context, rec *domain.Researc
 	return nil
 }
 
+// UpdateRecordVersioned 更新主记录带乐观锁版本号。
 func (r *gormResearchRepo) UpdateRecordVersioned(ctx context.Context, rec *domain.ResearchAggregate, expectedVersion uint64) error {
 	res := r.db.WithContext(ctx).
 		Model(&model.ResearchRecord{}).
@@ -147,6 +155,7 @@ func (r *gormResearchRepo) UpdateRecordVersioned(ctx context.Context, rec *domai
 	return nil
 }
 
+// ListCompetitors 查询列表：竞品列表。
 func (r *gormResearchRepo) ListCompetitors(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]domain.CompetitorRel, error) {
 	var rows []model.ResearchCompetitor
 	if err := r.db.WithContext(ctx).
@@ -168,6 +177,7 @@ func (r *gormResearchRepo) ListCompetitors(ctx context.Context, wsID uint64, mar
 	return out, nil
 }
 
+// ListCompetitorsByResearchIDs 查询列表：竞品列表按商品调研ids。
 func (r *gormResearchRepo) ListCompetitorsByResearchIDs(ctx context.Context, wsID uint64, marketplace string, researchIDs []uint64) (map[uint64][]domain.CompetitorRel, error) {
 	out := make(map[uint64][]domain.CompetitorRel, len(researchIDs))
 	for _, chunk := range chunkUint64s(researchIDs, batchChunkSize) {
@@ -191,6 +201,7 @@ func (r *gormResearchRepo) ListCompetitorsByResearchIDs(ctx context.Context, wsI
 	return out, nil
 }
 
+// UpsertCompetitor 幂等写入竞品。
 func (r *gormResearchRepo) UpsertCompetitor(ctx context.Context, wsID uint64, marketplace string, researchID uint64, rel domain.CompetitorRel) error {
 	row := model.ResearchCompetitor{
 		WorkspaceID:    wsID,
@@ -214,6 +225,7 @@ func (r *gormResearchRepo) UpsertCompetitor(ctx context.Context, wsID uint64, ma
 	return translateErr(err)
 }
 
+// DeleteCompetitor 删除竞品。
 func (r *gormResearchRepo) DeleteCompetitor(ctx context.Context, wsID uint64, marketplace string, researchID uint64, asin string) (bool, error) {
 	res := r.db.WithContext(ctx).
 		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND competitor_asin = ?", wsID, marketplace, researchID, asin).
@@ -224,6 +236,7 @@ func (r *gormResearchRepo) DeleteCompetitor(ctx context.Context, wsID uint64, ma
 	return res.RowsAffected > 0, nil
 }
 
+// ListKeywordLinks 查询列表：关键词关联列表。
 func (r *gormResearchRepo) ListKeywordLinks(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]domain.KeywordLinkRel, error) {
 	var rows []model.ResearchKeywordLink
 	if err := r.db.WithContext(ctx).
@@ -246,6 +259,7 @@ func (r *gormResearchRepo) ListKeywordLinks(ctx context.Context, wsID uint64, ma
 	return out, nil
 }
 
+// ListKeywordLinksByResearchIDs 查询列表：关键词关联列表按商品调研ids。
 func (r *gormResearchRepo) ListKeywordLinksByResearchIDs(ctx context.Context, wsID uint64, marketplace string, researchIDs []uint64) (map[uint64][]domain.KeywordLinkRel, error) {
 	out := make(map[uint64][]domain.KeywordLinkRel, len(researchIDs))
 	for _, chunk := range chunkUint64s(researchIDs, batchChunkSize) {
@@ -270,6 +284,7 @@ func (r *gormResearchRepo) ListKeywordLinksByResearchIDs(ctx context.Context, ws
 	return out, nil
 }
 
+// CreateKeywordLink 创建关键词关联。
 func (r *gormResearchRepo) CreateKeywordLink(ctx context.Context, wsID uint64, marketplace string, researchID uint64, rel domain.KeywordLinkRel) error {
 	row := model.ResearchKeywordLink{
 		WorkspaceID:    wsID,
@@ -284,6 +299,7 @@ func (r *gormResearchRepo) CreateKeywordLink(ctx context.Context, wsID uint64, m
 	return translateErr(r.db.WithContext(ctx).Create(&row).Error)
 }
 
+// DeleteKeywordLink 删除关键词关联。
 func (r *gormResearchRepo) DeleteKeywordLink(ctx context.Context, wsID uint64, marketplace string, researchID uint64, keywordID uint64) (bool, error) {
 	res := r.db.WithContext(ctx).
 		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND keyword_id = ?", wsID, marketplace, researchID, keywordID).
@@ -294,6 +310,7 @@ func (r *gormResearchRepo) DeleteKeywordLink(ctx context.Context, wsID uint64, m
 	return res.RowsAffected > 0, nil
 }
 
+// UpdateKeywordVisibility 更新关键词显隐状态。
 func (r *gormResearchRepo) UpdateKeywordVisibility(ctx context.Context, wsID uint64, marketplace string, researchID uint64, keywordID uint64, visible bool) (bool, error) {
 	res := r.db.WithContext(ctx).
 		Model(&model.ResearchKeywordLink{}).
@@ -305,6 +322,7 @@ func (r *gormResearchRepo) UpdateKeywordVisibility(ctx context.Context, wsID uin
 	return res.RowsAffected > 0, nil
 }
 
+// UpdateKeywordRanks 更新关键词排序。
 func (r *gormResearchRepo) UpdateKeywordRanks(ctx context.Context, wsID uint64, marketplace string, researchID uint64, links []domain.KeywordLinkRel) error {
 	for _, l := range links {
 		if err := r.db.WithContext(ctx).
@@ -325,6 +343,7 @@ type gormAuditRepo struct {
 	db *gorm.DB
 }
 
+// GetByOperationID 获取按操作ID。
 func (r *gormAuditRepo) GetByOperationID(ctx context.Context, wsID uint64, marketplace string, researchID uint64, opID string) (*application.AuditLogEntry, error) {
 	var row model.ResearchLog
 	err := r.db.WithContext(ctx).
@@ -354,6 +373,7 @@ func (r *gormAuditRepo) GetByOperationID(ctx context.Context, wsID uint64, marke
 	}, nil
 }
 
+// CreateLog 创建审计日志。
 func (r *gormAuditRepo) CreateLog(ctx context.Context, entry *application.AuditLogEntry) error {
 	row := model.ResearchLog{
 		WorkspaceID:      entry.WorkspaceID,
@@ -377,6 +397,7 @@ func (r *gormAuditRepo) CreateLog(ctx context.Context, entry *application.AuditL
 	return nil
 }
 
+// ListLogs 查询列表：审计日志。
 func (r *gormAuditRepo) ListLogs(ctx context.Context, wsID uint64, marketplace string, researchID uint64, beforeID uint64, limit int) ([]application.AuditLogEntry, error) {
 	q := r.db.WithContext(ctx).
 		Where("workspace_id = ? AND marketplace = ? AND research_id = ?", wsID, marketplace, researchID)

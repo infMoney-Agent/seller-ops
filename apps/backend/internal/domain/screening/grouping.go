@@ -5,6 +5,7 @@ import (
 	"strings"
 )
 
+// groupDirection 分组聚合方向。
 func groupDirection(p, config Object) (string, string) {
 	data := normalConfig
 	title := strings.ToLower(str(p["title"]))
@@ -90,6 +91,8 @@ func groupDirection(p, config Object) (string, string) {
 	direction := base + " / " + material + " / " + fingerprint
 	return direction, "用途、主体材质与保留结构词的标题精确归一；同卖家才归并"
 }
+
+// groupKey 分组聚合键。
 func groupKey(p, result Object) string {
 	seller := strings.ToUpper(strings.TrimSpace(str(p["seller_id"])))
 	if !regexp.MustCompile(`^[A-Z0-9]{8,32}$`).MatchString(seller) {

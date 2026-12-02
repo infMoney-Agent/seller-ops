@@ -6,8 +6,8 @@ import (
 	"math/big"
 
 	"gorm.io/gorm"
-	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/application/research"
+	"seller-ops/backend/internal/model"
 )
 
 // gormUpstreamAdapter 以只读方式批量读取上游初筛商品人工结论与最新有效利润测算。
@@ -15,6 +15,7 @@ type gormUpstreamAdapter struct {
 	db *gorm.DB
 }
 
+// GetByASINs 获取按asins。
 func (a *gormUpstreamAdapter) GetByASINs(ctx context.Context, wsID uint64, asins []string) (map[string]application.UpstreamSummary, error) {
 	out := make(map[string]application.UpstreamSummary, len(asins))
 	if len(asins) == 0 {
@@ -92,6 +93,7 @@ func (a *gormUpstreamAdapter) GetByASINs(ctx context.Context, wsID uint64, asins
 	return out, nil
 }
 
+// decimalFloatToBP 在基础设施层处理小数浮点数转换为基点。
 func decimalFloatToBP(v float64) (int32, bool) {
 	r, ok := new(big.Rat).SetString(fmt.Sprintf("%.4f", v))
 	if !ok {
@@ -111,6 +113,7 @@ func decimalFloatToBP(v float64) (int32, bool) {
 	return int32(q.Int64()), true
 }
 
+// decimalFloatToMinor 在基础设施层处理小数浮点数转换为最小货币单位。
 func decimalFloatToMinor(v float64) (int64, bool) {
 	r, ok := new(big.Rat).SetString(fmt.Sprintf("%.2f", v))
 	if !ok {

@@ -13,6 +13,7 @@ const (
 	ReviewUnsure   ReviewDecision = "unsure"
 )
 
+// valid 校验有效性：相关数据。
 func (d ReviewDecision) valid() bool {
 	return d == ReviewKept || d == ReviewExcluded || d == ReviewUnsure
 }
@@ -25,6 +26,7 @@ const (
 	BatchScopeSelectedFamilies BatchScope = "selected_families"
 )
 
+// valid 校验有效性：相关数据。
 func (s BatchScope) valid() bool {
 	return s == BatchScopeSelected || s == BatchScopeFamily || s == BatchScopeSelectedFamilies
 }
@@ -36,6 +38,7 @@ const (
 	BatchActionCategorize BatchAction = "categorize"
 )
 
+// valid 校验有效性：相关数据。
 func (a BatchAction) valid() bool {
 	return a == BatchActionReview || a == BatchActionCategorize
 }
@@ -54,6 +57,7 @@ const (
 	ConfigProfitTemplate ConfigKind = "profit_template"
 )
 
+// optionalRevision 提取可选修订版本。
 func optionalRevision(b Object, key string) *int64 {
 	raw, ok := b[key]
 	if !ok || raw == nil {
@@ -63,6 +67,7 @@ func optionalRevision(b Object, key string) *int64 {
 	return &v
 }
 
+// stringValue 安全解引用字符串指针。
 func stringValue(s *string) string {
 	if s == nil {
 		return ""
@@ -70,6 +75,7 @@ func stringValue(s *string) string {
 	return *s
 }
 
+// sameOptionalString 比较是否一致：提取可选字符串。
 func sameOptionalString(a, b *string) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
@@ -85,6 +91,7 @@ type ReviewProductCommand struct {
 	Note                   string
 }
 
+// parseReviewCommand 解析复核/评论领域命令。
 func parseReviewCommand(b Object) ReviewProductCommand {
 	return ReviewProductCommand{
 		ExpectedDataRevision:   optionalRevision(b, "expected_data_revision"),
@@ -95,6 +102,7 @@ func parseReviewCommand(b Object) ReviewProductCommand {
 	}
 }
 
+// validate 校验内部命令参数合法性。
 func (c ReviewProductCommand) validate() error {
 	if !c.Status.valid() {
 		return invalid("复核结论无效")
@@ -114,6 +122,7 @@ type UpdateCategoryCommand struct {
 	Category               string
 }
 
+// parseCategoryCommand 解析类目领域命令。
 func parseCategoryCommand(b Object) UpdateCategoryCommand {
 	return UpdateCategoryCommand{
 		ExpectedDataRevision:   optionalRevision(b, "expected_data_revision"),
@@ -122,6 +131,7 @@ func parseCategoryCommand(b Object) UpdateCategoryCommand {
 	}
 }
 
+// validate 校验内部命令参数合法性。
 func (c UpdateCategoryCommand) validate() error {
 	if c.Category == "" || len([]rune(c.Category)) > 200 {
 		return invalid("人工分类不能为空且不超过200字")
@@ -141,6 +151,7 @@ type UpdateParametersCommand struct {
 	UnknownKeys          []string
 }
 
+// parseParametersCommand 解析参数领域命令。
 func parseParametersCommand(b Object) UpdateParametersCommand {
 	cmd := UpdateParametersCommand{
 		ExpectedDataRevision: optionalRevision(b, "expected_data_revision"),
@@ -163,6 +174,7 @@ func parseParametersCommand(b Object) UpdateParametersCommand {
 	return cmd
 }
 
+// buildUpdate 构建更新。
 func (c UpdateParametersCommand) buildUpdate(baseSet string, baseArgs []any) (string, []any, error) {
 	if len(c.UnknownKeys) > 0 {
 		return "", nil, invalid("未知商品参数")
@@ -216,6 +228,7 @@ type MonthlyReferenceSpec struct {
 	ExpectedMonthlyRevision *int64
 }
 
+// parseMonthlyReferenceSpec 解析月度时序参考期数据spec。
 func parseMonthlyReferenceSpec(b Object) MonthlyReferenceSpec {
 	return MonthlyReferenceSpec{
 		MonthlyID:               str(b["monthly_id"]),
@@ -232,6 +245,7 @@ type CalculateProfitCommand struct {
 	InvalidScenario      bool
 }
 
+// parseCalculateProfitCommand 解析测算利润领域命令。
 func parseCalculateProfitCommand(b Object) CalculateProfitCommand {
 	cmd := CalculateProfitCommand{
 		ProductID:            str(b["product_id"]),
@@ -274,6 +288,7 @@ type SaveProfitScenarioCommand struct {
 	HasInputs            bool
 }
 
+// parseSaveProfitCommand 解析保存利润领域命令。
 func parseSaveProfitCommand(b Object) SaveProfitScenarioCommand {
 	in, ok := b["inputs"].(map[string]any)
 	return SaveProfitScenarioCommand{
@@ -300,6 +315,7 @@ type CreateConfigCommand struct {
 	HasConfig bool
 }
 
+// parseCreateConfigCommand 解析创建配置领域命令。
 func parseCreateConfigCommand(kind ConfigKind, b Object) CreateConfigCommand {
 	field := "config"
 	if kind == ConfigProfitTemplate {
@@ -328,6 +344,7 @@ type TestPolicyCommand struct {
 	ValidList  bool
 }
 
+// parseTestPolicyCommand 解析试跑验证初筛策略领域命令。
 func parseTestPolicyCommand(b Object) TestPolicyCommand {
 	raw, ok := b["product_ids"].([]any)
 	if !ok {
@@ -359,6 +376,7 @@ type PreviewBatchCommand struct {
 	Category           *string
 }
 
+// parsePreviewBatchCommand 解析预览批次领域命令。
 func parsePreviewBatchCommand(b Object) PreviewBatchCommand {
 	scope := BatchScope(str(b["scope"]))
 	if scope == "" {
@@ -403,6 +421,7 @@ func parsePreviewBatchCommand(b Object) PreviewBatchCommand {
 	return cmd
 }
 
+// validateInitial 校验initial。
 func (c PreviewBatchCommand) validateInitial() ([]string, error) {
 	if !c.HasProductList || len(c.ProductIDs) < 1 || len(c.ProductIDs) > 100 {
 		return nil, invalid("每批须选择1到100个商品")

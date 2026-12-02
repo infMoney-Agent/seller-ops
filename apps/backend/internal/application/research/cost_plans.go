@@ -7,6 +7,7 @@ import (
 	"seller-ops/backend/internal/domain/research"
 )
 
+// SaveCostPlan 保存成本方案。
 func (s *Service) SaveCostPlan(ctx context.Context, actor Actor, in SaveCostPlanInput) (*SaveCostPlanOutput, error) {
 	normInput, err := domain.ValidateAndNormalizeCostPlanInput(in.Input)
 	if err != nil {
@@ -110,6 +111,7 @@ func (s *Service) SaveCostPlan(ctx context.Context, actor Actor, in SaveCostPlan
 	return &SaveCostPlanOutput{Result: *res, Plan: saved}, nil
 }
 
+// DeleteCostPlan 删除成本方案。
 func (s *Service) DeleteCostPlan(ctx context.Context, actor Actor, in DeleteCostPlanInput) (*MutationResultDTO, error) {
 	if in.PlanID == 0 {
 		return nil, domain.InvalidArgument("方案 ID 不能为空", domain.FieldViolation{Field: "plan_id", Description: "必填"})
@@ -150,6 +152,7 @@ func (s *Service) DeleteCostPlan(ctx context.Context, actor Actor, in DeleteCost
 	})
 }
 
+// SetActiveCostPlan 设置当前启用成本方案。
 func (s *Service) SetActiveCostPlan(ctx context.Context, actor Actor, in SetActiveCostPlanInput) (*MutationResultDTO, error) {
 	if in.PlanID == 0 {
 		return nil, domain.InvalidArgument("方案 ID 不能为空", domain.FieldViolation{Field: "plan_id", Description: "必填"})

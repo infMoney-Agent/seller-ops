@@ -23,19 +23,22 @@ const ResearchRPCPrefix = "/sellerops.research.v1.ResearchService/"
 type ActorResolver func(ctx context.Context) (application.Actor, error)
 
 type ConnectHandler struct {
-	svc           *application.Service
-	resolveActor  ActorResolver
+	svc          *application.Service
+	resolveActor ActorResolver
 }
 
+// NewConnectHandler 创建 Connect RPC 服务处理器。
 func NewConnectHandler(svc *application.Service, resolveActor ActorResolver) *ConnectHandler {
 	return &ConnectHandler{svc: svc, resolveActor: resolveActor}
 }
 
+// Register 向 HTTP 路由复用器注册服务处理器。
 func (h *ConnectHandler) Register(mux *http.ServeMux, authMiddleware func(http.Handler) http.Handler) {
 	path, handler := researchv1connect.NewResearchServiceHandler(h, connect.WithReadMaxBytes(2*1024*1024))
 	mux.Handle(path, authMiddleware(handler))
 }
 
+// toConnectError 将领域错误转换为 Connect RPC 错误响应。
 func toConnectError(err error) *connect.Error {
 	if err == nil {
 		return nil
@@ -82,6 +85,7 @@ func toConnectError(err error) *connect.Error {
 	return connect.NewError(connect.CodeInternal, errors.New("调研服务处理失败"))
 }
 
+// toProtoStatus 将领域状态转换为 Proto 协议结构。
 func toProtoStatus(s domain.Status) researchv1.Status {
 	switch s {
 	case domain.StatusPending:
@@ -97,6 +101,7 @@ func toProtoStatus(s domain.Status) researchv1.Status {
 	}
 }
 
+// fromProtoStatus 将 Proto 协议状态转换为领域结构。
 func fromProtoStatus(s researchv1.Status) domain.Status {
 	switch s {
 	case researchv1.Status_STATUS_PENDING:
@@ -112,6 +117,7 @@ func fromProtoStatus(s researchv1.Status) domain.Status {
 	}
 }
 
+// toProtoTrend 将领域趋势转换为 Proto 协议结构。
 func toProtoTrend(t domain.Trend) researchv1.Trend {
 	switch t {
 	case domain.TrendUptrend:
@@ -125,6 +131,7 @@ func toProtoTrend(t domain.Trend) researchv1.Trend {
 	}
 }
 
+// toProtoRole 将领域角色转换为 Proto 协议结构。
 func toProtoRole(r domain.Role) researchv1.Role {
 	switch r {
 	case domain.RoleBenchmark:
@@ -142,6 +149,7 @@ func toProtoRole(r domain.Role) researchv1.Role {
 	}
 }
 
+// fromProtoRole 将 Proto 协议角色转换为领域结构。
 func fromProtoRole(r researchv1.Role) domain.Role {
 	switch r {
 	case researchv1.Role_ROLE_BENCHMARK:
@@ -159,6 +167,7 @@ func fromProtoRole(r researchv1.Role) domain.Role {
 	}
 }
 
+// optTimestamp 处理接口请求：opt时间戳。
 func optTimestamp(t *time.Time) *timestamppb.Timestamp {
 	if t == nil {
 		return nil
@@ -166,6 +175,7 @@ func optTimestamp(t *time.Time) *timestamppb.Timestamp {
 	return timestamppb.New(t.UTC())
 }
 
+// toProtoRecord 将领域主记录转换为 Proto 协议结构。
 func toProtoRecord(r domain.ResearchAggregate) *researchv1.Record {
 	return &researchv1.Record{
 		Id:              r.ID,
@@ -181,6 +191,7 @@ func toProtoRecord(r domain.ResearchAggregate) *researchv1.Record {
 	}
 }
 
+// toProtoProduct 将领域商品转换为 Proto 协议结构。
 func toProtoProduct(p application.ProductFact) *researchv1.Product {
 	var launchStr *string
 	if p.LaunchDate != nil {
@@ -206,6 +217,7 @@ func toProtoProduct(p application.ProductFact) *researchv1.Product {
 	}
 }
 
+// toProtoMonthlyPoint 将领域月度时序时序数据点转换为 Proto 协议结构。
 func toProtoMonthlyPoint(pt domain.MonthlyPointView) *researchv1.MonthlyPoint {
 	return &researchv1.MonthlyPoint{
 		Month:           pt.Month,
@@ -222,6 +234,7 @@ func toProtoMonthlyPoint(pt domain.MonthlyPointView) *researchv1.MonthlyPoint {
 	}
 }
 
+// toProtoStats 将领域统计指标转换为 Proto 协议结构。
 func toProtoStats(s domain.WindowStats) *researchv1.Stats {
 	return &researchv1.Stats{
 		AvgMonthlySales:   s.AvgMonthlySales,
@@ -233,6 +246,7 @@ func toProtoStats(s domain.WindowStats) *researchv1.Stats {
 	}
 }
 
+// toProtoUpstream 将领域上游初筛转换为 Proto 协议结构。
 func toProtoUpstream(u application.UpstreamSummary) *researchv1.Upstream {
 	return &researchv1.Upstream{
 		Matched:         u.Matched,
@@ -243,6 +257,7 @@ func toProtoUpstream(u application.UpstreamSummary) *researchv1.Upstream {
 	}
 }
 
+// toProtoComparison 将领域价格对比转换为 Proto 协议结构。
 func toProtoComparison(c domain.PriceComparison) *researchv1.Comparison {
 	return &researchv1.Comparison{
 		CompetitorAvgPriceMinor: c.CompetitorAvgPriceMinor,
@@ -252,6 +267,7 @@ func toProtoComparison(c domain.PriceComparison) *researchv1.Comparison {
 	}
 }
 
+// toProtoKeyword 将领域关键词转换为 Proto 协议结构。
 func toProtoKeyword(k application.KeywordSummaryDTO) *researchv1.Keyword {
 	return &researchv1.Keyword{
 		Id:                 k.ID,
@@ -261,6 +277,7 @@ func toProtoKeyword(k application.KeywordSummaryDTO) *researchv1.Keyword {
 	}
 }
 
+// toProtoAuditLog 将领域审计审计日志转换为 Proto 协议结构。
 func toProtoAuditLog(l application.AuditLogEntry) *researchv1.AuditLog {
 	return &researchv1.AuditLog{
 		Id:               l.ID,
@@ -273,6 +290,7 @@ func toProtoAuditLog(l application.AuditLogEntry) *researchv1.AuditLog {
 	}
 }
 
+// toProtoMutationResult 将领域变更操作结果转换为 Proto 协议结构。
 func toProtoMutationResult(m *application.MutationResultDTO) *researchv1.MutationResult {
 	return &researchv1.MutationResult{
 		Version:   m.Version,
@@ -280,6 +298,7 @@ func toProtoMutationResult(m *application.MutationResultDTO) *researchv1.Mutatio
 	}
 }
 
+// toProtoImportPreview 将领域导入预览转换为 Proto 协议结构。
 func toProtoImportPreview(p *application.ImportPreviewDTO) *researchv1.ImportPreview {
 	rows := make([]*researchv1.ImportRow, len(p.Rows))
 	for i, r := range p.Rows {
@@ -306,6 +325,7 @@ func toProtoImportPreview(p *application.ImportPreviewDTO) *researchv1.ImportPre
 	}
 }
 
+// extractMeta 从 Proto 请求中提取乐观锁与幂等元数据。
 func extractMeta(m *researchv1.MutationMeta) application.MutationMetaInput {
 	if m == nil {
 		return application.MutationMetaInput{}
@@ -328,6 +348,7 @@ func extractMeta(m *researchv1.MutationMeta) application.MutationMetaInput {
 // 15 RPC Implementations
 // ---------------------------------------------------------------------------
 
+// EnsureResearch 幂等确保商品调研。
 func (h *ConnectHandler) EnsureResearch(ctx context.Context, req *connect.Request[researchv1.EnsureResearchRequest]) (*connect.Response[researchv1.EnsureResearchResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
@@ -340,6 +361,7 @@ func (h *ConnectHandler) EnsureResearch(ctx context.Context, req *connect.Reques
 	return connect.NewResponse(&researchv1.EnsureResearchResponse{Record: toProtoRecord(*rec)}), nil
 }
 
+// ListResearch 查询列表：商品调研。
 func (h *ConnectHandler) ListResearch(ctx context.Context, req *connect.Request[researchv1.ListResearchRequest]) (*connect.Response[researchv1.ListResearchResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
@@ -412,6 +434,7 @@ func (h *ConnectHandler) ListResearch(ctx context.Context, req *connect.Request[
 	}), nil
 }
 
+// GetResearch 获取商品调研。
 func (h *ConnectHandler) GetResearch(ctx context.Context, req *connect.Request[researchv1.GetResearchRequest]) (*connect.Response[researchv1.GetResearchResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
@@ -514,6 +537,7 @@ func (h *ConnectHandler) GetResearch(ctx context.Context, req *connect.Request[r
 	}), nil
 }
 
+// SearchKeywords 搜索关键词列表。
 func (h *ConnectHandler) SearchKeywords(ctx context.Context, req *connect.Request[researchv1.SearchKeywordsRequest]) (*connect.Response[researchv1.SearchKeywordsResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
@@ -538,6 +562,7 @@ func (h *ConnectHandler) SearchKeywords(ctx context.Context, req *connect.Reques
 	}), nil
 }
 
+// SetCompetitor 设置竞品。
 func (h *ConnectHandler) SetCompetitor(ctx context.Context, req *connect.Request[researchv1.SetCompetitorRequest]) (*connect.Response[researchv1.SetCompetitorResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
@@ -556,6 +581,7 @@ func (h *ConnectHandler) SetCompetitor(ctx context.Context, req *connect.Request
 	return connect.NewResponse(&researchv1.SetCompetitorResponse{Result: toProtoMutationResult(res)}), nil
 }
 
+// RemoveCompetitor 移除竞品。
 func (h *ConnectHandler) RemoveCompetitor(ctx context.Context, req *connect.Request[researchv1.RemoveCompetitorRequest]) (*connect.Response[researchv1.RemoveCompetitorResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
@@ -571,6 +597,7 @@ func (h *ConnectHandler) RemoveCompetitor(ctx context.Context, req *connect.Requ
 	return connect.NewResponse(&researchv1.RemoveCompetitorResponse{Result: toProtoMutationResult(res)}), nil
 }
 
+// AttachKeyword 关联关键词。
 func (h *ConnectHandler) AttachKeyword(ctx context.Context, req *connect.Request[researchv1.AttachKeywordRequest]) (*connect.Response[researchv1.AttachKeywordResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
@@ -589,6 +616,7 @@ func (h *ConnectHandler) AttachKeyword(ctx context.Context, req *connect.Request
 	return connect.NewResponse(&researchv1.AttachKeywordResponse{Result: toProtoMutationResult(res)}), nil
 }
 
+// RemoveKeyword 移除关键词。
 func (h *ConnectHandler) RemoveKeyword(ctx context.Context, req *connect.Request[researchv1.RemoveKeywordRequest]) (*connect.Response[researchv1.RemoveKeywordResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
@@ -604,6 +632,7 @@ func (h *ConnectHandler) RemoveKeyword(ctx context.Context, req *connect.Request
 	return connect.NewResponse(&researchv1.RemoveKeywordResponse{Result: toProtoMutationResult(res)}), nil
 }
 
+// SetKeywordVisibility 设置关键词显隐状态。
 func (h *ConnectHandler) SetKeywordVisibility(ctx context.Context, req *connect.Request[researchv1.SetKeywordVisibilityRequest]) (*connect.Response[researchv1.SetKeywordVisibilityResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
@@ -620,6 +649,7 @@ func (h *ConnectHandler) SetKeywordVisibility(ctx context.Context, req *connect.
 	return connect.NewResponse(&researchv1.SetKeywordVisibilityResponse{Result: toProtoMutationResult(res)}), nil
 }
 
+// ReorderKeywords 重新排序关键词列表。
 func (h *ConnectHandler) ReorderKeywords(ctx context.Context, req *connect.Request[researchv1.ReorderKeywordsRequest]) (*connect.Response[researchv1.ReorderKeywordsResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
@@ -635,6 +665,7 @@ func (h *ConnectHandler) ReorderKeywords(ctx context.Context, req *connect.Reque
 	return connect.NewResponse(&researchv1.ReorderKeywordsResponse{Result: toProtoMutationResult(res)}), nil
 }
 
+// SaveConclusion 保存调研结论。
 func (h *ConnectHandler) SaveConclusion(ctx context.Context, req *connect.Request[researchv1.SaveConclusionRequest]) (*connect.Response[researchv1.SaveConclusionResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
@@ -653,6 +684,7 @@ func (h *ConnectHandler) SaveConclusion(ctx context.Context, req *connect.Reques
 	return connect.NewResponse(&researchv1.SaveConclusionResponse{Result: toProtoMutationResult(res)}), nil
 }
 
+// ListLogs 查询列表：审计日志。
 func (h *ConnectHandler) ListLogs(ctx context.Context, req *connect.Request[researchv1.ListLogsRequest]) (*connect.Response[researchv1.ListLogsResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
@@ -680,6 +712,7 @@ func (h *ConnectHandler) ListLogs(ctx context.Context, req *connect.Request[rese
 	return connect.NewResponse(&researchv1.ListLogsResponse{Items: items, NextCursor: res.NextCursor}), nil
 }
 
+// GetImportPreview 获取导入预览。
 func (h *ConnectHandler) GetImportPreview(ctx context.Context, req *connect.Request[researchv1.GetImportPreviewRequest]) (*connect.Response[researchv1.GetImportPreviewResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
@@ -692,6 +725,7 @@ func (h *ConnectHandler) GetImportPreview(ctx context.Context, req *connect.Requ
 	return connect.NewResponse(&researchv1.GetImportPreviewResponse{Preview: toProtoImportPreview(res)}), nil
 }
 
+// ResolveImportConflicts 解析导入冲突列表。
 func (h *ConnectHandler) ResolveImportConflicts(ctx context.Context, req *connect.Request[researchv1.ResolveImportConflictsRequest]) (*connect.Response[researchv1.ResolveImportConflictsResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
@@ -715,6 +749,7 @@ func (h *ConnectHandler) ResolveImportConflicts(ctx context.Context, req *connec
 	return connect.NewResponse(&researchv1.ResolveImportConflictsResponse{Preview: toProtoImportPreview(res)}), nil
 }
 
+// CommitImport 提交导入。
 func (h *ConnectHandler) CommitImport(ctx context.Context, req *connect.Request[researchv1.CommitImportRequest]) (*connect.Response[researchv1.CommitImportResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {

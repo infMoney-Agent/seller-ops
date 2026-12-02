@@ -5,6 +5,7 @@ import (
 	"strings"
 )
 
+// populateProfitRows 填充利润明细行。
 func populateProfitRows(items []Object) {
 	for _, item := range items {
 		in := profitRowInputs(item)
@@ -20,6 +21,7 @@ func populateProfitRows(items []Object) {
 	}
 }
 
+// profitRowInputs 执行领域计算与规则：利润明细行输入参数。
 func profitRowInputs(item Object) Object {
 	in := Object{"name": "基准", "fee_source": "", "note": "", "supplier_url": "", "monthly_units": nil, "freight_rate_cny_per_kg": nil, "volumetric_divisor_cm3_per_kg": nil, "commission_mode": nil, "commission_category": nil, "storage_mode": nil, "storage_days": nil, "storage_month": nil}
 	for _, key := range profitFields {
@@ -50,6 +52,7 @@ func profitRowInputs(item Object) Object {
 	return in
 }
 
+// profitRowSortValue 执行领域计算与规则：利润明细行排序值。
 func profitRowSortValue(item Object, key string) *big.Rat {
 	input, _ := item["draft_inputs"].(map[string]any)
 	output, _ := item["preview_output"].(map[string]any)

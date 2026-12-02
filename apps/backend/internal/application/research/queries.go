@@ -11,6 +11,7 @@ import (
 	"seller-ops/backend/internal/domain/research"
 )
 
+// ListResearch 查询列表：商品调研。
 func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearchInput) (*ListResearchOutput, error) {
 	if err := requireReadAccess(actor); err != nil {
 		return nil, err
@@ -281,6 +282,7 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 	return out, nil
 }
 
+// sortResearchItems 排序商品调研条目列表。
 func sortResearchItems(items []ListResearchItemDTO, sortBy string, desc bool) {
 	cmpInt64Ptr := func(a, b *int64) (int, bool) {
 		if a == nil && b == nil {
@@ -363,6 +365,7 @@ func sortResearchItems(items []ListResearchItemDTO, sortBy string, desc bool) {
 	})
 }
 
+// GetResearch 获取商品调研。
 func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchInput) (*ResearchDetailDTO, error) {
 	if err := requireReadAccess(actor); err != nil {
 		return nil, err
@@ -558,6 +561,7 @@ type kwCursorPayload struct {
 	ID   uint64 `json:"i"`
 }
 
+// SearchKeywords 搜索关键词列表。
 func (s *Service) SearchKeywords(ctx context.Context, actor Actor, in SearchKeywordsInput) (*SearchKeywordsOutput, error) {
 	if err := requireReadAccess(actor); err != nil {
 		return nil, err
@@ -646,6 +650,7 @@ type logCursorPayload struct {
 	ID  uint64 `json:"i"`
 }
 
+// ListLogs 查询列表：审计日志。
 func (s *Service) ListLogs(ctx context.Context, actor Actor, in ListLogsInput) (*ListLogsOutput, error) {
 	if err := requireReadAccess(actor); err != nil {
 		return nil, err

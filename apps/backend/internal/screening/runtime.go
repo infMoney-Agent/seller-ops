@@ -6,13 +6,13 @@ import (
 	"net/http"
 	"os"
 
-	"seller-ops/backend/internal/db"
+	researchapp "seller-ops/backend/internal/application/research"
 	"seller-ops/backend/internal/application/screening"
+	"seller-ops/backend/internal/db"
 	"seller-ops/backend/internal/domain/screening"
+	researchinfra "seller-ops/backend/internal/infrastructure/research"
 	"seller-ops/backend/internal/infrastructure/screening"
 	"seller-ops/backend/internal/interfaces/screening"
-	researchapp "seller-ops/backend/internal/application/research"
-	researchinfra "seller-ops/backend/internal/infrastructure/research"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
 
@@ -33,6 +33,7 @@ type Runtime struct {
 
 // NewGORMRuntime initializes the screening DDD runtime against MySQL.
 // Startup only verifies schema currency and never runs implicit AutoMigrate.
+// NewGORMRuntime 基于 MySQL 初始化初筛与调研运行态。
 func NewGORMRuntime(ctx context.Context) (*Runtime, error) {
 	secret := os.Getenv("SCREENING_INTERNAL_SECRET")
 	if len(secret) < 32 {
@@ -57,6 +58,7 @@ func NewGORMRuntime(ctx context.Context) (*Runtime, error) {
 	return newWiredRuntime(gormrepo.NewStore(gdb), domain.Config{Secret: secret, Storage: storageDir}), nil
 }
 
+// newWiredRuntime 装配基础设施、应用层与接口层运行态。
 func newWiredRuntime(store *gormrepo.Store, cfg domain.Config) *Runtime {
 	repo := infrastructure.NewGORMRepository(store, cfg)
 	app := application.NewService(repo)
@@ -71,13 +73,21 @@ func newWiredRuntime(store *gormrepo.Store, cfg domain.Config) *Runtime {
 }
 
 // NewRuntime initializes the unified GORM MySQL screening runtime.
+// NewRuntime 初始化初筛与调研统一运行态。
 func NewRuntime(ctx context.Context) (*Runtime, error) {
 	return NewGORMRuntime(ctx)
 }
 
-func (r *Runtime) Handler() http.Handler            { return r.handler.HTTPHandler() }
+// Handler 返回对外暴露的 HTTP 处理器。
+func (r *Runtime) Handler() http.Handler { return r.handler.HTTPHandler() }
+
+// Worker 启动后台异步任务循环。
 func (r *Runtime) Worker(ctx context.Context) error { return r.app.RunWorker(ctx) }
+
+// Health 检查运行态健康状态。
 func (r *Runtime) Health(ctx context.Context) error { return r.app.Ping(ctx) }
+
+// Close 关闭底层资源连接。
 func (r *Runtime) Close() error {
 	if r.repo != nil && r.repo.Store() != nil {
 		return db.CloseMySQL(r.repo.Store().DB())
@@ -86,6 +96,7 @@ func (r *Runtime) Close() error {
 }
 
 // MigrateDatabase executes controlled GORM MySQL schema migration / verification.
+// MigrateDatabase 执行受控 MySQL 表结构同步与索引校验。
 func MigrateDatabase(ctx context.Context) error {
 	dbCfg, err := db.LoadConfig()
 	if err != nil {

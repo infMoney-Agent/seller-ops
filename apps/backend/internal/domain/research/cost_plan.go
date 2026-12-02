@@ -143,6 +143,7 @@ type CostPlanComputed struct {
 	BatchTotalProfitCNY     float64 `json:"batch_total_profit_cny"`
 }
 
+// roundTo 将浮点数按指定小数位四舍五入。
 func roundTo(v float64, decimals int) float64 {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return 0
@@ -151,6 +152,7 @@ func roundTo(v float64, decimals int) float64 {
 	return math.Round(v*pow) / pow
 }
 
+// isValidNonNeg 判断浮点数是否为有限非负数。
 func isValidNonNeg(v float64) bool {
 	return !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0
 }
@@ -306,6 +308,7 @@ var largeStandardBrackets = []fbaBracket{
 	{1360.8, "2.75~3.00磅 / 1247~1360克", 5.85},
 }
 
+// classifyAndPriceFBA 分类判断与价格FBA。
 func classifyAndPriceFBA(lengthIn, widthIn, heightIn, actualWeightG float64) (tier, bracket string, actualLb, volLb, billableLb, billableG, feeUSD float64) {
 	actualLb = actualWeightG / gramsPerPound
 	if lengthIn > 0 && widthIn > 0 && heightIn > 0 {

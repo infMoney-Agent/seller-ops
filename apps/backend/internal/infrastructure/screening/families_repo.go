@@ -8,6 +8,7 @@ import (
 	"strconv"
 )
 
+// gormAttachFamilies 通过 GORM 关联父子体家族。
 func (s *service) gormAttachFamilies(ctx context.Context, ws uint64, items []Object) error {
 	parents := []string{}
 	seen := map[string]bool{}
@@ -47,6 +48,8 @@ func (s *service) gormAttachFamilies(ctx context.Context, ws uint64, items []Obj
 	}
 	return nil
 }
+
+// stringsToAny 在基础设施层处理strings转换为any。
 func stringsToAny(values []string) []any {
 	out := make([]any, len(values))
 	for i, v := range values {

@@ -45,11 +45,13 @@ type ProfitInputs struct {
 	touched         map[string]any
 }
 
+// stringPtr 返回字符串指针。
 func stringPtr(s string) *string {
 	v := s
 	return &v
 }
 
+// optionalText 提取可选文本。
 func optionalText(v any) *string {
 	if v == nil {
 		return nil
@@ -58,6 +60,7 @@ func optionalText(v any) *string {
 	return &s
 }
 
+// markTouched 标记已修改。
 func (in *ProfitInputs) markTouched(key string, val *string) {
 	if in.touched == nil {
 		in.touched = map[string]any{}
@@ -69,6 +72,7 @@ func (in *ProfitInputs) markTouched(key string, val *string) {
 	}
 }
 
+// Fee 执行领域计算与规则：费用。
 func (in *ProfitInputs) Fee(key string) string {
 	if in == nil || in.Fees == nil {
 		return ""
@@ -76,6 +80,7 @@ func (in *ProfitInputs) Fee(key string) string {
 	return stringValue(in.Fees[key])
 }
 
+// FeePtr 执行领域计算与规则：费用ptr。
 func (in *ProfitInputs) FeePtr(key string) *string {
 	if in == nil || in.Fees == nil {
 		return nil
@@ -83,6 +88,7 @@ func (in *ProfitInputs) FeePtr(key string) *string {
 	return in.Fees[key]
 }
 
+// SetFee 设置费用。
 func (in *ProfitInputs) SetFee(key string, val *string) {
 	if in.Fees == nil {
 		in.Fees = map[string]*string{}
@@ -91,6 +97,7 @@ func (in *ProfitInputs) SetFee(key string, val *string) {
 	in.markTouched(key, val)
 }
 
+// parseProfitInputs 解析利润输入参数。
 func parseProfitInputs(raw Object) *ProfitInputs {
 	out := &ProfitInputs{
 		Fees:    make(map[string]*string, len(profitFields)),
@@ -154,6 +161,7 @@ func parseProfitInputs(raw Object) *ProfitInputs {
 	return out
 }
 
+// validateExtras 校验扩展参数。
 func (in *ProfitInputs) validateExtras() error {
 	if err := validateReferralMode(stringValue(in.CommissionMode), stringValue(in.CommissionCategory)); err != nil {
 		return err
@@ -192,6 +200,7 @@ func (in *ProfitInputs) validateExtras() error {
 	return nil
 }
 
+// applyTouchedToMap 应用已修改转换为映射。
 func (in *ProfitInputs) applyTouchedToMap(dst Object) {
 	if dst == nil {
 		return
@@ -216,6 +225,7 @@ type ProductProfitFacts struct {
 	ImportedSizeTier string
 }
 
+// extractProductProfitFacts 提取商品利润事实数据。
 func extractProductProfitFacts(p Object) ProductProfitFacts {
 	source, _ := p["profit_source"].(map[string]any)
 	return ProductProfitFacts{
@@ -276,6 +286,7 @@ type ProfitOutput struct {
 	FreightMissing     *string
 }
 
+// ToMap 将结构体转换为通用键值映射。
 func (o *ProfitOutput) ToMap() Object {
 	if o == nil {
 		return nil
@@ -378,6 +389,7 @@ func (o *ProfitOutput) ToMap() Object {
 	return out
 }
 
+// MarshalJSON 执行领域计算与规则：marshalJSON。
 func (o ProfitOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(o.ToMap())
 }

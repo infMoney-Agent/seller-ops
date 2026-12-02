@@ -208,6 +208,7 @@ func (s *service) gormUpdateProductParameters(ctx context.Context, a identity, i
 // 批量人工复核：Preview / Apply / Undo / List / Get
 // ---------------------------------------------------------------------------
 
+// gormPreviewBatch 通过 GORM 预览批次。
 func (s *service) gormPreviewBatch(ctx context.Context, a identity, cmd PreviewBatchCommand) (*ReviewBatchPayload, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -434,6 +435,7 @@ func (s *service) gormPreviewBatch(ctx context.Context, a identity, cmd PreviewB
 	return payload, nil
 }
 
+// gormApplyBatch 通过 GORM 应用批次。
 func (s *service) gormApplyBatch(ctx context.Context, a identity, id string, undo bool) (*BatchApplyResult, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -647,6 +649,7 @@ func (s *service) gormApplyBatch(ctx context.Context, a identity, id string, und
 	return result, err
 }
 
+// gormJobToObject 在基础设施层处理后台任务转换为对象。
 func gormJobToObject(j model.ScreeningJob) Object {
 	var payloadObj, resultObj, undoObj any
 	if len(j.Payload) > 0 {
@@ -683,6 +686,7 @@ func gormJobToObject(j model.ScreeningJob) Object {
 	}
 }
 
+// gormListReviewBatchesPersisted 通过 GORM 查询列表：复核/评论批次列表持久化数据。
 func (s *service) gormListReviewBatchesPersisted(ctx context.Context, a identity, params url.Values) (any, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -711,6 +715,7 @@ func (s *service) gormListReviewBatchesPersisted(ctx context.Context, a identity
 	return Object{"items": items, "total": total, "page": p, "page_size": n}, nil
 }
 
+// gormGetReviewBatchUsecase 通过 GORM 获取复核/评论批次用例。
 func (s *service) gormGetReviewBatchUsecase(ctx context.Context, a identity, id string) (any, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -735,6 +740,7 @@ func (s *service) gormGetReviewBatchUsecase(ctx context.Context, a identity, id 
 // 规则策略 & 利润模板配置（screening_configs）
 // ---------------------------------------------------------------------------
 
+// gormEnsurePolicy 通过 GORM 幂等确保初筛策略。
 func (s *service) gormEnsurePolicy(ctx context.Context, wsID uint64, actorUser int64) error {
 	var count int64
 	if err := s.gormStore.DB().WithContext(ctx).
@@ -764,6 +770,7 @@ func (s *service) gormEnsurePolicy(ctx context.Context, wsID uint64, actorUser i
 	}).Create(cfg).Error
 }
 
+// gormConfigToObject 在基础设施层处理配置转换为对象。
 func gormConfigToObject(c model.ScreeningConfig) Object {
 	cfgObj := decodeObject(c.Config)
 	return Object{
@@ -780,6 +787,7 @@ func gormConfigToObject(c model.ScreeningConfig) Object {
 	}
 }
 
+// gormListConfigsPersisted 通过 GORM 查询列表：配置列表持久化数据。
 func (s *service) gormListConfigsPersisted(ctx context.Context, a identity, kind string) (any, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -805,6 +813,7 @@ func (s *service) gormListConfigsPersisted(ctx context.Context, a identity, kind
 	return Object{"items": items}, nil
 }
 
+// gormCreateConfig 通过 GORM 创建配置。
 func (s *service) gormCreateConfig(ctx context.Context, a identity, cmd CreateConfigCommand) (*ConfigRecord, error) {
 	if a.Role != "owner" {
 		return nil, forbidden("只有所有者可管理公共配置")
@@ -874,6 +883,7 @@ func (s *service) gormCreateConfig(ctx context.Context, a identity, cmd CreateCo
 	}, nil
 }
 
+// gormLoadValidatedPolicy 通过 GORM 加载validated初筛策略。
 func (s *service) gormLoadValidatedPolicy(ctx context.Context, wsID uint64, id string) (*model.ScreeningConfig, Object, error) {
 	cfgID, err := parseUintID(id)
 	if err != nil {
@@ -894,6 +904,7 @@ func (s *service) gormLoadValidatedPolicy(ctx context.Context, wsID uint64, id s
 	return &rec, cfgObj, nil
 }
 
+// gormTestPolicy 通过 GORM 试跑验证初筛策略。
 func (s *service) gormTestPolicy(ctx context.Context, a identity, id string, cmd TestPolicyCommand) (*PolicyTestResult, error) {
 	wsID, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -919,6 +930,7 @@ func (s *service) gormTestPolicy(ctx context.Context, a identity, id string, cmd
 	return &PolicyTestResult{Items: items}, nil
 }
 
+// gormActivatePolicy 通过 GORM 启用初筛策略。
 func (s *service) gormActivatePolicy(ctx context.Context, a identity, id string) (*JobSubmission, error) {
 	if a.Role != "owner" {
 		return nil, forbidden("只有所有者可启用规则")

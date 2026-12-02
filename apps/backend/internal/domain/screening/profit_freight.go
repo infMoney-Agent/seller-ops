@@ -7,12 +7,14 @@ import (
 
 var freightFields = []string{"freight_rate_cny_per_kg", "volumetric_divisor_cm3_per_kg"}
 
+// validateProfitExtras 校验利润扩展参数。
 func validateProfitExtras(in Object) error {
 	return parseProfitInputs(in).validateExtras()
 }
 
 // All freight arithmetic uses exact rationals. Measurements come from the
 // version-checked product, not arbitrary dimensions supplied by the browser.
+// calculateProductProfit 测算商品利润。
 func calculateProductProfit(in, p Object) (Object, error) {
 	out, err := calculateProductProfitStructured(in, p)
 	if err != nil {
@@ -21,6 +23,7 @@ func calculateProductProfit(in, p Object) (Object, error) {
 	return out.ToMap(), nil
 }
 
+// calculateProductProfitStructured 测算商品利润结构化。
 func calculateProductProfitStructured(in, p Object) (*ProfitOutput, error) {
 	parsed := parseProfitInputs(in)
 	facts := extractProductProfitFacts(p)
@@ -29,6 +32,7 @@ func calculateProductProfitStructured(in, p Object) (*ProfitOutput, error) {
 	return out, err
 }
 
+// calculateProductProfitTyped 测算商品利润强类型。
 func calculateProductProfitTyped(in *ProfitInputs, facts ProductProfitFacts) (*ProfitOutput, error) {
 	in.applyDefaults()
 	if err := in.validateExtras(); err != nil {

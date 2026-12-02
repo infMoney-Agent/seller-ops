@@ -12,6 +12,7 @@ import (
 var categoryTranslationData = data.CategoryTranslations
 var categoryEnglishChinese, categoryChineseEnglish = loadCategoryTranslations()
 
+// loadCategoryTranslations 加载类目translations。
 func loadCategoryTranslations() (map[string]string, map[string]string) {
 	var source map[string]string
 	if e := json.Unmarshal(categoryTranslationData, &source); e != nil {
@@ -35,6 +36,8 @@ func loadCategoryTranslations() (map[string]string, map[string]string) {
 	}
 	return en, zh
 }
+
+// categoryLabel 执行领域计算与规则：类目展示标签。
 func categoryLabel(raw string) string {
 	name := strings.Join(strings.Fields(raw), " ")
 	if name == "" {
@@ -60,6 +63,8 @@ func categoryLabel(raw string) string {
 	}
 	return english + "（" + chinese + "）"
 }
+
+// categoryDisplayPath 执行领域计算与规则：类目展示路径。
 func categoryDisplayPath(path []string) []string {
 	labels := make([]string, len(path))
 	for i, p := range path {

@@ -264,6 +264,7 @@ var (
 	ssWideMonthMoneyRe = regexp.MustCompile(`^(\d{4}-\d{2})\s*\(\s*\$\s*\)$`)
 )
 
+// isSellerSpriteFooterRow 判断是否sellerspritefooter明细行。
 func isSellerSpriteFooterRow(rec []string) bool {
 	if len(rec) == 0 {
 		return false
@@ -276,6 +277,7 @@ func isSellerSpriteFooterRow(rec []string) bool {
 		strings.HasPrefix(first, "选 词 选 品")
 }
 
+// isSellerSpriteKeywordMonthlyHeader 判断是否sellersprite关键词月度时序表头。
 func isSellerSpriteKeywordMonthlyHeader(headers []string) bool {
 	hasMonth := false
 	hasKeyword := false
@@ -293,6 +295,7 @@ func isSellerSpriteKeywordMonthlyHeader(headers []string) bool {
 	return hasMonth && hasKeyword && hasSearchVol
 }
 
+// isSellerSpriteKeywordSubSectionHeader 判断是否sellersprite关键词subsection表头。
 func isSellerSpriteKeywordSubSectionHeader(rec []string) bool {
 	if len(rec) < 3 {
 		return false
@@ -392,6 +395,7 @@ func tryParseSellerSpriteKeywordMonthly(sheetName string, grid [][]string, cfg I
 	}, true, nil
 }
 
+// tryParseSellerSpriteMonthly 在基础设施层处理try解析sellersprite月度时序。
 func tryParseSellerSpriteMonthly(sheetName string, grid [][]string, cfg ImportMappingConfig) (application.ParsedTable, bool, error) {
 	if len(grid) == 0 {
 		return application.ParsedTable{}, false, nil
@@ -415,6 +419,7 @@ func tryParseSellerSpriteMonthly(sheetName string, grid [][]string, cfg ImportMa
 	return application.ParsedTable{}, false, nil
 }
 
+// isSellerSpriteSingleProductMonthlyHeader 判断是否sellerspritesingle商品月度时序表头。
 func isSellerSpriteSingleProductMonthlyHeader(headers []string) bool {
 	hasMonth := false
 	hasASIN := false
@@ -432,6 +437,7 @@ func isSellerSpriteSingleProductMonthlyHeader(headers []string) bool {
 	return hasMonth && hasASIN && hasSales
 }
 
+// isSellerSpriteSubSectionHeader 判断是否sellerspritesubsection表头。
 func isSellerSpriteSubSectionHeader(rec []string) bool {
 	if len(rec) < 3 {
 		return false
@@ -445,6 +451,7 @@ func isSellerSpriteSubSectionHeader(rec []string) bool {
 	return false
 }
 
+// parseSellerSpriteSingleProductMonthly 解析sellerspritesingle商品月度时序。
 func parseSellerSpriteSingleProductMonthly(sheetName string, grid [][]string, cfg ImportMappingConfig) (application.ParsedTable, error) {
 	headers := trimRow(grid[0])
 	idxSite, idxMonth, idxASIN, idxSales, idxRev, idxPrice := -1, -1, -1, -1, -1, -1
@@ -566,6 +573,7 @@ type wideSection struct {
 	}
 }
 
+// parseSellerSpriteWideMonthly 解析sellerspritewide月度时序。
 func parseSellerSpriteWideMonthly(sheetName string, grid [][]string, cfg ImportMappingConfig) (application.ParsedTable, error) {
 	var sections []wideSection
 	var cur *wideSection
@@ -715,6 +723,7 @@ func parseSellerSpriteWideMonthly(sheetName string, grid [][]string, cfg ImportM
 	}, nil
 }
 
+// trimRow 裁剪清洗明细行。
 func trimRow(rec []string) []string {
 	out := make([]string, len(rec))
 	for i, s := range rec {
@@ -723,6 +732,7 @@ func trimRow(rec []string) []string {
 	return out
 }
 
+// cellAt 在基础设施层处理单元格at。
 func cellAt(rec []string, idx int) string {
 	if idx < 0 || idx >= len(rec) {
 		return ""
@@ -730,6 +740,7 @@ func cellAt(rec []string, idx int) string {
 	return strings.TrimSpace(rec[idx])
 }
 
+// currencyFromSite 在基础设施层处理币种从site。
 func currencyFromSite(site, fallback string) string {
 	switch strings.ToUpper(strings.TrimSpace(site)) {
 	case "US", "USA":
@@ -750,6 +761,7 @@ func currencyFromSite(site, fallback string) string {
 	}
 }
 
+// cleanIntCell 清理规范化整数单元格。
 func cleanIntCell(raw string) string {
 	v := strings.TrimSpace(raw)
 	if v == "" || v == "-" || strings.EqualFold(v, "n/a") || strings.EqualFold(v, "null") {
@@ -782,6 +794,7 @@ func cleanMoneyCell(raw string, ignoreZero bool) string {
 	return r.FloatString(2)
 }
 
+// isAllBlank 判断是否全部blank。
 func isAllBlank(rec []string) bool {
 	for _, s := range rec {
 		if strings.TrimSpace(s) != "" {

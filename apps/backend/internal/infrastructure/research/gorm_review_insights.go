@@ -5,10 +5,11 @@ import (
 	"errors"
 
 	"gorm.io/gorm"
-	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/application/research"
+	"seller-ops/backend/internal/model"
 )
 
+// reviewInsightRowToDTO 人工复核评论洞察明细行转换为dto。
 func reviewInsightRowToDTO(row model.ResearchReviewInsight) application.ReviewInsightDTO {
 	return application.ReviewInsightDTO{
 		ID:              row.ID,
@@ -25,6 +26,7 @@ func reviewInsightRowToDTO(row model.ResearchReviewInsight) application.ReviewIn
 	}
 }
 
+// ListReviewInsights 查询列表：复核/评论评论洞察。
 func (r *gormResearchRepo) ListReviewInsights(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]application.ReviewInsightDTO, error) {
 	var rows []model.ResearchReviewInsight
 	if err := r.db.WithContext(ctx).
@@ -40,6 +42,7 @@ func (r *gormResearchRepo) ListReviewInsights(ctx context.Context, wsID uint64, 
 	return out, nil
 }
 
+// GetReviewInsight 获取复核/评论评论洞察。
 func (r *gormResearchRepo) GetReviewInsight(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insightID uint64) (*application.ReviewInsightDTO, error) {
 	var row model.ResearchReviewInsight
 	err := r.db.WithContext(ctx).
@@ -55,6 +58,7 @@ func (r *gormResearchRepo) GetReviewInsight(ctx context.Context, wsID uint64, ma
 	return &dto, nil
 }
 
+// SaveReviewInsight 保存复核/评论评论洞察。
 func (r *gormResearchRepo) SaveReviewInsight(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insight *application.ReviewInsightDTO) error {
 	if insight.ID == 0 {
 		row := model.ResearchReviewInsight{
@@ -98,6 +102,7 @@ func (r *gormResearchRepo) SaveReviewInsight(ctx context.Context, wsID uint64, m
 	return nil
 }
 
+// DeleteReviewInsight 删除复核/评论评论洞察。
 func (r *gormResearchRepo) DeleteReviewInsight(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insightID uint64) (bool, error) {
 	res := r.db.WithContext(ctx).
 		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND id = ?", wsID, marketplace, researchID, insightID).

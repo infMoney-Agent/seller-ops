@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+// gormProfitItem 在基础设施层处理利润条目。
 func gormProfitItem(d gormrepo.ScreeningItemWithDetails) Object {
 	out := gormItemToObject(d)
 	var source Object
@@ -41,6 +42,7 @@ func gormProfitItem(d gormrepo.ScreeningItemWithDetails) Object {
 	return out
 }
 
+// gormProfitProductsUsecase 在基础设施层处理利润商品列表用例。
 func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, params url.Values) (any, error) {
 	ws, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {
@@ -396,6 +398,7 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 	return Object{"items": items[start:end], "page": page, "page_size": size, "total": total, "product_total": productTotal, "referral_categories": referralOptions()}, nil
 }
 
+// gormProfitSortValue 在基础设施层处理利润排序值。
 func gormProfitSortValue(it Object, field string) *big.Rat {
 	if field == "price_usd" {
 		in, _ := it["draft_inputs"].(map[string]any)
@@ -416,4 +419,5 @@ func gormProfitSortValue(it Object, field string) *big.Rat {
 }
 
 // Keep numeric identifiers in scenario responses even for imported snapshots.
+// gormScenarioID 在基础设施层处理测算方案ID。
 func gormScenarioID(id uint64) string { return strconv.FormatUint(id, 10) }

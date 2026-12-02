@@ -8,6 +8,7 @@ import (
 	"strconv"
 )
 
+// gormValidateMonthlyReference 通过 GORM 校验月度时序参考期数据。
 func (s *service) gormValidateMonthlyReference(ctx context.Context, ws uint64, item model.ScreeningItem, ref MonthlyReferenceSpec) error {
 	if ref.MonthlyID == "" {
 		if ref.ExpectedMonthlyRevision != nil {
@@ -47,6 +48,7 @@ func (s *service) gormValidateMonthlyReference(ctx context.Context, ws uint64, i
 	return notFound("月度记录不存在")
 }
 
+// gormCalculateProfit 通过 GORM 测算利润。
 func (s *service) gormCalculateProfit(ctx context.Context, a identity, cmd CalculateProfitCommand) (*ProfitCalculationResult, error) {
 	ws, err := s.resolveWorkspaceID(ctx, a)
 	if err != nil {

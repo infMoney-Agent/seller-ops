@@ -6,36 +6,36 @@ import (
 	"net/url"
 	"strconv"
 
+	researchapp "seller-ops/backend/internal/application/research"
 	"seller-ops/backend/internal/application/screening"
-	"seller-ops/backend/internal/screening/data"
 	"seller-ops/backend/internal/domain/screening"
+	researchinfra "seller-ops/backend/internal/infrastructure/research"
 	"seller-ops/backend/internal/infrastructure/screening"
 	"seller-ops/backend/internal/interfaces/screening"
-	researchapp "seller-ops/backend/internal/application/research"
-	researchinfra "seller-ops/backend/internal/infrastructure/research"
+	"seller-ops/backend/internal/screening/data"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
 
 // Test-only bridge aliases wiring existing end-to-end integration tests
 // directly through the DDD layers (infrastructure -> application -> interfaces).
 type (
-	Object                 = domain.Object
-	identity               = domain.Identity
-	Config                 = domain.Config
-	reviewCategoryNode     = domain.ReviewCategoryNode
-	ReviewProductCommand   = domain.ReviewProductCommand
-	UpdateCategoryCommand  = domain.UpdateCategoryCommand
+	Object                    = domain.Object
+	identity                  = domain.Identity
+	Config                    = domain.Config
+	reviewCategoryNode        = domain.ReviewCategoryNode
+	ReviewProductCommand      = domain.ReviewProductCommand
+	UpdateCategoryCommand     = domain.UpdateCategoryCommand
 	UpdateParametersCommand   = domain.UpdateParametersCommand
 	ParameterPatch            = domain.ParameterPatch
-	CalculateProfitCommand = domain.CalculateProfitCommand
+	CalculateProfitCommand    = domain.CalculateProfitCommand
 	SaveProfitScenarioCommand = domain.SaveProfitScenarioCommand
-	CreateConfigCommand    = domain.CreateConfigCommand
-	TestPolicyCommand      = domain.TestPolicyCommand
-	PreviewBatchCommand    = domain.PreviewBatchCommand
-	EnqueueScreenCommand    = domain.EnqueueScreenCommand
-	QueueProfitBatchCommand = domain.QueueProfitBatchCommand
-	ProductSelectionCommand = domain.ProductSelectionCommand
-	JobSubmission           = domain.JobSubmission
+	CreateConfigCommand       = domain.CreateConfigCommand
+	TestPolicyCommand         = domain.TestPolicyCommand
+	PreviewBatchCommand       = domain.PreviewBatchCommand
+	EnqueueScreenCommand      = domain.EnqueueScreenCommand
+	QueueProfitBatchCommand   = domain.QueueProfitBatchCommand
+	ProductSelectionCommand   = domain.ProductSelectionCommand
+	JobSubmission             = domain.JobSubmission
 )
 
 const (
@@ -60,16 +60,16 @@ func profitTableFixture() Object {
 	return in
 }
 
-func str(v any) string                         { return domain.Str(v) }
-func integer(v any) int64                      { return domain.Integer(v) }
-func encoded(v any) []byte                     { return domain.Encoded(v) }
-func decodeObject(raw []byte) Object           { return domain.DecodeObject(raw) }
-func publicJSON(v any) any                     { return domain.PublicJSON(v) }
-func parseUintID(raw string) (uint64, error)   { return strconv.ParseUint(raw, 10, 64) }
-func parseFloatAny(raw any) float64            { v, _ := strconv.ParseFloat(str(raw), 64); return v }
-func normalizeQueryMonth(raw string) string    { return infrastructure.NormalizeQueryMonth(raw) }
-func validateFilters(v url.Values) error       { return domain.ValidateFilters(domain.QueryParams(v)) }
-func trademarkFacets(rows []Object) []Object   { return domain.TrademarkFacets(rows) }
+func str(v any) string                       { return domain.Str(v) }
+func integer(v any) int64                    { return domain.Integer(v) }
+func encoded(v any) []byte                   { return domain.Encoded(v) }
+func decodeObject(raw []byte) Object         { return domain.DecodeObject(raw) }
+func publicJSON(v any) any                   { return domain.PublicJSON(v) }
+func parseUintID(raw string) (uint64, error) { return strconv.ParseUint(raw, 10, 64) }
+func parseFloatAny(raw any) float64          { v, _ := strconv.ParseFloat(str(raw), 64); return v }
+func normalizeQueryMonth(raw string) string  { return infrastructure.NormalizeQueryMonth(raw) }
+func validateFilters(v url.Values) error     { return domain.ValidateFilters(domain.QueryParams(v)) }
+func trademarkFacets(rows []Object) []Object { return domain.TrademarkFacets(rows) }
 func pendingReviewCategories(nodes []*reviewCategoryNode) []*reviewCategoryNode {
 	return domain.PendingReviewCategories(nodes)
 }

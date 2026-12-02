@@ -47,6 +47,7 @@ type PreviewImportInput struct {
 	Table       ParsedTable
 }
 
+// generatePreviewToken 执行应用用例：generate预览令牌。
 func generatePreviewToken() (plain string, hashHex string, err error) {
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
@@ -57,11 +58,13 @@ func generatePreviewToken() (plain string, hashHex string, err error) {
 	return plain, hex.EncodeToString(sum[:]), nil
 }
 
+// hashToken 执行应用用例：哈希值令牌。
 func hashToken(plain string) string {
 	sum := sha256.Sum256([]byte(plain))
 	return hex.EncodeToString(sum[:])
 }
 
+// cellValue 执行应用用例：单元格值。
 func cellValue(row RawTableRow, colMap map[string]string, field string) (raw string, present bool) {
 	header := field
 	if mapped, ok := colMap[field]; ok && mapped != "" {
@@ -74,6 +77,7 @@ func cellValue(row RawTableRow, colMap map[string]string, field string) (raw str
 	return strings.TrimSpace(v), true
 }
 
+// isBlankOrNA 判断是否blank或na。
 func isBlankOrNA(s string) bool {
 	u := strings.ToUpper(strings.TrimSpace(s))
 	return u == "" || u == "--" || u == "N/A" || u == "NA" || u == "-"
@@ -563,6 +567,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 	}, nil
 }
 
+// fieldHasConflict 执行应用用例：字段判断是否存在冲突。
 func fieldHasConflict(prevProv FieldProvenanceEntry, hasPrevVal bool, newSource string, newAsOf *time.Time) string {
 	if !hasPrevVal || prevProv.Source == "" || prevProv.Source == "manual_link" {
 		return ""
@@ -579,6 +584,7 @@ func fieldHasConflict(prevProv FieldProvenanceEntry, hasPrevVal bool, newSource 
 	return ""
 }
 
+// classifyProductDiff 分类判断商品差异。
 func classifyProductDiff(cur ProductFact, fields map[string]any, source string, asOf *time.Time) (string, []string) {
 	changed := false
 	issues := []string{}
@@ -616,6 +622,7 @@ func classifyProductDiff(cur ProductFact, fields map[string]any, source string, 
 	return "update", nil
 }
 
+// classifyProductMonthlyDiff 分类判断商品月度时序差异。
 func classifyProductMonthlyDiff(cur ProductMonthlyFact, fields map[string]any, source string, asOf *time.Time) (string, []string) {
 	changed := false
 	issues := []string{}
@@ -650,6 +657,7 @@ func classifyProductMonthlyDiff(cur ProductMonthlyFact, fields map[string]any, s
 	return "update", nil
 }
 
+// classifyKeywordMonthlyDiff 分类判断关键词月度时序差异。
 func classifyKeywordMonthlyDiff(cur KeywordMonthlyFact, fields map[string]any, source string, asOf *time.Time) (string, []string) {
 	changed := false
 	issues := []string{}
@@ -679,6 +687,7 @@ func classifyKeywordMonthlyDiff(cur KeywordMonthlyFact, fields map[string]any, s
 	return "update", nil
 }
 
+// equalAny 执行应用用例：equalany。
 func equalAny(curVal, newVal any, curPresent bool) bool {
 	if !curPresent && newVal == nil {
 		return true
@@ -689,24 +698,31 @@ func equalAny(curVal, newVal any, curPresent bool) bool {
 	return fmt.Sprint(curVal) == fmt.Sprint(newVal)
 }
 
+// derefStrPtr 执行应用用例：derefstrptr。
 func derefStrPtr(p *string) string {
 	if p == nil {
 		return ""
 	}
 	return *p
 }
+
+// derefInt64Ptr 执行应用用例：deref整数64ptr。
 func derefInt64Ptr(p *int64) int64 {
 	if p == nil {
 		return 0
 	}
 	return *p
 }
+
+// derefInt32Ptr 执行应用用例：deref整数32ptr。
 func derefInt32Ptr(p *int32) int32 {
 	if p == nil {
 		return 0
 	}
 	return *p
 }
+
+// derefInt16Ptr 执行应用用例：deref整数16ptr。
 func derefInt16Ptr(p *int16) int16 {
 	if p == nil {
 		return 0
@@ -714,6 +730,7 @@ func derefInt16Ptr(p *int16) int16 {
 	return *p
 }
 
+// checkBatchAccess 检查批次access。
 func checkBatchAccess(batch *ImportBatchRecord, actor Actor) error {
 	if batch.CreatedBy != actor.ActorID && actor.Role != "owner" {
 		return domain.PermissionDenied("仅导入创建人或空间所有者可访问该导入批次")
@@ -721,6 +738,7 @@ func checkBatchAccess(batch *ImportBatchRecord, actor Actor) error {
 	return nil
 }
 
+// GetImportPreview 获取导入预览。
 func (s *Service) GetImportPreview(ctx context.Context, actor Actor, marketplace string, batchID uint64, page, pageSize int32) (*ImportPreviewDTO, error) {
 	if err := requireReadAccess(actor); err != nil {
 		return nil, err
@@ -761,6 +779,7 @@ func (s *Service) GetImportPreview(ctx context.Context, actor Actor, marketplace
 	return out, err
 }
 
+// ResolveImportConflicts 解析导入冲突列表。
 func (s *Service) ResolveImportConflicts(ctx context.Context, actor Actor, marketplace string, batchID uint64, previewToken string, resolutions []ConflictResolutionInput) (*ImportPreviewDTO, error) {
 	if err := requireWriteAccess(actor); err != nil {
 		return nil, err
@@ -875,6 +894,7 @@ type parsedRowPayload struct {
 	Cleared     map[string]bool `json:"cleared"`
 }
 
+// CommitImport 提交导入。
 func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace string, batchID uint64, previewToken string) (*CommitImportOutput, error) {
 	if err := requireWriteAccess(actor); err != nil {
 		return nil, err
@@ -1159,6 +1179,7 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 	return out, err
 }
 
+// jsonInt 执行应用用例：JSON整数。
 func jsonInt(v any) int64 {
 	switch n := v.(type) {
 	case float64:
@@ -1175,6 +1196,7 @@ func jsonInt(v any) int64 {
 	}
 }
 
+// applyProductPatch 应用商品patch。
 func applyProductPatch(fact *ProductFact, p parsedRowPayload, batchID uint64, now time.Time) {
 	prov := FieldProvenanceEntry{Source: p.Source, SourceAsOf: p.SourceAsOf, BatchID: &batchID, ImportedAt: now}
 	fact.Source = p.Source
@@ -1244,6 +1266,7 @@ func applyProductPatch(fact *ProductFact, p parsedRowPayload, batchID uint64, no
 	}
 }
 
+// applyProductMonthlyPatch 应用商品月度时序patch。
 func applyProductMonthlyPatch(fact *ProductMonthlyFact, p parsedRowPayload, batchID uint64, now time.Time) {
 	prov := FieldProvenanceEntry{Source: p.Source, SourceAsOf: p.SourceAsOf, BatchID: &batchID, ImportedAt: now}
 	fact.Source = p.Source
@@ -1292,6 +1315,7 @@ func applyProductMonthlyPatch(fact *ProductMonthlyFact, p parsedRowPayload, batc
 	}
 }
 
+// applyKeywordMonthlyPatch 应用关键词月度时序patch。
 func applyKeywordMonthlyPatch(fact *KeywordMonthlyFact, p parsedRowPayload, batchID uint64, now time.Time) {
 	prov := FieldProvenanceEntry{Source: p.Source, SourceAsOf: p.SourceAsOf, BatchID: &batchID, ImportedAt: now}
 	fact.Source = p.Source

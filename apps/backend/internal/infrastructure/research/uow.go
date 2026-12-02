@@ -18,10 +18,12 @@ type GORMUnitOfWork struct {
 	db *gorm.DB
 }
 
+// NewGORMUnitOfWork 创建基于 GORM MySQL 的工作单元实例。
 func NewGORMUnitOfWork(db *gorm.DB) *GORMUnitOfWork {
 	return &GORMUnitOfWork{db: db}
 }
 
+// isMySQLDeadlock 判断错误是否为 MySQL 死锁或锁等待超时。
 func isMySQLDeadlock(err error) bool {
 	var me *mysql.MySQLError
 	if errors.As(err, &me) {
@@ -30,6 +32,7 @@ func isMySQLDeadlock(err error) bool {
 	return strings.Contains(strings.ToLower(err.Error()), "deadlock")
 }
 
+// isMySQLDuplicate 判断错误是否为 MySQL 唯一索引冲突。
 func isMySQLDuplicate(err error) bool {
 	if errors.Is(err, gorm.ErrDuplicatedKey) {
 		return true
@@ -41,6 +44,7 @@ func isMySQLDuplicate(err error) bool {
 	return false
 }
 
+// Within 在可读写数据库事务中执行回调并支持死锁重试。
 func (u *GORMUnitOfWork) Within(ctx context.Context, fn func(application.Stores) error) error {
 	for attempt := 0; attempt < 3; attempt++ {
 		err := u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -63,6 +67,7 @@ func (u *GORMUnitOfWork) Within(ctx context.Context, fn func(application.Stores)
 	return domain.Aborted("DEADLOCK_RETRY_EXHAUSTED", "并发冲突重试次数耗尽，请稍后重试", nil)
 }
 
+// WithinReadOnly 在只读数据库事务中执行查询回调。
 func (u *GORMUnitOfWork) WithinReadOnly(ctx context.Context, fn func(application.ReadStores) error) error {
 	return u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return fn(application.ReadStores{
@@ -76,6 +81,7 @@ func (u *GORMUnitOfWork) WithinReadOnly(ctx context.Context, fn func(application
 	}, &sql.TxOptions{ReadOnly: true})
 }
 
+// translateErr 将底层数据库错误翻译为领域语义错误。
 func translateErr(err error) error {
 	if err == nil {
 		return nil
@@ -93,6 +99,7 @@ func translateErr(err error) error {
 	return domain.Internal("数据库操作失败", err)
 }
 
+// chunkStrings 将字符串切片按固定批次大小分块。
 func chunkStrings(in []string, size int) [][]string {
 	if len(in) == 0 {
 		return nil
@@ -108,6 +115,7 @@ func chunkStrings(in []string, size int) [][]string {
 	return out
 }
 
+// chunkUint64s 将 uint64 切片按固定批次大小分块。
 func chunkUint64s(in []uint64, size int) [][]uint64 {
 	if len(in) == 0 {
 		return nil
