@@ -1,6 +1,14 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent
+} from 'react';
 import { Icons } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { listLogs, useKeywordSearch, useResearchDetail, useResearchMutations } from '../queries';
@@ -42,7 +50,7 @@ const ROLE_ORDER: CompetitorRole[] = [
   'ROLE_OTHER'
 ];
 
-const SIBLING_COLORS = ['#10b981', '#8b5cf6', '#ec4899', '#06b6d4', '#f97316'];
+const SIBLING_COLORS = ['#7c3aed', '#e11d48', '#0891b2', '#059669', '#ea580c'];
 
 const KEYWORD_COLORS = ['#f59e0b', '#3b82f6', '#10b981', '#8b5cf6', '#f43f5e'];
 const KEYWORD_PILL_STYLES = [
@@ -331,14 +339,14 @@ function SalesPriceChart({
       <div className='flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-xl border border-border/50 bg-muted/35 px-3.5 py-3 text-xs'>
         <div className='flex flex-wrap items-center gap-3'>
           <span className='inline-flex items-center gap-1.5'>
-            <span className='inline-block h-2.5 w-2.5 rounded-xs bg-gray-900 dark:bg-slate-300' />
+            <span className='inline-block h-2.5 w-2.5 rounded-xs bg-blue-500/80 dark:bg-blue-400/85' />
             {targetAsin} 月销量
           </span>
           <span className='inline-flex items-center gap-1.5'>
-            <span className='inline-block h-0.5 w-3 bg-amber-500' />
+            <span className='inline-block h-0.5 w-3 rounded-full bg-amber-600 dark:bg-amber-400' />
             {secondaryMetric === 'revenue' ? '销售额（$）' : '成交均价（$）'}
           </span>
-          <div className='inline-flex rounded-lg border bg-card p-0.5'>
+          <div className='inline-flex rounded-lg border border-border/70 bg-card p-0.5'>
             {(['price', 'revenue'] as const).map((metric) => (
               <button
                 key={metric}
@@ -346,9 +354,9 @@ function SalesPriceChart({
                 aria-pressed={secondaryMetric === metric}
                 onClick={() => setSecondaryMetric(metric)}
                 className={cn(
-                  'min-h-6 rounded-md px-2.5 py-1 text-[11px] font-medium',
+                  'min-h-6 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors',
                   secondaryMetric === metric
-                    ? 'bg-amber-500 text-white shadow-sm'
+                    ? 'bg-amber-500/15 text-amber-800 ring-1 ring-amber-600/25 dark:bg-amber-400/20 dark:text-amber-200 dark:ring-amber-400/35'
                     : 'text-muted-foreground hover:text-foreground'
                 )}
               >
@@ -357,8 +365,8 @@ function SalesPriceChart({
             ))}
           </div>
           {launchDate ? (
-            <span className='inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400'>
-              <span className='inline-block h-3 w-0.5 border-l border-dashed border-emerald-500' />
+            <span className='inline-flex items-center gap-1 text-teal-700 dark:text-teal-400'>
+              <span className='inline-block h-3 w-0.5 border-l border-dashed border-teal-600/75 dark:border-teal-400/75' />
               上架 {launchDate}
             </span>
           ) : null}
@@ -404,28 +412,32 @@ function SalesPriceChart({
               <label
                 key={sib.asin}
                 title={sib.title || sib.asin}
+                style={{ '--sibling-accent': sib.color } as CSSProperties}
                 className={cn(
-                  'inline-flex cursor-pointer items-center gap-1.5 rounded border px-2 py-0.5',
+                  'sibling-curve-toggle inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors',
                   sib.visible
-                    ? 'bg-background text-foreground'
-                    : 'bg-muted/40 text-muted-foreground'
+                    ? 'border-border/80 bg-card text-foreground shadow-2xs'
+                    : 'border-border/50 bg-muted/40 text-muted-foreground opacity-75'
                 )}
               >
                 <input
                   type='checkbox'
                   checked={sib.visible}
+                  className='sibling-curve-checkbox h-3.5 w-3.5 cursor-pointer rounded-xs'
                   onChange={() =>
                     setHiddenSiblings((prev) => ({ ...prev, [sib.asin]: !prev[sib.asin] }))
                   }
                 />
-                <span
-                  className='inline-block h-2 w-2 rounded-full'
-                  style={{ backgroundColor: sib.color }}
-                />
-                <span className='font-mono'>{sib.asin}</span>
-                {activeMonth && mPt?.sales !== undefined ? (
-                  <span className='text-muted-foreground'>({formatInteger(mPt.sales)})</span>
-                ) : null}
+                <span className='inline-flex items-center gap-1.5'>
+                  <span
+                    className='inline-block h-2 w-2 rounded-full'
+                    style={{ backgroundColor: sib.color }}
+                  />
+                  <span className='font-mono'>{sib.asin}</span>
+                  {activeMonth && mPt?.sales !== undefined ? (
+                    <span className='text-muted-foreground'>({formatInteger(mPt.sales)})</span>
+                  ) : null}
+                </span>
               </label>
             );
           })}
@@ -446,7 +458,7 @@ function SalesPriceChart({
               width={preLaunchEndX - padLeft}
               height={innerH}
               fill='currentColor'
-              fillOpacity={0.04}
+              fillOpacity={0.035}
             />
           ) : null}
 
@@ -465,7 +477,7 @@ function SalesPriceChart({
                 y={t.y + 3}
                 textAnchor='end'
                 fill='currentColor'
-                fillOpacity={0.5}
+                fillOpacity={0.55}
                 fontSize={10}
               >
                 {t.label}
@@ -479,7 +491,7 @@ function SalesPriceChart({
               x={width - padRight + 6}
               y={t.y + 3}
               textAnchor='start'
-              fill='#d97706'
+              className='fill-amber-700 dark:fill-amber-400'
               fontSize={10}
             >
               {t.label}
@@ -493,14 +505,14 @@ function SalesPriceChart({
                 y1={padTop - 4}
                 x2={padLeft + launchSlotIdx * slotW}
                 y2={padTop + innerH}
-                stroke='#10b981'
+                className='stroke-teal-600/75 dark:stroke-teal-400/75'
                 strokeWidth={1.5}
                 strokeDasharray='3 3'
               />
               <text
                 x={Math.min(padLeft + launchSlotIdx * slotW + 4, width - padRight - 64)}
                 y={padTop + 9}
-                fill='#10b981'
+                className='fill-teal-700 dark:fill-teal-300'
                 fontSize={10}
                 fontWeight={600}
               >
@@ -529,8 +541,11 @@ function SalesPriceChart({
                   y={padTop}
                   width={slotW}
                   height={innerH}
-                  fill={isSelected ? 'currentColor' : 'transparent'}
-                  fillOpacity={isSelected ? 0.05 : 0}
+                  className={
+                    isSelected
+                      ? 'fill-blue-500/[0.06] dark:fill-blue-400/[0.08]'
+                      : 'fill-transparent'
+                  }
                 />
                 {salesVal !== null && barH > 0 ? (
                   <rect
@@ -539,8 +554,11 @@ function SalesPriceChart({
                     width={barW}
                     height={barH}
                     rx={Math.min(4, barW / 2)}
-                    className='fill-gray-900 dark:fill-slate-300'
-                    fillOpacity={isSelected ? 1 : 0.88}
+                    className={
+                      isSelected
+                        ? 'fill-blue-600/85 transition-colors dark:fill-blue-400/85'
+                        : 'fill-blue-400/50 transition-colors dark:fill-blue-400/35'
+                    }
                   />
                 ) : null}
                 {idx % labelStep === 0 || idx === slots.length - 1 ? (
@@ -549,7 +567,7 @@ function SalesPriceChart({
                     y={height - 7}
                     textAnchor='middle'
                     fill='currentColor'
-                    fillOpacity={isSelected ? 0.9 : 0.5}
+                    fillOpacity={isSelected ? 0.9 : 0.55}
                     fontSize={10}
                     fontWeight={isSelected ? 600 : 400}
                   >
@@ -570,19 +588,21 @@ function SalesPriceChart({
                 stroke={sib.color}
                 strokeWidth={1.8}
                 strokeOpacity={0.9}
+                strokeLinecap='round'
                 strokeLinejoin='round'
               />
             ))
           )}
 
-          {/* Monthly Avg Price Line + Hollow Nodes */}
+          {/* Monthly Avg Price Line + Nodes */}
           {priceSegments.map((d, i) => (
             <path
               key={`p-${i}`}
               d={d}
               fill='none'
-              stroke='#f59e0b'
+              className='stroke-amber-600 dark:stroke-amber-400'
               strokeWidth={2.2}
+              strokeLinecap='round'
               strokeLinejoin='round'
             />
           ))}
@@ -598,7 +618,7 @@ function SalesPriceChart({
                 cx={cx}
                 cy={cy}
                 r={isSelected ? 4.5 : 3.2}
-                fill='#f59e0b'
+                className='fill-amber-600 dark:fill-amber-400'
                 stroke='var(--card)'
                 strokeWidth={2}
                 pointerEvents='none'
@@ -636,7 +656,7 @@ function SalesPriceChart({
             当月均价 {formatMinorUSD(summaryCards.peak?.priceMinor)}
           </div>
         </div>
-        <div className='rounded-lg border bg-muted/20 p-3'>
+        <div className='rounded-xl border border-border/50 bg-muted/30 p-3.5'>
           <div className='text-[11px] text-muted-foreground'>最低销量月份</div>
           <div className='mt-1 text-sm font-semibold'>
             {summaryCards.valley
@@ -647,7 +667,7 @@ function SalesPriceChart({
             当月均价 {formatMinorUSD(summaryCards.valley?.priceMinor)}
           </div>
         </div>
-        <div className='rounded-lg border bg-muted/20 p-3'>
+        <div className='rounded-xl border border-border/50 bg-muted/30 p-3.5'>
           <div className='text-[11px] text-muted-foreground'>旺季 / 淡季峰谷比</div>
           <div className='mt-1 text-sm font-semibold'>{formatRatioBp(peakValleyRatioBp)}</div>
           <div className='mt-0.5 text-[11px] text-muted-foreground'>
@@ -660,7 +680,7 @@ function SalesPriceChart({
                   : '季节性较明显'}
           </div>
         </div>
-        <div className='rounded-lg border bg-muted/20 p-3'>
+        <div className='rounded-xl border border-border/50 bg-muted/30 p-3.5'>
           <div className='text-[11px] text-muted-foreground'>近12月 vs 前12月同比</div>
           <div
             className={cn(
@@ -1035,6 +1055,17 @@ function KeywordTrendChart({
   );
 }
 
+type DetailTabKey = 'overview' | 'keywords' | 'competitors' | 'reviews' | 'profit' | 'conclusion';
+
+const DETAIL_TABS: Array<{ key: DetailTabKey; label: string }> = [
+  { key: 'overview', label: '销量走势' },
+  { key: 'keywords', label: '关键词趋势' },
+  { key: 'competitors', label: '竞品对比' },
+  { key: 'reviews', label: '评论洞察' },
+  { key: 'profit', label: '利润测算' },
+  { key: 'conclusion', label: '结论与日志' }
+];
+
 interface ResearchDetailDrawerProps {
   open: boolean;
   marketplace: string;
@@ -1053,12 +1084,52 @@ export default function ResearchDetailDrawer({
   onClose
 }: ResearchDetailDrawerProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const bodyScrollRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<Partial<Record<DetailTabKey, HTMLButtonElement | null>>>({});
+  const panelRefs = useRef<Partial<Record<DetailTabKey, HTMLDivElement | null>>>({});
+  const pressedOutsideRef = useRef(false);
   const titleId = useId();
+  const tabBaseId = useId();
 
+  const [activeTab, setActiveTab] = useState<DetailTabKey>('overview');
   const [chartRange, setChartRange] = useState<12 | 24 | 60>(months);
   useEffect(() => {
     setChartRange(months);
   }, [months]);
+
+  useEffect(() => {
+    if (open) {
+      setActiveTab('overview');
+    }
+  }, [open, researchId]);
+
+  const selectTab = (next: DetailTabKey, shouldFocus = false) => {
+    setActiveTab(next);
+    if (bodyScrollRef.current) {
+      bodyScrollRef.current.scrollTop = 0;
+    }
+    const btn = tabRefs.current[next];
+    if (btn) {
+      btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (shouldFocus) btn.focus();
+    }
+  };
+
+  useEffect(() => {
+    const cleanups: Array<() => void> = [];
+    for (const tab of DETAIL_TABS) {
+      const panel = panelRefs.current[tab.key];
+      if (!panel) continue;
+      const onBeforeMatch = () => {
+        setActiveTab(tab.key);
+      };
+      panel.addEventListener('beforematch', onBeforeMatch);
+      cleanups.push(() => panel.removeEventListener('beforematch', onBeforeMatch));
+    }
+    return () => {
+      for (const fn of cleanups) fn();
+    };
+  }, [open, researchId]);
 
   const detailQuery = useResearchDetail(marketplace, open ? researchId : null, months, endMonth);
   const detail = detailQuery.data;
@@ -1430,6 +1501,32 @@ export default function ResearchDetailDrawer({
     return Array.from(set);
   }, [detail]);
 
+  const isPointerOutsideDialog = (e: ReactPointerEvent<HTMLDialogElement>) => {
+    const el = dialogRef.current;
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+
+  const tabBadge = (key: DetailTabKey): string | null => {
+    if (!detail) return null;
+    switch (key) {
+      case 'keywords':
+        return `${detail.keywords.length}/5`;
+      case 'competitors':
+        return String(detail.competitors.length);
+      case 'reviews':
+        return String((detail.reviewInsights || []).length);
+      case 'profit':
+        return String((detail.costPlans || []).length);
+      default:
+        return null;
+    }
+  };
+
+  const hiddenAttr = (key: DetailTabKey) =>
+    activeTab !== key ? ('until-found' as unknown as boolean) : false;
+
   return (
     <dialog
       ref={dialogRef}
@@ -1438,17 +1535,23 @@ export default function ResearchDetailDrawer({
         e.preventDefault();
         handleRequestClose();
       }}
-      onClick={(e) => {
-        if (e.target === dialogRef.current) handleRequestClose();
+      onPointerDown={(e) => {
+        pressedOutsideRef.current = isPointerOutsideDialog(e);
+      }}
+      onPointerUp={(e) => {
+        if (pressedOutsideRef.current && isPointerOutsideDialog(e)) {
+          handleRequestClose();
+        }
+        pressedOutsideRef.current = false;
       }}
       className={cn(
-        'm-0 ml-auto h-dvh max-h-dvh w-[min(96vw,960px)] max-w-none border-l bg-background p-0 text-foreground shadow-2xl',
-        'overscroll-contain backdrop:bg-black/50 backdrop:overscroll-contain'
+        'm-auto h-[min(90dvh,920px)] max-h-[90dvh] w-[min(96vw,1160px)] max-w-none overflow-hidden rounded-2xl border border-border/80 bg-background p-0 text-foreground shadow-2xl',
+        'overscroll-contain backdrop:overflow-hidden backdrop:bg-black/55 backdrop:backdrop-blur-[2px] backdrop:overscroll-contain'
       )}
     >
       <div className='flex h-full flex-col'>
-        {/* Sticky Drawer Header */}
-        <div className='flex items-start justify-between gap-3 border-b px-5 py-4'>
+        {/* Sticky Modal Header */}
+        <div className='flex items-start justify-between gap-3 border-b bg-card/60 px-6 py-4'>
           <div className='min-w-0'>
             <div className='flex flex-wrap items-center gap-2'>
               <h2 id={titleId} className='font-mono text-base font-semibold'>
@@ -1480,8 +1583,80 @@ export default function ResearchDetailDrawer({
           </button>
         </div>
 
+        {/* Single-row Horizontal Tab Bar */}
+        {detail ? (
+          <div className='border-b bg-muted/25 px-6'>
+            <div
+              role='tablist'
+              aria-label='调研详情分栏'
+              className='flex flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+              onKeyDown={(e) => {
+                const idx = DETAIL_TABS.findIndex((t) => t.key === activeTab);
+                if (idx < 0) return;
+                if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  selectTab(DETAIL_TABS[(idx + 1) % DETAIL_TABS.length].key, true);
+                } else if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  selectTab(
+                    DETAIL_TABS[(idx - 1 + DETAIL_TABS.length) % DETAIL_TABS.length].key,
+                    true
+                  );
+                } else if (e.key === 'Home') {
+                  e.preventDefault();
+                  selectTab(DETAIL_TABS[0].key, true);
+                } else if (e.key === 'End') {
+                  e.preventDefault();
+                  selectTab(DETAIL_TABS[DETAIL_TABS.length - 1].key, true);
+                }
+              }}
+            >
+              {DETAIL_TABS.map((tab) => {
+                const selected = activeTab === tab.key;
+                const badge = tabBadge(tab.key);
+                return (
+                  <button
+                    key={tab.key}
+                    ref={(el) => {
+                      tabRefs.current[tab.key] = el;
+                    }}
+                    id={`${tabBaseId}-tab-${tab.key}`}
+                    type='button'
+                    role='tab'
+                    aria-selected={selected}
+                    tabIndex={selected ? 0 : -1}
+                    onClick={() => selectTab(tab.key)}
+                    className={cn(
+                      'research-modal-tab relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium whitespace-nowrap transition-colors',
+                      selected ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    <span>{tab.label}</span>
+                    {badge !== null ? (
+                      <span
+                        className={cn(
+                          'rounded-full px-1.5 py-0.2 text-[10px] tabular-nums',
+                          selected ? 'bg-primary/12 text-primary' : 'bg-muted text-muted-foreground'
+                        )}
+                      >
+                        {badge}
+                      </span>
+                    ) : null}
+                    {tab.key === 'conclusion' && isConclusionDirty ? (
+                      <span
+                        title='有未保存的结论修改'
+                        className='inline-block h-1.5 w-1.5 rounded-full bg-amber-500'
+                      />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
         {/* Scrollable Body */}
-        <div className='flex-1 space-y-5 overflow-y-auto px-5 py-4'>
+        <div ref={bodyScrollRef} className='flex-1 overflow-y-auto px-6 py-5'>
           {detailQuery.isLoading ? (
             <div className='flex items-center justify-center py-16 text-sm text-muted-foreground'>
               <Icons.spinner className='mr-2 size-4 animate-spin' />
@@ -1493,786 +1668,870 @@ export default function ResearchDetailDrawer({
             </div>
           ) : detail ? (
             <>
-              {actionError ? (
-                <div className='flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive'>
-                  <Icons.alertCircle className='mt-0.5 size-4 shrink-0' />
-                  <span>{actionError}</span>
-                </div>
-              ) : null}
-              {actionNotice ? (
-                <div className='flex items-start gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300'>
-                  <Icons.circleCheck className='mt-0.5 size-4 shrink-0' />
-                  <span>{actionNotice}</span>
+              {actionError || actionNotice || allWarnings.length > 0 ? (
+                <div className='mb-5 space-y-3'>
+                  {actionError ? (
+                    <div className='flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive'>
+                      <Icons.alertCircle className='mt-0.5 size-4 shrink-0' />
+                      <span>{actionError}</span>
+                    </div>
+                  ) : null}
+                  {actionNotice ? (
+                    <div className='flex items-start gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300'>
+                      <Icons.circleCheck className='mt-0.5 size-4 shrink-0' />
+                      <span>{actionNotice}</span>
+                    </div>
+                  ) : null}
+
+                  {/* Non-blocking evidence warnings */}
+                  {allWarnings.length > 0 ? (
+                    <div className='rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200'>
+                      <div className='flex items-center gap-1.5 font-medium'>
+                        <Icons.warning className='size-3.5 shrink-0' />
+                        证据提示（仅提醒，不阻断人工结论保存）
+                      </div>
+                      <ul className='mt-1 list-disc space-y-0.5 pl-5 text-[11px]'>
+                        {allWarnings.map((w) => (
+                          <li key={w}>{WARNING_LABELS[w] || w}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
 
-              {/* Non-blocking evidence warnings */}
-              {allWarnings.length > 0 ? (
-                <div className='rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200'>
-                  <div className='flex items-center gap-1.5 font-medium'>
-                    <Icons.warning className='size-3.5 shrink-0' />
-                    证据提示（仅提醒，不阻断人工结论保存）
+              {/* Tab 1: Overview & Sales Trend */}
+              <div
+                ref={(el) => {
+                  panelRefs.current.overview = el;
+                }}
+                role='tabpanel'
+                aria-labelledby={`${tabBaseId}-tab-overview`}
+                hidden={hiddenAttr('overview')}
+              >
+                <div className='space-y-5'>
+                  {/* Section 1: Target & Upstream Summary */}
+                  <div className='grid gap-3 sm:grid-cols-2 lg:grid-cols-4'>
+                    <div className='rounded-lg border p-3 text-xs'>
+                      <div className='text-muted-foreground'>目标售价</div>
+                      <div className='mt-1 text-base font-semibold'>
+                        {formatMinorUSD(detail.product.priceMinor)}
+                      </div>
+                      <div className='mt-1 text-[11px] text-muted-foreground'>
+                        价格更新：{formatDateTimeShort(detail.product.priceAsOf)}
+                      </div>
+                    </div>
+                    <div className='rounded-lg border p-3 text-xs'>
+                      <div className='text-muted-foreground'>评分 / 评论 / 履约</div>
+                      <div className='mt-1 text-base font-semibold'>
+                        {formatRating(detail.product.ratingHundredths)} ·{' '}
+                        {formatInteger(detail.product.reviewCount)}
+                      </div>
+                      <div className='mt-1 text-[11px] text-muted-foreground'>
+                        {detail.product.fulfillment || '暂无履约'} · 上架{' '}
+                        {detail.product.launchDate || '暂无'}
+                      </div>
+                    </div>
+                    <div className='rounded-lg border p-3 text-xs'>
+                      <div className='text-muted-foreground'>上游初筛状态（只读）</div>
+                      <div className='mt-1 text-base font-semibold'>
+                        {detail.upstream.matched
+                          ? detail.upstream.manualStatus || '已匹配'
+                          : '未关联初筛'}
+                      </div>
+                      <div className='mt-1 text-[11px] text-muted-foreground'>
+                        父 ASIN：{detail.product.parentAsin || '暂无'}
+                      </div>
+                    </div>
+                    <div className='rounded-lg border p-3 text-xs'>
+                      <div className='text-muted-foreground'>上游毛利率 / 单件利润</div>
+                      <div className='mt-1 text-base font-semibold'>
+                        {formatBpPercent(detail.upstream.profitMarginBp)} /{' '}
+                        {formatMinorUSD(detail.upstream.unitProfitMinor)}
+                      </div>
+                      <div className='mt-1 text-[11px] text-muted-foreground'>
+                        测算时间：{formatDateTimeShort(detail.upstream.calculatedAt)}
+                      </div>
+                    </div>
                   </div>
-                  <ul className='mt-1 list-disc space-y-0.5 pl-5 text-[11px]'>
-                    {allWarnings.map((w) => (
-                      <li key={w}>{WARNING_LABELS[w] || w}</li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
 
-              {/* Section 1: Target & Upstream Summary */}
-              <div className='grid gap-3 sm:grid-cols-2 lg:grid-cols-4'>
-                <div className='rounded-lg border p-3 text-xs'>
-                  <div className='text-muted-foreground'>目标售价</div>
-                  <div className='mt-1 text-base font-semibold'>
-                    {formatMinorUSD(detail.product.priceMinor)}
-                  </div>
-                  <div className='mt-1 text-[11px] text-muted-foreground'>
-                    价格更新：{formatDateTimeShort(detail.product.priceAsOf)}
-                  </div>
-                </div>
-                <div className='rounded-lg border p-3 text-xs'>
-                  <div className='text-muted-foreground'>评分 / 评论 / 履约</div>
-                  <div className='mt-1 text-base font-semibold'>
-                    {formatRating(detail.product.ratingHundredths)} ·{' '}
-                    {formatInteger(detail.product.reviewCount)}
-                  </div>
-                  <div className='mt-1 text-[11px] text-muted-foreground'>
-                    {detail.product.fulfillment || '暂无履约'} · 上架{' '}
-                    {detail.product.launchDate || '暂无'}
-                  </div>
-                </div>
-                <div className='rounded-lg border p-3 text-xs'>
-                  <div className='text-muted-foreground'>上游初筛状态（只读）</div>
-                  <div className='mt-1 text-base font-semibold'>
-                    {detail.upstream.matched
-                      ? detail.upstream.manualStatus || '已匹配'
-                      : '未关联初筛'}
-                  </div>
-                  <div className='mt-1 text-[11px] text-muted-foreground'>
-                    父 ASIN：{detail.product.parentAsin || '暂无'}
-                  </div>
-                </div>
-                <div className='rounded-lg border p-3 text-xs'>
-                  <div className='text-muted-foreground'>上游毛利率 / 单件利润</div>
-                  <div className='mt-1 text-base font-semibold'>
-                    {formatBpPercent(detail.upstream.profitMarginBp)} /{' '}
-                    {formatMinorUSD(detail.upstream.unitProfitMinor)}
-                  </div>
-                  <div className='mt-1 text-[11px] text-muted-foreground'>
-                    测算时间：{formatDateTimeShort(detail.upstream.calculatedAt)}
-                  </div>
+                  {/* Section 2: Sales & Price Trend */}
+                  <section className='space-y-4 rounded-2xl border border-border/80 bg-card p-5 shadow-sm'>
+                    <div className='flex flex-wrap items-center justify-between gap-2'>
+                      <div className='flex flex-wrap items-center gap-2'>
+                        <div>
+                          <h3 className='text-base font-bold tracking-tight'>
+                            历史销量与价格 / 销售额走势
+                          </h3>
+                          <p className='mt-1 text-xs leading-relaxed text-muted-foreground'>
+                            按月核验长期销量、季节性峰谷与成交变化 · 截至 {detail.endMonth}
+                          </p>
+                        </div>
+                        {detail.product.launchDate ? (
+                          <span className='rounded-md border border-teal-600/20 bg-teal-500/10 px-2 py-0.5 text-[11px] font-medium text-teal-800 dark:border-teal-400/25 dark:bg-teal-400/15 dark:text-teal-300'>
+                            上架日期：{detail.product.launchDate}（上架前无数据属正常）
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className='inline-flex shrink-0 rounded-xl border border-border/60 bg-muted/60 p-1 text-xs'>
+                        {([12, 24, 60] as const).map((r) => (
+                          <button
+                            key={r}
+                            type='button'
+                            aria-pressed={chartRange === r}
+                            onClick={() => setChartRange(r)}
+                            className={cn(
+                              'min-h-8 rounded-lg px-3 py-1.5 transition-colors',
+                              chartRange === r
+                                ? 'bg-card font-semibold text-foreground shadow-sm'
+                                : 'text-muted-foreground hover:text-foreground'
+                            )}
+                          >
+                            近 {r} 个月
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <SalesPriceChart
+                      targetAsin={detail.record.targetAsin}
+                      points={detail.points}
+                      endMonth={detail.endMonth}
+                      range={chartRange}
+                      launchDate={detail.product.launchDate}
+                      yoyBp={detail.stats12m.yoyBp}
+                      peakValleyRatioBp={
+                        chartRange === 24
+                          ? detail.stats24m.peakValleyRatioBp
+                          : detail.stats12m.peakValleyRatioBp
+                      }
+                      siblings={detail.competitors
+                        .filter(
+                          (c) =>
+                            c.role === 'ROLE_SIBLING' ||
+                            (Boolean(detail.product.parentAsin) &&
+                              c.product.parentAsin === detail.product.parentAsin)
+                        )
+                        .map((c) => ({
+                          asin: c.product.asin,
+                          title: c.product.title,
+                          points: c.points || []
+                        }))}
+                    />
+                  </section>
                 </div>
               </div>
 
-              {/* Section 2: Sales & Price Trend */}
-              <section className='space-y-4 rounded-2xl border border-border/80 bg-card p-5 shadow-sm'>
-                <div className='flex flex-wrap items-center justify-between gap-2'>
-                  <div className='flex flex-wrap items-center gap-2'>
-                    <div>
-                      <h3 className='text-base font-bold tracking-tight'>
-                        历史销量与价格 / 销售额走势
-                      </h3>
-                      <p className='mt-1 text-xs leading-relaxed text-muted-foreground'>
-                        按月核验长期销量、季节性峰谷与成交变化 · 截至 {detail.endMonth}
-                      </p>
-                    </div>
-                    {detail.product.launchDate ? (
-                      <span className='rounded bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300'>
-                        上架日期：{detail.product.launchDate}（上架前无数据属正常）
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className='inline-flex shrink-0 rounded-xl border border-border/60 bg-muted/60 p-1 text-xs'>
-                    {([12, 24, 60] as const).map((r) => (
-                      <button
-                        key={r}
-                        type='button'
-                        aria-pressed={chartRange === r}
-                        onClick={() => setChartRange(r)}
-                        className={cn(
-                          'min-h-8 rounded-lg px-3 py-1.5 transition-colors',
-                          chartRange === r
-                            ? 'bg-card font-semibold text-foreground shadow-sm'
-                            : 'text-muted-foreground hover:text-foreground'
-                        )}
-                      >
-                        近 {r} 个月
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <SalesPriceChart
-                  targetAsin={detail.record.targetAsin}
-                  points={detail.points}
-                  endMonth={detail.endMonth}
-                  range={chartRange}
-                  launchDate={detail.product.launchDate}
-                  yoyBp={detail.stats12m.yoyBp}
-                  peakValleyRatioBp={
-                    chartRange === 24
-                      ? detail.stats24m.peakValleyRatioBp
-                      : detail.stats12m.peakValleyRatioBp
-                  }
-                  siblings={detail.competitors
-                    .filter(
-                      (c) =>
-                        c.role === 'ROLE_SIBLING' ||
-                        (Boolean(detail.product.parentAsin) &&
-                          c.product.parentAsin === detail.product.parentAsin)
-                    )
-                    .map((c) => ({
-                      asin: c.product.asin,
-                      title: c.product.title,
-                      points: c.points || []
-                    }))}
-                />
-              </section>
-
-              {/* Section 3: Keywords (max 5) */}
-              <section className='space-y-4 rounded-2xl border border-border/80 bg-card p-5 shadow-sm'>
-                <div className='flex flex-wrap items-center justify-between gap-2'>
-                  <div className='flex flex-wrap items-center gap-2'>
-                    <h3 className='text-base font-bold tracking-tight'>
-                      核心关键词搜索趋势（{detail.keywords.length} / 5）
-                    </h3>
-                    {detail.keywords.some((k) => k.points.length === 0) ? (
-                      <span className='rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300'>
-                        {detail.keywords.filter((k) => k.points.length === 0).length}{' '}
-                        个关键词待导入月度数据
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className='flex items-center gap-1.5'>
-                    <div className='relative w-64'>
-                      <input
-                        type='text'
-                        value={kwQuery}
-                        onChange={(e) => setKwQuery(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && kwQuery.trim()) {
-                            e.preventDefault();
-                            void handleAttachKeyword(undefined, kwQuery);
-                          }
-                        }}
-                        onPaste={(e) => {
-                          const pasted = e.clipboardData.getData('text');
-                          if (/[\r\n,，;；]/.test(pasted)) {
-                            e.preventDefault();
-                            setKwBatchText(pasted);
-                            setKwBatchOpen(true);
-                          }
-                        }}
-                        placeholder='输入关键词直接绑定，或直接粘贴多行...'
-                        disabled={detail.keywords.length >= 5}
-                        className='w-full rounded-md border bg-background px-2.5 py-1 text-xs'
-                      />
-                      {kwQuery.trim() && kwSearch.data ? (
-                        <div className='absolute right-0 left-0 z-20 mt-1 max-h-52 overflow-y-auto rounded-md border bg-popover p-1 shadow-lg'>
-                          {kwSearch.data.items.map((kw) => {
-                            const already = detail.keywords.some((k) => k.keyword.id === kw.id);
-                            return (
-                              <button
-                                key={kw.id}
-                                type='button'
-                                disabled={already || mutations.attachKeyword.isPending}
-                                onClick={() => void handleAttachKeyword(kw.id)}
-                                className='flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs hover:bg-muted disabled:opacity-50'
-                              >
-                                <span className='truncate font-medium'>{kw.text}</span>
-                                <span className='ml-2 shrink-0 text-[11px] text-muted-foreground'>
-                                  {already
-                                    ? '已绑定'
-                                    : kw.latestSearchVolume
-                                      ? `搜 ${formatInteger(kw.latestSearchVolume)}`
-                                      : '待导入数据 · 绑定'}
-                                </span>
-                              </button>
-                            );
-                          })}
-                          {!kwSearch.data.items.some(
-                            (k) => k.text.trim().toLowerCase() === kwQuery.trim().toLowerCase()
-                          ) ? (
-                            <button
-                              type='button'
-                              disabled={mutations.attachKeyword.isPending}
-                              onClick={() => void handleAttachKeyword(undefined, kwQuery)}
-                              className='flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs font-medium text-primary hover:bg-muted disabled:opacity-50'
-                            >
-                              <span className='truncate'>+ 直接新建并绑定「{kwQuery.trim()}」</span>
-                              <span className='ml-2 shrink-0 text-[10px] text-muted-foreground'>
-                                稍后可补导入数据
-                              </span>
-                            </button>
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </div>
-                    <button
-                      type='button'
-                      disabled={
-                        !kwQuery.trim() ||
-                        detail.keywords.length >= 5 ||
-                        mutations.attachKeyword.isPending ||
-                        kwBatchBusy
-                      }
-                      onClick={() => void handleAttachKeyword(undefined, kwQuery)}
-                      className='rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
-                    >
-                      绑定
-                    </button>
-                    <button
-                      type='button'
-                      disabled={detail.keywords.length >= 5 || kwBatchBusy}
-                      onClick={() => setKwBatchOpen((v) => !v)}
-                      className='rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50'
-                    >
-                      批量粘贴
-                    </button>
-                  </div>
-                </div>
-
-                {kwBatchOpen ? (
-                  <div className='space-y-2 rounded-md border bg-muted/30 p-3'>
-                    <div className='flex items-center justify-between text-xs'>
-                      <span className='font-medium'>
-                        批量绑定关键词（每行一个或逗号分隔，还可绑定{' '}
-                        {Math.max(0, 5 - detail.keywords.length)} 个）
-                      </span>
-                      <button
-                        type='button'
-                        onClick={() => setKwBatchOpen(false)}
-                        className='text-muted-foreground hover:text-foreground'
-                      >
-                        收起
-                      </button>
-                    </div>
-                    <textarea
-                      rows={5}
-                      value={kwBatchText}
-                      onChange={(e) => setKwBatchText(e.target.value)}
-                      placeholder={
-                        '每行粘贴一个关键词，例如：\npaper towels\nmicrofiber towel\nmicrofiber cleaning cloth\nkitchen towels\ndish towels'
-                      }
-                      className='w-full rounded-md border bg-background p-2 font-mono text-xs'
-                    />
-                    <div className='flex justify-end gap-2'>
-                      <button
-                        type='button'
-                        disabled={kwBatchBusy}
-                        onClick={() => {
-                          setKwBatchText('');
-                          setKwBatchOpen(false);
-                        }}
-                        className='rounded-md border px-2.5 py-1 text-xs hover:bg-muted'
-                      >
-                        取消
-                      </button>
-                      <button
-                        type='button'
-                        disabled={!kwBatchText.trim() || kwBatchBusy}
-                        onClick={() => void handleBatchAttachKeywords(kwBatchText)}
-                        className='inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
-                      >
-                        {kwBatchBusy ? <Icons.spinner className='size-3 animate-spin' /> : null}
-                        一键批量绑定
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-
-                <KeywordTrendChart
-                  keywords={detail.keywords}
-                  endMonth={detail.endMonth}
-                  months={chartRange}
-                  busy={mutations.setKeywordVisibility.isPending}
-                  onToggleVisible={(id, next) => void handleToggleKeywordVisible(id, next)}
-                />
-
-                {detail.keywords.length > 0 ? (
-                  <div className='overflow-x-auto rounded-xl border'>
-                    <table className='w-full min-w-[700px] text-left text-xs'>
-                      <caption className='sr-only'>核心关键词搜索量与曲线管理</caption>
-                      <thead className='border-b bg-muted/40 text-[11px] text-muted-foreground'>
-                        <tr>
-                          {[
-                            '词序',
-                            '核心关键词',
-                            '最新月搜索量',
-                            '近12月均搜',
-                            '本品流量占比',
-                            '曲线与排序'
-                          ].map((title) => (
-                            <th key={title} scope='col' className='px-3 py-2.5 font-medium'>
-                              {title}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody className='divide-y'>
-                        {detail.keywords.map((link, idx) => {
-                          const recent = link.points.filter(
-                            (p) =>
-                              p.month <= detail.endMonth &&
-                              buildMonthSlots(detail.endMonth, 12).includes(p.month) &&
-                              p.searchVolume !== undefined
-                          );
-                          const average = recent.length
-                            ? Math.round(
-                                recent.reduce((sum, p) => sum + Number(p.searchVolume), 0) /
-                                  recent.length
-                              )
-                            : undefined;
-                          return (
-                            <tr
-                              key={link.keyword.id}
-                              className={cn(
-                                'hover:bg-muted/25',
-                                !link.visible && 'text-muted-foreground'
-                              )}
-                            >
-                              <td className='px-3 py-3 font-mono text-muted-foreground'>
-                                #{idx + 1}
-                              </td>
-                              <th scope='row' className='px-3 py-3 font-medium'>
-                                <span className='inline-flex items-center gap-2'>
-                                  <span
-                                    className='size-2.5 shrink-0 rounded-full'
-                                    style={{
-                                      backgroundColor: KEYWORD_COLORS[idx % KEYWORD_COLORS.length]
-                                    }}
-                                  />
-                                  {link.keyword.text}
-                                </span>
-                                <div className='mt-1 text-[10px] font-normal text-muted-foreground'>
-                                  {link.points.length
-                                    ? '已有 ' + link.points.length + ' 个月数据'
-                                    : '待导入月度数据'}
-                                </div>
-                              </th>
-                              <td className='px-3 py-3 tabular-nums'>
-                                <div className='font-semibold'>
-                                  {formatInteger(link.keyword.latestSearchVolume)}
-                                </div>
-                                <div className='mt-1 text-[10px] text-muted-foreground'>
-                                  {link.keyword.latestMonth || '暂无月份'}
-                                </div>
-                              </td>
-                              <td className='px-3 py-3 tabular-nums'>
-                                {formatInteger(average)}
-                                <div className='mt-1 text-[10px] text-muted-foreground'>
-                                  {recent.length}/12 有效月
-                                </div>
-                              </td>
-                              <td className='px-3 py-3 tabular-nums'>
-                                {formatBpPercent(link.trafficShareBp)}
-                              </td>
-                              <td className='px-3 py-3'>
-                                <div className='flex items-center gap-1.5'>
+              {/* Tab 2: Keywords */}
+              <div
+                ref={(el) => {
+                  panelRefs.current.keywords = el;
+                }}
+                role='tabpanel'
+                aria-labelledby={`${tabBaseId}-tab-keywords`}
+                hidden={hiddenAttr('keywords')}
+              >
+                <div className='space-y-5'>
+                  {/* Section 3: Keywords (max 5) */}
+                  <section className='space-y-4 rounded-2xl border border-border/80 bg-card p-5 shadow-sm'>
+                    <div className='flex flex-wrap items-center justify-between gap-2'>
+                      <div className='flex flex-wrap items-center gap-2'>
+                        <h3 className='text-base font-bold tracking-tight'>
+                          核心关键词搜索趋势（{detail.keywords.length} / 5）
+                        </h3>
+                        {detail.keywords.some((k) => k.points.length === 0) ? (
+                          <span className='rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300'>
+                            {detail.keywords.filter((k) => k.points.length === 0).length}{' '}
+                            个关键词待导入月度数据
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className='flex items-center gap-1.5'>
+                        <div className='relative w-64'>
+                          <input
+                            type='text'
+                            value={kwQuery}
+                            onChange={(e) => setKwQuery(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && kwQuery.trim()) {
+                                e.preventDefault();
+                                void handleAttachKeyword(undefined, kwQuery);
+                              }
+                            }}
+                            onPaste={(e) => {
+                              const pasted = e.clipboardData.getData('text');
+                              if (/[\r\n,，;；]/.test(pasted)) {
+                                e.preventDefault();
+                                setKwBatchText(pasted);
+                                setKwBatchOpen(true);
+                              }
+                            }}
+                            placeholder='输入关键词直接绑定，或直接粘贴多行...'
+                            disabled={detail.keywords.length >= 5}
+                            className='w-full rounded-md border bg-background px-2.5 py-1 text-xs'
+                          />
+                          {kwQuery.trim() && kwSearch.data ? (
+                            <div className='absolute right-0 left-0 z-20 mt-1 max-h-52 overflow-y-auto rounded-md border bg-popover p-1 shadow-lg'>
+                              {kwSearch.data.items.map((kw) => {
+                                const already = detail.keywords.some((k) => k.keyword.id === kw.id);
+                                return (
                                   <button
+                                    key={kw.id}
                                     type='button'
-                                    aria-pressed={link.visible}
-                                    disabled={mutations.setKeywordVisibility.isPending}
-                                    onClick={() =>
-                                      void handleToggleKeywordVisible(
-                                        link.keyword.id,
-                                        !link.visible
-                                      )
-                                    }
-                                    className='min-h-7 rounded-md border px-2 text-[11px] hover:bg-muted disabled:opacity-40'
+                                    disabled={already || mutations.attachKeyword.isPending}
+                                    onClick={() => void handleAttachKeyword(kw.id)}
+                                    className='flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs hover:bg-muted disabled:opacity-50'
                                   >
-                                    {link.visible ? '已显示' : '已隐藏'}
-                                  </button>
-                                  <button
-                                    type='button'
-                                    aria-label={'上移关键词 ' + link.keyword.text}
-                                    disabled={idx === 0 || mutations.reorderKeywords.isPending}
-                                    onClick={() => void handleMoveKeyword(idx, -1)}
-                                    className='min-h-7 min-w-7 rounded-md border hover:bg-muted disabled:opacity-40'
-                                  >
-                                    ↑
-                                  </button>
-                                  <button
-                                    type='button'
-                                    aria-label={'下移关键词 ' + link.keyword.text}
-                                    disabled={
-                                      idx === detail.keywords.length - 1 ||
-                                      mutations.reorderKeywords.isPending
-                                    }
-                                    onClick={() => void handleMoveKeyword(idx, 1)}
-                                    className='min-h-7 min-w-7 rounded-md border hover:bg-muted disabled:opacity-40'
-                                  >
-                                    ↓
-                                  </button>
-                                  <button
-                                    type='button'
-                                    disabled={mutations.removeKeyword.isPending}
-                                    onClick={() => void handleRemoveKeyword(link.keyword.id)}
-                                    className='min-h-7 rounded-md px-2 text-[11px] text-destructive hover:bg-destructive/10 disabled:opacity-40'
-                                  >
-                                    移除
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : null}
-              </section>
-
-              {/* Section 4: Competitors (max 50) */}
-              <section className='space-y-3 rounded-lg border p-4'>
-                <div className='flex flex-wrap items-center justify-between gap-2'>
-                  <div>
-                    <h3 className='text-sm font-semibold'>
-                      竞品对比（{detail.competitors.length} / 50）
-                    </h3>
-                    <div className='mt-0.5 text-xs text-muted-foreground'>
-                      选中竞品均价：{formatMinorUSD(detail.comparison.competitorAvgPriceMinor)}
-                      （有效价格样本 {detail.comparison.effectivePriceCount}） · 价格差：
-                      {formatBpPercent(detail.comparison.priceGapBp, true)}
-                    </div>
-                  </div>
-                  <div className='flex items-center gap-1.5'>
-                    <input
-                      type='text'
-                      value={compAsin}
-                      onChange={(e) => setCompAsin(e.target.value)}
-                      placeholder='输入竞品 ASIN'
-                      className='w-32 rounded-md border bg-background px-2 py-1 font-mono text-xs'
-                    />
-                    <select
-                      value={compRole}
-                      onChange={(e) => setCompRole(e.target.value as CompetitorRole)}
-                      className='rounded-md border bg-background px-2 py-1 text-xs'
-                    >
-                      {ROLE_ORDER.map((r) => (
-                        <option key={r} value={r}>
-                          {ROLE_LABELS[r]}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type='button'
-                      disabled={
-                        mutations.setCompetitor.isPending || detail.competitors.length >= 50
-                      }
-                      onClick={() => void handleAddCompetitor()}
-                      className='rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
-                    >
-                      添加
-                    </button>
-                  </div>
-                </div>
-
-                <div
-                  tabIndex={0}
-                  role='region'
-                  aria-label='竞品对比表'
-                  className='overflow-x-auto rounded-md border'
-                >
-                  <table className='w-full min-w-[680px] border-collapse text-left text-xs'>
-                    <thead className='bg-muted text-muted-foreground'>
-                      <tr>
-                        <th className='px-2.5 py-2 font-medium'>纳入均价</th>
-                        <th className='px-2.5 py-2 font-medium'>ASIN / 标题</th>
-                        <th className='px-2.5 py-2 font-medium'>角色</th>
-                        <th className='px-2.5 py-2 font-medium'>售价</th>
-                        <th className='px-2.5 py-2 font-medium'>评分/评论</th>
-                        <th className='px-2.5 py-2 font-medium'>月均销量</th>
-                        <th className='px-2.5 py-2 font-medium'>趋势</th>
-                        <th className='px-2.5 py-2 font-medium'>操作</th>
-                      </tr>
-                    </thead>
-                    <tbody className='divide-y'>
-                      {detail.competitors.length === 0 ? (
-                        <tr>
-                          <td colSpan={8} className='px-3 py-6 text-center text-muted-foreground'>
-                            暂无竞品，请输入竞品 ASIN 添加。
-                          </td>
-                        </tr>
-                      ) : (
-                        detail.competitors.map((comp) => {
-                          const sameParent =
-                            Boolean(detail.product.parentAsin) &&
-                            detail.product.parentAsin === comp.product.parentAsin;
-                          return (
-                            <tr key={comp.product.asin} className='hover:bg-muted/30'>
-                              <td className='px-2.5 py-2'>
-                                <input
-                                  type='checkbox'
-                                  checked={comp.selected}
-                                  disabled={mutations.setCompetitor.isPending}
-                                  onChange={(e) =>
-                                    void handleToggleCompetitorSelected(
-                                      comp.product.asin,
-                                      comp.role,
-                                      e.target.checked
-                                    )
-                                  }
-                                />
-                              </td>
-                              <td className='px-2.5 py-2'>
-                                <div className='flex items-center gap-1.5 font-mono font-medium'>
-                                  <span>{comp.product.asin}</span>
-                                  {sameParent ? (
-                                    <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-300'>
-                                      同父ASIN
+                                    <span className='truncate font-medium'>{kw.text}</span>
+                                    <span className='ml-2 shrink-0 text-[11px] text-muted-foreground'>
+                                      {already
+                                        ? '已绑定'
+                                        : kw.latestSearchVolume
+                                          ? `搜 ${formatInteger(kw.latestSearchVolume)}`
+                                          : '待导入数据 · 绑定'}
                                     </span>
-                                  ) : null}
-                                </div>
-                                <div className='max-w-[200px] truncate text-[11px] text-muted-foreground'>
-                                  {comp.product.title || '暂无标题'}
-                                </div>
-                              </td>
-                              <td className='px-2.5 py-2'>
-                                <select
-                                  value={comp.role}
-                                  disabled={mutations.setCompetitor.isPending}
-                                  onChange={(e) =>
-                                    void handleChangeCompetitorRole(
-                                      comp.product.asin,
-                                      e.target.value as CompetitorRole,
-                                      comp.selected
-                                    )
-                                  }
-                                  className='rounded border bg-background px-1.5 py-0.5 text-[11px]'
-                                >
-                                  {ROLE_ORDER.map((r) => (
-                                    <option key={r} value={r}>
-                                      {ROLE_LABELS[r]}
-                                    </option>
-                                  ))}
-                                </select>
-                              </td>
-                              <td className='px-2.5 py-2'>
-                                <div>{formatMinorUSD(comp.product.priceMinor)}</div>
-                                <div className='text-[10px] text-muted-foreground'>
-                                  {formatDateTimeShort(comp.product.priceAsOf)}
-                                </div>
-                              </td>
-                              <td className='px-2.5 py-2'>
-                                {formatRating(comp.product.ratingHundredths)} /{' '}
-                                {formatInteger(comp.product.reviewCount)}
-                              </td>
-                              <td className='px-2.5 py-2'>
-                                {formatInteger(comp.stats.avgMonthlySales)}
-                              </td>
-                              <td className='px-2.5 py-2'>{TREND_LABELS[comp.stats.trend]}</td>
-                              <td className='px-2.5 py-2'>
+                                  </button>
+                                );
+                              })}
+                              {!kwSearch.data.items.some(
+                                (k) => k.text.trim().toLowerCase() === kwQuery.trim().toLowerCase()
+                              ) ? (
                                 <button
                                   type='button'
-                                  disabled={mutations.removeCompetitor.isPending}
-                                  onClick={() => void handleRemoveCompetitor(comp.product.asin)}
-                                  className='text-destructive hover:underline'
+                                  disabled={mutations.attachKeyword.isPending}
+                                  onClick={() => void handleAttachKeyword(undefined, kwQuery)}
+                                  className='flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs font-medium text-primary hover:bg-muted disabled:opacity-50'
                                 >
-                                  移除
+                                  <span className='truncate'>
+                                    + 直接新建并绑定「{kwQuery.trim()}」
+                                  </span>
+                                  <span className='ml-2 shrink-0 text-[10px] text-muted-foreground'>
+                                    稍后可补导入数据
+                                  </span>
                                 </button>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </div>
+                        <button
+                          type='button'
+                          disabled={
+                            !kwQuery.trim() ||
+                            detail.keywords.length >= 5 ||
+                            mutations.attachKeyword.isPending ||
+                            kwBatchBusy
+                          }
+                          onClick={() => void handleAttachKeyword(undefined, kwQuery)}
+                          className='rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
+                        >
+                          绑定
+                        </button>
+                        <button
+                          type='button'
+                          disabled={detail.keywords.length >= 5 || kwBatchBusy}
+                          onClick={() => setKwBatchOpen((v) => !v)}
+                          className='rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50'
+                        >
+                          批量粘贴
+                        </button>
+                      </div>
+                    </div>
+
+                    {kwBatchOpen ? (
+                      <div className='space-y-2 rounded-md border bg-muted/30 p-3'>
+                        <div className='flex items-center justify-between text-xs'>
+                          <span className='font-medium'>
+                            批量绑定关键词（每行一个或逗号分隔，还可绑定{' '}
+                            {Math.max(0, 5 - detail.keywords.length)} 个）
+                          </span>
+                          <button
+                            type='button'
+                            onClick={() => setKwBatchOpen(false)}
+                            className='text-muted-foreground hover:text-foreground'
+                          >
+                            收起
+                          </button>
+                        </div>
+                        <textarea
+                          rows={5}
+                          value={kwBatchText}
+                          onChange={(e) => setKwBatchText(e.target.value)}
+                          placeholder={
+                            '每行粘贴一个关键词，例如：\npaper towels\nmicrofiber towel\nmicrofiber cleaning cloth\nkitchen towels\ndish towels'
+                          }
+                          className='w-full rounded-md border bg-background p-2 font-mono text-xs'
+                        />
+                        <div className='flex justify-end gap-2'>
+                          <button
+                            type='button'
+                            disabled={kwBatchBusy}
+                            onClick={() => {
+                              setKwBatchText('');
+                              setKwBatchOpen(false);
+                            }}
+                            className='rounded-md border px-2.5 py-1 text-xs hover:bg-muted'
+                          >
+                            取消
+                          </button>
+                          <button
+                            type='button'
+                            disabled={!kwBatchText.trim() || kwBatchBusy}
+                            onClick={() => void handleBatchAttachKeywords(kwBatchText)}
+                            className='inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
+                          >
+                            {kwBatchBusy ? <Icons.spinner className='size-3 animate-spin' /> : null}
+                            一键批量绑定
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    <KeywordTrendChart
+                      keywords={detail.keywords}
+                      endMonth={detail.endMonth}
+                      months={chartRange}
+                      busy={mutations.setKeywordVisibility.isPending}
+                      onToggleVisible={(id, next) => void handleToggleKeywordVisible(id, next)}
+                    />
+
+                    {detail.keywords.length > 0 ? (
+                      <div className='overflow-x-auto rounded-xl border'>
+                        <table className='w-full min-w-[700px] text-left text-xs'>
+                          <caption className='sr-only'>核心关键词搜索量与曲线管理</caption>
+                          <thead className='border-b bg-muted/40 text-[11px] text-muted-foreground'>
+                            <tr>
+                              {[
+                                '词序',
+                                '核心关键词',
+                                '最新月搜索量',
+                                '近12月均搜',
+                                '本品流量占比',
+                                '曲线与排序'
+                              ].map((title) => (
+                                <th key={title} scope='col' className='px-3 py-2.5 font-medium'>
+                                  {title}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className='divide-y'>
+                            {detail.keywords.map((link, idx) => {
+                              const recent = link.points.filter(
+                                (p) =>
+                                  p.month <= detail.endMonth &&
+                                  buildMonthSlots(detail.endMonth, 12).includes(p.month) &&
+                                  p.searchVolume !== undefined
+                              );
+                              const average = recent.length
+                                ? Math.round(
+                                    recent.reduce((sum, p) => sum + Number(p.searchVolume), 0) /
+                                      recent.length
+                                  )
+                                : undefined;
+                              return (
+                                <tr
+                                  key={link.keyword.id}
+                                  className={cn(
+                                    'hover:bg-muted/25',
+                                    !link.visible && 'text-muted-foreground'
+                                  )}
+                                >
+                                  <td className='px-3 py-3 font-mono text-muted-foreground'>
+                                    #{idx + 1}
+                                  </td>
+                                  <th scope='row' className='px-3 py-3 font-medium'>
+                                    <span className='inline-flex items-center gap-2'>
+                                      <span
+                                        className='size-2.5 shrink-0 rounded-full'
+                                        style={{
+                                          backgroundColor:
+                                            KEYWORD_COLORS[idx % KEYWORD_COLORS.length]
+                                        }}
+                                      />
+                                      {link.keyword.text}
+                                    </span>
+                                    <div className='mt-1 text-[10px] font-normal text-muted-foreground'>
+                                      {link.points.length
+                                        ? '已有 ' + link.points.length + ' 个月数据'
+                                        : '待导入月度数据'}
+                                    </div>
+                                  </th>
+                                  <td className='px-3 py-3 tabular-nums'>
+                                    <div className='font-semibold'>
+                                      {formatInteger(link.keyword.latestSearchVolume)}
+                                    </div>
+                                    <div className='mt-1 text-[10px] text-muted-foreground'>
+                                      {link.keyword.latestMonth || '暂无月份'}
+                                    </div>
+                                  </td>
+                                  <td className='px-3 py-3 tabular-nums'>
+                                    {formatInteger(average)}
+                                    <div className='mt-1 text-[10px] text-muted-foreground'>
+                                      {recent.length}/12 有效月
+                                    </div>
+                                  </td>
+                                  <td className='px-3 py-3 tabular-nums'>
+                                    {formatBpPercent(link.trafficShareBp)}
+                                  </td>
+                                  <td className='px-3 py-3'>
+                                    <div className='flex items-center gap-1.5'>
+                                      <button
+                                        type='button'
+                                        aria-pressed={link.visible}
+                                        disabled={mutations.setKeywordVisibility.isPending}
+                                        onClick={() =>
+                                          void handleToggleKeywordVisible(
+                                            link.keyword.id,
+                                            !link.visible
+                                          )
+                                        }
+                                        className='min-h-7 rounded-md border px-2 text-[11px] hover:bg-muted disabled:opacity-40'
+                                      >
+                                        {link.visible ? '已显示' : '已隐藏'}
+                                      </button>
+                                      <button
+                                        type='button'
+                                        aria-label={'上移关键词 ' + link.keyword.text}
+                                        disabled={idx === 0 || mutations.reorderKeywords.isPending}
+                                        onClick={() => void handleMoveKeyword(idx, -1)}
+                                        className='min-h-7 min-w-7 rounded-md border hover:bg-muted disabled:opacity-40'
+                                      >
+                                        ↑
+                                      </button>
+                                      <button
+                                        type='button'
+                                        aria-label={'下移关键词 ' + link.keyword.text}
+                                        disabled={
+                                          idx === detail.keywords.length - 1 ||
+                                          mutations.reorderKeywords.isPending
+                                        }
+                                        onClick={() => void handleMoveKeyword(idx, 1)}
+                                        className='min-h-7 min-w-7 rounded-md border hover:bg-muted disabled:opacity-40'
+                                      >
+                                        ↓
+                                      </button>
+                                      <button
+                                        type='button'
+                                        disabled={mutations.removeKeyword.isPending}
+                                        onClick={() => void handleRemoveKeyword(link.keyword.id)}
+                                        className='min-h-7 rounded-md px-2 text-[11px] text-destructive hover:bg-destructive/10 disabled:opacity-40'
+                                      >
+                                        移除
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : null}
+                  </section>
+                </div>
+              </div>
+
+              {/* Tab 3: Competitors */}
+              <div
+                ref={(el) => {
+                  panelRefs.current.competitors = el;
+                }}
+                role='tabpanel'
+                aria-labelledby={`${tabBaseId}-tab-competitors`}
+                hidden={hiddenAttr('competitors')}
+              >
+                <div className='space-y-5'>
+                  {/* Section 4: Competitors (max 50) */}
+                  <section className='space-y-3 rounded-lg border p-4'>
+                    <div className='flex flex-wrap items-center justify-between gap-2'>
+                      <div>
+                        <h3 className='text-sm font-semibold'>
+                          竞品对比（{detail.competitors.length} / 50）
+                        </h3>
+                        <div className='mt-0.5 text-xs text-muted-foreground'>
+                          选中竞品均价：{formatMinorUSD(detail.comparison.competitorAvgPriceMinor)}
+                          （有效价格样本 {detail.comparison.effectivePriceCount}） · 价格差：
+                          {formatBpPercent(detail.comparison.priceGapBp, true)}
+                        </div>
+                      </div>
+                      <div className='flex items-center gap-1.5'>
+                        <input
+                          type='text'
+                          value={compAsin}
+                          onChange={(e) => setCompAsin(e.target.value)}
+                          placeholder='输入竞品 ASIN'
+                          className='w-32 rounded-md border bg-background px-2 py-1 font-mono text-xs'
+                        />
+                        <select
+                          value={compRole}
+                          onChange={(e) => setCompRole(e.target.value as CompetitorRole)}
+                          className='rounded-md border bg-background px-2 py-1 text-xs'
+                        >
+                          {ROLE_ORDER.map((r) => (
+                            <option key={r} value={r}>
+                              {ROLE_LABELS[r]}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type='button'
+                          disabled={
+                            mutations.setCompetitor.isPending || detail.competitors.length >= 50
+                          }
+                          onClick={() => void handleAddCompetitor()}
+                          className='rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
+                        >
+                          添加
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      tabIndex={0}
+                      role='region'
+                      aria-label='竞品对比表'
+                      className='overflow-x-auto rounded-md border'
+                    >
+                      <table className='w-full min-w-[680px] border-collapse text-left text-xs'>
+                        <thead className='bg-muted text-muted-foreground'>
+                          <tr>
+                            <th className='px-2.5 py-2 font-medium'>纳入均价</th>
+                            <th className='px-2.5 py-2 font-medium'>ASIN / 标题</th>
+                            <th className='px-2.5 py-2 font-medium'>角色</th>
+                            <th className='px-2.5 py-2 font-medium'>售价</th>
+                            <th className='px-2.5 py-2 font-medium'>评分/评论</th>
+                            <th className='px-2.5 py-2 font-medium'>月均销量</th>
+                            <th className='px-2.5 py-2 font-medium'>趋势</th>
+                            <th className='px-2.5 py-2 font-medium'>操作</th>
+                          </tr>
+                        </thead>
+                        <tbody className='divide-y'>
+                          {detail.competitors.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={8}
+                                className='px-3 py-6 text-center text-muted-foreground'
+                              >
+                                暂无竞品，请输入竞品 ASIN 添加。
                               </td>
                             </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
+                          ) : (
+                            detail.competitors.map((comp) => {
+                              const sameParent =
+                                Boolean(detail.product.parentAsin) &&
+                                detail.product.parentAsin === comp.product.parentAsin;
+                              return (
+                                <tr key={comp.product.asin} className='hover:bg-muted/30'>
+                                  <td className='px-2.5 py-2'>
+                                    <input
+                                      type='checkbox'
+                                      checked={comp.selected}
+                                      disabled={mutations.setCompetitor.isPending}
+                                      onChange={(e) =>
+                                        void handleToggleCompetitorSelected(
+                                          comp.product.asin,
+                                          comp.role,
+                                          e.target.checked
+                                        )
+                                      }
+                                    />
+                                  </td>
+                                  <td className='px-2.5 py-2'>
+                                    <div className='flex items-center gap-1.5 font-mono font-medium'>
+                                      <span>{comp.product.asin}</span>
+                                      {sameParent ? (
+                                        <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-300'>
+                                          同父ASIN
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <div className='max-w-[200px] truncate text-[11px] text-muted-foreground'>
+                                      {comp.product.title || '暂无标题'}
+                                    </div>
+                                  </td>
+                                  <td className='px-2.5 py-2'>
+                                    <select
+                                      value={comp.role}
+                                      disabled={mutations.setCompetitor.isPending}
+                                      onChange={(e) =>
+                                        void handleChangeCompetitorRole(
+                                          comp.product.asin,
+                                          e.target.value as CompetitorRole,
+                                          comp.selected
+                                        )
+                                      }
+                                      className='rounded border bg-background px-1.5 py-0.5 text-[11px]'
+                                    >
+                                      {ROLE_ORDER.map((r) => (
+                                        <option key={r} value={r}>
+                                          {ROLE_LABELS[r]}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </td>
+                                  <td className='px-2.5 py-2'>
+                                    <div>{formatMinorUSD(comp.product.priceMinor)}</div>
+                                    <div className='text-[10px] text-muted-foreground'>
+                                      {formatDateTimeShort(comp.product.priceAsOf)}
+                                    </div>
+                                  </td>
+                                  <td className='px-2.5 py-2'>
+                                    {formatRating(comp.product.ratingHundredths)} /{' '}
+                                    {formatInteger(comp.product.reviewCount)}
+                                  </td>
+                                  <td className='px-2.5 py-2'>
+                                    {formatInteger(comp.stats.avgMonthlySales)}
+                                  </td>
+                                  <td className='px-2.5 py-2'>{TREND_LABELS[comp.stats.trend]}</td>
+                                  <td className='px-2.5 py-2'>
+                                    <button
+                                      type='button'
+                                      disabled={mutations.removeCompetitor.isPending}
+                                      onClick={() => void handleRemoveCompetitor(comp.product.asin)}
+                                      className='text-destructive hover:underline'
+                                    >
+                                      移除
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
                 </div>
-              </section>
+              </div>
 
-              {/* Section 4.2: Competitor Review Analysis (Pain Points & Delight Points) */}
-              <ResearchReviewSection
-                marketplace={marketplace}
-                researchId={detail.record.id}
-                recordVersion={detail.record.version}
-                insights={detail.reviewInsights || []}
-                competitorOptions={[
-                  {
-                    asin: detail.product.asin,
-                    label: `${detail.product.asin}（目标商品）`
-                  },
-                  ...detail.competitors.map((c) => ({
-                    asin: c.product.asin,
-                    label: `${c.product.asin}（${ROLE_LABELS[c.role] || c.role}）`
-                  }))
-                ]}
-                onSaveInsight={(params) => mutations.saveReviewInsight.mutateAsync(params)}
-                onDeleteInsight={(params) => mutations.deleteReviewInsight.mutateAsync(params)}
-                isSaving={mutations.saveReviewInsight.isPending}
-                isDeleting={mutations.deleteReviewInsight.isPending}
-                onConflict={(err) =>
-                  setConflictBanner({
-                    message: err.message,
-                    currentVersion: err.currentVersion
-                  })
-                }
-              />
-
-              {/* Section 4.5: Detailed Profit, Packaging & First-Leg Cost Calculator */}
-              <ResearchCostPlanSection
-                marketplace={marketplace}
-                researchId={detail.record.id}
-                recordVersion={detail.record.version}
-                defaultSellPriceUsd={
-                  detail.product.priceMinor ? Number(detail.product.priceMinor) / 100 : undefined
-                }
-                plans={detail.costPlans || []}
-                onSavePlan={(params) => mutations.saveCostPlan.mutateAsync(params)}
-                onDeletePlan={(params) => mutations.deleteCostPlan.mutateAsync(params)}
-                onSetActivePlan={(params) => mutations.setActiveCostPlan.mutateAsync(params)}
-                isSaving={mutations.saveCostPlan.isPending}
-                isDeleting={mutations.deleteCostPlan.isPending}
-                isSettingActive={mutations.setActiveCostPlan.isPending}
-                onConflict={(err) =>
-                  setConflictBanner({
-                    message: err.message,
-                    currentVersion: err.currentVersion
-                  })
-                }
-              />
-
-              {/* Section 5: Manual Conclusion (Optimistic Lock) */}
-              <section className='space-y-3 rounded-lg border p-4'>
-                <div className='flex flex-wrap items-center justify-between gap-2'>
-                  <h3 className='text-sm font-semibold'>人工调研结论</h3>
-                  <span className='text-[11px] text-muted-foreground'>
-                    上次结论时间：{formatDateTimeShort(detail.record.lastConcludedAt)}
-                  </span>
+              {/* Tab 4: Reviews */}
+              <div
+                ref={(el) => {
+                  panelRefs.current.reviews = el;
+                }}
+                role='tabpanel'
+                aria-labelledby={`${tabBaseId}-tab-reviews`}
+                hidden={hiddenAttr('reviews')}
+              >
+                <div className='space-y-5'>
+                  {/* Section 4.2: Competitor Review Analysis (Pain Points & Delight Points) */}
+                  <ResearchReviewSection
+                    marketplace={marketplace}
+                    researchId={detail.record.id}
+                    recordVersion={detail.record.version}
+                    insights={detail.reviewInsights || []}
+                    competitorOptions={[
+                      {
+                        asin: detail.product.asin,
+                        label: `${detail.product.asin}（目标商品）`
+                      },
+                      ...detail.competitors.map((c) => ({
+                        asin: c.product.asin,
+                        label: `${c.product.asin}（${ROLE_LABELS[c.role] || c.role}）`
+                      }))
+                    ]}
+                    onSaveInsight={(params) => mutations.saveReviewInsight.mutateAsync(params)}
+                    onDeleteInsight={(params) => mutations.deleteReviewInsight.mutateAsync(params)}
+                    isSaving={mutations.saveReviewInsight.isPending}
+                    isDeleting={mutations.deleteReviewInsight.isPending}
+                    onConflict={(err) =>
+                      setConflictBanner({
+                        message: err.message,
+                        currentVersion: err.currentVersion
+                      })
+                    }
+                  />
                 </div>
+              </div>
 
-                {conflictBanner ? (
-                  <div className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200'>
-                    <span>
-                      {conflictBanner.message}
-                      {conflictBanner.currentVersion
-                        ? `（最新版本号 v${conflictBanner.currentVersion}）`
-                        : ''}
-                    </span>
-                    <button
-                      type='button'
-                      onClick={() => {
-                        setConflictBanner(null);
-                        void detailQuery.refetch();
-                      }}
-                      className='rounded border bg-background px-2.5 py-1 text-[11px] font-medium hover:bg-muted'
-                    >
-                      刷新最新数据（保留草稿）
-                    </button>
-                  </div>
-                ) : null}
-
-                <div className='flex flex-wrap gap-2'>
-                  {STATUS_ORDER.map((st) => (
-                    <button
-                      key={st}
-                      type='button'
-                      onClick={() => setStatusDraft(st)}
-                      className={cn(
-                        'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors',
-                        statusDraft === st
-                          ? 'border-primary bg-primary text-primary-foreground'
-                          : 'hover:bg-muted'
-                      )}
-                    >
-                      {STATUS_LABELS[st]}
-                    </button>
-                  ))}
+              {/* Tab 5: Profit & Cost Calculator */}
+              <div
+                ref={(el) => {
+                  panelRefs.current.profit = el;
+                }}
+                role='tabpanel'
+                aria-labelledby={`${tabBaseId}-tab-profit`}
+                hidden={hiddenAttr('profit')}
+              >
+                <div className='space-y-5'>
+                  {/* Section 4.5: Detailed Profit, Packaging & First-Leg Cost Calculator */}
+                  <ResearchCostPlanSection
+                    marketplace={marketplace}
+                    researchId={detail.record.id}
+                    recordVersion={detail.record.version}
+                    defaultSellPriceUsd={
+                      detail.product.priceMinor
+                        ? Number(detail.product.priceMinor) / 100
+                        : undefined
+                    }
+                    plans={detail.costPlans || []}
+                    onSavePlan={(params) => mutations.saveCostPlan.mutateAsync(params)}
+                    onDeletePlan={(params) => mutations.deleteCostPlan.mutateAsync(params)}
+                    onSetActivePlan={(params) => mutations.setActiveCostPlan.mutateAsync(params)}
+                    isSaving={mutations.saveCostPlan.isPending}
+                    isDeleting={mutations.deleteCostPlan.isPending}
+                    isSettingActive={mutations.setActiveCostPlan.isPending}
+                    onConflict={(err) =>
+                      setConflictBanner({
+                        message: err.message,
+                        currentVersion: err.currentVersion
+                      })
+                    }
+                  />
                 </div>
+              </div>
 
-                <div className='grid gap-3 md:grid-cols-3'>
-                  <label className='space-y-1 text-xs'>
-                    <span className='font-medium'>趋势判断</span>
-                    <textarea
-                      rows={3}
-                      value={noteTrend}
-                      onChange={(e) => setNoteTrend(e.target.value)}
-                      placeholder='记录销量季节性、同比增长与生命周期判断（清空并保存可清除）'
-                      className='w-full rounded-md border bg-background p-2 text-xs'
-                    />
-                  </label>
-                  <label className='space-y-1 text-xs'>
-                    <span className='font-medium'>差异化判断</span>
-                    <textarea
-                      rows={3}
-                      value={noteDiff}
-                      onChange={(e) => setNoteDiff(e.target.value)}
-                      placeholder='记录与头部竞品在功能、价格带、评论痛点上的差异化机会'
-                      className='w-full rounded-md border bg-background p-2 text-xs'
-                    />
-                  </label>
-                  <label className='space-y-1 text-xs'>
-                    <span className='font-medium'>综合结论</span>
-                    <textarea
-                      rows={3}
-                      value={noteSummary}
-                      onChange={(e) => setNoteSummary(e.target.value)}
-                      placeholder='总结是否立项、目标定价与下一步动作'
-                      className='w-full rounded-md border bg-background p-2 text-xs'
-                    />
-                  </label>
-                </div>
+              {/* Tab 6: Conclusion & Audit Logs */}
+              <div
+                ref={(el) => {
+                  panelRefs.current.conclusion = el;
+                }}
+                role='tabpanel'
+                aria-labelledby={`${tabBaseId}-tab-conclusion`}
+                hidden={hiddenAttr('conclusion')}
+              >
+                <div className='space-y-5'>
+                  {/* Section 5: Manual Conclusion (Optimistic Lock) */}
+                  <section className='space-y-3 rounded-lg border p-4'>
+                    <div className='flex flex-wrap items-center justify-between gap-2'>
+                      <h3 className='text-sm font-semibold'>人工调研结论</h3>
+                      <span className='text-[11px] text-muted-foreground'>
+                        上次结论时间：{formatDateTimeShort(detail.record.lastConcludedAt)}
+                      </span>
+                    </div>
 
-                <div className='flex items-center justify-between'>
-                  <span className='text-[11px] text-muted-foreground'>
-                    {isConclusionDirty ? '有未保存的修改' : '与服务端一致'}
-                  </span>
-                  <button
-                    type='button'
-                    disabled={mutations.saveConclusion.isPending}
-                    onClick={() => void handleSaveConclusion()}
-                    className='inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
-                  >
-                    {mutations.saveConclusion.isPending ? (
-                      <Icons.spinner className='size-3.5 animate-spin' />
-                    ) : (
-                      <Icons.check className='size-3.5' />
-                    )}
-                    保存人工结论
-                  </button>
-                </div>
-              </section>
-
-              {/* Section 6: Audit Log Timeline */}
-              <section className='space-y-2 rounded-lg border p-4'>
-                <h3 className='text-sm font-semibold'>操作审计日志</h3>
-                {allLogs.length === 0 ? (
-                  <div className='text-xs text-muted-foreground'>暂无操作记录。</div>
-                ) : (
-                  <div className='divide-y text-xs'>
-                    {allLogs.map((log) => (
-                      <div
-                        key={log.id}
-                        className='flex flex-wrap items-center justify-between gap-2 py-2'
-                      >
-                        <div>
-                          <span className='font-medium'>
-                            {COMMAND_LABELS[log.commandType] || log.commandType}
-                          </span>
-                          <span className='ml-2 text-muted-foreground'>
-                            by {log.actorDisplayName} · v{log.resultVersion}
-                          </span>
-                        </div>
-                        <span className='text-[11px] text-muted-foreground'>
-                          {formatDateTimeShort(log.createdAt)}
+                    {conflictBanner ? (
+                      <div className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200'>
+                        <span>
+                          {conflictBanner.message}
+                          {conflictBanner.currentVersion
+                            ? `（最新版本号 v${conflictBanner.currentVersion}）`
+                            : ''}
                         </span>
+                        <button
+                          type='button'
+                          onClick={() => {
+                            setConflictBanner(null);
+                            void detailQuery.refetch();
+                          }}
+                          className='rounded border bg-background px-2.5 py-1 text-[11px] font-medium hover:bg-muted'
+                        >
+                          刷新最新数据（保留草稿）
+                        </button>
                       </div>
-                    ))}
-                  </div>
-                )}
-                {allLogs.length >= 10 && logsCursor !== '' ? (
-                  <button
-                    type='button'
-                    disabled={loadingLogs}
-                    onClick={() => void handleLoadMoreLogs()}
-                    className='text-xs font-medium text-primary hover:underline disabled:opacity-50'
-                  >
-                    {loadingLogs ? '加载中...' : '加载更多历史日志'}
-                  </button>
-                ) : null}
-              </section>
+                    ) : null}
+
+                    <div className='flex flex-wrap gap-2'>
+                      {STATUS_ORDER.map((st) => (
+                        <button
+                          key={st}
+                          type='button'
+                          onClick={() => setStatusDraft(st)}
+                          className={cn(
+                            'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors',
+                            statusDraft === st
+                              ? 'border-primary bg-primary text-primary-foreground'
+                              : 'hover:bg-muted'
+                          )}
+                        >
+                          {STATUS_LABELS[st]}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className='grid gap-3 md:grid-cols-3'>
+                      <label className='space-y-1 text-xs'>
+                        <span className='font-medium'>趋势判断</span>
+                        <textarea
+                          rows={3}
+                          value={noteTrend}
+                          onChange={(e) => setNoteTrend(e.target.value)}
+                          placeholder='记录销量季节性、同比增长与生命周期判断（清空并保存可清除）'
+                          className='w-full rounded-md border bg-background p-2 text-xs'
+                        />
+                      </label>
+                      <label className='space-y-1 text-xs'>
+                        <span className='font-medium'>差异化判断</span>
+                        <textarea
+                          rows={3}
+                          value={noteDiff}
+                          onChange={(e) => setNoteDiff(e.target.value)}
+                          placeholder='记录与头部竞品在功能、价格带、评论痛点上的差异化机会'
+                          className='w-full rounded-md border bg-background p-2 text-xs'
+                        />
+                      </label>
+                      <label className='space-y-1 text-xs'>
+                        <span className='font-medium'>综合结论</span>
+                        <textarea
+                          rows={3}
+                          value={noteSummary}
+                          onChange={(e) => setNoteSummary(e.target.value)}
+                          placeholder='总结是否立项、目标定价与下一步动作'
+                          className='w-full rounded-md border bg-background p-2 text-xs'
+                        />
+                      </label>
+                    </div>
+
+                    <div className='flex items-center justify-between'>
+                      <span className='text-[11px] text-muted-foreground'>
+                        {isConclusionDirty ? '有未保存的修改' : '与服务端一致'}
+                      </span>
+                      <button
+                        type='button'
+                        disabled={mutations.saveConclusion.isPending}
+                        onClick={() => void handleSaveConclusion()}
+                        className='inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
+                      >
+                        {mutations.saveConclusion.isPending ? (
+                          <Icons.spinner className='size-3.5 animate-spin' />
+                        ) : (
+                          <Icons.check className='size-3.5' />
+                        )}
+                        保存人工结论
+                      </button>
+                    </div>
+                  </section>
+
+                  {/* Section 6: Audit Log Timeline */}
+                  <section className='space-y-2 rounded-lg border p-4'>
+                    <h3 className='text-sm font-semibold'>操作审计日志</h3>
+                    {allLogs.length === 0 ? (
+                      <div className='text-xs text-muted-foreground'>暂无操作记录。</div>
+                    ) : (
+                      <div className='divide-y text-xs'>
+                        {allLogs.map((log) => (
+                          <div
+                            key={log.id}
+                            className='flex flex-wrap items-center justify-between gap-2 py-2'
+                          >
+                            <div>
+                              <span className='font-medium'>
+                                {COMMAND_LABELS[log.commandType] || log.commandType}
+                              </span>
+                              <span className='ml-2 text-muted-foreground'>
+                                by {log.actorDisplayName} · v{log.resultVersion}
+                              </span>
+                            </div>
+                            <span className='text-[11px] text-muted-foreground'>
+                              {formatDateTimeShort(log.createdAt)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {allLogs.length >= 10 && logsCursor !== '' ? (
+                      <button
+                        type='button'
+                        disabled={loadingLogs}
+                        onClick={() => void handleLoadMoreLogs()}
+                        className='text-xs font-medium text-primary hover:underline disabled:opacity-50'
+                      >
+                        {loadingLogs ? '加载中...' : '加载更多历史日志'}
+                      </button>
+                    ) : null}
+                  </section>
+                </div>
+              </div>
             </>
           ) : null}
         </div>

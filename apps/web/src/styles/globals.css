@@ -669,3 +669,75 @@
     -webkit-text-fill-color: currentColor;
   }
 }
+
+/* Modern Web Guidance (brand-consistent-forms):
+   Match native checkboxes to each sibling curve color via accent-color,
+   with @supports not fallback for browsers without accent-color support. */
+.sibling-curve-checkbox {
+  accent-color: var(--sibling-accent, var(--primary));
+}
+
+@supports not (accent-color: #7c3aed) {
+  .sibling-curve-toggle {
+    position: relative;
+    padding-left: 1.5rem;
+  }
+
+  .sibling-curve-toggle .sibling-curve-checkbox {
+    position: absolute;
+    clip-path: inset(50%);
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    white-space: nowrap;
+  }
+
+  .sibling-curve-toggle .sibling-curve-checkbox + span::before {
+    content: '';
+    position: absolute;
+    left: 0.45rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 0.85rem;
+    height: 0.85rem;
+    border: 1.5px solid var(--border);
+    background: var(--card);
+    border-radius: 3px;
+    box-sizing: border-box;
+  }
+
+  .sibling-curve-toggle .sibling-curve-checkbox:focus-visible + span::before {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  .sibling-curve-toggle .sibling-curve-checkbox:checked + span::before {
+    background-color: var(--sibling-accent, var(--primary));
+    border-color: var(--sibling-accent, var(--primary));
+  }
+
+  .sibling-curve-toggle .sibling-curve-checkbox:checked + span::after {
+    content: '✓';
+    position: absolute;
+    left: 0.56rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #fff;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+}
+
+/* Modern Web Guidance (tabs):
+   Draw selected tab indicator via pseudo-element border so dimensions never shift
+   and the indicator remains visible in Forced Colors Mode. */
+.research-modal-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 2.5px solid var(--primary);
+}
