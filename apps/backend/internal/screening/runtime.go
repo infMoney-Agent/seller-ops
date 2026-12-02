@@ -5,14 +5,32 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+
 	"seller-ops/backend/internal/db"
+	"seller-ops/backend/internal/screening/application"
+	"seller-ops/backend/internal/screening/domain"
+	"seller-ops/backend/internal/screening/infrastructure"
+	"seller-ops/backend/internal/screening/interfaces"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
 
-// Runtime shares the business host's listener and cancellation context.
-type Runtime struct{ service *service }
+const (
+	ImportsRPCPrefix   = interfaces.ImportsRPCPrefix
+	ScreeningRPCPrefix = interfaces.ScreeningRPCPrefix
+	ResearchRPCPrefix  = interfaces.ResearchRPCPrefix
+)
 
-// NewGORMRuntime 使用 GORM MySQL 仓储层初始化初筛运行时（遵循零手写 SQL 规范，启动时仅校验表结构不隐式 AutoMigrate）。
+// Runtime is the DDD composition root for the screening bounded context.
+// It wires infrastructure (GORM MySQL + spreadsheet ACL + worker) into
+// application use cases and transport interfaces (Connect RPC + HTTP streaming).
+type Runtime struct {
+	repo    *infrastructure.GORMRepository
+	app     *application.Service
+	handler *interfaces.Handler
+}
+
+// NewGORMRuntime initializes the screening DDD runtime against MySQL.
+// Startup only verifies schema currency and never runs implicit AutoMigrate.
 func NewGORMRuntime(ctx context.Context) (*Runtime, error) {
 	secret := os.Getenv("SCREENING_INTERNAL_SECRET")
 	if len(secret) < 32 {
@@ -34,30 +52,33 @@ func NewGORMRuntime(ctx context.Context) (*Runtime, error) {
 		_ = db.CloseMySQL(gdb)
 		return nil, fmt.Errorf("screening mysql schema is not current; run cmd/migrate before startup: %w", err)
 	}
-	return &Runtime{
-		service: &service{
-			gormStore: gormrepo.NewStore(gdb),
-			cfg:       Config{Secret: secret, Storage: storageDir},
-		},
-	}, nil
+	return newWiredRuntime(gormrepo.NewStore(gdb), domain.Config{Secret: secret, Storage: storageDir}), nil
 }
 
-// NewRuntime 统一使用 GORM MySQL 初始化初筛业务运行时，不再依赖 PostgreSQL。
+func newWiredRuntime(store *gormrepo.Store, cfg domain.Config) *Runtime {
+	repo := infrastructure.NewGORMRepository(store, cfg)
+	app := application.NewService(repo)
+	var researchDB = store.DB()
+	handler := interfaces.NewHandler(app, cfg, researchDB)
+	return &Runtime{repo: repo, app: app, handler: handler}
+}
+
+// NewRuntime initializes the unified GORM MySQL screening runtime.
 func NewRuntime(ctx context.Context) (*Runtime, error) {
 	return NewGORMRuntime(ctx)
 }
 
-func (r *Runtime) Handler() http.Handler            { return r.service.handler() }
-func (r *Runtime) Worker(ctx context.Context) error { return r.service.gormWorker(ctx) }
-func (r *Runtime) Health(ctx context.Context) error { return r.service.ping(ctx) }
+func (r *Runtime) Handler() http.Handler            { return r.handler.HTTPHandler() }
+func (r *Runtime) Worker(ctx context.Context) error { return r.app.RunWorker(ctx) }
+func (r *Runtime) Health(ctx context.Context) error { return r.app.Ping(ctx) }
 func (r *Runtime) Close() error {
-	if r.service.gormStore != nil {
-		return db.CloseMySQL(r.service.gormStore.DB())
+	if r.repo != nil && r.repo.Store() != nil {
+		return db.CloseMySQL(r.repo.Store().DB())
 	}
 	return nil
 }
 
-// MigrateDatabase 统一使用 MySQL GORM 受控迁移，不再依赖 PostgreSQL。
+// MigrateDatabase executes controlled GORM MySQL schema migration / verification.
 func MigrateDatabase(ctx context.Context) error {
 	dbCfg, err := db.LoadConfig()
 	if err != nil {
