@@ -3,11 +3,18 @@ package migrationv2
 import (
 	"bytes"
 	"math"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"gorm.io/datatypes"
-	)
+	"gorm.io/driver/mysql"
+	"gorm.io/gorm"
+	"gorm.io/gorm/migrator"
+	"gorm.io/gorm/schema"
+	"seller-ops/backend/internal/model"
+)
 
 func TestTargetModelInventory(t *testing.T) {
 	models := AllTargetModels()
@@ -300,5 +307,84 @@ func TestValidateFrozenOffsetsRejectsZeroAndOverlap(t *testing.T) {
 	overlap.ResearchOnlyPlaceholderProductOffset = valid.ResearchOnlyProductOffset + 10
 	if err := ValidateFrozenOffsets(overlap, fp); err == nil {
 		t.Fatalf("expected overlapping placeholder offset to be rejected")
+	}
+}
+
+// TestRuntimeAndMigrationV2SchemaParity 逐表、逐列、逐索引比对 runtime model.AllModels() 与 migrationv2.AllTargetModels() 的 GORM MySQL DDL，
+// 确保新建库与迁移库在列名、类型、精度、可空性、默认值与索引定义上零漂移。
+func TestRuntimeAndMigrationV2SchemaParity(t *testing.T) {
+	prec := 3
+	dial := &mysql.Dialector{Config: &mysql.Config{DefaultDatetimePrecision: &prec, DefaultStringSize: 256}}
+	mig := mysql.Migrator{Migrator: migrator.Migrator{Config: migrator.Config{
+		DB:        &gorm.DB{Config: &gorm.Config{Dialector: dial}},
+		Dialector: dial,
+	}}}
+	parseAll := func(models []any) map[string]*schema.Schema {
+		out := make(map[string]*schema.Schema, len(models))
+		for _, m := range models {
+			s, err := schema.Parse(m, &sync.Map{}, schema.NamingStrategy{})
+			if err != nil {
+				t.Fatalf("parse schema %T: %v", m, err)
+			}
+			out[s.Table] = s
+		}
+		return out
+	}
+
+	rtSchemas := parseAll(model.AllModels())
+	migSchemas := parseAll(AllTargetModels())
+	if len(rtSchemas) != TargetTableCount || len(migSchemas) != TargetTableCount {
+		t.Fatalf("table count mismatch: runtime=%d migrationv2=%d expected=%d", len(rtSchemas), len(migSchemas), TargetTableCount)
+	}
+
+	for tbl, rs := range rtSchemas {
+		ms, ok := migSchemas[tbl]
+		if !ok {
+			t.Fatalf("migrationv2 missing table %s", tbl)
+		}
+		if len(rs.DBNames) != len(ms.DBNames) {
+			t.Fatalf("table %s column count mismatch: runtime=%d migrationv2=%d", tbl, len(rs.DBNames), len(ms.DBNames))
+		}
+		for _, col := range rs.DBNames {
+			rf := rs.FieldsByDBName[col]
+			mf := ms.FieldsByDBName[col]
+			if mf == nil {
+				t.Fatalf("table %s missing column %s in migrationv2", tbl, col)
+			}
+			rType := strings.TrimSpace(mig.FullDataTypeOf(rf).SQL)
+			mType := strings.TrimSpace(mig.FullDataTypeOf(mf).SQL)
+			if rType != mType {
+				t.Errorf("table %s.%s DDL mismatch:\n  runtime:     %s\n  migrationv2: %s", tbl, col, rType, mType)
+			}
+		}
+		// 逐索引比对（索引名、唯一性、列清单与顺序）
+		indexMap := func(list []*schema.Index) map[string]*schema.Index {
+			m := make(map[string]*schema.Index, len(list))
+			for _, idx := range list {
+				m[idx.Name] = idx
+			}
+			return m
+		}
+		rIdx := indexMap(rs.ParseIndexes())
+		mIdx := indexMap(ms.ParseIndexes())
+		if len(rIdx) != len(mIdx) {
+			t.Errorf("table %s index count mismatch: runtime=%d migrationv2=%d", tbl, len(rIdx), len(mIdx))
+		}
+		for name, ri := range rIdx {
+			mi, ok := mIdx[name]
+			if !ok {
+				t.Errorf("table %s missing index %s in migrationv2", tbl, name)
+				continue
+			}
+			if ri.Class != mi.Class || len(ri.Fields) != len(mi.Fields) {
+				t.Errorf("table %s index %s class/len mismatch: runtime=(%s,%d) migrationv2=(%s,%d)", tbl, name, ri.Class, len(ri.Fields), mi.Class, len(mi.Fields))
+				continue
+			}
+			for i := range ri.Fields {
+				if ri.Fields[i].Field.DBName != mi.Fields[i].Field.DBName {
+					t.Errorf("table %s index %s col[%d] mismatch: runtime=%s migrationv2=%s", tbl, name, i, ri.Fields[i].Field.DBName, mi.Fields[i].Field.DBName)
+				}
+			}
+		}
 	}
 }

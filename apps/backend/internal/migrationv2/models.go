@@ -23,8 +23,8 @@ type ProductV2 struct {
 	ASIN        string `gorm:"type:varchar(32);not null;uniqueIndex:uk_prod_ws_mkt_asin,priority:3"`
 
 	// 存在性隔离标记：严格区分“是否在初筛商品库”与“是否存在独立调研事实行（即使可空字段全为 NULL）”。
-	InScreening     bool `gorm:"not null;default:false;index:idx_prod_ws_in_screening,priority:3"`
-	HasResearchFact bool `gorm:"not null;default:false"`
+	InScreening     bool `gorm:"not null;index:idx_prod_ws_in_screening,priority:3"`
+	HasResearchFact bool `gorm:"not null"`
 
 	// 调研侧独立永久公开主键空间（兼容历史 research_products.id 与未来新增调研事实）。
 	LegacyResearchProductID *uint64 `gorm:"uniqueIndex:uk_prod_legacy_research_id"`
@@ -89,7 +89,7 @@ type ProductMonthlyMetricV2 struct {
 	ID                  uint64         `gorm:"primaryKey;autoIncrement"`
 	CreatedAt           time.Time      `gorm:"type:datetime(3);not null;autoCreateTime:false"`
 	UpdatedAt           time.Time      `gorm:"type:datetime(3);not null;autoUpdateTime:false"`
-	DeletedAt           gorm.DeletedAt `gorm:"type:datetime(3);index:idx_pm_deleted_at"`
+	DeletedAt           gorm.DeletedAt `gorm:"type:datetime(3);index"`
 	WorkspaceID         uint64         `gorm:"not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:1;index:idx_pm_ws_mkt_month,priority:1"`
 	ItemID              uint64         `gorm:"not null;index:idx_pm_item"`
 	Marketplace         string         `gorm:"type:varchar(16);not null;default:'US';uniqueIndex:uk_pm_ws_mkt_asin_month,priority:2;index:idx_pm_ws_mkt_month,priority:2"`
@@ -126,8 +126,8 @@ type ProductEvaluationV2 struct {
 	ProductID   uint64 `gorm:"not null;uniqueIndex:uk_eval_ws_mkt_prod,priority:3"`
 	ASIN        string `gorm:"type:varchar(32);not null;uniqueIndex:uk_eval_ws_mkt_asin,priority:3"`
 
-	InScreening bool `gorm:"not null;default:false"`
-	HasResearch bool `gorm:"not null;default:false;index:idx_eval_ws_mkt_res_status,priority:3"`
+	InScreening bool `gorm:"not null"`
+	HasResearch bool `gorm:"not null;index:idx_eval_ws_mkt_res_status,priority:3"`
 
 	// 调研侧永久公开 ID 空间：历史调研记录沿用原 research_records.id，未来新增调研记录从 MAX+1 顺序分配；研究 API 唯一使用该键，无模糊回退。
 	ResearchPublicID *uint64 `gorm:"uniqueIndex:uk_eval_research_public_id"`
