@@ -18,6 +18,10 @@ jobs:
           fetch-depth: 0
       - name: Test deployment registry transport selection
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .github/scripts -p test_registry_probe.py -v
+      - name: Check production deployment safety
+        run: |
+          bash -n .github/scripts/deploy-prod.sh
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .github/scripts -p test_verify_prod_config.py -v
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
