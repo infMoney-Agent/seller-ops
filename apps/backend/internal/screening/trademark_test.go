@@ -30,9 +30,7 @@ func TestGORMTrademarkOptionsAndFiltering(t *testing.T) {
 			SourceData: encoded(Object{"specs": Object{}}),
 		},
 	}
-	if err := s.gormStore.DB().Create(&rows).Error; err != nil {
-		t.Fatal(err)
-	}
+	seedScreeningItems(t, s.gormStore.DB(), rows)
 
 	optRaw, err := s.trademarkOptionsUsecase(ctx, a, url.Values{})
 	if err != nil {

@@ -9,8 +9,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
-	"seller-ops/backend/internal/model"
-)
+	)
 
 // TableReconcileResult 记录单张目标表的全字段独立对账结果。
 type TableReconcileResult struct {
@@ -65,6 +64,22 @@ func ReconcileAll(ctx context.Context, srcDB, dstDB *gorm.DB, st *CheckpointStat
 	if st == nil {
 		return nil, fmt.Errorf("checkpoint state is required for reconciliation")
 	}
+	if st.Version != CurrentCheckpointVersion {
+		return nil, fmt.Errorf("unsupported checkpoint version %q for reconciliation (expected %q)", st.Version, CurrentCheckpointVersion)
+	}
+	srcID, dstID, err := ValidateSourceTargetGuard(ctx, srcDB, dstDB)
+	if err != nil {
+		return nil, err
+	}
+	if st.SourceIdentity != srcID {
+		return nil, fmt.Errorf("reconcile source identity mismatch: checkpoint=%+v actual=%+v", st.SourceIdentity, srcID)
+	}
+	if st.TargetIdentity != dstID {
+		return nil, fmt.Errorf("reconcile target identity mismatch: checkpoint=%+v actual=%+v", st.TargetIdentity, dstID)
+	}
+	if err := ValidateFrozenOffsets(st.Offsets, st.SourceFingerprint); err != nil {
+		return nil, fmt.Errorf("reconcile checkpoint offset validation: %w", err)
+	}
 	rep := &ReconcileReport{}
 
 	// 1. 严格校验目标库物理表清单 == 17 张目标表
@@ -97,8 +112,8 @@ func ReconcileAll(ctx context.Context, srcDB, dstDB *gorm.DB, st *CheckpointStat
 	}
 
 	// 构建 research_id -> (evaluation_id, product_id, asin) 权威预期映射（仅依赖源库，不信目标库）
-	srcItemsByKey := map[string]model.ScreeningItem{}
-	var allSrcItems []model.ScreeningItem
+	srcItemsByKey := map[string]LegacyScreeningItem{}
+	var allSrcItems []LegacyScreeningItem
 	if err := srcDB.WithContext(ctx).Unscoped().Order("id ASC").Find(&allSrcItems).Error; err != nil {
 		return nil, err
 	}
@@ -106,20 +121,20 @@ func ReconcileAll(ctx context.Context, srcDB, dstDB *gorm.DB, st *CheckpointStat
 		srcItemsByKey[fmt.Sprintf("%d|US|%s", it.WorkspaceID, it.ASIN)] = it
 	}
 
-	var allSrcRPs []model.ResearchProduct
+	var allSrcRPs []LegacyResearchProduct
 	if err := srcDB.WithContext(ctx).Order("id ASC").Find(&allSrcRPs).Error; err != nil {
 		return nil, err
 	}
-	rpByKey := map[string]model.ResearchProduct{}
+	rpByKey := map[string]LegacyResearchProduct{}
 	for _, rp := range allSrcRPs {
 		rpByKey[fmt.Sprintf("%d|%s|%s", rp.WorkspaceID, rp.Marketplace, rp.ASIN)] = rp
 	}
 
-	var allSrcRRs []model.ResearchRecord
+	var allSrcRRs []LegacyResearchRecord
 	if err := srcDB.WithContext(ctx).Order("id ASC").Find(&allSrcRRs).Error; err != nil {
 		return nil, err
 	}
-	rrByKey := map[string]model.ResearchRecord{}
+	rrByKey := map[string]LegacyResearchRecord{}
 	resRefByOldID := map[uint64]expectedResRef{}
 	for _, rr := range allSrcRRs {
 		key := fmt.Sprintf("%d|%s|%s", rr.WorkspaceID, rr.Marketplace, rr.TargetASIN)
@@ -132,7 +147,7 @@ func ReconcileAll(ctx context.Context, srcDB, dstDB *gorm.DB, st *CheckpointStat
 			if rp, ok := rpByKey[key]; ok {
 				prodID = st.Offsets.ResearchOnlyProductOffset + rp.ID
 			} else {
-				prodID = st.Offsets.ResearchOnlyProductOffset + st.Offsets.ResearchOnlyEvalOffset + rr.ID
+				prodID = st.Offsets.ResearchOnlyPlaceholderProductOffset + rr.ID
 			}
 			evalID = st.Offsets.ResearchOnlyEvalOffset + rr.ID
 		}
@@ -329,7 +344,7 @@ func finalizeTableResult(rep *ReconcileReport, res TableReconcileResult) {
 // --- 17 张表逐一全字段对账实现 ---
 
 func reconcileWorkspaces(ctx context.Context, srcDB, dstDB *gorm.DB, rep *ReconcileReport) error {
-	var src, dst []model.Workspace
+	var src, dst []LegacyWorkspace
 	if err := srcDB.WithContext(ctx).Unscoped().Order("id ASC").Find(&src).Error; err != nil {
 		return err
 	}
@@ -337,7 +352,7 @@ func reconcileWorkspaces(ctx context.Context, srcDB, dstDB *gorm.DB, rep *Reconc
 		return err
 	}
 	res := TableReconcileResult{Table: "workspaces", ExpectedRows: len(src), ActualRows: len(dst)}
-	dm := make(map[uint64]model.Workspace, len(dst))
+	dm := make(map[uint64]LegacyWorkspace, len(dst))
 	for _, r := range dst {
 		dm[r.ID] = r
 	}
@@ -369,7 +384,7 @@ func reconcileWorkspaces(ctx context.Context, srcDB, dstDB *gorm.DB, rep *Reconc
 }
 
 func reconcileWorkspaceMembers(ctx context.Context, srcDB, dstDB *gorm.DB, rep *ReconcileReport) error {
-	var src, dst []model.WorkspaceMember
+	var src, dst []LegacyWorkspaceMember
 	if err := srcDB.WithContext(ctx).Unscoped().Order("id ASC").Find(&src).Error; err != nil {
 		return err
 	}
@@ -377,7 +392,7 @@ func reconcileWorkspaceMembers(ctx context.Context, srcDB, dstDB *gorm.DB, rep *
 		return err
 	}
 	res := TableReconcileResult{Table: "workspace_members", ExpectedRows: len(src), ActualRows: len(dst)}
-	dm := make(map[uint64]model.WorkspaceMember, len(dst))
+	dm := make(map[uint64]LegacyWorkspaceMember, len(dst))
 	for _, r := range dst {
 		dm[r.ID] = r
 	}
@@ -409,7 +424,7 @@ func reconcileWorkspaceMembers(ctx context.Context, srcDB, dstDB *gorm.DB, rep *
 }
 
 func reconcileExportTasks(ctx context.Context, srcDB, dstDB *gorm.DB, rep *ReconcileReport) error {
-	var src, dst []model.ExportTask
+	var src, dst []LegacyExportTask
 	if err := srcDB.WithContext(ctx).Unscoped().Order("id ASC").Find(&src).Error; err != nil {
 		return err
 	}
@@ -417,7 +432,7 @@ func reconcileExportTasks(ctx context.Context, srcDB, dstDB *gorm.DB, rep *Recon
 		return err
 	}
 	res := TableReconcileResult{Table: "export_tasks", ExpectedRows: len(src), ActualRows: len(dst)}
-	dm := make(map[uint64]model.ExportTask, len(dst))
+	dm := make(map[uint64]LegacyExportTask, len(dst))
 	for _, r := range dst {
 		dm[r.ID] = r
 	}
@@ -454,15 +469,15 @@ func reconcileExportTasks(ctx context.Context, srcDB, dstDB *gorm.DB, rep *Recon
 }
 
 func reconcileScreeningConfigs(ctx context.Context, srcDB, dstDB *gorm.DB, rep *ReconcileReport) error {
-	var src, dst []model.ScreeningConfig
-	if err := srcDB.WithContext(ctx).Unscoped().Order("id ASC").Find(&src).Error; err != nil {
+	var src, dst []LegacyScreeningConfig
+	if err := srcDB.WithContext(ctx).Unscoped().Where("workspace_id > 0").Order("id ASC").Find(&src).Error; err != nil {
 		return err
 	}
-	if err := dstDB.WithContext(ctx).Unscoped().Order("id ASC").Find(&dst).Error; err != nil {
+	if err := dstDB.WithContext(ctx).Unscoped().Where("workspace_id > 0").Order("id ASC").Find(&dst).Error; err != nil {
 		return err
 	}
 	res := TableReconcileResult{Table: "screening_configs", ExpectedRows: len(src), ActualRows: len(dst)}
-	dm := make(map[uint64]model.ScreeningConfig, len(dst))
+	dm := make(map[uint64]LegacyScreeningConfig, len(dst))
 	for _, r := range dst {
 		dm[r.ID] = r
 	}
@@ -493,12 +508,34 @@ func reconcileScreeningConfigs(ctx context.Context, srcDB, dstDB *gorm.DB, rep *
 			rep.addExtra(res.Table, id)
 		}
 	}
+	// 同时校验 4 条系统级公开 ID 持久化高水位序列行（workspace_id = 0）已正确初始化且匹配当前最大公开 ID
+	seqs := []struct {
+		table string
+		col   string
+	}{
+		{"product_evaluations", "research_public_id"},
+		{"product_evaluation_logs", "research_log_public_id"},
+		{"profit_calculations", "cost_plan_public_id"},
+		{"import_tasks", "research_batch_public_id"},
+	}
+	for idx, s := range seqs {
+		var maxPub uint64
+		if err := dstDB.WithContext(ctx).Raw(fmt.Sprintf("SELECT COALESCE(MAX(`%s`), 0) FROM `%s`", s.col, s.table)).Scan(&maxPub).Error; err != nil {
+			return err
+		}
+		var cfg LegacyScreeningConfig
+		err := dstDB.WithContext(ctx).Unscoped().
+			Where("workspace_id = 0 AND kind = ? AND version = 1", "sys_seq_"+s.col).
+			First(&cfg).Error
+		expectedCfg := []byte(fmt.Sprintf(`{"high_water":%d}`, maxPub))
+		checkField(rep, &res, uint64(idx+1), "sys_seq_"+s.col, err == nil && eqJSON(expectedCfg, cfg.Config))
+	}
 	finalizeTableResult(rep, res)
 	return nil
 }
 
 func reconcileScreeningJobs(ctx context.Context, srcDB, dstDB *gorm.DB, rep *ReconcileReport) error {
-	var src, dst []model.ScreeningJob
+	var src, dst []LegacyScreeningJob
 	if err := srcDB.WithContext(ctx).Unscoped().Order("id ASC").Find(&src).Error; err != nil {
 		return err
 	}
@@ -506,7 +543,7 @@ func reconcileScreeningJobs(ctx context.Context, srcDB, dstDB *gorm.DB, rep *Rec
 		return err
 	}
 	res := TableReconcileResult{Table: "screening_jobs", ExpectedRows: len(src), ActualRows: len(dst)}
-	dm := make(map[uint64]model.ScreeningJob, len(dst))
+	dm := make(map[uint64]LegacyScreeningJob, len(dst))
 	for _, r := range dst {
 		dm[r.ID] = r
 	}
@@ -546,8 +583,8 @@ func reconcileScreeningJobs(ctx context.Context, srcDB, dstDB *gorm.DB, rep *Rec
 }
 
 func reconcileImportTasks(ctx context.Context, srcDB, dstDB *gorm.DB, st *CheckpointState, rep *ReconcileReport) error {
-	var srcTasks []model.ImportTask
-	var srcBatches []model.ResearchImportBatch
+	var srcTasks []LegacyImportTask
+	var srcBatches []LegacyResearchImportBatch
 	var dst []ImportTaskV2
 	if err := srcDB.WithContext(ctx).Unscoped().Order("id ASC").Find(&srcTasks).Error; err != nil {
 		return err
@@ -633,10 +670,10 @@ func reconcileImportTasks(ctx context.Context, srcDB, dstDB *gorm.DB, st *Checkp
 func reconcileImportRecords(ctx context.Context, srcDB, dstDB *gorm.DB, st *CheckpointState, rep *ReconcileReport) error {
 	// 按分批方式对账 30k+ 行，同时校验目标总行数以检测额外行
 	var srcRecCnt, srcRowCnt, dstCnt int64
-	if err := srcDB.WithContext(ctx).Unscoped().Model(&model.ImportRecord{}).Count(&srcRecCnt).Error; err != nil {
+	if err := srcDB.WithContext(ctx).Unscoped().Model(&LegacyImportRecord{}).Count(&srcRecCnt).Error; err != nil {
 		return err
 	}
-	if err := srcDB.WithContext(ctx).Model(&model.ResearchImportRow{}).Count(&srcRowCnt).Error; err != nil {
+	if err := srcDB.WithContext(ctx).Model(&LegacyResearchImportRow{}).Count(&srcRowCnt).Error; err != nil {
 		return err
 	}
 	if err := dstDB.WithContext(ctx).Unscoped().Model(&ImportRecordV2{}).Count(&dstCnt).Error; err != nil {
@@ -648,7 +685,7 @@ func reconcileImportRecords(ctx context.Context, srcDB, dstDB *gorm.DB, st *Chec
 	var lastID uint64
 	matchedCount := 0
 	for {
-		var srcBatch []model.ImportRecord
+		var srcBatch []LegacyImportRecord
 		if err := srcDB.WithContext(ctx).Unscoped().Where("id > ?", lastID).Order("id ASC").Limit(chunkSize).Find(&srcBatch).Error; err != nil {
 			return err
 		}
@@ -692,7 +729,7 @@ func reconcileImportRecords(ctx context.Context, srcDB, dstDB *gorm.DB, st *Chec
 
 	var lastRowID uint64
 	for {
-		var srcRows []model.ResearchImportRow
+		var srcRows []LegacyResearchImportRow
 		if err := srcDB.WithContext(ctx).Where("id > ?", lastRowID).Order("id ASC").Limit(chunkSize).Find(&srcRows).Error; err != nil {
 			return err
 		}
@@ -746,11 +783,11 @@ func reconcileImportRecords(ctx context.Context, srcDB, dstDB *gorm.DB, st *Chec
 
 func reconcileProducts(
 	ctx context.Context,
-	srcItems []model.ScreeningItem,
-	srcRPs []model.ResearchProduct,
-	srcRRs []model.ResearchRecord,
-	srcItemsByKey map[string]model.ScreeningItem,
-	rpByKey map[string]model.ResearchProduct,
+	srcItems []LegacyScreeningItem,
+	srcRPs []LegacyResearchProduct,
+	srcRRs []LegacyResearchRecord,
+	srcItemsByKey map[string]LegacyScreeningItem,
+	rpByKey map[string]LegacyResearchProduct,
 	dstDB *gorm.DB,
 	st *CheckpointState,
 	remapBatch func(*uint64) *uint64,
@@ -759,8 +796,8 @@ func reconcileProducts(
 	// 计算预期全部目标 product 键集合
 	type expectedProd struct {
 		ID uint64
-		SI *model.ScreeningItem
-		RP *model.ResearchProduct
+		SI *LegacyScreeningItem
+		RP *LegacyResearchProduct
 	}
 	expByID := map[uint64]*expectedProd{}
 	seenKeys := map[string]uint64{}
@@ -784,7 +821,7 @@ func reconcileProducts(
 	for _, rr := range srcRRs {
 		key := fmt.Sprintf("%d|%s|%s", rr.WorkspaceID, rr.Marketplace, rr.TargetASIN)
 		if _, ok := seenKeys[key]; !ok {
-			id := st.Offsets.ResearchOnlyProductOffset + st.Offsets.ResearchOnlyEvalOffset + rr.ID
+			id := st.Offsets.ResearchOnlyPlaceholderProductOffset + rr.ID
 			seenKeys[key] = id
 			expByID[id] = &expectedProd{ID: id}
 		}
@@ -890,7 +927,7 @@ func reconcileProducts(
 
 func reconcileMonthlyMetrics(ctx context.Context, srcDB, dstDB *gorm.DB, remapBatch func(*uint64) *uint64, rep *ReconcileReport) error {
 	var srcCnt, dstCnt int64
-	if err := srcDB.WithContext(ctx).Unscoped().Model(&model.ScreeningItemMonthlyMetric{}).Count(&srcCnt).Error; err != nil {
+	if err := srcDB.WithContext(ctx).Unscoped().Model(&LegacyScreeningItemMonthlyMetric{}).Count(&srcCnt).Error; err != nil {
 		return err
 	}
 	if err := dstDB.WithContext(ctx).Unscoped().Model(&ProductMonthlyMetricV2{}).Count(&dstCnt).Error; err != nil {
@@ -901,7 +938,7 @@ func reconcileMonthlyMetrics(ctx context.Context, srcDB, dstDB *gorm.DB, remapBa
 	var lastID uint64
 	matched := 0
 	for {
-		var srcBatch []model.ScreeningItemMonthlyMetric
+		var srcBatch []LegacyScreeningItemMonthlyMetric
 		if err := srcDB.WithContext(ctx).Unscoped().Where("id > ?", lastID).Order("id ASC").Limit(chunkSize).Find(&srcBatch).Error; err != nil {
 			return err
 		}
@@ -968,10 +1005,10 @@ func reconcileMonthlyMetrics(ctx context.Context, srcDB, dstDB *gorm.DB, remapBa
 
 func reconcileEvaluations(
 	ctx context.Context,
-	srcItems []model.ScreeningItem,
-	srcRRs []model.ResearchRecord,
-	srcItemsByKey map[string]model.ScreeningItem,
-	rrByKey map[string]model.ResearchRecord,
+	srcItems []LegacyScreeningItem,
+	srcRRs []LegacyResearchRecord,
+	srcItemsByKey map[string]LegacyScreeningItem,
+	rrByKey map[string]LegacyResearchRecord,
 	resRefByOldID map[uint64]expectedResRef,
 	dstDB *gorm.DB,
 	rep *ReconcileReport,
@@ -979,8 +1016,8 @@ func reconcileEvaluations(
 	type expectedEval struct {
 		ID        uint64
 		ProductID uint64
-		SI        *model.ScreeningItem
-		RR        *model.ResearchRecord
+		SI        *LegacyScreeningItem
+		RR        *LegacyResearchRecord
 	}
 	expByID := map[uint64]*expectedEval{}
 	for i := range srcItems {
@@ -1079,10 +1116,10 @@ func reconcileEvaluationLogs(
 	rep *ReconcileReport,
 ) error {
 	var srcRevCnt, srcResCnt, dstCnt int64
-	if err := srcDB.WithContext(ctx).Unscoped().Model(&model.ScreeningReviewLog{}).Count(&srcRevCnt).Error; err != nil {
+	if err := srcDB.WithContext(ctx).Unscoped().Model(&LegacyScreeningReviewLog{}).Count(&srcRevCnt).Error; err != nil {
 		return err
 	}
-	if err := srcDB.WithContext(ctx).Model(&model.ResearchLog{}).Count(&srcResCnt).Error; err != nil {
+	if err := srcDB.WithContext(ctx).Model(&LegacyResearchLog{}).Count(&srcResCnt).Error; err != nil {
 		return err
 	}
 	if err := dstDB.WithContext(ctx).Unscoped().Model(&ProductEvaluationLogV2{}).Count(&dstCnt).Error; err != nil {
@@ -1094,7 +1131,7 @@ func reconcileEvaluationLogs(
 	var lastID uint64
 	matched := 0
 	for {
-		var batch []model.ScreeningReviewLog
+		var batch []LegacyScreeningReviewLog
 		if err := srcDB.WithContext(ctx).Unscoped().Where("id > ?", lastID).Order("id ASC").Limit(chunkSize).Find(&batch).Error; err != nil {
 			return err
 		}
@@ -1139,7 +1176,7 @@ func reconcileEvaluationLogs(
 		}
 	}
 
-	var rlogs []model.ResearchLog
+	var rlogs []LegacyResearchLog
 	if err := srcDB.WithContext(ctx).Order("id ASC").Find(&rlogs).Error; err != nil {
 		return err
 	}
@@ -1186,7 +1223,7 @@ func reconcileCompetitors(
 	resRefByOldID map[uint64]expectedResRef,
 	rep *ReconcileReport,
 ) error {
-	var src []model.ResearchCompetitor
+	var src []LegacyResearchCompetitor
 	var dst []ProductEvaluationCompetitorV2
 	if err := srcDB.WithContext(ctx).Order("id ASC").Find(&src).Error; err != nil {
 		return err
@@ -1235,7 +1272,7 @@ func reconcileReviews(
 	resRefByOldID map[uint64]expectedResRef,
 	rep *ReconcileReport,
 ) error {
-	var src []model.ResearchReviewInsight
+	var src []LegacyResearchReviewInsight
 	var dst []ProductEvaluationReviewV2
 	if err := srcDB.WithContext(ctx).Order("id ASC").Find(&src).Error; err != nil {
 		return err
@@ -1293,7 +1330,7 @@ func reconcileReviews(
 }
 
 func reconcileKeywords(ctx context.Context, srcDB, dstDB *gorm.DB, remapBatch func(*uint64) *uint64, rep *ReconcileReport) error {
-	var src []model.ResearchKeyword
+	var src []LegacyResearchKeyword
 	var dst []KeywordV2
 	if err := srcDB.WithContext(ctx).Order("id ASC").Find(&src).Error; err != nil {
 		return err
@@ -1338,7 +1375,7 @@ func reconcileKeywords(ctx context.Context, srcDB, dstDB *gorm.DB, remapBatch fu
 }
 
 func reconcileKeywordMonthly(ctx context.Context, srcDB, dstDB *gorm.DB, remapBatch func(*uint64) *uint64, rep *ReconcileReport) error {
-	var src []model.ResearchKeywordMonthlyMetric
+	var src []LegacyResearchKeywordMonthlyMetric
 	var dst []KeywordMonthlyMetricV2
 	if err := srcDB.WithContext(ctx).Order("id ASC").Find(&src).Error; err != nil {
 		return err
@@ -1392,7 +1429,7 @@ func reconcileKeywordLinks(
 	resRefByOldID map[uint64]expectedResRef,
 	rep *ReconcileReport,
 ) error {
-	var src []model.ResearchKeywordLink
+	var src []LegacyResearchKeywordLink
 	var dst []ProductEvaluationKeywordV2
 	if err := srcDB.WithContext(ctx).Order("id ASC").Find(&src).Error; err != nil {
 		return err
@@ -1443,8 +1480,8 @@ func reconcileProfits(
 	resRefByOldID map[uint64]expectedResRef,
 	rep *ReconcileReport,
 ) error {
-	var srcPC []model.ProfitCalculation
-	var srcCP []model.ResearchCostPlan
+	var srcPC []LegacyProfitCalculation
+	var srcCP []LegacyResearchCostPlan
 	var dst []ProfitCalculationV2
 	if err := srcDB.WithContext(ctx).Unscoped().Order("id ASC").Find(&srcPC).Error; err != nil {
 		return err

@@ -14,8 +14,7 @@ import (
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-	"seller-ops/backend/internal/model"
-)
+	)
 
 // LegacyTableNames 列出全部 23 张旧业务库表（含待退役的 0 行表 research_product_monthly_metrics）。
 var LegacyTableNames = []string{
@@ -70,14 +69,15 @@ type TableFingerprint struct {
 	ContentChecksum uint64 `json:"content_checksum"`
 }
 
-// FrozenOffsets 持久化保存全部合并表的确定性 ID 偏移，确保重复迁移与断点续跑 ID 100% 不变。
+// FrozenOffsets 持久化保存全部合并表的确定性 ID 偏移，确保重复迁移与断点续跑 ID 100% 不变且各段严格无交叉碰撞。
 type FrozenOffsets struct {
-	ResearchImportBatchOffset uint64 `json:"research_import_batch_offset"`
-	ResearchImportRowOffset   uint64 `json:"research_import_row_offset"`
-	ResearchLogOffset         uint64 `json:"research_log_offset"`
-	ResearchCostPlanOffset    uint64 `json:"research_cost_plan_offset"`
-	ResearchOnlyProductOffset uint64 `json:"research_only_product_offset"`
-	ResearchOnlyEvalOffset    uint64 `json:"research_only_eval_offset"`
+	ResearchImportBatchOffset            uint64 `json:"research_import_batch_offset"`
+	ResearchImportRowOffset              uint64 `json:"research_import_row_offset"`
+	ResearchLogOffset                    uint64 `json:"research_log_offset"`
+	ResearchCostPlanOffset               uint64 `json:"research_cost_plan_offset"`
+	ResearchOnlyProductOffset            uint64 `json:"research_only_product_offset"`
+	ResearchOnlyPlaceholderProductOffset uint64 `json:"research_only_placeholder_product_offset"`
+	ResearchOnlyEvalOffset               uint64 `json:"research_only_eval_offset"`
 }
 
 // CheckpointState 保存迁移断点、源/目标实例与库绑定、源库冻结内容/结构指纹与确定性 ID 偏移。
@@ -231,10 +231,10 @@ func CaptureSourceFingerprint(ctx context.Context, srcDB *gorm.DB) (map[string]T
 		if err := srcDB.WithContext(ctx).Raw(fmt.Sprintf("CHECKSUM TABLE `%s`", tbl)).Scan(&csumRow).Error; err != nil {
 			return nil, fmt.Errorf("checksum table %s: %w", tbl, err)
 		}
-		var csum uint64
-		if csumRow.Checksum != nil {
-			csum = *csumRow.Checksum
+		if csumRow.Checksum == nil {
+			return nil, fmt.Errorf("checksum table %s returned NULL", tbl)
 		}
+		csum := *csumRow.Checksum
 
 		fp[tbl] = TableFingerprint{
 			RowCount:        row.Cnt,
@@ -260,14 +260,22 @@ func verifyFingerprintMatch(frozen, current map[string]TableFingerprint) error {
 	return nil
 }
 
-func computeFrozenOffsets(fp map[string]TableFingerprint) (FrozenOffsets, error) {
-	off := FrozenOffsets{
-		ResearchImportBatchOffset: DeterministicOffset(fp["import_tasks"].MaxID),
-		ResearchImportRowOffset:   DeterministicOffset(fp["import_records"].MaxID),
-		ResearchLogOffset:         DeterministicOffset(fp["screening_review_logs"].MaxID),
-		ResearchCostPlanOffset:    DeterministicOffset(fp["profit_calculations"].MaxID),
-		ResearchOnlyProductOffset: DeterministicOffset(fp["screening_items"].MaxID),
-		ResearchOnlyEvalOffset:    DeterministicOffset(fp["screening_items"].MaxID),
+// CurrentCheckpointVersion 为当前迁移断点协议版本，恢复与对账均严格校验。
+const CurrentCheckpointVersion = "2.2-r4"
+
+// ValidateFrozenOffsets 校验检查点中冻结的偏移量非零、无交叉重叠且与源库最大 ID 相加不溢出 uint64。
+func ValidateFrozenOffsets(off FrozenOffsets, fp map[string]TableFingerprint) error {
+	if off.ResearchOnlyProductOffset == 0 || off.ResearchOnlyPlaceholderProductOffset == 0 ||
+		off.ResearchImportBatchOffset == 0 || off.ResearchImportRowOffset == 0 ||
+		off.ResearchLogOffset == 0 || off.ResearchCostPlanOffset == 0 || off.ResearchOnlyEvalOffset == 0 {
+		return fmt.Errorf("invalid checkpoint offsets: zero offset detected (%+v)", off)
+	}
+	rpMaxAllocated, err := SafeOffsetAdd(off.ResearchOnlyProductOffset, fp["research_products"].MaxID, fp["screening_items"].MaxID)
+	if err != nil {
+		return fmt.Errorf("checkpoint offset check research_products: %w", err)
+	}
+	if _, err := SafeOffsetAdd(off.ResearchOnlyPlaceholderProductOffset, fp["research_records"].MaxID, rpMaxAllocated); err != nil {
+		return fmt.Errorf("checkpoint offset check research_placeholder_products: %w", err)
 	}
 	checks := []struct {
 		name string
@@ -279,7 +287,46 @@ func computeFrozenOffsets(fp map[string]TableFingerprint) (FrozenOffsets, error)
 		{"research_import_rows", off.ResearchImportRowOffset, fp["research_import_rows"].MaxID, fp["import_records"].MaxID},
 		{"research_logs", off.ResearchLogOffset, fp["research_logs"].MaxID, fp["screening_review_logs"].MaxID},
 		{"research_cost_plans", off.ResearchCostPlanOffset, fp["research_cost_plans"].MaxID, fp["profit_calculations"].MaxID},
-		{"research_products", off.ResearchOnlyProductOffset, fp["research_products"].MaxID, fp["screening_items"].MaxID},
+		{"research_records", off.ResearchOnlyEvalOffset, fp["research_records"].MaxID, fp["screening_items"].MaxID},
+	}
+	for _, c := range checks {
+		if _, err := SafeOffsetAdd(c.off, c.sec, c.pri); err != nil {
+			return fmt.Errorf("checkpoint offset check %s: %w", c.name, err)
+		}
+	}
+	return nil
+}
+
+func computeFrozenOffsets(fp map[string]TableFingerprint) (FrozenOffsets, error) {
+	rpOffset := DeterministicOffset(fp["screening_items"].MaxID)
+	rpMaxAllocated, err := SafeOffsetAdd(rpOffset, fp["research_products"].MaxID, fp["screening_items"].MaxID)
+	if err != nil {
+		return FrozenOffsets{}, fmt.Errorf("offset check research_products: %w", err)
+	}
+	placeholderOffset := DeterministicOffset(rpMaxAllocated)
+	if _, err := SafeOffsetAdd(placeholderOffset, fp["research_records"].MaxID, rpMaxAllocated); err != nil {
+		return FrozenOffsets{}, fmt.Errorf("offset check research_placeholder_products: %w", err)
+	}
+
+	off := FrozenOffsets{
+		ResearchImportBatchOffset:            DeterministicOffset(fp["import_tasks"].MaxID),
+		ResearchImportRowOffset:              DeterministicOffset(fp["import_records"].MaxID),
+		ResearchLogOffset:                    DeterministicOffset(fp["screening_review_logs"].MaxID),
+		ResearchCostPlanOffset:               DeterministicOffset(fp["profit_calculations"].MaxID),
+		ResearchOnlyProductOffset:            rpOffset,
+		ResearchOnlyPlaceholderProductOffset: placeholderOffset,
+		ResearchOnlyEvalOffset:               DeterministicOffset(fp["screening_items"].MaxID),
+	}
+	checks := []struct {
+		name string
+		off  uint64
+		sec  uint64
+		pri  uint64
+	}{
+		{"research_import_batches", off.ResearchImportBatchOffset, fp["research_import_batches"].MaxID, fp["import_tasks"].MaxID},
+		{"research_import_rows", off.ResearchImportRowOffset, fp["research_import_rows"].MaxID, fp["import_records"].MaxID},
+		{"research_logs", off.ResearchLogOffset, fp["research_logs"].MaxID, fp["screening_review_logs"].MaxID},
+		{"research_cost_plans", off.ResearchCostPlanOffset, fp["research_cost_plans"].MaxID, fp["profit_calculations"].MaxID},
 		{"research_records", off.ResearchOnlyEvalOffset, fp["research_records"].MaxID, fp["screening_items"].MaxID},
 	}
 	for _, c := range checks {
@@ -314,12 +361,20 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 		return nil, err
 	}
 	if st == nil {
+		// 首次迁移前必须确认目标是明确允许的空库（0 张表），防止误写已有数据的库
+		var existingTables int64
+		if err := dstDB.WithContext(ctx).Raw("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()").Scan(&existingTables).Error; err != nil {
+			return nil, fmt.Errorf("check empty target db: %w", err)
+		}
+		if existingTables != 0 {
+			return nil, fmt.Errorf("refused: target schema %q is not empty (%d existing tables) and no matching checkpoint was provided", dstID.Schema, existingTables)
+		}
 		offsets, err := computeFrozenOffsets(currentFP)
 		if err != nil {
 			return nil, err
 		}
 		st = &CheckpointState{
-			Version:           "2.2-r3",
+			Version:           CurrentCheckpointVersion,
 			CreatedAt:         time.Now().UTC(),
 			SourceIdentity:    srcID,
 			TargetIdentity:    dstID,
@@ -331,7 +386,10 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 			return nil, err
 		}
 	} else {
-		// 严禁跨源库或跨目标库/实例复用检查点
+		// 严禁跨版本、跨源库或跨目标库/实例复用检查点，且校验冻结偏移量无冲突无溢出
+		if st.Version != CurrentCheckpointVersion {
+			return nil, fmt.Errorf("checkpoint version mismatch: frozen=%q expected=%q", st.Version, CurrentCheckpointVersion)
+		}
 		if st.SourceIdentity != srcID {
 			return nil, fmt.Errorf("checkpoint source mismatch: frozen=%+v current=%+v", st.SourceIdentity, srcID)
 		}
@@ -339,6 +397,9 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 			return nil, fmt.Errorf("checkpoint target mismatch: frozen=%+v current=%+v", st.TargetIdentity, dstID)
 		}
 		if err := verifyFingerprintMatch(st.SourceFingerprint, currentFP); err != nil {
+			return nil, err
+		}
+		if err := ValidateFrozenOffsets(st.Offsets, currentFP); err != nil {
 			return nil, err
 		}
 	}
@@ -395,7 +456,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 		{
 			name: "workspaces",
 			fn: func() error {
-				var rows []model.Workspace
+				var rows []LegacyWorkspace
 				if err := readDB.Unscoped().Order("id ASC").Find(&rows).Error; err != nil {
 					return err
 				}
@@ -405,7 +466,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 		{
 			name: "workspace_members",
 			fn: func() error {
-				var rows []model.WorkspaceMember
+				var rows []LegacyWorkspaceMember
 				if err := readDB.Unscoped().Order("id ASC").Find(&rows).Error; err != nil {
 					return err
 				}
@@ -415,7 +476,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 		{
 			name: "export_tasks",
 			fn: func() error {
-				var rows []model.ExportTask
+				var rows []LegacyExportTask
 				if err := readDB.Unscoped().Order("id ASC").Find(&rows).Error; err != nil {
 					return err
 				}
@@ -425,7 +486,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 		{
 			name: "screening_configs",
 			fn: func() error {
-				var rows []model.ScreeningConfig
+				var rows []LegacyScreeningConfig
 				if err := readDB.Unscoped().Order("id ASC").Find(&rows).Error; err != nil {
 					return err
 				}
@@ -435,7 +496,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 		{
 			name: "screening_jobs",
 			fn: func() error {
-				var rows []model.ScreeningJob
+				var rows []LegacyScreeningJob
 				if err := readDB.Unscoped().Order("id ASC").Find(&rows).Error; err != nil {
 					return err
 				}
@@ -445,7 +506,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 		{
 			name: "import_tasks",
 			fn: func() error {
-				var srcTasks []model.ImportTask
+				var srcTasks []LegacyImportTask
 				if err := readDB.Unscoped().Order("id ASC").Find(&srcTasks).Error; err != nil {
 					return err
 				}
@@ -456,7 +517,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 				if err := upsertInBatches(writeDB, dst, batchSize); err != nil {
 					return err
 				}
-				var srcBatches []model.ResearchImportBatch
+				var srcBatches []LegacyResearchImportBatch
 				if err := readDB.Order("id ASC").Find(&srcBatches).Error; err != nil {
 					return err
 				}
@@ -473,7 +534,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 				// 分批流式搬迁 30k+ 初筛 import_records，避免一次性读入过多内存
 				var lastID uint64
 				for {
-					var batch []model.ImportRecord
+					var batch []LegacyImportRecord
 					if err := readDB.Unscoped().Where("id > ?", lastID).Order("id ASC").Limit(batchSize).Find(&batch).Error; err != nil {
 						return err
 					}
@@ -492,7 +553,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 
 				// 迁移 research_import_rows
 				batchTimes := map[uint64]time.Time{}
-				var batches []model.ResearchImportBatch
+				var batches []LegacyResearchImportBatch
 				if err := readDB.Select("id, created_at").Find(&batches).Error; err != nil {
 					return err
 				}
@@ -501,7 +562,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 				}
 				var lastRowID uint64
 				for {
-					var rows []model.ResearchImportRow
+					var rows []LegacyResearchImportRow
 					if err := readDB.Where("id > ?", lastRowID).Order("id ASC").Limit(batchSize).Find(&rows).Error; err != nil {
 						return err
 					}
@@ -535,7 +596,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 				// 1. 分批搬迁 screening_items → products + product_evaluations
 				var lastID uint64
 				for {
-					var items []model.ScreeningItem
+					var items []LegacyScreeningItem
 					if err := readDB.Unscoped().Where("id > ?", lastID).Order("id ASC").Limit(batchSize).Find(&items).Error; err != nil {
 						return err
 					}
@@ -559,7 +620,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 				}
 
 				// 2. 合并 research_products → products（不覆盖初筛列；仅调研存在的追加并设 in_screening=false）
-				var rps []model.ResearchProduct
+				var rps []LegacyResearchProduct
 				if err := readDB.Order("id ASC").Find(&rps).Error; err != nil {
 					return err
 				}
@@ -583,7 +644,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 				}
 
 				// 3. 合并 research_records → product_evaluations（保留三轴独立状态与永久 ResearchPublicID）
-				var rrs []model.ResearchRecord
+				var rrs []LegacyResearchRecord
 				if err := readDB.Order("id ASC").Find(&rrs).Error; err != nil {
 					return err
 				}
@@ -595,7 +656,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 						First(&prod).Error
 					if err == gorm.ErrRecordNotFound {
 						prod = ProductV2{
-							ID:          st.Offsets.ResearchOnlyProductOffset + st.Offsets.ResearchOnlyEvalOffset + rr.ID,
+							ID:          st.Offsets.ResearchOnlyPlaceholderProductOffset + rr.ID,
 							CreatedAt:   rr.CreatedAt,
 							UpdatedAt:   rr.UpdatedAt,
 							WorkspaceID: rr.WorkspaceID,
@@ -636,7 +697,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 			fn: func() error {
 				var lastID uint64
 				for {
-					var rows []model.ScreeningItemMonthlyMetric
+					var rows []LegacyScreeningItemMonthlyMetric
 					if err := readDB.Unscoped().Where("id > ?", lastID).Order("id ASC").Limit(batchSize).Find(&rows).Error; err != nil {
 						return err
 					}
@@ -689,7 +750,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 				// 1. 初筛复核日志（evaluation_id == item_id，保持 1:1 原 ID）
 				var lastID uint64
 				for {
-					var rows []model.ScreeningReviewLog
+					var rows []LegacyScreeningReviewLog
 					if err := readDB.Unscoped().Where("id > ?", lastID).Order("id ASC").Limit(batchSize).Find(&rows).Error; err != nil {
 						return err
 					}
@@ -710,7 +771,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 				if err != nil {
 					return err
 				}
-				var rlogs []model.ResearchLog
+				var rlogs []LegacyResearchLog
 				if err := readDB.Order("id ASC").Find(&rlogs).Error; err != nil {
 					return err
 				}
@@ -732,7 +793,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 				if err != nil {
 					return err
 				}
-				var rows []model.ResearchCompetitor
+				var rows []LegacyResearchCompetitor
 				if err := readDB.Order("id ASC").Find(&rows).Error; err != nil {
 					return err
 				}
@@ -765,7 +826,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 				if err != nil {
 					return err
 				}
-				var rows []model.ResearchReviewInsight
+				var rows []LegacyResearchReviewInsight
 				if err := readDB.Order("id ASC").Find(&rows).Error; err != nil {
 					return err
 				}
@@ -808,7 +869,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 		{
 			name: "keywords",
 			fn: func() error {
-				var rows []model.ResearchKeyword
+				var rows []LegacyResearchKeyword
 				if err := readDB.Order("id ASC").Find(&rows).Error; err != nil {
 					return err
 				}
@@ -835,7 +896,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 		{
 			name: "keyword_monthly_metrics",
 			fn: func() error {
-				var rows []model.ResearchKeywordMonthlyMetric
+				var rows []LegacyResearchKeywordMonthlyMetric
 				if err := readDB.Order("id ASC").Find(&rows).Error; err != nil {
 					return err
 				}
@@ -870,7 +931,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 				if err != nil {
 					return err
 				}
-				var rows []model.ResearchKeywordLink
+				var rows []LegacyResearchKeywordLink
 				if err := readDB.Order("id ASC").Find(&rows).Error; err != nil {
 					return err
 				}
@@ -900,7 +961,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 		{
 			name: "profit_calculations",
 			fn: func() error {
-				var pcs []model.ProfitCalculation
+				var pcs []LegacyProfitCalculation
 				if err := readDB.Unscoped().Order("id ASC").Find(&pcs).Error; err != nil {
 					return err
 				}
@@ -915,7 +976,7 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 				if err != nil {
 					return err
 				}
-				var cps []model.ResearchCostPlan
+				var cps []LegacyResearchCostPlan
 				if err := readDB.Order("id ASC").Find(&cps).Error; err != nil {
 					return err
 				}
@@ -928,6 +989,35 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 					dstCP = append(dstCP, TransformResearchCostPlan(cp, st.Offsets.ResearchCostPlanOffset, lk.EvaluationID, lk.ProductID, lk.ASIN))
 				}
 				return upsertInBatches(writeDB, dstCP, batchSize)
+			},
+		},
+		{
+			name: "seed_public_id_sequences",
+			fn: func() error {
+				seqs := []struct {
+					table string
+					col   string
+				}{
+					{"product_evaluations", "research_public_id"},
+					{"product_evaluation_logs", "research_log_public_id"},
+					{"profit_calculations", "cost_plan_public_id"},
+					{"import_tasks", "research_batch_public_id"},
+				}
+				for _, s := range seqs {
+					var maxPub uint64
+					if err := dstDB.WithContext(ctx).Raw(fmt.Sprintf("SELECT COALESCE(MAX(`%s`), 0) FROM `%s`", s.col, s.table)).Scan(&maxPub).Error; err != nil {
+						return err
+					}
+					seqKind := "sys_seq_" + s.col
+					cfgJSON := fmt.Sprintf(`{"high_water":%d}`, maxPub)
+					if err := dstDB.WithContext(ctx).Exec(
+						"INSERT INTO `screening_configs` (`created_at`, `updated_at`, `workspace_id`, `kind`, `version`, `name`, `config`, `config_hash`, `active`, `created_by`) VALUES (NOW(3), NOW(3), 0, ?, 1, ?, ?, '', 0, 'system') ON DUPLICATE KEY UPDATE `config` = VALUES(`config`), `updated_at` = NOW(3)",
+						seqKind, s.col, cfgJSON,
+					).Error; err != nil {
+						return err
+					}
+				}
+				return nil
 			},
 		},
 		{

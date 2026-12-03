@@ -45,31 +45,25 @@ func expectedSchema() []requiredIndexes {
 	return []requiredIndexes{
 		{&model.Workspace{}, "workspaces", []string{"uk_workspace_code"}},
 		{&model.WorkspaceMember{}, "workspace_members", []string{"uk_ws_user", "idx_ws_member_ws", "idx_ws_member_user"}},
-		{&model.ImportTask{}, "import_tasks", []string{"uk_import_task_no", "idx_import_task_ws_status"}},
-		{&model.ImportRecord{}, "import_records", []string{"uk_task_row", "idx_import_rec_ws_task"}},
+		{&model.ImportTask{}, "import_tasks", []string{"uk_import_task_no", "idx_import_task_ws_status", "idx_imp_ws_mkt_created", "uk_imp_task_research_public_id"}},
+		{&model.ImportRecord{}, "import_records", []string{"uk_task_row", "idx_import_rec_ws_task", "idx_impr_ws_mkt_task_id", "idx_impr_kind"}},
 		{&model.ExportTask{}, "export_tasks", []string{"uk_export_task_no", "idx_export_task_ws"}},
-		{&model.ScreeningItem{}, "screening_items", []string{"uk_ws_asin", "idx_screen_ws_parent", "idx_screen_ws_status"}},
-		{&model.ScreeningItemMonthlyMetric{}, "screening_item_monthly_metrics", []string{"uk_ws_asin_month", "idx_metric_ws_month", "idx_metric_item"}},
-		{&model.ScreeningReviewLog{}, "screening_review_logs", []string{"idx_review_log_ws_item"}},
-		{&model.ProfitCalculation{}, "profit_calculations", []string{"idx_profit_ws_item"}},
+		{&model.Product{}, "products", []string{"uk_prod_ws_mkt_asin", "idx_prod_ws_parent", "idx_prod_ws_updated", "idx_prod_ws_in_screening"}},
+		{&model.ProductMonthlyMetric{}, "product_monthly_metrics", []string{"uk_pm_ws_mkt_asin_month", "idx_pm_ws_mkt_month", "idx_pm_item"}},
+		{&model.ProductEvaluation{}, "product_evaluations", []string{"uk_eval_ws_mkt_prod", "uk_eval_ws_mkt_asin", "idx_eval_ws_status", "idx_eval_ws_mkt_res_status", "uk_eval_research_public_id"}},
+		{&model.ProductEvaluationLog{}, "product_evaluation_logs", []string{"uk_eval_log_ws_mkt_eval_op", "idx_eval_log_ws_mkt_eval_id", "idx_eval_log_ws_prod", "idx_eval_log_scope", "uk_eval_log_research_public_id"}},
+		{&model.ProductEvaluationCompetitor{}, "product_evaluation_competitors", []string{"uk_eval_comp_ws_mkt_eval_asin", "idx_eval_comp_ws_mkt_eval_sort"}},
+		{&model.ProductEvaluationReview{}, "product_evaluation_reviews", []string{"idx_eval_rev_ws_mkt_eval", "idx_eval_rev_ws_asin_ext"}},
+		{&model.ProductEvaluationKeyword{}, "product_evaluation_keywords", []string{"uk_eval_kwl_ws_mkt_eval_kw", "idx_eval_kwl_ws_mkt_eval_rank"}},
+		{&model.Keyword{}, "keywords", []string{"uk_kw_ws_mkt_norm", "uk_kw_ws_mkt_id"}},
+		{&model.KeywordMonthlyMetric{}, "keyword_monthly_metrics", []string{"uk_km_ws_mkt_kw_month", "idx_km_ws_mkt_month"}},
+		{&model.ProfitCalculation{}, "profit_calculations", []string{"idx_profit_ws_kind_item", "idx_profit_ws_mkt_eval", "uk_profit_cost_plan_public_id"}},
 		{&model.ScreeningConfig{}, "screening_configs", []string{"uk_cfg_ws_kind_ver", "idx_cfg_ws_kind_active"}},
 		{&model.ScreeningJob{}, "screening_jobs", []string{"idx_sjob_ws_kind_state"}},
-		// 商品深入调研模块 9 张独立表（商品月度销量/售价共用 screening_item_monthly_metrics）
-		{&model.ResearchProduct{}, "research_products", []string{"uk_res_prod_ws_mkt_asin"}},
-		{&model.ResearchKeyword{}, "research_keywords", []string{"uk_res_kw_ws_mkt_norm", "uk_res_kw_ws_mkt_id"}},
-		{&model.ResearchKeywordMonthlyMetric{}, "research_keyword_monthly_metrics", []string{"uk_res_km_ws_mkt_kw_month", "idx_res_km_ws_mkt_month"}},
-		{&model.ResearchRecord{}, "research_records", []string{"uk_res_rec_ws_mkt_asin", "uk_res_rec_ws_mkt_id", "idx_res_rec_ws_mkt_status_id"}},
-		{&model.ResearchCompetitor{}, "research_competitors", []string{"uk_res_comp_ws_mkt_rec_asin", "idx_res_comp_ws_mkt_rec_sort"}},
-		{&model.ResearchKeywordLink{}, "research_keyword_links", []string{"uk_res_kwl_ws_mkt_rec_kw", "idx_res_kwl_ws_mkt_rec_rank"}},
-		{&model.ResearchLog{}, "research_logs", []string{"uk_res_log_ws_mkt_rec_op", "idx_res_log_ws_mkt_rec_id"}},
-		{&model.ResearchImportBatch{}, "research_import_batches", []string{"idx_res_imp_ws_mkt_created"}},
-		{&model.ResearchImportRow{}, "research_import_rows", []string{"uk_res_impr_batch_row", "idx_res_impr_ws_mkt_batch_id"}},
-		{&model.ResearchCostPlan{}, "research_cost_plans", []string{"idx_res_cost_ws_mkt_rec"}},
-		{&model.ResearchReviewInsight{}, "research_review_insights", []string{"idx_res_rev_ws_mkt_rec"}},
 	}
 }
 
-// Migrate 执行受控表结构同步与索引校验（仅建表和补齐索引，不搬运/修改业务数据；全程使用 GORM Migrator，零手写 SQL）。
+// Migrate 执行受控表结构同步与索引校验（17 张目标物理表）。
 func Migrate(ctx context.Context, gdb *gorm.DB, opts MigrateOptions) (*MigrateReport, error) {
 	mode := strings.ToLower(strings.TrimSpace(opts.Mode))
 	if mode == "" {
@@ -103,7 +97,7 @@ func Migrate(ctx context.Context, gdb *gorm.DB, opts MigrateOptions) (*MigrateRe
 	return report, nil
 }
 
-// VerifySchema 校验全部 9 张表和核心唯一索引/联合索引是否存在。
+// VerifySchema 校验全部 17 张目标表和核心唯一索引/联合索引是否存在。
 func VerifySchema(ctx context.Context, gdb *gorm.DB) ([]TableCheck, error) {
 	migrator := gdb.WithContext(ctx).Migrator()
 	specs := expectedSchema()

@@ -44,148 +44,176 @@ type gormFactRepo struct {
 	db *gorm.DB
 }
 
-// EnsureProductPlaceholder 幂等确保商品占位商品资料。
+// EnsureProductPlaceholder 幂等确保商品占位调研事实（已存在初筛行时仅补齐调研列，不触碰初筛列与 products.updated_at）。
 func (r *gormFactRepo) EnsureProductPlaceholder(ctx context.Context, wsID uint64, marketplace, currency, asin string, now time.Time) error {
-	row := model.ResearchProduct{
-		WorkspaceID:     wsID,
-		Marketplace:     marketplace,
-		ASIN:            asin,
-		Currency:        currency,
-		Source:          "manual_link",
-		Revision:        1,
-		FieldProvenance: datatypes.JSON([]byte("{}")),
-		CreatedAt:       now,
-		UpdatedAt:       now,
+	src := "manual_link"
+	curr := currency
+	row := model.Product{
+		WorkspaceID:       wsID,
+		Marketplace:       marketplace,
+		ASIN:              asin,
+		InScreening:       false,
+		HasResearchFact:   true,
+		Currency:          currency,
+		ResearchCurrency:  &curr,
+		FactSource:        &src,
+		FactRevision:      1,
+		FieldProvenance:   datatypes.JSON([]byte("{}")),
+		ResearchCreatedAt: &now,
+		ResearchUpdatedAt: &now,
+		CreatedAt:         now,
+		UpdatedAt:         now,
 	}
-	err := r.db.WithContext(ctx).Clauses(clause.OnConflict{
+	if err := r.db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "workspace_id"}, {Name: "marketplace"}, {Name: "asin"}},
 		DoNothing: true,
-	}).Create(&row).Error
+	}).Create(&row).Error; err != nil {
+		return translateErr(err)
+	}
+	// 若行已存在（如初筛行或软删行）且尚未启用调研事实，则通过 UpdateColumns 初始化调研列，不污染 products.updated_at
+	err := r.db.WithContext(ctx).Unscoped().
+		Model(&model.Product{}).
+		Where("workspace_id = ? AND marketplace = ? AND asin = ? AND has_research_fact = ?", wsID, marketplace, asin, false).
+		UpdateColumns(map[string]any{
+			"deleted_at":          nil,
+			"has_research_fact":   true,
+			"research_currency":   curr,
+			"fact_source":         src,
+			"fact_revision":       uint64(1),
+			"field_provenance":    datatypes.JSON([]byte("{}")),
+			"research_created_at": now,
+			"research_updated_at": now,
+		}).Error
 	return translateErr(err)
 }
 
-// toProductFact 转换为商品事实数据。
-func toProductFact(m model.ResearchProduct) application.ProductFact {
+// toProductFact 将统一 products 表中的调研事实列转换为应用层 ProductFact。
+func toProductFact(m model.Product) application.ProductFact {
+	currency := m.Currency
+	if m.ResearchCurrency != nil && *m.ResearchCurrency != "" {
+		currency = *m.ResearchCurrency
+	}
+	src := ""
+	if m.FactSource != nil {
+		src = *m.FactSource
+	}
+	updatedAt := m.UpdatedAt
+	if m.ResearchUpdatedAt != nil {
+		updatedAt = *m.ResearchUpdatedAt
+	}
+	rev := m.FactRevision
+	if rev == 0 {
+		rev = 1
+	}
 	return application.ProductFact{
 		ID:               m.ID,
 		WorkspaceID:      m.WorkspaceID,
 		Marketplace:      m.Marketplace,
 		ASIN:             m.ASIN,
-		ParentASIN:       m.ParentASIN,
-		Title:            m.Title,
-		Currency:         m.Currency,
+		ParentASIN:       m.ResearchParentASIN,
+		Title:            m.ResearchTitle,
+		Currency:         currency,
 		PriceMinor:       m.PriceMinor,
 		PriceAsOf:        m.PriceAsOf,
 		Fulfillment:      m.Fulfillment,
 		LaunchDate:       m.LaunchDate,
 		RatingHundredths: m.RatingHundredths,
-		ReviewCount:      m.ReviewCount,
-		Source:           m.Source,
-		SourceAsOf:       m.SourceAsOf,
-		ImportBatchID:    m.ImportBatchID,
-		Revision:         m.Revision,
+		ReviewCount:      m.ResearchReviewCount,
+		Source:           src,
+		SourceAsOf:       m.FactSourceAsOf,
+		ImportBatchID:    m.FactImportBatchID,
+		Revision:         rev,
 		FieldProvenance:  decodeProvenance(m.FieldProvenance),
-		UpdatedAt:        m.UpdatedAt,
+		UpdatedAt:        updatedAt,
 	}
 }
 
-// GetProductsByASINs 获取商品列表按asins。
+// GetProductsByASINs 获取商品事实数据（保留调研列优先、仅 US 初筛列只读补缺语义，不互相覆盖）。
 func (r *gormFactRepo) GetProductsByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (map[string]application.ProductFact, error) {
 	out := make(map[string]application.ProductFact, len(asins))
 	for _, chunk := range chunkStrings(asins, batchChunkSize) {
-		var rows []model.ResearchProduct
+		var rows []model.Product
 		if err := r.db.WithContext(ctx).
-			Where("workspace_id = ? AND marketplace = ? AND asin IN ?", wsID, marketplace, chunk).
+			Where("workspace_id = ? AND marketplace = ? AND asin IN ? AND deleted_at IS NULL", wsID, marketplace, chunk).
 			Find(&rows).Error; err != nil {
 			return nil, translateErr(err)
 		}
 		for _, m := range rows {
-			out[m.ASIN] = toProductFact(m)
-		}
-	}
-	// 只读复用上游商品库基础信息（仅补齐 research_products 中未填写的字段，绝不覆盖已导入的调研数据）
-	if marketplace == "US" && len(asins) > 0 {
-		for _, chunk := range chunkStrings(asins, batchChunkSize) {
-			var items []model.ScreeningItem
-			if err := r.db.WithContext(ctx).
-				Select("asin", "parent_asin", "title_zh", "title_en", "listing_period", "latest_price", "currency", "rating", "review_count", "updated_at").
-				Where("workspace_id = ? AND asin IN ? AND deleted_at IS NULL", wsID, chunk).
-				Find(&items).Error; err != nil {
-				return nil, translateErr(err)
+			hasScreeningFallback := marketplace == "US" && m.InScreening
+			if !m.HasResearchFact && !hasScreeningFallback {
+				continue
 			}
-			for _, it := range items {
-				pf, exists := out[it.ASIN]
-				if !exists {
-					pf = application.ProductFact{
-						WorkspaceID: wsID,
-						Marketplace: marketplace,
-						ASIN:        it.ASIN,
-						Currency:    "USD",
-						Source:      "screening",
-						UpdatedAt:   it.UpdatedAt,
-					}
+			var pf application.ProductFact
+			if m.HasResearchFact {
+				pf = toProductFact(m)
+			} else {
+				pf = application.ProductFact{
+					WorkspaceID: wsID,
+					Marketplace: marketplace,
+					ASIN:        m.ASIN,
+					Currency:    "USD",
+					Source:      "screening",
+					UpdatedAt:   m.UpdatedAt,
 				}
+			}
+			// 只读复用 US 初筛基础信息（仅补齐调研事实中未填写的字段，绝不覆盖已导入的调研数据）
+			if hasScreeningFallback {
 				if pf.Title == nil || strings.TrimSpace(*pf.Title) == "" {
-					title := strings.TrimSpace(it.TitleZh)
+					title := strings.TrimSpace(m.TitleZh)
 					if title == "" {
-						title = strings.TrimSpace(it.TitleEn)
+						title = strings.TrimSpace(m.TitleEn)
 					}
 					if title != "" {
 						pf.Title = &title
 					}
 				}
-				if (pf.ParentASIN == nil || strings.TrimSpace(*pf.ParentASIN) == "") && strings.TrimSpace(it.ParentASIN) != "" {
-					pa := strings.TrimSpace(it.ParentASIN)
+				if (pf.ParentASIN == nil || strings.TrimSpace(*pf.ParentASIN) == "") && strings.TrimSpace(m.ParentASIN) != "" {
+					pa := strings.TrimSpace(m.ParentASIN)
 					pf.ParentASIN = &pa
 				}
-				if pf.PriceMinor == nil && it.LatestPrice > 0 {
-					if minor, ok := decimalFloatToMinor(it.LatestPrice); ok && minor > 0 {
+				if pf.PriceMinor == nil && m.LatestPrice > 0 {
+					if minor, ok := decimalFloatToMinor(m.LatestPrice); ok && minor > 0 {
 						pf.PriceMinor = &minor
 						if pf.PriceAsOf == nil {
-							ts := it.UpdatedAt.UTC()
+							ts := m.UpdatedAt.UTC()
 							pf.PriceAsOf = &ts
 						}
 					}
 				}
-				if pf.RatingHundredths == nil && it.Rating > 0 {
-					if minor, ok := decimalFloatToMinor(it.Rating); ok && minor > 0 {
+				if pf.RatingHundredths == nil && m.Rating > 0 {
+					if minor, ok := decimalFloatToMinor(m.Rating); ok && minor > 0 {
 						rh := int16(minor)
 						pf.RatingHundredths = &rh
 					}
 				}
-				if pf.ReviewCount == nil && it.ReviewCount > 0 {
-					rc := int64(it.ReviewCount)
+				if pf.ReviewCount == nil && m.ReviewCount > 0 {
+					rc := int64(m.ReviewCount)
 					pf.ReviewCount = &rc
 				}
-				if pf.LaunchDate == nil && strings.TrimSpace(it.ListingPeriod) != "" {
-					if parsed, ok := parseFlexibleLaunchDate(it.ListingPeriod); ok {
+				if pf.LaunchDate == nil && strings.TrimSpace(m.ListingPeriod) != "" {
+					if parsed, ok := parseFlexibleLaunchDate(m.ListingPeriod); ok {
 						pf.LaunchDate = &parsed
 					}
 				}
-				out[it.ASIN] = pf
 			}
+			out[m.ASIN] = pf
 		}
 	}
 	return out, nil
 }
 
-// ListSiblingASINs 查找与 targetASIN 属于同一父 ASIN 的其他子体 ASIN（合并 screening_items 与 research_products）。
+// ListSiblingASINs 查找与 targetASIN 属于同一父 ASIN 的其他子体 ASIN（合并 US 初筛父体与调研父体）。
 func (r *gormFactRepo) ListSiblingASINs(ctx context.Context, wsID uint64, marketplace, targetASIN string) ([]string, error) {
 	var parentASIN string
-	var rp model.ResearchProduct
+	var target model.Product
 	if err := r.db.WithContext(ctx).
-		Select("parent_asin").
-		Where("workspace_id = ? AND marketplace = ? AND asin = ?", wsID, marketplace, targetASIN).
-		First(&rp).Error; err == nil && rp.ParentASIN != nil && strings.TrimSpace(*rp.ParentASIN) != "" {
-		parentASIN = strings.TrimSpace(*rp.ParentASIN)
-	}
-	if parentASIN == "" && marketplace == "US" {
-		var si model.ScreeningItem
-		if err := r.db.WithContext(ctx).
-			Select("parent_asin").
-			Where("workspace_id = ? AND asin = ? AND deleted_at IS NULL", wsID, targetASIN).
-			First(&si).Error; err == nil && strings.TrimSpace(si.ParentASIN) != "" {
-			parentASIN = strings.TrimSpace(si.ParentASIN)
+		Select("has_research_fact", "research_parent_asin", "in_screening", "parent_asin").
+		Where("workspace_id = ? AND marketplace = ? AND asin = ? AND deleted_at IS NULL", wsID, marketplace, targetASIN).
+		First(&target).Error; err == nil {
+		if target.HasResearchFact && target.ResearchParentASIN != nil && strings.TrimSpace(*target.ResearchParentASIN) != "" {
+			parentASIN = strings.TrimSpace(*target.ResearchParentASIN)
+		} else if marketplace == "US" && target.InScreening && strings.TrimSpace(target.ParentASIN) != "" {
+			parentASIN = strings.TrimSpace(target.ParentASIN)
 		}
 	}
 	if parentASIN == "" {
@@ -206,31 +234,19 @@ func (r *gormFactRepo) ListSiblingASINs(ctx context.Context, wsID uint64, market
 		out = append(out, a)
 	}
 
-	if marketplace == "US" {
-		var items []model.ScreeningItem
-		if err := r.db.WithContext(ctx).
-			Select("asin").
-			Where("workspace_id = ? AND parent_asin = ? AND asin <> ? AND deleted_at IS NULL", wsID, parentASIN, targetASIN).
-			Order("asin ASC").
-			Limit(domain.MaxCompetitorsPerResearch).
-			Find(&items).Error; err != nil {
-			return nil, translateErr(err)
-		}
-		for _, it := range items {
-			add(it.ASIN)
-		}
-	}
-
-	var rps []model.ResearchProduct
-	if err := r.db.WithContext(ctx).
+	var rows []model.Product
+	q := r.db.WithContext(ctx).
 		Select("asin").
-		Where("workspace_id = ? AND marketplace = ? AND parent_asin = ? AND asin <> ?", wsID, marketplace, parentASIN, targetASIN).
-		Order("asin ASC").
-		Limit(domain.MaxCompetitorsPerResearch).
-		Find(&rps).Error; err != nil {
+		Where("workspace_id = ? AND marketplace = ? AND asin <> ? AND deleted_at IS NULL", wsID, marketplace, targetASIN)
+	if marketplace == "US" {
+		q = q.Where("((has_research_fact = ? AND research_parent_asin = ?) OR (in_screening = ? AND parent_asin = ?))", true, parentASIN, true, parentASIN)
+	} else {
+		q = q.Where("has_research_fact = ? AND research_parent_asin = ?", true, parentASIN)
+	}
+	if err := q.Order("asin ASC").Limit(domain.MaxCompetitorsPerResearch).Find(&rows).Error; err != nil {
 		return nil, translateErr(err)
 	}
-	for _, p := range rps {
+	for _, p := range rows {
 		add(p.ASIN)
 	}
 	if len(out) > domain.MaxCompetitorsPerResearch {
@@ -258,13 +274,13 @@ func parseFlexibleLaunchDate(raw string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// LockProductsByASINs 加锁查询商品列表按asins。
+// LockProductsByASINs 加锁查询已有调研事实的商品行（has_research_fact = true）。
 func (r *gormFactRepo) LockProductsByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (map[string]application.ProductFact, error) {
 	out := make(map[string]application.ProductFact, len(asins))
 	for _, chunk := range chunkStrings(asins, batchChunkSize) {
-		var rows []model.ResearchProduct
+		var rows []model.Product
 		if err := r.db.WithContext(ctx).
-			Where("workspace_id = ? AND marketplace = ? AND asin IN ?", wsID, marketplace, chunk).
+			Where("workspace_id = ? AND marketplace = ? AND asin IN ? AND has_research_fact = ? AND deleted_at IS NULL", wsID, marketplace, chunk, true).
 			Order("asin ASC").
 			Clauses(clause.Locking{Strength: "UPDATE"}).
 			Find(&rows).Error; err != nil {
@@ -277,51 +293,96 @@ func (r *gormFactRepo) LockProductsByASINs(ctx context.Context, wsID uint64, mar
 	return out, nil
 }
 
-// SaveProductFact 保存商品事实数据。
+// SaveProductFact 保存商品调研事实数据（严禁污染初筛客观列与 products.updated_at）。
 func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketplace string, fact application.ProductFact, isNew bool) error {
+	curr := fact.Currency
+	src := fact.Source
+	ts := fact.UpdatedAt
 	if isNew {
-		row := model.ResearchProduct{
-			WorkspaceID:      wsID,
-			Marketplace:      marketplace,
-			ASIN:             fact.ASIN,
-			ParentASIN:       fact.ParentASIN,
-			Title:            fact.Title,
-			Currency:         fact.Currency,
-			PriceMinor:       fact.PriceMinor,
-			PriceAsOf:        fact.PriceAsOf,
-			Fulfillment:      fact.Fulfillment,
-			LaunchDate:       fact.LaunchDate,
-			RatingHundredths: fact.RatingHundredths,
-			ReviewCount:      fact.ReviewCount,
-			Source:           fact.Source,
-			SourceAsOf:       fact.SourceAsOf,
-			ImportBatchID:    fact.ImportBatchID,
-			Revision:         1,
-			FieldProvenance:  encodeProvenance(fact.FieldProvenance),
-			CreatedAt:        fact.UpdatedAt,
-			UpdatedAt:        fact.UpdatedAt,
+		var existing model.Product
+		findErr := r.db.WithContext(ctx).Unscoped().
+			Where("workspace_id = ? AND marketplace = ? AND asin = ?", wsID, marketplace, fact.ASIN).
+			First(&existing).Error
+		if errors.Is(findErr, gorm.ErrRecordNotFound) {
+			row := model.Product{
+				WorkspaceID:         wsID,
+				Marketplace:         marketplace,
+				ASIN:                fact.ASIN,
+				InScreening:         false,
+				HasResearchFact:     true,
+				Currency:            fact.Currency,
+				ResearchParentASIN:  fact.ParentASIN,
+				ResearchTitle:       fact.Title,
+				ResearchCurrency:    &curr,
+				PriceMinor:          fact.PriceMinor,
+				PriceAsOf:           fact.PriceAsOf,
+				Fulfillment:         fact.Fulfillment,
+				LaunchDate:          fact.LaunchDate,
+				RatingHundredths:    fact.RatingHundredths,
+				ResearchReviewCount: fact.ReviewCount,
+				FactSource:          &src,
+				FactSourceAsOf:      fact.SourceAsOf,
+				FactImportBatchID:   fact.ImportBatchID,
+				FactRevision:        1,
+				FieldProvenance:     encodeProvenance(fact.FieldProvenance),
+				ResearchCreatedAt:   &ts,
+				ResearchUpdatedAt:   &ts,
+				CreatedAt:           ts,
+				UpdatedAt:           ts,
+			}
+			return translateErr(r.db.WithContext(ctx).Create(&row).Error)
 		}
-		return translateErr(r.db.WithContext(ctx).Create(&row).Error)
+		if findErr != nil {
+			return translateErr(findErr)
+		}
+		if existing.HasResearchFact && !existing.DeletedAt.Valid {
+			return domain.Aborted(domain.ReasonPreviewStale, "商品资料已被并发修改，请重新预览", nil)
+		}
+		// 复用已有初筛行或软删行：仅通过 UpdateColumns 写入调研事实列，不触碰初筛列与 products.updated_at
+		return translateErr(r.db.WithContext(ctx).Unscoped().
+			Model(&model.Product{}).
+			Where("id = ?", existing.ID).
+			UpdateColumns(map[string]any{
+				"deleted_at":            nil,
+				"has_research_fact":     true,
+				"research_parent_asin":  fact.ParentASIN,
+				"research_title":        fact.Title,
+				"research_currency":     curr,
+				"price_minor":           fact.PriceMinor,
+				"price_as_of":           fact.PriceAsOf,
+				"fulfillment":           fact.Fulfillment,
+				"launch_date":           fact.LaunchDate,
+				"rating_hundredths":     fact.RatingHundredths,
+				"research_review_count": fact.ReviewCount,
+				"fact_source":           src,
+				"fact_source_as_of":     fact.SourceAsOf,
+				"fact_import_batch_id":  fact.ImportBatchID,
+				"fact_revision":         uint64(1),
+				"field_provenance":      encodeProvenance(fact.FieldProvenance),
+				"research_created_at":   ts,
+				"research_updated_at":   ts,
+			}).Error)
 	}
+
 	res := r.db.WithContext(ctx).
-		Model(&model.ResearchProduct{}).
-		Where("workspace_id = ? AND marketplace = ? AND asin = ? AND revision = ?", wsID, marketplace, fact.ASIN, fact.Revision-1).
-		Updates(map[string]any{
-			"parent_asin":       fact.ParentASIN,
-			"title":             fact.Title,
-			"currency":          fact.Currency,
-			"price_minor":       fact.PriceMinor,
-			"price_as_of":       fact.PriceAsOf,
-			"fulfillment":       fact.Fulfillment,
-			"launch_date":       fact.LaunchDate,
-			"rating_hundredths": fact.RatingHundredths,
-			"review_count":      fact.ReviewCount,
-			"source":            fact.Source,
-			"source_as_of":      fact.SourceAsOf,
-			"import_batch_id":   fact.ImportBatchID,
-			"revision":          fact.Revision,
-			"field_provenance":  encodeProvenance(fact.FieldProvenance),
-			"updated_at":        fact.UpdatedAt,
+		Model(&model.Product{}).
+		Where("workspace_id = ? AND marketplace = ? AND asin = ? AND has_research_fact = ? AND fact_revision = ?", wsID, marketplace, fact.ASIN, true, fact.Revision-1).
+		UpdateColumns(map[string]any{
+			"research_parent_asin":  fact.ParentASIN,
+			"research_title":        fact.Title,
+			"research_currency":     curr,
+			"price_minor":           fact.PriceMinor,
+			"price_as_of":           fact.PriceAsOf,
+			"fulfillment":           fact.Fulfillment,
+			"launch_date":           fact.LaunchDate,
+			"rating_hundredths":     fact.RatingHundredths,
+			"research_review_count": fact.ReviewCount,
+			"fact_source":           src,
+			"fact_source_as_of":     fact.SourceAsOf,
+			"fact_import_batch_id":  fact.ImportBatchID,
+			"fact_revision":         fact.Revision,
+			"field_provenance":      encodeProvenance(fact.FieldProvenance),
+			"research_updated_at":   ts,
 		})
 	if res.Error != nil {
 		return translateErr(res.Error)
@@ -333,7 +394,7 @@ func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketp
 }
 
 // screeningMonthlyToSalesPtr 在基础设施层处理初筛月度时序转换为销量ptr。
-func screeningMonthlyToSalesPtr(m model.ScreeningItemMonthlyMetric) *int64 {
+func screeningMonthlyToSalesPtr(m model.ProductMonthlyMetric) *int64 {
 	if m.ChildSales != nil {
 		v := int64(*m.ChildSales)
 		return &v
@@ -346,7 +407,7 @@ func screeningMonthlyToSalesPtr(m model.ScreeningItemMonthlyMetric) *int64 {
 }
 
 // screeningMonthlyToPricePtr 在基础设施层处理初筛月度时序转换为价格ptr。
-func screeningMonthlyToPricePtr(m model.ScreeningItemMonthlyMetric) *int64 {
+func screeningMonthlyToPricePtr(m model.ProductMonthlyMetric) *int64 {
 	if m.SellingPrice <= 0 {
 		return nil
 	}
@@ -357,7 +418,7 @@ func screeningMonthlyToPricePtr(m model.ScreeningItemMonthlyMetric) *int64 {
 }
 
 // screeningMonthlyToBSRPtr 在基础设施层处理初筛月度时序转换为BSRptr。
-func screeningMonthlyToBSRPtr(m model.ScreeningItemMonthlyMetric) *int64 {
+func screeningMonthlyToBSRPtr(m model.ProductMonthlyMetric) *int64 {
 	if m.BSRRank == nil || *m.BSRRank <= 0 {
 		return nil
 	}
@@ -374,7 +435,7 @@ func (r *gormFactRepo) ListProductMonthlyByASINs(ctx context.Context, wsID uint6
 	sinceStr := sinceMonth.Format("2006-01")
 	endStr := endMonth.Format("2006-01")
 	for _, chunk := range chunkStrings(asins, batchChunkSize) {
-		var rows []model.ScreeningItemMonthlyMetric
+		var rows []model.ProductMonthlyMetric
 		if err := r.db.WithContext(ctx).
 			Where("workspace_id = ? AND marketplace = ? AND asin IN ? AND stat_month >= ? AND stat_month <= ? AND deleted_at IS NULL", wsID, marketplace, chunk, sinceStr, endStr).
 			Order("stat_month ASC").
@@ -423,7 +484,7 @@ func (r *gormFactRepo) LockProductMonthly(ctx context.Context, wsID uint64, mark
 		keySet[k] = true
 	}
 	for _, chunk := range chunkStrings(asins, batchChunkSize) {
-		var rows []model.ScreeningItemMonthlyMetric
+		var rows []model.ProductMonthlyMetric
 		if err := r.db.WithContext(ctx).
 			Where("workspace_id = ? AND marketplace = ? AND asin IN ? AND deleted_at IS NULL", wsID, marketplace, chunk).
 			Order("asin ASC, stat_month ASC").
@@ -493,23 +554,26 @@ func (r *gormFactRepo) SaveProductMonthlyFact(ctx context.Context, wsID uint64, 
 	}
 
 	if isNew {
-		// 清理同键软删除残留，避免 uk_ws_asin_month 唯一索引冲突
+		// 清理同键软删除残留，避免 uk_pm_ws_mkt_asin_month 唯一索引冲突
 		if err := r.db.WithContext(ctx).Unscoped().
-			Where("workspace_id = ? AND asin = ? AND stat_month = ? AND deleted_at IS NOT NULL", wsID, fact.ASIN, statMonth).
-			Delete(&model.ScreeningItemMonthlyMetric{}).Error; err != nil {
+			Where("workspace_id = ? AND marketplace = ? AND asin = ? AND stat_month = ? AND deleted_at IS NOT NULL", wsID, marketplace, fact.ASIN, statMonth).
+			Delete(&model.ProductMonthlyMetric{}).Error; err != nil {
 			return translateErr(err)
 		}
 		var itemID uint64
 		var parentASIN string
-		var item model.ScreeningItem
+		var prod model.Product
 		if err := r.db.WithContext(ctx).
-			Select("id", "parent_asin").
-			Where("workspace_id = ? AND asin = ? AND deleted_at IS NULL", wsID, fact.ASIN).
-			First(&item).Error; err == nil {
-			itemID = item.ID
-			parentASIN = item.ParentASIN
+			Select("id", "parent_asin", "research_parent_asin").
+			Where("workspace_id = ? AND marketplace = ? AND asin = ? AND deleted_at IS NULL", wsID, marketplace, fact.ASIN).
+			First(&prod).Error; err == nil {
+			itemID = prod.ID
+			parentASIN = prod.ParentASIN
+			if parentASIN == "" && prod.ResearchParentASIN != nil {
+				parentASIN = *prod.ResearchParentASIN
+			}
 		}
-		row := model.ScreeningItemMonthlyMetric{
+		row := model.ProductMonthlyMetric{
 			BaseModel: model.BaseModel{
 				CreatedAt: fact.UpdatedAt,
 				UpdatedAt: fact.UpdatedAt,
@@ -537,7 +601,7 @@ func (r *gormFactRepo) SaveProductMonthlyFact(ctx context.Context, wsID uint64, 
 	}
 
 	res := r.db.WithContext(ctx).
-		Model(&model.ScreeningItemMonthlyMetric{}).
+		Model(&model.ProductMonthlyMetric{}).
 		Where("workspace_id = ? AND marketplace = ? AND asin = ? AND stat_month = ? AND revision = ? AND deleted_at IS NULL", wsID, marketplace, fact.ASIN, statMonth, fact.Revision-1).
 		Updates(map[string]any{
 			"selling_price":         sellingPrice,
@@ -564,7 +628,7 @@ func (r *gormFactRepo) SaveProductMonthlyFact(ctx context.Context, wsID uint64, 
 }
 
 // ---------------------------------------------------------------------------
-// Keyword Repo
+// Keyword Repo (keywords & keyword_monthly_metrics)
 // ---------------------------------------------------------------------------
 
 type gormKeywordRepo struct {
@@ -572,7 +636,7 @@ type gormKeywordRepo struct {
 }
 
 // toKeywordFact 转换为关键词事实数据。
-func toKeywordFact(m model.ResearchKeyword) application.KeywordFact {
+func toKeywordFact(m model.Keyword) application.KeywordFact {
 	return application.KeywordFact{
 		ID:                m.ID,
 		WorkspaceID:       m.WorkspaceID,
@@ -590,7 +654,7 @@ func toKeywordFact(m model.ResearchKeyword) application.KeywordFact {
 
 // GetByID 获取按ID。
 func (r *gormKeywordRepo) GetByID(ctx context.Context, wsID uint64, marketplace string, id uint64) (*application.KeywordFact, error) {
-	var row model.ResearchKeyword
+	var row model.Keyword
 	err := r.db.WithContext(ctx).
 		Where("workspace_id = ? AND marketplace = ? AND id = ?", wsID, marketplace, id).
 		First(&row).Error
@@ -608,7 +672,7 @@ func (r *gormKeywordRepo) GetByID(ctx context.Context, wsID uint64, marketplace 
 func (r *gormKeywordRepo) GetByIDs(ctx context.Context, wsID uint64, marketplace string, ids []uint64) (map[uint64]application.KeywordFact, error) {
 	out := make(map[uint64]application.KeywordFact, len(ids))
 	for _, chunk := range chunkUint64s(ids, batchChunkSize) {
-		var rows []model.ResearchKeyword
+		var rows []model.Keyword
 		if err := r.db.WithContext(ctx).
 			Where("workspace_id = ? AND marketplace = ? AND id IN ?", wsID, marketplace, chunk).
 			Find(&rows).Error; err != nil {
@@ -625,7 +689,7 @@ func (r *gormKeywordRepo) GetByIDs(ctx context.Context, wsID uint64, marketplace
 func (r *gormKeywordRepo) GetByNormalizedList(ctx context.Context, wsID uint64, marketplace string, normalized []string) (map[string]application.KeywordFact, error) {
 	out := make(map[string]application.KeywordFact, len(normalized))
 	for _, chunk := range chunkStrings(normalized, batchChunkSize) {
-		var rows []model.ResearchKeyword
+		var rows []model.Keyword
 		if err := r.db.WithContext(ctx).
 			Where("workspace_id = ? AND marketplace = ? AND keyword_normalized IN ?", wsID, marketplace, chunk).
 			Find(&rows).Error; err != nil {
@@ -642,7 +706,7 @@ func (r *gormKeywordRepo) GetByNormalizedList(ctx context.Context, wsID uint64, 
 func (r *gormKeywordRepo) LockByNormalizedList(ctx context.Context, wsID uint64, marketplace string, normalized []string) (map[string]application.KeywordFact, error) {
 	out := make(map[string]application.KeywordFact, len(normalized))
 	for _, chunk := range chunkStrings(normalized, batchChunkSize) {
-		var rows []model.ResearchKeyword
+		var rows []model.Keyword
 		if err := r.db.WithContext(ctx).
 			Where("workspace_id = ? AND marketplace = ? AND keyword_normalized IN ?", wsID, marketplace, chunk).
 			Order("keyword_normalized ASC").
@@ -659,7 +723,7 @@ func (r *gormKeywordRepo) LockByNormalizedList(ctx context.Context, wsID uint64,
 
 // EnsureKeyword 幂等确保关键词。
 func (r *gormKeywordRepo) EnsureKeyword(ctx context.Context, wsID uint64, marketplace string, display, normalized, source string, sourceAsOf *time.Time, batchID *uint64, now time.Time) (*application.KeywordFact, error) {
-	row := model.ResearchKeyword{
+	row := model.Keyword{
 		WorkspaceID:       wsID,
 		Marketplace:       marketplace,
 		Keyword:           display,
@@ -679,7 +743,7 @@ func (r *gormKeywordRepo) EnsureKeyword(ctx context.Context, wsID uint64, market
 		return nil, translateErr(err)
 	}
 	// 规范要求：创建后按同范围重新读取已持久化 ID，不假定冲突分支中的自增 ID 有效
-	var saved model.ResearchKeyword
+	var saved model.Keyword
 	if err := r.db.WithContext(ctx).
 		Where("workspace_id = ? AND marketplace = ? AND keyword_normalized = ?", wsID, marketplace, normalized).
 		First(&saved).Error; err != nil {
@@ -707,7 +771,7 @@ func (r *gormKeywordRepo) Search(ctx context.Context, wsID uint64, marketplace, 
 	if afterNorm != "" || afterID > 0 {
 		q = q.Where("(keyword_normalized > ? OR (keyword_normalized = ? AND id > ?))", afterNorm, afterNorm, afterID)
 	}
-	var rows []model.ResearchKeyword
+	var rows []model.Keyword
 	if err := q.Order("keyword_normalized ASC, id ASC").Limit(limit).Find(&rows).Error; err != nil {
 		return nil, translateErr(err)
 	}
@@ -719,7 +783,7 @@ func (r *gormKeywordRepo) Search(ctx context.Context, wsID uint64, marketplace, 
 }
 
 // toKeywordMonthlyFact 转换为关键词月度时序事实数据。
-func toKeywordMonthlyFact(m model.ResearchKeywordMonthlyMetric) application.KeywordMonthlyFact {
+func toKeywordMonthlyFact(m model.KeywordMonthlyMetric) application.KeywordMonthlyFact {
 	return application.KeywordMonthlyFact{
 		ID:              m.ID,
 		WorkspaceID:     m.WorkspaceID,
@@ -743,7 +807,7 @@ func toKeywordMonthlyFact(m model.ResearchKeywordMonthlyMetric) application.Keyw
 func (r *gormKeywordRepo) ListKeywordMonthlyByIDs(ctx context.Context, wsID uint64, marketplace string, keywordIDs []uint64, sinceMonth, endMonth time.Time) (map[uint64][]application.KeywordMonthlyFact, error) {
 	out := make(map[uint64][]application.KeywordMonthlyFact, len(keywordIDs))
 	for _, chunk := range chunkUint64s(keywordIDs, batchChunkSize) {
-		var rows []model.ResearchKeywordMonthlyMetric
+		var rows []model.KeywordMonthlyMetric
 		if err := r.db.WithContext(ctx).
 			Where("workspace_id = ? AND marketplace = ? AND keyword_id IN ? AND stat_month >= ? AND stat_month <= ?", wsID, marketplace, chunk, sinceMonth, endMonth).
 			Order("stat_month ASC").
@@ -761,7 +825,7 @@ func (r *gormKeywordRepo) ListKeywordMonthlyByIDs(ctx context.Context, wsID uint
 func (r *gormKeywordRepo) GetLatestKeywordMonthlyByIDs(ctx context.Context, wsID uint64, marketplace string, keywordIDs []uint64, endMonth time.Time) (map[uint64]application.KeywordMonthlyFact, error) {
 	out := make(map[uint64]application.KeywordMonthlyFact, len(keywordIDs))
 	for _, chunk := range chunkUint64s(keywordIDs, batchChunkSize) {
-		var rows []model.ResearchKeywordMonthlyMetric
+		var rows []model.KeywordMonthlyMetric
 		if err := r.db.WithContext(ctx).
 			Where("workspace_id = ? AND marketplace = ? AND keyword_id IN ? AND stat_month <= ? AND search_volume IS NOT NULL", wsID, marketplace, chunk, endMonth).
 			Order("stat_month DESC").
@@ -791,7 +855,7 @@ func (r *gormKeywordRepo) LockKeywordMonthly(ctx context.Context, wsID uint64, m
 		ids = append(ids, id)
 	}
 	for _, chunk := range chunkUint64s(ids, batchChunkSize) {
-		var rows []model.ResearchKeywordMonthlyMetric
+		var rows []model.KeywordMonthlyMetric
 		if err := r.db.WithContext(ctx).
 			Where("workspace_id = ? AND marketplace = ? AND keyword_id IN ?", wsID, marketplace, chunk).
 			Order("keyword_id ASC, stat_month ASC").
@@ -813,7 +877,7 @@ func (r *gormKeywordRepo) LockKeywordMonthly(ctx context.Context, wsID uint64, m
 // SaveKeywordMonthlyFact 保存关键词月度时序事实数据。
 func (r *gormKeywordRepo) SaveKeywordMonthlyFact(ctx context.Context, wsID uint64, marketplace string, fact application.KeywordMonthlyFact, isNew bool) error {
 	if isNew {
-		row := model.ResearchKeywordMonthlyMetric{
+		row := model.KeywordMonthlyMetric{
 			WorkspaceID:     wsID,
 			Marketplace:     marketplace,
 			KeywordID:       fact.KeywordID,
@@ -833,7 +897,7 @@ func (r *gormKeywordRepo) SaveKeywordMonthlyFact(ctx context.Context, wsID uint6
 		return translateErr(r.db.WithContext(ctx).Create(&row).Error)
 	}
 	res := r.db.WithContext(ctx).
-		Model(&model.ResearchKeywordMonthlyMetric{}).
+		Model(&model.KeywordMonthlyMetric{}).
 		Where("workspace_id = ? AND marketplace = ? AND keyword_id = ? AND stat_month = ? AND revision = ?", wsID, marketplace, fact.KeywordID, fact.StatMonth, fact.Revision-1).
 		Updates(map[string]any{
 			"search_volume":    fact.SearchVolume,

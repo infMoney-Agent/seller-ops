@@ -187,9 +187,9 @@ func (s *service) gormUpdateProductParameters(ctx context.Context, a identity, i
 
 	if len(updates) > 0 {
 		if err := s.gormStore.DB().WithContext(ctx).
-			Model(&model.ScreeningItem{}).
-			Scopes(gormrepo.WithWorkspace(wsID)).
-			Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: itemID}).
+			Model(&model.Product{}).
+			Scopes(gormrepo.ScreeningProductScope(wsID)).
+			Where("id = ?", itemID).
 			Updates(updates).Error; err != nil {
 			return nil, err
 		}
@@ -252,9 +252,9 @@ func (s *service) gormPreviewBatch(ctx context.Context, a identity, cmd PreviewB
 			ParentASIN:   &parentCopy,
 			DataRevision: 1,
 		}
-		if err := gdb.Scopes(gormrepo.WithWorkspace(wsID)).
-			Where(clause.Eq{Column: clause.Column{Name: "parent_asin"}, Value: parent}).
-			Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{{Column: clause.Column{Name: "id"}}}}).
+		if err := gdb.Scopes(gormrepo.ScreeningJoined(wsID)).
+			Where("products.parent_asin = ?", parent).
+			Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{{Column: clause.Column{Table: "products", Name: "id"}}}}).
 			Limit(101).
 			Find(&targetItems).Error; err != nil {
 			return nil, err
@@ -263,7 +263,7 @@ func (s *service) gormPreviewBatch(ctx context.Context, a identity, cmd PreviewB
 			return nil, invalid("同父体超过100个子体，请明确勾选分批复核")
 		}
 	} else {
-		itemIDs := make([]any, 0, len(ids))
+		itemIDs := make([]uint64, 0, len(ids))
 		for _, rawID := range ids {
 			uid, err := parseUintID(rawID)
 			if err != nil {
@@ -272,9 +272,9 @@ func (s *service) gormPreviewBatch(ctx context.Context, a identity, cmd PreviewB
 			itemIDs = append(itemIDs, uid)
 		}
 		var selected []model.ScreeningItem
-		if err := gdb.Scopes(gormrepo.WithWorkspace(wsID)).
-			Where(clause.IN{Column: clause.Column{Name: "id"}, Values: itemIDs}).
-			Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{{Column: clause.Column{Name: "id"}}}}).
+		if err := gdb.Scopes(gormrepo.ScreeningJoined(wsID)).
+			Where("products.id IN ?", itemIDs).
+			Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{{Column: clause.Column{Table: "products", Name: "id"}}}}).
 			Find(&selected).Error; err != nil {
 			return nil, err
 		}
@@ -296,13 +296,13 @@ func (s *service) gormPreviewBatch(ctx context.Context, a identity, cmd PreviewB
 				}
 			}
 			if len(parentSet) > 0 {
-				parentVals := make([]any, 0, len(parentSet))
+				parentVals := make([]string, 0, len(parentSet))
 				for p := range parentSet {
 					parentVals = append(parentVals, p)
 				}
 				var siblings []model.ScreeningItem
-				if err := gdb.Scopes(gormrepo.WithWorkspace(wsID)).
-					Where(clause.IN{Column: clause.Column{Name: "parent_asin"}, Values: parentVals}).
+				if err := gdb.Scopes(gormrepo.ScreeningJoined(wsID)).
+					Where("products.parent_asin IN ?", parentVals).
 					Find(&siblings).Error; err != nil {
 					return nil, err
 				}
@@ -487,7 +487,7 @@ func (s *service) gormApplyBatch(ctx context.Context, a identity, id string, und
 			if note == "" {
 				note = strings.TrimSpace(payload.Reason)
 			}
-			var logs []model.ScreeningReviewLog
+			var logs []model.ProductEvaluationLog
 
 			for _, t := range payload.Targets {
 				if !t.Eligible {
@@ -501,41 +501,59 @@ func (s *service) gormApplyBatch(ctx context.Context, a identity, id string, und
 					res.Items = append(res.Items, BatchApplyItem{ID: t.ID, Success: false, Reason: "商品ID无效"})
 					continue
 				}
-				updates := map[string]any{
+				var ev model.ProductEvaluation
+				if err := tx.Scopes(gormrepo.ScreeningEvalScope(wsID)).
+					Where("product_id = ?", tid).
+					First(&ev).Error; err != nil {
+					if err == gorm.ErrRecordNotFound {
+						res.Skipped++
+						res.Items = append(res.Items, BatchApplyItem{ID: t.ID, Success: false, Reason: "商品不存在"})
+						continue
+					}
+					return err
+				}
+				evalUpdates := map[string]any{
 					"reviewed_by": operator,
 					"reviewed_at": &now,
 				}
+				prodUpdates := map[string]any{
+					"updated_at": now,
+				}
 				if payload.Action != BatchActionReview {
-					updates["category_zh"] = stringValue(payload.Category)
+					prodUpdates["category_zh"] = stringValue(payload.Category)
 				} else {
-					updates["manual_status"] = nextStatus
-					updates["manual_note"] = note
+					evalUpdates["manual_status"] = nextStatus
+					evalUpdates["manual_note"] = note
 				}
-				r := tx.Model(&model.ScreeningItem{}).
-					Scopes(gormrepo.WithWorkspace(wsID)).
-					Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: tid}).
-					Updates(updates)
-				if r.Error != nil {
-					return r.Error
+				if err := tx.Model(&model.ProductEvaluation{}).
+					Scopes(gormrepo.ScreeningEvalScope(wsID)).
+					Where("id = ?", ev.ID).
+					Updates(evalUpdates).Error; err != nil {
+					return err
 				}
-				if r.RowsAffected == 0 {
-					res.Skipped++
-					res.Items = append(res.Items, BatchApplyItem{ID: t.ID, Success: false, Reason: "商品不存在"})
-					continue
+				if err := tx.Model(&model.Product{}).
+					Scopes(gormrepo.ScreeningProductScope(wsID)).
+					Where("id = ?", tid).
+					Updates(prodUpdates).Error; err != nil {
+					return err
 				}
 				res.Success++
 				res.Items = append(res.Items, BatchApplyItem{ID: t.ID, Success: true})
 				if payload.Action == BatchActionReview {
-					logs = append(logs, model.ScreeningReviewLog{
-						WorkspaceID: wsID,
-						ItemID:      tid,
-						ASIN:        t.ASIN,
-						BatchID:     batchTag,
-						ActionType:  "batch",
-						PrevStatus:  mapLegacyToGORMManual(t.ReviewStatus),
-						NextStatus:  nextStatus,
-						Note:        note,
-						OperatorID:  operator,
+					logs = append(logs, model.ProductEvaluationLog{
+						LogScope:     model.LogScopeScreeningReview,
+						WorkspaceID:  wsID,
+						Marketplace:  "US",
+						EvaluationID: ev.ID,
+						ProductID:    tid,
+						ASIN:         t.ASIN,
+						BatchID:      batchTag,
+						ActionType:   "batch",
+						PrevStatus:   mapLegacyToGORMManual(t.ReviewStatus),
+						NextStatus:   nextStatus,
+						Note:         note,
+						OperatorID:   operator,
+						OperationID:  nil,
 					})
 				}
 			}
@@ -582,7 +600,7 @@ func (s *service) gormApplyBatch(ctx context.Context, a identity, id string, und
 			}
 		}
 
-		var undoLogs []model.ScreeningReviewLog
+		var undoLogs []model.ProductEvaluationLog
 		for _, t := range payload.Targets {
 			if !appliedSet[t.ID] {
 				res.Skipped++
@@ -593,39 +611,63 @@ func (s *service) gormApplyBatch(ctx context.Context, a identity, id string, und
 			if err != nil {
 				continue
 			}
+			var ev model.ProductEvaluation
+			if err := tx.Scopes(gormrepo.ScreeningEvalScope(wsID)).
+				Where("product_id = ?", tid).
+				First(&ev).Error; err != nil {
+				if err == gorm.ErrRecordNotFound {
+					res.Skipped++
+					res.Items = append(res.Items, BatchApplyItem{ID: t.ID, Success: false, Reason: "商品不存在"})
+					continue
+				}
+				return err
+			}
 			prevGORMStatus := mapLegacyToGORMManual(t.ReviewStatus)
 			if prevGORMStatus == "" {
 				prevGORMStatus = "pending"
 			}
-			updates := map[string]any{
+			evalUpdates := map[string]any{
 				"reviewed_by": operator,
 				"reviewed_at": &now,
 			}
-			if payload.Action != BatchActionReview {
-				updates["category_zh"] = stringValue(t.Category)
-			} else {
-				updates["manual_status"] = prevGORMStatus
-				updates["manual_note"] = t.Note
+			prodUpdates := map[string]any{
+				"updated_at": now,
 			}
-			if err := tx.Model(&model.ScreeningItem{}).
-				Scopes(gormrepo.WithWorkspace(wsID)).
-				Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: tid}).
-				Updates(updates).Error; err != nil {
+			if payload.Action != BatchActionReview {
+				prodUpdates["category_zh"] = stringValue(t.Category)
+			} else {
+				evalUpdates["manual_status"] = prevGORMStatus
+				evalUpdates["manual_note"] = t.Note
+			}
+			if err := tx.Model(&model.ProductEvaluation{}).
+				Scopes(gormrepo.ScreeningEvalScope(wsID)).
+				Where("id = ?", ev.ID).
+				Updates(evalUpdates).Error; err != nil {
+				return err
+			}
+			if err := tx.Model(&model.Product{}).
+				Scopes(gormrepo.ScreeningProductScope(wsID)).
+				Where("id = ?", tid).
+				Updates(prodUpdates).Error; err != nil {
 				return err
 			}
 			res.Success++
 			res.Items = append(res.Items, BatchApplyItem{ID: t.ID, Success: true})
 			if payload.Action == BatchActionReview {
-				undoLogs = append(undoLogs, model.ScreeningReviewLog{
-					WorkspaceID: wsID,
-					ItemID:      tid,
-					ASIN:        t.ASIN,
-					BatchID:     batchTag + "-undo",
-					ActionType:  "undo",
-					PrevStatus:  mapLegacyToGORMManual(payload.Status),
-					NextStatus:  prevGORMStatus,
-					Note:        "撤销批次 " + id,
-					OperatorID:  operator,
+				undoLogs = append(undoLogs, model.ProductEvaluationLog{
+					LogScope:     model.LogScopeScreeningReview,
+					WorkspaceID:  wsID,
+					Marketplace:  "US",
+					EvaluationID: ev.ID,
+					ProductID:    tid,
+					ASIN:         t.ASIN,
+					BatchID:      batchTag + "-undo",
+					ActionType:   "undo",
+					PrevStatus:   mapLegacyToGORMManual(payload.Status),
+					NextStatus:   prevGORMStatus,
+					Note:         "撤销批次 " + id,
+					OperatorID:   operator,
+					OperationID:  nil,
 				})
 			}
 		}

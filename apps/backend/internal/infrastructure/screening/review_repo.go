@@ -87,7 +87,7 @@ func reviewPathMatches(actual, prefix []string) bool {
 
 // gormReviewMembers 通过 GORM 人工复核members。
 func (s *service) gormReviewMembers(ctx context.Context, ws uint64, params url.Values, samples bool) ([]gormReviewMember, error) {
-	q := s.gormStore.DB().WithContext(ctx).Model(&model.ScreeningItem{}).Scopes(gormrepo.WithWorkspace(ws))
+	q := s.gormStore.DB().WithContext(ctx).Scopes(gormrepo.ScreeningJoinedFrom(ws))
 	v := cloneQuery(params)
 	for _, k := range []string{"group_page", "member_page", "sample_page", "group_id", "selected_ids", "category_path", "family_product_id", "include_family_items"} {
 		v.Del(k)
@@ -99,9 +99,9 @@ func (s *service) gormReviewMembers(ctx context.Context, ws uint64, params url.V
 	}
 	temporal := false
 	if samples {
-		q = q.Where("manual_status <> ?", "pending")
+		q = q.Where("product_evaluations.manual_status <> ?", "pending")
 	} else {
-		q = q.Where("manual_status <> ?", "rejected")
+		q = q.Where("product_evaluations.manual_status <> ?", "rejected")
 		if value := params.Get("review_status"); value != "" {
 			q = q.Scopes(gormrepo.WithManualStatus(mapLegacyToGORMManual(value)))
 		}
@@ -110,15 +110,15 @@ func (s *service) gormReviewMembers(ctx context.Context, ws uint64, params url.V
 		}
 		if value := params.Get("q"); value != "" {
 			pattern := "%" + value + "%"
-			q = q.Where("(asin LIKE ? OR title_en LIKE ? OR JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.title')) LIKE ?)", pattern, pattern, pattern)
+			q = q.Where("(products.asin LIKE ? OR products.title_en LIKE ? OR JSON_UNQUOTE(JSON_EXTRACT(products.source_data,'$.title')) LIKE ?)", pattern, pattern, pattern)
 		}
 		for _, pair := range [][2]string{{"recommendation", "recommendation"}, {"seller_region", "seller_region"}, {"direction", "direction"}} {
 			if value := params.Get(pair[0]); value != "" {
-				q = q.Where("JSON_UNQUOTE(JSON_EXTRACT(source_data,?)) = ?", "$."+pair[1], value)
+				q = q.Where("JSON_UNQUOTE(JSON_EXTRACT(products.source_data,?)) = ?", "$."+pair[1], value)
 			}
 		}
 		if value := params.Get("category"); value != "" {
-			q = q.Where("category_zh = ?", value)
+			q = q.Where("products.category_zh = ?", value)
 		}
 		if value := params.Get("trademark"); value != "" {
 			q = q.Scopes(gormrepo.WithTrademark(value))
@@ -136,15 +136,15 @@ func (s *service) gormReviewMembers(ctx context.Context, ws uint64, params url.V
 				}
 				ids = append(ids, id)
 			}
-			q = q.Where(clause.IN{Column: clause.Column{Name: "id"}, Values: ids})
+			q = q.Where(clause.IN{Column: clause.Column{Table: "products", Name: "id"}, Values: ids})
 		}
 		if importID != "" {
 			id, err := parseUintID(importID)
 			if err != nil {
 				return nil, err
 			}
-			sub := s.gormStore.DB().WithContext(ctx).Model(&model.ImportRecord{}).Select("asin").Scopes(gormrepo.WithWorkspace(ws)).Where("task_id = ?", id)
-			q = q.Where("asin IN (?)", sub)
+			sub := s.gormStore.DB().WithContext(ctx).Model(&model.ImportRecord{}).Select("asin").Scopes(gormrepo.WithWorkspace(ws)).Where("record_kind = ? AND task_id = ?", model.RecordKindScreening, id)
+			q = q.Where("products.asin IN (?)", sub)
 		}
 		for _, key := range []string{"stat_month", "period_type", "source_type"} {
 			if params.Get(key) != "" {
@@ -161,26 +161,26 @@ func (s *service) gormReviewMembers(ctx context.Context, ws uint64, params url.V
 				}
 			}
 
-			observations := s.gormStore.DB().WithContext(ctx).Table("screening_items AS observation_owner").Select("observation_owner.id").Joins("JOIN JSON_TABLE(observation_owner.source_data, '$.source_monthly_history[*]' COLUMNS (stat_month VARCHAR(10) PATH '$.stat_month',period_type VARCHAR(32) PATH '$.period_type',source_type VARCHAR(64) PATH '$.source_type')) AS observation ON TRUE").Where("observation_owner.workspace_id = ? AND observation_owner.deleted_at IS NULL", ws).Where(strings.Join(parts, " AND "), args...)
-			q = q.Where("id IN (?)", observations)
+			observations := s.gormStore.DB().WithContext(ctx).Table("products AS observation_owner").Select("observation_owner.id").Joins("JOIN JSON_TABLE(observation_owner.source_data, '$.source_monthly_history[*]' COLUMNS (stat_month VARCHAR(10) PATH '$.stat_month',period_type VARCHAR(32) PATH '$.period_type',source_type VARCHAR(64) PATH '$.source_type')) AS observation ON TRUE").Where("observation_owner.workspace_id = ? AND observation_owner.marketplace = ? AND observation_owner.in_screening = ? AND observation_owner.deleted_at IS NULL", ws, "US", true).Where(strings.Join(parts, " AND "), args...)
+			q = q.Where("products.id IN (?)", observations)
 
 		}
 		if !temporal {
 			if value := params.Get("child_sales_min"); value != "" {
-				q = q.Where("child_sales >= ?", value)
+				q = q.Where("products.child_sales >= ?", value)
 			}
 		}
 		for _, pair := range [][2]string{{"profit_min", ">="}, {"profit_max", "<="}} {
 			if value := params.Get(pair[0]); value != "" {
-				q = q.Where("COALESCE(estimated_profit, CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.profit_output.profit_usd')),'null') AS DECIMAL(20,6))) "+pair[1]+" CAST(? AS DECIMAL(20,6))", value)
+				q = q.Where("COALESCE(product_evaluations.estimated_profit, CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(products.source_data,'$.profit_output.profit_usd')),'null') AS DECIMAL(20,6))) "+pair[1]+" CAST(? AS DECIMAL(20,6))", value)
 			}
 		}
 	}
-	columns := "id,asin,parent_asin,manual_status,source_family_rank,child_sales,reviewed_at,updated_at,category_zh,CAST(id AS CHAR) AS source_id,CASE WHEN category_path <> '' THEN category_path ELSE COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.category_path')),'null'),'') END AS category_path,CASE WHEN category_path <> '' THEN '' ELSE COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.main_category')),'null'),'') END AS main_category"
+	columns := "products.id,products.asin,products.parent_asin,product_evaluations.manual_status,products.source_family_rank,products.child_sales,product_evaluations.reviewed_at,products.updated_at,products.category_zh,CAST(products.id AS CHAR) AS source_id,CASE WHEN products.category_path <> '' THEN products.category_path ELSE COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(products.source_data,'$.category_path')),'null'),'') END AS category_path,CASE WHEN products.category_path <> '' THEN '' ELSE COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(products.source_data,'$.main_category')),'null'),'') END AS main_category"
 	if temporal {
-		columns += ",source_data"
+		columns += ",products.source_data"
 	}
-	directionExpr := "CASE WHEN JSON_TYPE(JSON_EXTRACT(source_data,'$.direction'))='STRING' THEN JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.direction')) ELSE NULL END"
+	directionExpr := "CASE WHEN JSON_TYPE(JSON_EXTRACT(products.source_data,'$.direction'))='STRING' THEN JSON_UNQUOTE(JSON_EXTRACT(products.source_data,'$.direction')) ELSE NULL END"
 	if !samples && params.Get("has_reference") != "" {
 		columns += "," + directionExpr + " AS reference_direction"
 	}
@@ -234,7 +234,7 @@ func (s *service) gormReviewMembers(ctx context.Context, ws uint64, params url.V
 			ID        uint64
 			Direction *string
 		}
-		if err := s.gormStore.DB().WithContext(ctx).Model(&model.ScreeningItem{}).Scopes(gormrepo.WithWorkspace(ws)).Select("id,"+directionExpr+" AS direction").Where("manual_status <> ?", "pending").Find(&references).Error; err != nil {
+		if err := s.gormStore.DB().WithContext(ctx).Scopes(gormrepo.ScreeningJoinedFrom(ws)).Select("products.id,"+directionExpr+" AS direction").Where("product_evaluations.manual_status <> ?", "pending").Find(&references).Error; err != nil {
 			return nil, err
 		}
 		type refCount struct {
@@ -349,8 +349,8 @@ func (s *service) gormReviewObjects(ctx context.Context, ws uint64, members []go
 		}
 		var items []model.ScreeningItem
 		if err := s.gormStore.DB().WithContext(ctx).
-			Scopes(gormrepo.WithWorkspace(ws)).
-			Where(clause.IN{Column: clause.Column{Name: "id"}, Values: vals}).
+			Scopes(gormrepo.ScreeningJoined(ws)).
+			Where("products.id IN ?", chunk).
 			Find(&items).Error; err != nil {
 			return nil, err
 		}

@@ -10,8 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"seller-ops/backend/internal/model"
-)
+	)
 
 const (
 	// LegacySourceImportTasks 标识来源为旧初筛 import_tasks。
@@ -84,7 +83,7 @@ func timePtr(v time.Time) *time.Time {
 }
 
 // BuildProductAndEvaluation 将旧 screening_items 无损拆分为 products 与 product_evaluations（保留原 ID 与全部字段）。
-func BuildProductAndEvaluation(item model.ScreeningItem) (ProductV2, ProductEvaluationV2) {
+func BuildProductAndEvaluation(item LegacyScreeningItem) (ProductV2, ProductEvaluationV2) {
 	prod := ProductV2{
 		ID:                item.ID,
 		CreatedAt:         item.CreatedAt,
@@ -154,7 +153,7 @@ func BuildProductAndEvaluation(item model.ScreeningItem) (ProductV2, ProductEval
 }
 
 // MergeResearchProduct 将旧 research_products 独立合入 ProductV2，绝不覆盖初筛列，并显式记录 HasResearchFact=true。
-func MergeResearchProduct(existing *ProductV2, rp model.ResearchProduct, remappedBatchID *uint64) ProductV2 {
+func MergeResearchProduct(existing *ProductV2, rp LegacyResearchProduct, remappedBatchID *uint64) ProductV2 {
 	var dst ProductV2
 	if existing != nil {
 		dst = *existing
@@ -192,7 +191,7 @@ func MergeResearchProduct(existing *ProductV2, rp model.ResearchProduct, remappe
 }
 
 // MergeResearchRecord 将旧 research_records 独立合入 ProductEvaluationV2，保留三轴独立权威状态与永久 ResearchPublicID。
-func MergeResearchRecord(existing *ProductEvaluationV2, rr model.ResearchRecord, productID uint64) ProductEvaluationV2 {
+func MergeResearchRecord(existing *ProductEvaluationV2, rr LegacyResearchRecord, productID uint64) ProductEvaluationV2 {
 	var dst ProductEvaluationV2
 	if existing != nil {
 		dst = *existing
@@ -226,7 +225,7 @@ func MergeResearchRecord(existing *ProductEvaluationV2, rr model.ResearchRecord,
 }
 
 // TransformImportTask 转换初筛 import_tasks（保持 1:1 原 ID）。
-func TransformImportTask(src model.ImportTask) ImportTaskV2 {
+func TransformImportTask(src LegacyImportTask) ImportTaskV2 {
 	return ImportTaskV2{
 		ID:           src.ID,
 		CreatedAt:    src.CreatedAt,
@@ -252,7 +251,7 @@ func TransformImportTask(src model.ImportTask) ImportTaskV2 {
 }
 
 // TransformResearchImportBatch 转换调研 research_import_batches（使用确定性偏移 ID 与永久 ResearchBatchPublicID）。
-func TransformResearchImportBatch(src model.ResearchImportBatch, offset uint64) ImportTaskV2 {
+func TransformResearchImportBatch(src LegacyResearchImportBatch, offset uint64) ImportTaskV2 {
 	newID := offset + src.ID
 	exp := src.ExpiresAt
 	return ImportTaskV2{
@@ -286,7 +285,7 @@ func TransformResearchImportBatch(src model.ResearchImportBatch, offset uint64) 
 }
 
 // TransformImportRecord 转换初筛 import_records（保持 1:1 原 ID）。
-func TransformImportRecord(src model.ImportRecord) ImportRecordV2 {
+func TransformImportRecord(src LegacyImportRecord) ImportRecordV2 {
 	return ImportRecordV2{
 		ID:           src.ID,
 		CreatedAt:    src.CreatedAt,
@@ -307,7 +306,7 @@ func TransformImportRecord(src model.ImportRecord) ImportRecordV2 {
 }
 
 // TransformResearchImportRow 转换调研 research_import_rows（使用确定性偏移 ID，并重映射 TaskID）。
-func TransformResearchImportRow(src model.ResearchImportRow, rowOffset uint64, remappedTaskID uint64, taskCreatedAt time.Time) ImportRecordV2 {
+func TransformResearchImportRow(src LegacyResearchImportRow, rowOffset uint64, remappedTaskID uint64, taskCreatedAt time.Time) ImportRecordV2 {
 	return ImportRecordV2{
 		ID:             rowOffset + src.ID,
 		CreatedAt:      taskCreatedAt,
@@ -330,7 +329,7 @@ func TransformResearchImportRow(src model.ResearchImportRow, rowOffset uint64, r
 }
 
 // TransformReviewLog 转换初筛 screening_review_logs（保持 1:1 原 ID，OperationID 置 NULL）。
-func TransformReviewLog(src model.ScreeningReviewLog, evaluationID uint64) ProductEvaluationLogV2 {
+func TransformReviewLog(src LegacyScreeningReviewLog, evaluationID uint64) ProductEvaluationLogV2 {
 	return ProductEvaluationLogV2{
 		ID:           src.ID,
 		CreatedAt:    src.CreatedAt,
@@ -355,7 +354,7 @@ func TransformReviewLog(src model.ScreeningReviewLog, evaluationID uint64) Produ
 }
 
 // TransformResearchLog 转换调研 research_logs（使用确定性偏移 ID 与永久 ResearchLogPublicID，逐字节保留 JSON 与幂等键）。
-func TransformResearchLog(src model.ResearchLog, logOffset uint64, evaluationID uint64, productID uint64, asin string) ProductEvaluationLogV2 {
+func TransformResearchLog(src LegacyResearchLog, logOffset uint64, evaluationID uint64, productID uint64, asin string) ProductEvaluationLogV2 {
 	return ProductEvaluationLogV2{
 		ID:                  logOffset + src.ID,
 		CreatedAt:           src.CreatedAt,
@@ -382,7 +381,7 @@ func TransformResearchLog(src model.ResearchLog, logOffset uint64, evaluationID 
 }
 
 // TransformProfitCalculation 转换初筛 profit_calculations（保持 1:1 原 ID 与比例单位）。
-func TransformProfitCalculation(src model.ProfitCalculation, evaluationID uint64) ProfitCalculationV2 {
+func TransformProfitCalculation(src LegacyProfitCalculation, evaluationID uint64) ProfitCalculationV2 {
 	return ProfitCalculationV2{
 		ID:              src.ID,
 		CreatedAt:       src.CreatedAt,
@@ -414,7 +413,7 @@ func TransformProfitCalculation(src model.ProfitCalculation, evaluationID uint64
 }
 
 // TransformResearchCostPlan 转换调研 research_cost_plans（使用确定性偏移 ID 与永久 CostPlanPublicID）。
-func TransformResearchCostPlan(src model.ResearchCostPlan, offset uint64, evaluationID uint64, productID uint64, asin string) ProfitCalculationV2 {
+func TransformResearchCostPlan(src LegacyResearchCostPlan, offset uint64, evaluationID uint64, productID uint64, asin string) ProfitCalculationV2 {
 	return ProfitCalculationV2{
 		ID:               offset + src.ID,
 		CreatedAt:        src.CreatedAt,

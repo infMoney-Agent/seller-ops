@@ -236,7 +236,7 @@ type ProductEvaluationReviewV2 struct {
 	MentionRatioPct  float64    `gorm:"type:decimal(6,2);not null;default:0"`
 	SampleQuote      string     `gorm:"type:text;not null"`
 	ActionAdvice     string     `gorm:"type:varchar(512);not null;default:''"`
-	SortOrder        int32      `gorm:"not null;default:1"`
+	SortOrder        int32      `gorm:"not null"`
 	ReviewTitle      string     `gorm:"type:varchar(512);not null;default:''"`
 	Rating           *int16     `gorm:""`
 	AuthorName       string     `gorm:"type:varchar(128);not null;default:''"`
@@ -345,9 +345,9 @@ type ImportTaskV2 struct {
 
 	// 调研导入预览与冲突提交凭据列
 	FileSHA256           string         `gorm:"type:char(64);not null;default:''"`
-	MappingVersion       int32          `gorm:"not null;default:1"`
+	MappingVersion       int32          `gorm:"not null"`
 	MappingJSON          datatypes.JSON `gorm:"type:json"`
-	NormalizationVersion int32          `gorm:"not null;default:1"`
+	NormalizationVersion int32          `gorm:"not null"`
 	PreviewTokenHash     string         `gorm:"type:char(64);not null;default:''"`
 	ExpiresAt            *time.Time     `gorm:"type:datetime(6)"`
 	ConflictCount        int32          `gorm:"not null;default:0"`
@@ -430,7 +430,7 @@ type ProfitCalculationV2 struct {
 	SourceData      datatypes.JSON `gorm:"type:json"`
 
 	// 调研多方案 FBA/头程成本测算字段（net_margin_pct 为百分数，如 25.30）
-	SortOrder    int32          `gorm:"not null;default:1;index:idx_profit_ws_mkt_eval,priority:4"`
+	SortOrder    int32          `gorm:"not null;index:idx_profit_ws_mkt_eval,priority:4"`
 	PlanName     string         `gorm:"type:varchar(128);not null;default:''"`
 	SellPriceUSD float64        `gorm:"type:decimal(10,2);not null;default:0"`
 	NetProfitUSD float64        `gorm:"type:decimal(10,2);not null;default:0"`

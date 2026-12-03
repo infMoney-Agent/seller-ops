@@ -514,10 +514,9 @@ func (s *service) gormProductsUsecase(ctx context.Context, a identity, params ur
 	// 父体折叠模式：按 (parent_asin || id) 聚合所有父子体家族（与 GetSummary 口径 100% 一致）
 	gdb := s.gormStore.DB().WithContext(ctx)
 	var light []model.ScreeningItem
-	if err := gdb.Model(&model.ScreeningItem{}).
-		Select("id", "asin", "parent_asin", "latest_price", "latest_sales", "child_sales", "rating", "review_count", "profit_margin", "estimated_profit", "created_at", "updated_at").
+	if err := gdb.
 		Scopes(
-			gormrepo.WithWorkspace(wsID),
+			gormrepo.ScreeningJoinedFrom(wsID),
 			gormrepo.WithKeyword(filter.Keyword),
 			gormrepo.WithBrandCategory(filter.BrandCategory),
 			gormrepo.WithTrademark(filter.Trademark),
@@ -528,6 +527,7 @@ func (s *service) gormProductsUsecase(ctx context.Context, a identity, params ur
 			gormrepo.WithSalesRange(filter.MinSales, filter.MaxSales),
 			gormrepo.WithMonthlyMetricFilter(wsID, filter.StatMonth, filter.MinMonthlySales, filter.MaxMonthlySales, filter.MinMonthlyPrice, filter.MaxMonthlyPrice),
 		).
+		Select("products.id", "products.asin", "products.parent_asin", "products.latest_price", "products.latest_sales", "products.child_sales", "products.rating", "products.review_count", "product_evaluations.profit_margin", "product_evaluations.estimated_profit", "products.created_at", "products.updated_at").
 		Find(&light).Error; err != nil {
 		return nil, err
 	}
@@ -581,8 +581,8 @@ func (s *service) gormProductsUsecase(ctx context.Context, a identity, params ur
 	fullByID := make(map[uint64]model.ScreeningItem, len(pageIDs))
 	if len(pageIDs) > 0 {
 		var fullItems []model.ScreeningItem
-		if err := gdb.Scopes(gormrepo.WithWorkspace(wsID)).
-			Where(clause.IN{Column: clause.Column{Name: "id"}, Values: idVals}).
+		if err := gdb.Scopes(gormrepo.ScreeningJoined(wsID)).
+			Where("products.id IN ?", pageIDs).
 			Find(&fullItems).Error; err != nil {
 			return nil, err
 		}
@@ -719,7 +719,7 @@ func (s *service) gormSummaryUsecase(ctx context.Context, a identity, params url
 	gdb := s.gormStore.DB().WithContext(ctx)
 	f := buildGORMScreeningFilter(params)
 	baseScopes := []func(*gorm.DB) *gorm.DB{
-		gormrepo.WithWorkspace(wsID),
+		gormrepo.ScreeningJoinedFrom(wsID),
 		gormrepo.WithKeyword(f.Keyword),
 		gormrepo.WithBrandCategory(f.BrandCategory),
 		gormrepo.WithTrademark(f.Trademark),
@@ -730,7 +730,7 @@ func (s *service) gormSummaryUsecase(ctx context.Context, a identity, params url
 	}
 
 	var familyRows []model.ScreeningItem
-	if err := gdb.Model(&model.ScreeningItem{}).Scopes(baseScopes...).Select("id", "parent_asin", "manual_status").Find(&familyRows).Error; err != nil {
+	if err := gdb.Scopes(baseScopes...).Select("products.id", "products.parent_asin", "product_evaluations.manual_status").Find(&familyRows).Error; err != nil {
 		return nil, err
 	}
 	families, pendingFamilies := make(map[string]struct{}, len(familyRows)), make(map[string]struct{}, len(familyRows)/4)
@@ -751,13 +751,13 @@ func (s *service) gormSummaryUsecase(ctx context.Context, a identity, params url
 
 	var importTasks []model.ImportTask
 	var importRecords int64
-	if err := gdb.Model(&model.ImportTask{}).Scopes(gormrepo.WithWorkspace(wsID)).Select("total_rows").Find(&importTasks).Error; err == nil {
+	if err := gdb.Model(&model.ImportTask{}).Scopes(gormrepo.WithWorkspace(wsID)).Where("import_kind = ?", model.ImportKindScreening).Select("total_rows").Find(&importTasks).Error; err == nil {
 		for _, t := range importTasks {
 			importRecords += int64(t.TotalRows)
 		}
 	}
 	if importRecords == 0 {
-		if err := gdb.Model(&model.ImportRecord{}).Scopes(gormrepo.WithWorkspace(wsID)).Count(&importRecords).Error; err != nil {
+		if err := gdb.Model(&model.ImportRecord{}).Scopes(gormrepo.WithWorkspace(wsID)).Where("record_kind = ?", model.RecordKindScreening).Count(&importRecords).Error; err != nil {
 			return nil, err
 		}
 	}
@@ -961,7 +961,7 @@ func (s *service) gormListProductHistoryUsecase(ctx context.Context, a identity,
 	for _, l := range logs {
 		items = append(items, Object{
 			"id":          strconv.FormatUint(l.ID, 10),
-			"product_id":  strconv.FormatUint(l.ItemID, 10),
+			"product_id":  strconv.FormatUint(l.ProductID, 10),
 			"asin":        l.ASIN,
 			"batch_id":    l.BatchID,
 			"action_type": l.ActionType,
@@ -989,9 +989,9 @@ func (s *service) gormListMonthsUsecase(ctx context.Context, a identity) (any, e
 	items := make([]Object, 0, len(months))
 	for _, month := range months {
 		var count int64
-		if err := gdb.Model(&model.ScreeningItemMonthlyMetric{}).
+		if err := gdb.Model(&model.ProductMonthlyMetric{}).
 			Scopes(gormrepo.WithWorkspace(wsID)).
-			Where(clause.Eq{Column: clause.Column{Name: "stat_month"}, Value: month}).
+			Where("marketplace = ? AND stat_month = ?", "US", month).
 			Count(&count).Error; err != nil {
 			return nil, err
 		}
@@ -1067,9 +1067,9 @@ func (s *service) gormUpdateProductCategory(ctx context.Context, a identity, id 
 		updates["source_data"] = datatypes.JSON(encoded(source))
 	}
 	res := s.gormStore.DB().WithContext(ctx).
-		Model(&model.ScreeningItem{}).
-		Scopes(gormrepo.WithWorkspace(wsID)).
-		Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: itemID}).
+		Model(&model.Product{}).
+		Scopes(gormrepo.ScreeningProductScope(wsID)).
+		Where("id = ?", itemID).
 		Updates(updates)
 	if res.Error != nil {
 		return nil, res.Error
@@ -1367,10 +1367,8 @@ func (s *service) gormTrademarkOptionsUsecase(ctx context.Context, a identity, p
 	}
 	var agg []trademarkCountRow
 	if err := s.gormStore.DB().WithContext(ctx).
-		Model(&model.ScreeningItem{}).
-		Select(gormrepo.TrademarkLabelExpr+" AS label, COUNT(*) AS count").
 		Scopes(
-			gormrepo.WithWorkspace(wsID),
+			gormrepo.ScreeningJoinedFrom(wsID),
 			gormrepo.WithKeyword(f.Keyword),
 			gormrepo.WithBrandCategory(f.BrandCategory),
 			gormrepo.WithMachineResult(f.MachineResult),
@@ -1380,6 +1378,7 @@ func (s *service) gormTrademarkOptionsUsecase(ctx context.Context, a identity, p
 			gormrepo.WithSalesRange(f.MinSales, f.MaxSales),
 			gormrepo.WithMonthlyMetricFilter(wsID, f.StatMonth, f.MinMonthlySales, f.MaxMonthlySales, f.MinMonthlyPrice, f.MaxMonthlyPrice),
 		).
+		Select(gormrepo.TrademarkLabelExpr+" AS label, COUNT(*) AS count").
 		Group(gormrepo.TrademarkLabelExpr).
 		Scan(&agg).Error; err != nil {
 		return nil, err
@@ -1425,8 +1424,9 @@ func (s *service) gormListParentMonthlyUsecase(ctx context.Context, a identity, 
 	}
 	p, n := queryPage(params)
 	q := s.gormStore.DB().WithContext(ctx).
-		Model(&model.ScreeningItemMonthlyMetric{}).
-		Scopes(gormrepo.WithWorkspace(wsID))
+		Model(&model.ProductMonthlyMetric{}).
+		Scopes(gormrepo.WithWorkspace(wsID)).
+		Where("marketplace = ?", "US")
 	if parentASIN := strings.TrimSpace(params.Get("parent_asin")); parentASIN != "" {
 		q = q.Where(clause.Eq{Column: clause.Column{Name: "parent_asin"}, Value: parentASIN})
 	}
@@ -1472,7 +1472,7 @@ func (s *service) gormListProductObservationsUsecase(ctx context.Context, a iden
 	q := s.gormStore.DB().WithContext(ctx).
 		Model(&model.ImportRecord{}).
 		Scopes(gormrepo.WithWorkspace(wsID)).
-		Where(clause.Eq{Column: clause.Column{Name: "asin"}, Value: item.ASIN})
+		Where("record_kind = ? AND asin = ?", model.RecordKindScreening, item.ASIN)
 	var total int64
 	if err := q.Count(&total).Error; err != nil {
 		return nil, err

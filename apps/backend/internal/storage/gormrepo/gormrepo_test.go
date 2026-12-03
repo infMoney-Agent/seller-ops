@@ -43,9 +43,15 @@ func cleanupTestWorkspace(t *testing.T, gdb *gorm.DB, wsID uint64) {
 	t.Cleanup(func() {
 		for _, m := range []any{
 			&model.ProfitCalculation{},
-			&model.ScreeningReviewLog{},
-			&model.ScreeningItemMonthlyMetric{},
-			&model.ScreeningItem{},
+			&model.ProductEvaluationLog{},
+			&model.ProductEvaluationCompetitor{},
+			&model.ProductEvaluationReview{},
+			&model.ProductEvaluationKeyword{},
+			&model.KeywordMonthlyMetric{},
+			&model.Keyword{},
+			&model.ProductMonthlyMetric{},
+			&model.ProductEvaluation{},
+			&model.Product{},
 			&model.ExportTask{},
 			&model.ImportRecord{},
 			&model.ImportTask{},

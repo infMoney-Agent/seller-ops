@@ -14,6 +14,7 @@ import (
 	"seller-ops/backend/internal/domain/amazon"
 	"seller-ops/backend/internal/domain/screening"
 	"seller-ops/backend/internal/model"
+	"seller-ops/backend/internal/storage/gormrepo"
 )
 
 // GetProductASIN 查询初筛商品所属工作区 ID、商品主键与 ASIN。
@@ -26,10 +27,11 @@ func (s *GORMRepository) GetProductASIN(ctx context.Context, a domain.Identity, 
 	if err != nil {
 		return 0, 0, "", translateErr(err)
 	}
-	var item model.ScreeningItem
+	var item model.Product
 	if err := s.gormStore.DB().WithContext(ctx).
 		Select("id", "workspace_id", "asin").
-		Where("workspace_id = ? AND id = ? AND deleted_at IS NULL", wsID, itemID).
+		Scopes(gormrepo.ScreeningProductScope(wsID)).
+		Where("id = ? AND deleted_at IS NULL", itemID).
 		First(&item).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return 0, 0, "", domain.NotFound("商品不存在")
@@ -66,7 +68,8 @@ func (s *GORMRepository) ApplyAmazonProductAutoFill(
 	err = s.gormStore.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var item model.ScreeningItem
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("workspace_id = ? AND id = ? AND deleted_at IS NULL", wsID, itemID).
+			Scopes(gormrepo.ScreeningJoined(wsID)).
+			Where("products.id = ?", itemID).
 			First(&item).Error; err != nil {
 			if err == gorm.ErrRecordNotFound {
 				return domain.NotFound("商品不存在")
@@ -287,8 +290,9 @@ func (s *GORMRepository) ApplyAmazonProductAutoFill(
 			source["amazon_last_source"] = obs.Source
 			source["amazon_observed_at"] = obs.ObservedAt.UTC().Format(time.RFC3339)
 			updates["source_data"] = datatypes.JSON(encoded(source))
-			if err := tx.Model(&model.ScreeningItem{}).
-				Where("workspace_id = ? AND id = ? AND deleted_at IS NULL", wsID, itemID).
+			if err := tx.Model(&model.Product{}).
+				Scopes(gormrepo.ScreeningProductScope(wsID)).
+				Where("id = ? AND deleted_at IS NULL", itemID).
 				Updates(updates).Error; err != nil {
 				return err
 			}
@@ -390,7 +394,8 @@ func (s *GORMRepository) ConfirmAmazonProductDiffs(
 	err = s.gormStore.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var item model.ScreeningItem
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("workspace_id = ? AND id = ? AND deleted_at IS NULL", wsID, itemID).
+			Scopes(gormrepo.ScreeningJoined(wsID)).
+			Where("products.id = ?", itemID).
 			First(&item).Error; err != nil {
 			if err == gorm.ErrRecordNotFound {
 				return domain.NotFound("商品不存在")
@@ -450,8 +455,9 @@ func (s *GORMRepository) ConfirmAmazonProductDiffs(
 		source["amazon_observed_at"] = time.Unix(payload.ObservedAtUnix, 0).UTC().Format(time.RFC3339)
 		updates["source_data"] = datatypes.JSON(encoded(source))
 
-		return tx.Model(&model.ScreeningItem{}).
-			Where("workspace_id = ? AND id = ? AND deleted_at IS NULL", wsID, itemID).
+		return tx.Model(&model.Product{}).
+			Scopes(gormrepo.ScreeningProductScope(wsID)).
+			Where("id = ? AND deleted_at IS NULL", itemID).
 			Updates(updates).Error
 	})
 	if err != nil {

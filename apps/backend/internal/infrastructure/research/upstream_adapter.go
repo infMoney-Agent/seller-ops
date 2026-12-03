@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 	"seller-ops/backend/internal/application/research"
 	"seller-ops/backend/internal/model"
+	"seller-ops/backend/internal/storage/gormrepo"
 )
 
 // gormUpstreamAdapter 以只读方式批量读取上游初筛商品人工结论与最新有效利润测算。
@@ -27,9 +28,10 @@ func (a *gormUpstreamAdapter) GetByASINs(ctx context.Context, wsID uint64, asins
 	for _, chunk := range chunkStrings(asins, batchChunkSize) {
 		var items []model.ScreeningItem
 		if err := a.db.WithContext(ctx).
-			Select("id", "asin", "image_url", "manual_status", "profit_calc_status", "latest_calc_id", "profit_margin", "estimated_profit").
-			Where("workspace_id = ? AND asin IN ? AND deleted_at IS NULL", wsID, chunk).
-			Find(&items).Error; err != nil {
+			Scopes(gormrepo.ScreeningJoinedFrom(wsID)).
+			Select("products.id, products.asin, products.image_url, product_evaluations.manual_status, product_evaluations.profit_calc_status, product_evaluations.latest_calc_id, product_evaluations.profit_margin, product_evaluations.estimated_profit").
+			Where("products.asin IN ?", chunk).
+			Scan(&items).Error; err != nil {
 			return nil, err
 		}
 		for _, it := range items {
@@ -60,12 +62,12 @@ func (a *gormUpstreamAdapter) GetByASINs(ctx context.Context, wsID uint64, asins
 		}
 	}
 
-	// 批量补齐最新有效利润测算时间 calculated_at
+	// 批量补齐最新有效初筛利润测算时间 calculated_at
 	for _, chunk := range chunkUint64s(itemIDs, batchChunkSize) {
 		var calcs []model.ProfitCalculation
 		if err := a.db.WithContext(ctx).
 			Select("item_id", "created_at", "profit_margin", "estimated_profit").
-			Where("workspace_id = ? AND item_id IN ? AND is_active = ? AND deleted_at IS NULL", wsID, chunk, true).
+			Where("workspace_id = ? AND calc_kind = ? AND item_id IN ? AND is_active = ? AND deleted_at IS NULL", wsID, model.CalcKindScreening, chunk, true).
 			Order("id DESC").
 			Find(&calcs).Error; err != nil {
 			return nil, err

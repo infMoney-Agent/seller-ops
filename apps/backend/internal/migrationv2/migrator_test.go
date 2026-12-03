@@ -7,8 +7,7 @@ import (
 	"time"
 
 	"gorm.io/datatypes"
-	"seller-ops/backend/internal/model"
-)
+	)
 
 func TestTargetModelInventory(t *testing.T) {
 	models := AllTargetModels()
@@ -65,8 +64,8 @@ func TestProductResearchPresenceVsAllNullAndIndependentFields(t *testing.T) {
 	resUpdated := time.Date(2026, 12, 2, 9, 45, 0, 654321000, time.UTC)
 	zeroChildSales := 0
 
-	si := model.ScreeningItem{
-		BaseModel: model.BaseModel{
+	si := LegacyScreeningItem{
+		LegacyBaseModel: LegacyBaseModel{
 			ID:        42,
 			CreatedAt: screenTS,
 			UpdatedAt: screenTS,
@@ -85,7 +84,7 @@ func TestProductResearchPresenceVsAllNullAndIndependentFields(t *testing.T) {
 		t.Fatalf("expected research flags false when research rows absent")
 	}
 
-	rpAllNull := model.ResearchProduct{
+	rpAllNull := LegacyResearchProduct{
 		ID:              7,
 		WorkspaceID:     1,
 		Marketplace:     "US",
@@ -126,8 +125,8 @@ func TestThreeAxisEvaluationAndPermanentPublicResearchIDs(t *testing.T) {
 	resCreated := time.Date(2026, 12, 1, 14, 0, 0, 500000000, time.UTC)
 	resUpdated := time.Date(2026, 12, 2, 16, 0, 0, 750000000, time.UTC)
 
-	si := model.ScreeningItem{
-		BaseModel:     model.BaseModel{ID: 108, CreatedAt: screenTS, UpdatedAt: screenTS},
+	si := LegacyScreeningItem{
+		LegacyBaseModel: LegacyBaseModel{ID: 108, CreatedAt: screenTS, UpdatedAt: screenTS},
 		WorkspaceID:   1,
 		ASIN:          "B0EVAL0001",
 		MachineResult: "rejected",
@@ -136,7 +135,7 @@ func TestThreeAxisEvaluationAndPermanentPublicResearchIDs(t *testing.T) {
 	}
 	_, eval := BuildProductAndEvaluation(si)
 
-	rr := model.ResearchRecord{
+	rr := LegacyResearchRecord{
 		ID:          3,
 		WorkspaceID: 1,
 		Marketplace: "US",
@@ -164,7 +163,7 @@ func TestThreeAxisEvaluationAndPermanentPublicResearchIDs(t *testing.T) {
 
 func TestLogsAndProfitKindIsolationAndByteExactJSON(t *testing.T) {
 	rawResult := datatypes.JSON(`{"research_id":3,"version":5,"items":[{"id":1,"name":"Plan A"}]}`)
-	rl := model.ResearchLog{
+	rl := LegacyResearchLog{
 		ID:               19,
 		WorkspaceID:      1,
 		Marketplace:      "US",
@@ -189,7 +188,7 @@ func TestLogsAndProfitKindIsolationAndByteExactJSON(t *testing.T) {
 		t.Fatalf("ResultJSON must be preserved byte-for-byte")
 	}
 
-	cp := model.ResearchCostPlan{
+	cp := LegacyResearchCostPlan{
 		ID:           1,
 		WorkspaceID:  1,
 		Marketplace:  "US",
@@ -234,5 +233,72 @@ func TestCanonicalJSONDigestStrictness(t *testing.T) {
 		if _, err := CanonicalJSONDigest([]byte(bad)); err == nil {
 			t.Fatalf("expected trailing JSON error for %q", bad)
 		}
+	}
+}
+
+func TestHighSecondaryIDNoCrossSegmentCollision(t *testing.T) {
+	fp := map[string]TableFingerprint{
+		"screening_items":         {MaxID: 50_000},
+		"research_products":       {MaxID: 2_500_000}, // 大于 1_000_000，旧 2*offset 方案会跨段碰撞
+		"research_records":        {MaxID: 500_000},
+		"import_tasks":            {MaxID: 100},
+		"research_import_batches": {MaxID: 200},
+		"import_records":          {MaxID: 50_000},
+		"research_import_rows":    {MaxID: 10_000},
+		"screening_review_logs":   {MaxID: 20_000},
+		"research_logs":           {MaxID: 1_000},
+		"profit_calculations":     {MaxID: 5_000},
+		"research_cost_plans":     {MaxID: 500},
+	}
+	off, err := computeFrozenOffsets(fp)
+	if err != nil {
+		t.Fatalf("computeFrozenOffsets failed: %v", err)
+	}
+	rpMaxID := off.ResearchOnlyProductOffset + fp["research_products"].MaxID
+	placeholderMinID := off.ResearchOnlyPlaceholderProductOffset + 1
+	if placeholderMinID <= rpMaxID {
+		t.Fatalf("cross-segment collision: rpMaxID=%d >= placeholderMinID=%d", rpMaxID, placeholderMinID)
+	}
+
+	// 溢出边界必须拒绝
+	fpOverflow := map[string]TableFingerprint{
+		"screening_items":   {MaxID: 10},
+		"research_products": {MaxID: math.MaxUint64 - 500_000},
+	}
+	if _, err := computeFrozenOffsets(fpOverflow); err == nil {
+		t.Fatalf("expected overflow error for extreme secondary ID")
+	}
+}
+
+func TestValidateFrozenOffsetsRejectsZeroAndOverlap(t *testing.T) {
+	fp := map[string]TableFingerprint{
+		"screening_items":         {MaxID: 100},
+		"research_products":       {MaxID: 50},
+		"research_records":        {MaxID: 30},
+		"import_tasks":            {MaxID: 10},
+		"research_import_batches": {MaxID: 5},
+		"import_records":          {MaxID: 20},
+		"research_import_rows":    {MaxID: 5},
+		"screening_review_logs":   {MaxID: 10},
+		"research_logs":           {MaxID: 5},
+		"profit_calculations":     {MaxID: 10},
+		"research_cost_plans":     {MaxID: 5},
+	}
+	valid, err := computeFrozenOffsets(fp)
+	if err != nil {
+		t.Fatalf("computeFrozenOffsets: %v", err)
+	}
+	if err := ValidateFrozenOffsets(valid, fp); err != nil {
+		t.Fatalf("expected valid offsets to pass: %v", err)
+	}
+	zero := valid
+	zero.ResearchLogOffset = 0
+	if err := ValidateFrozenOffsets(zero, fp); err == nil {
+		t.Fatalf("expected zero offset to be rejected")
+	}
+	overlap := valid
+	overlap.ResearchOnlyPlaceholderProductOffset = valid.ResearchOnlyProductOffset + 10
+	if err := ValidateFrozenOffsets(overlap, fp); err == nil {
+		t.Fatalf("expected overlapping placeholder offset to be rejected")
 	}
 }

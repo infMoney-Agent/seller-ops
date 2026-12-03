@@ -122,16 +122,12 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 	page, size := queryPage(params)
 	gdb := s.gormStore.DB().WithContext(ctx)
 	filterScopes := []func(*gorm.DB) *gorm.DB{
-		gormrepo.WithWorkspace(ws),
+		gormrepo.ScreeningJoinedFrom(ws),
 		func(db *gorm.DB) *gorm.DB {
 			if len(f.ItemIDs) == 0 {
 				return db
 			}
-			vals := make([]any, len(f.ItemIDs))
-			for i, id := range f.ItemIDs {
-				vals[i] = id
-			}
-			return db.Where(clause.IN{Column: clause.Column{Name: "id"}, Values: vals})
+			return db.Where("products.id IN ?", f.ItemIDs)
 		},
 		gormrepo.WithKeyword(f.Keyword),
 		gormrepo.WithBrandCategory(f.BrandCategory),
@@ -148,9 +144,9 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 	// 快速路径：未按填写完成度过滤且排序字段为 updated_at / asin 时，仅拉轻量字段完成分组、排序与分页，再仅为当前页（≤50条）加载大 JSON 与利润计算。
 	if completion == "" && (field == "updated_at" || field == "asin") {
 		var light []model.ScreeningItem
-		if err := gdb.Model(&model.ScreeningItem{}).
-			Select("id", "asin", "parent_asin", "source_family_rank", "updated_at").
+		if err := gdb.
 			Scopes(filterScopes...).
+			Select("products.id", "products.asin", "products.parent_asin", "products.source_family_rank", "products.updated_at").
 			Find(&light).Error; err != nil {
 			return nil, err
 		}
@@ -234,8 +230,8 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 		fullByID := make(map[uint64]model.ScreeningItem, len(pageIDs))
 		if len(pageIDs) > 0 {
 			var fullItems []model.ScreeningItem
-			if err := gdb.Scopes(gormrepo.WithWorkspace(ws)).
-				Where(clause.IN{Column: clause.Column{Name: "id"}, Values: idVals}).
+			if err := gdb.Scopes(gormrepo.ScreeningJoined(ws)).
+				Where("products.id IN ?", pageIDs).
 				Find(&fullItems).Error; err != nil {
 				return nil, err
 			}
@@ -286,9 +282,10 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 
 	// 计算排序或按填写状态过滤路径：一次性批量加载，避免多轮分页循环
 	var allItems []model.ScreeningItem
-	if err := gdb.Model(&model.ScreeningItem{}).
+	if err := gdb.
 		Scopes(filterScopes...).
-		Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{{Column: clause.Column{Name: "id"}}}}).
+		Select(gormrepo.ScreeningSelectColumns).
+		Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{{Column: clause.Column{Table: "products", Name: "id"}}}}).
 		Find(&allItems).Error; err != nil {
 		return nil, err
 	}

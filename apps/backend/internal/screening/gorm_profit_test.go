@@ -41,9 +41,7 @@ func TestGORMProfitParityAndSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		for _, m := range []any{&model.ProfitCalculation{}, &model.ScreeningItem{}} {
-			g.Unscoped().Scopes(gormrepo.WithWorkspace(ws.ID)).Delete(m)
-		}
+		cleanupWorkspaceV2(g, ws.ID)
 		g.Unscoped().Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: ws.ID}).Delete(&model.Workspace{})
 	})
 	base := encoded(Object{"price_usd": "20.00", "package_length_cm": "20", "package_width_cm": "10", "package_height_cm": "10", "package_weight_g": "300"})
@@ -55,9 +53,7 @@ func TestGORMProfitParityAndSave(t *testing.T) {
 	for i := range items {
 		items[i].WorkspaceID = ws.ID
 	}
-	if err = g.Create(&items).Error; err != nil {
-		t.Fatal(err)
-	}
+	seedScreeningItems(t, g, items)
 	const secret = "profit-test-secret-0123456789abcdef0123456789"
 	svc := &service{gormStore: store, cfg: Config{Secret: secret}}
 	a := identity{Tenant: tenant, User: 19, Role: "owner"}

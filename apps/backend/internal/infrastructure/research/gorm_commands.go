@@ -16,21 +16,29 @@ type gormResearchRepo struct {
 	db *gorm.DB
 }
 
-// toDomainAggregate 转换为domainaggregate。
-func toDomainAggregate(m model.ResearchRecord) domain.ResearchAggregate {
+// toDomainAggregate 将统一 product_evaluations 中的调研主档转换为领域聚合。
+func toDomainAggregate(m model.ProductEvaluation) domain.ResearchAggregate {
+	pubID := uint64(0)
+	if m.ResearchPublicID != nil {
+		pubID = *m.ResearchPublicID
+	}
+	updatedAt := m.UpdatedAt
+	if m.ResearchUpdatedAt != nil {
+		updatedAt = *m.ResearchUpdatedAt
+	}
 	return domain.ResearchAggregate{
-		ID:              m.ID,
+		ID:              pubID,
 		WorkspaceID:     m.WorkspaceID,
 		Marketplace:     m.Marketplace,
-		TargetASIN:      m.TargetASIN,
-		Status:          domain.Status(m.Status),
+		TargetASIN:      m.ASIN,
+		Status:          domain.Status(m.ResearchStatus),
 		NoteTrend:       m.NoteTrend,
 		NoteDiff:        m.NoteDiff,
 		NoteSummary:     m.NoteSummary,
-		Version:         m.Version,
-		UpdatedBy:       m.UpdatedBy,
+		Version:         m.ResearchVersion,
+		UpdatedBy:       m.ResearchUpdatedBy,
 		LastConcludedAt: m.LastConcludedAt,
-		UpdatedAt:       m.UpdatedAt,
+		UpdatedAt:       updatedAt,
 	}
 }
 
@@ -39,9 +47,9 @@ func (r *gormResearchRepo) CountForUpdate(ctx context.Context, wsID uint64, mark
 	// 锁定当前空间站点的已有调研行以串行执行 2,000 条容量校验
 	var ids []uint64
 	if err := r.db.WithContext(ctx).
-		Model(&model.ResearchRecord{}).
+		Model(&model.ProductEvaluation{}).
 		Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("workspace_id = ? AND marketplace = ?", wsID, marketplace).
+		Where("workspace_id = ? AND marketplace = ? AND has_research = ?", wsID, marketplace, true).
 		Pluck("id", &ids).Error; err != nil {
 		return 0, translateErr(err)
 	}
@@ -50,9 +58,9 @@ func (r *gormResearchRepo) CountForUpdate(ctx context.Context, wsID uint64, mark
 
 // GetByASIN 获取按ASIN。
 func (r *gormResearchRepo) GetByASIN(ctx context.Context, wsID uint64, marketplace, asin string) (*domain.ResearchAggregate, error) {
-	var row model.ResearchRecord
+	var row model.ProductEvaluation
 	err := r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND target_asin = ?", wsID, marketplace, asin).
+		Where("workspace_id = ? AND marketplace = ? AND asin = ? AND has_research = ?", wsID, marketplace, asin, true).
 		First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -64,39 +72,32 @@ func (r *gormResearchRepo) GetByASIN(ctx context.Context, wsID uint64, marketpla
 	return &agg, nil
 }
 
-// GetByIDForUpdate 获取按ID用于更新。
+// GetByIDForUpdate 获取按永久公开调研 ID 用于更新（不做物理主键回退）。
 func (r *gormResearchRepo) GetByIDForUpdate(ctx context.Context, wsID uint64, marketplace string, id uint64) (*domain.ResearchAggregate, error) {
-	var row model.ResearchRecord
-	err := r.db.WithContext(ctx).
-		Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("workspace_id = ? AND marketplace = ? AND id = ?", wsID, marketplace, id).
-		First(&row).Error
+	row, err := resolveEvaluationByPublicID(ctx, r.db, wsID, marketplace, id, true)
 	if err != nil {
 		return nil, translateErr(err)
 	}
-	agg := toDomainAggregate(row)
+	agg := toDomainAggregate(*row)
 	return &agg, nil
 }
 
-// GetByID 获取按ID。
+// GetByID 获取按永久公开调研 ID（不做物理主键回退）。
 func (r *gormResearchRepo) GetByID(ctx context.Context, wsID uint64, marketplace string, id uint64) (*domain.ResearchAggregate, error) {
-	var row model.ResearchRecord
-	err := r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND id = ?", wsID, marketplace, id).
-		First(&row).Error
+	row, err := resolveEvaluationByPublicID(ctx, r.db, wsID, marketplace, id, false)
 	if err != nil {
 		return nil, translateErr(err)
 	}
-	agg := toDomainAggregate(row)
+	agg := toDomainAggregate(*row)
 	return &agg, nil
 }
 
-// ListAll 查询列表：全部。
+// ListAll 查询列表：全部调研主档（仅 has_research = true，按 research_updated_at DESC, research_public_id DESC 排序）。
 func (r *gormResearchRepo) ListAll(ctx context.Context, wsID uint64, marketplace string) ([]domain.ResearchAggregate, error) {
-	var rows []model.ResearchRecord
+	var rows []model.ProductEvaluation
 	if err := r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ?", wsID, marketplace).
-		Order("updated_at DESC, id DESC").
+		Where("workspace_id = ? AND marketplace = ? AND has_research = ? AND research_public_id IS NOT NULL", wsID, marketplace, true).
+		Order("research_updated_at DESC, research_public_id DESC").
 		Limit(domain.MaxResearchPerScope + 1).
 		Find(&rows).Error; err != nil {
 		return nil, translateErr(err)
@@ -108,43 +109,137 @@ func (r *gormResearchRepo) ListAll(ctx context.Context, wsID uint64, marketplace
 	return out, nil
 }
 
-// CreateRecord 创建主记录。
+// CreateRecord 创建调研主档（同事务确保 products 行存在，复用已有初筛评估行时不触碰初筛列与 products.updated_at）。
 func (r *gormResearchRepo) CreateRecord(ctx context.Context, rec *domain.ResearchAggregate) error {
-	row := model.ResearchRecord{
-		WorkspaceID:     rec.WorkspaceID,
-		Marketplace:     rec.Marketplace,
-		TargetASIN:      rec.TargetASIN,
-		Status:          string(rec.Status),
-		NoteTrend:       rec.NoteTrend,
-		NoteDiff:        rec.NoteDiff,
-		NoteSummary:     rec.NoteSummary,
-		Version:         rec.Version,
-		UpdatedBy:       rec.UpdatedBy,
-		LastConcludedAt: rec.LastConcludedAt,
-		CreatedAt:       rec.UpdatedAt,
-		UpdatedAt:       rec.UpdatedAt,
+	// 1. 同事务确保 products 锚点行存在
+	var prod model.Product
+	prodErr := r.db.WithContext(ctx).Unscoped().
+		Where("workspace_id = ? AND marketplace = ? AND asin = ?", rec.WorkspaceID, rec.Marketplace, rec.TargetASIN).
+		First(&prod).Error
+	if errors.Is(prodErr, gorm.ErrRecordNotFound) {
+		placeholder := model.Product{
+			WorkspaceID: rec.WorkspaceID,
+			Marketplace: rec.Marketplace,
+			ASIN:        rec.TargetASIN,
+			InScreening: false,
+			Currency:    "USD",
+			CreatedAt:   rec.UpdatedAt,
+			UpdatedAt:   rec.UpdatedAt,
+		}
+		if err := r.db.WithContext(ctx).Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "workspace_id"}, {Name: "marketplace"}, {Name: "asin"}},
+			DoNothing: true,
+		}).Create(&placeholder).Error; err != nil {
+			return translateErr(err)
+		}
+		if err := r.db.WithContext(ctx).Unscoped().
+			Where("workspace_id = ? AND marketplace = ? AND asin = ?", rec.WorkspaceID, rec.Marketplace, rec.TargetASIN).
+			First(&prod).Error; err != nil {
+			return translateErr(err)
+		}
+	} else if prodErr != nil {
+		return translateErr(prodErr)
+	} else if prod.DeletedAt.Valid {
+		if err := r.db.WithContext(ctx).Unscoped().
+			Model(&model.Product{}).
+			Where("id = ?", prod.ID).
+			UpdateColumn("deleted_at", nil).Error; err != nil {
+			return translateErr(err)
+		}
 	}
-	if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
+
+	// 2. 检查是否已存在同商品的评估行（如来自初筛）
+	var existingEval model.ProductEvaluation
+	evalErr := r.db.WithContext(ctx).Unscoped().
+		Where("workspace_id = ? AND marketplace = ? AND product_id = ?", rec.WorkspaceID, rec.Marketplace, prod.ID).
+		First(&existingEval).Error
+	if evalErr != nil && !errors.Is(evalErr, gorm.ErrRecordNotFound) {
+		return translateErr(evalErr)
+	}
+
+	if evalErr == nil {
+		if existingEval.HasResearch && !existingEval.DeletedAt.Valid {
+			return translateErr(gorm.ErrDuplicatedKey)
+		}
+		// 复用已有初筛评估行：仅通过 UpdateColumns 写入调研列，不覆盖初筛状态及 updated_at
+		pubID, err := withPublicIDRetry(ctx, r.db, "product_evaluations", "research_public_id", "uk_eval_research_public_id", func(candidate uint64) error {
+			p := candidate
+			return r.db.WithContext(ctx).Unscoped().
+				Model(&model.ProductEvaluation{}).
+				Where("id = ?", existingEval.ID).
+				UpdateColumns(map[string]any{
+					"deleted_at":          nil,
+					"has_research":        true,
+					"research_public_id":  p,
+					"research_status":     string(rec.Status),
+					"note_trend":          rec.NoteTrend,
+					"note_diff":           rec.NoteDiff,
+					"note_summary":        rec.NoteSummary,
+					"research_version":    rec.Version,
+					"research_updated_by": rec.UpdatedBy,
+					"last_concluded_at":   rec.LastConcludedAt,
+					"research_created_at": rec.UpdatedAt,
+					"research_updated_at": rec.UpdatedAt,
+				}).Error
+		})
+		if err != nil {
+			return translateErr(err)
+		}
+		rec.ID = pubID
+		return nil
+	}
+
+	// 3. 新建纯调研评估行
+	ts := rec.UpdatedAt
+	pubID, err := withPublicIDRetry(ctx, r.db, "product_evaluations", "research_public_id", "uk_eval_research_public_id", func(candidate uint64) error {
+		p := candidate
+		row := model.ProductEvaluation{
+			WorkspaceID:       rec.WorkspaceID,
+			Marketplace:       rec.Marketplace,
+			ProductID:         prod.ID,
+			ASIN:              rec.TargetASIN,
+			InScreening:       false,
+			HasResearch:       true,
+			ResearchPublicID:  &p,
+			MachineResult:     "pending",
+			ManualStatus:      "pending",
+			ProfitCalcStatus:  "pending",
+			ResearchStatus:    string(rec.Status),
+			NoteTrend:         rec.NoteTrend,
+			NoteDiff:          rec.NoteDiff,
+			NoteSummary:       rec.NoteSummary,
+			ResearchVersion:   rec.Version,
+			ResearchUpdatedBy: rec.UpdatedBy,
+			LastConcludedAt:   rec.LastConcludedAt,
+			ResearchCreatedAt: &ts,
+			ResearchUpdatedAt: &ts,
+			CreatedAt:         ts,
+			UpdatedAt:         ts,
+		}
+		return r.db.WithContext(ctx).Create(&row).Error
+	})
+	if err != nil {
 		return translateErr(err)
 	}
-	rec.ID = row.ID
+	rec.ID = pubID
 	return nil
 }
 
-// UpdateRecordVersioned 更新主记录带乐观锁版本号。
+// UpdateRecordVersioned 按乐观锁版本号更新调研主档（仅更新调研列，不污染初筛 updated_at）。
 func (r *gormResearchRepo) UpdateRecordVersioned(ctx context.Context, rec *domain.ResearchAggregate, expectedVersion uint64) error {
 	res := r.db.WithContext(ctx).
-		Model(&model.ResearchRecord{}).
-		Where("id = ? AND workspace_id = ? AND marketplace = ? AND version = ?", rec.ID, rec.WorkspaceID, rec.Marketplace, expectedVersion).
-		Updates(map[string]any{
-			"status":            string(rec.Status),
-			"note_trend":        rec.NoteTrend,
-			"note_diff":         rec.NoteDiff,
-			"note_summary":      rec.NoteSummary,
-			"version":           rec.Version,
-			"updated_by":        rec.UpdatedBy,
-			"last_concluded_at": rec.LastConcludedAt,
-			"updated_at":        rec.UpdatedAt,
+		Model(&model.ProductEvaluation{}).
+		Where("workspace_id = ? AND marketplace = ? AND has_research = ? AND research_public_id = ? AND research_version = ?",
+			rec.WorkspaceID, rec.Marketplace, true, rec.ID, expectedVersion).
+		UpdateColumns(map[string]any{
+			"research_status":     string(rec.Status),
+			"note_trend":          rec.NoteTrend,
+			"note_diff":           rec.NoteDiff,
+			"note_summary":        rec.NoteSummary,
+			"research_version":    rec.Version,
+			"research_updated_by": rec.UpdatedBy,
+			"last_concluded_at":   rec.LastConcludedAt,
+			"research_updated_at": rec.UpdatedAt,
 		})
 	if res.Error != nil {
 		return translateErr(res.Error)
@@ -157,9 +252,16 @@ func (r *gormResearchRepo) UpdateRecordVersioned(ctx context.Context, rec *domai
 
 // ListCompetitors 查询列表：竞品列表。
 func (r *gormResearchRepo) ListCompetitors(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]domain.CompetitorRel, error) {
-	var rows []model.ResearchCompetitor
+	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	if err != nil {
+		return nil, translateErr(err)
+	}
+	if !found {
+		return []domain.CompetitorRel{}, nil
+	}
+	var rows []model.ProductEvaluationCompetitor
 	if err := r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND research_id = ?", wsID, marketplace, researchID).
+		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ?", wsID, marketplace, eval.ID).
 		Order("sort_order ASC, id ASC").
 		Find(&rows).Error; err != nil {
 		return nil, translateErr(err)
@@ -177,19 +279,27 @@ func (r *gormResearchRepo) ListCompetitors(ctx context.Context, wsID uint64, mar
 	return out, nil
 }
 
-// ListCompetitorsByResearchIDs 查询列表：竞品列表按商品调研ids。
+// ListCompetitorsByResearchIDs 查询列表：竞品列表按永久公开调研 IDs。
 func (r *gormResearchRepo) ListCompetitorsByResearchIDs(ctx context.Context, wsID uint64, marketplace string, researchIDs []uint64) (map[uint64][]domain.CompetitorRel, error) {
 	out := make(map[uint64][]domain.CompetitorRel, len(researchIDs))
-	for _, chunk := range chunkUint64s(researchIDs, batchChunkSize) {
-		var rows []model.ResearchCompetitor
+	evalIDs, evalToPublic, err := resolveEvaluationMapByPublicIDs(ctx, r.db, wsID, marketplace, researchIDs)
+	if err != nil {
+		return nil, translateErr(err)
+	}
+	for _, chunk := range chunkUint64s(evalIDs, batchChunkSize) {
+		var rows []model.ProductEvaluationCompetitor
 		if err := r.db.WithContext(ctx).
-			Where("workspace_id = ? AND marketplace = ? AND research_id IN ?", wsID, marketplace, chunk).
+			Where("workspace_id = ? AND marketplace = ? AND evaluation_id IN ?", wsID, marketplace, chunk).
 			Order("sort_order ASC, id ASC").
 			Find(&rows).Error; err != nil {
 			return nil, translateErr(err)
 		}
 		for _, c := range rows {
-			out[c.ResearchID] = append(out[c.ResearchID], domain.CompetitorRel{
+			pubID := evalToPublic[c.EvaluationID]
+			if pubID == 0 {
+				continue
+			}
+			out[pubID] = append(out[pubID], domain.CompetitorRel{
 				ID:             c.ID,
 				CompetitorASIN: c.CompetitorASIN,
 				Role:           domain.Role(c.Role),
@@ -203,18 +313,22 @@ func (r *gormResearchRepo) ListCompetitorsByResearchIDs(ctx context.Context, wsI
 
 // UpsertCompetitor 幂等写入竞品。
 func (r *gormResearchRepo) UpsertCompetitor(ctx context.Context, wsID uint64, marketplace string, researchID uint64, rel domain.CompetitorRel) error {
-	row := model.ResearchCompetitor{
+	eval, err := resolveEvaluationByPublicID(ctx, r.db, wsID, marketplace, researchID, false)
+	if err != nil {
+		return translateErr(err)
+	}
+	row := model.ProductEvaluationCompetitor{
 		WorkspaceID:    wsID,
 		Marketplace:    marketplace,
-		ResearchID:     researchID,
+		EvaluationID:   eval.ID,
 		CompetitorASIN: rel.CompetitorASIN,
 		Role:           string(rel.Role),
 		IsSelected:     rel.IsSelected,
 		SortOrder:      rel.SortOrder,
 	}
-	err := r.db.WithContext(ctx).Clauses(clause.OnConflict{
+	err = r.db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns: []clause.Column{
-			{Name: "workspace_id"}, {Name: "marketplace"}, {Name: "research_id"}, {Name: "competitor_asin"},
+			{Name: "workspace_id"}, {Name: "marketplace"}, {Name: "evaluation_id"}, {Name: "competitor_asin"},
 		},
 		DoUpdates: clause.Assignments(map[string]any{
 			"role":        string(rel.Role),
@@ -227,9 +341,16 @@ func (r *gormResearchRepo) UpsertCompetitor(ctx context.Context, wsID uint64, ma
 
 // DeleteCompetitor 删除竞品。
 func (r *gormResearchRepo) DeleteCompetitor(ctx context.Context, wsID uint64, marketplace string, researchID uint64, asin string) (bool, error) {
+	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	if err != nil {
+		return false, translateErr(err)
+	}
+	if !found {
+		return false, nil
+	}
 	res := r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND competitor_asin = ?", wsID, marketplace, researchID, asin).
-		Delete(&model.ResearchCompetitor{})
+		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND competitor_asin = ?", wsID, marketplace, eval.ID, asin).
+		Delete(&model.ProductEvaluationCompetitor{})
 	if res.Error != nil {
 		return false, translateErr(res.Error)
 	}
@@ -238,9 +359,16 @@ func (r *gormResearchRepo) DeleteCompetitor(ctx context.Context, wsID uint64, ma
 
 // ListKeywordLinks 查询列表：关键词关联列表。
 func (r *gormResearchRepo) ListKeywordLinks(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]domain.KeywordLinkRel, error) {
-	var rows []model.ResearchKeywordLink
+	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	if err != nil {
+		return nil, translateErr(err)
+	}
+	if !found {
+		return []domain.KeywordLinkRel{}, nil
+	}
+	var rows []model.ProductEvaluationKeyword
 	if err := r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND research_id = ?", wsID, marketplace, researchID).
+		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ?", wsID, marketplace, eval.ID).
 		Order("rank_order ASC, id ASC").
 		Find(&rows).Error; err != nil {
 		return nil, translateErr(err)
@@ -259,19 +387,27 @@ func (r *gormResearchRepo) ListKeywordLinks(ctx context.Context, wsID uint64, ma
 	return out, nil
 }
 
-// ListKeywordLinksByResearchIDs 查询列表：关键词关联列表按商品调研ids。
+// ListKeywordLinksByResearchIDs 查询列表：关键词关联列表按永久公开调研 IDs。
 func (r *gormResearchRepo) ListKeywordLinksByResearchIDs(ctx context.Context, wsID uint64, marketplace string, researchIDs []uint64) (map[uint64][]domain.KeywordLinkRel, error) {
 	out := make(map[uint64][]domain.KeywordLinkRel, len(researchIDs))
-	for _, chunk := range chunkUint64s(researchIDs, batchChunkSize) {
-		var rows []model.ResearchKeywordLink
+	evalIDs, evalToPublic, err := resolveEvaluationMapByPublicIDs(ctx, r.db, wsID, marketplace, researchIDs)
+	if err != nil {
+		return nil, translateErr(err)
+	}
+	for _, chunk := range chunkUint64s(evalIDs, batchChunkSize) {
+		var rows []model.ProductEvaluationKeyword
 		if err := r.db.WithContext(ctx).
-			Where("workspace_id = ? AND marketplace = ? AND research_id IN ?", wsID, marketplace, chunk).
+			Where("workspace_id = ? AND marketplace = ? AND evaluation_id IN ?", wsID, marketplace, chunk).
 			Order("rank_order ASC, id ASC").
 			Find(&rows).Error; err != nil {
 			return nil, translateErr(err)
 		}
 		for _, l := range rows {
-			out[l.ResearchID] = append(out[l.ResearchID], domain.KeywordLinkRel{
+			pubID := evalToPublic[l.EvaluationID]
+			if pubID == 0 {
+				continue
+			}
+			out[pubID] = append(out[pubID], domain.KeywordLinkRel{
 				ID:             l.ID,
 				KeywordID:      l.KeywordID,
 				RankOrder:      l.RankOrder,
@@ -286,10 +422,14 @@ func (r *gormResearchRepo) ListKeywordLinksByResearchIDs(ctx context.Context, ws
 
 // CreateKeywordLink 创建关键词关联。
 func (r *gormResearchRepo) CreateKeywordLink(ctx context.Context, wsID uint64, marketplace string, researchID uint64, rel domain.KeywordLinkRel) error {
-	row := model.ResearchKeywordLink{
+	eval, err := resolveEvaluationByPublicID(ctx, r.db, wsID, marketplace, researchID, false)
+	if err != nil {
+		return translateErr(err)
+	}
+	row := model.ProductEvaluationKeyword{
 		WorkspaceID:    wsID,
 		Marketplace:    marketplace,
-		ResearchID:     researchID,
+		EvaluationID:   eval.ID,
 		KeywordID:      rel.KeywordID,
 		RankOrder:      rel.RankOrder,
 		TrafficShareBP: rel.TrafficShareBP,
@@ -301,9 +441,16 @@ func (r *gormResearchRepo) CreateKeywordLink(ctx context.Context, wsID uint64, m
 
 // DeleteKeywordLink 删除关键词关联。
 func (r *gormResearchRepo) DeleteKeywordLink(ctx context.Context, wsID uint64, marketplace string, researchID uint64, keywordID uint64) (bool, error) {
+	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	if err != nil {
+		return false, translateErr(err)
+	}
+	if !found {
+		return false, nil
+	}
 	res := r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND keyword_id = ?", wsID, marketplace, researchID, keywordID).
-		Delete(&model.ResearchKeywordLink{})
+		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND keyword_id = ?", wsID, marketplace, eval.ID, keywordID).
+		Delete(&model.ProductEvaluationKeyword{})
 	if res.Error != nil {
 		return false, translateErr(res.Error)
 	}
@@ -312,9 +459,16 @@ func (r *gormResearchRepo) DeleteKeywordLink(ctx context.Context, wsID uint64, m
 
 // UpdateKeywordVisibility 更新关键词显隐状态。
 func (r *gormResearchRepo) UpdateKeywordVisibility(ctx context.Context, wsID uint64, marketplace string, researchID uint64, keywordID uint64, visible bool) (bool, error) {
+	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	if err != nil {
+		return false, translateErr(err)
+	}
+	if !found {
+		return false, nil
+	}
 	res := r.db.WithContext(ctx).
-		Model(&model.ResearchKeywordLink{}).
-		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND keyword_id = ?", wsID, marketplace, researchID, keywordID).
+		Model(&model.ProductEvaluationKeyword{}).
+		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND keyword_id = ?", wsID, marketplace, eval.ID, keywordID).
 		Updates(map[string]any{"is_visible": visible})
 	if res.Error != nil {
 		return false, translateErr(res.Error)
@@ -324,10 +478,14 @@ func (r *gormResearchRepo) UpdateKeywordVisibility(ctx context.Context, wsID uin
 
 // UpdateKeywordRanks 更新关键词排序。
 func (r *gormResearchRepo) UpdateKeywordRanks(ctx context.Context, wsID uint64, marketplace string, researchID uint64, links []domain.KeywordLinkRel) error {
+	eval, err := resolveEvaluationByPublicID(ctx, r.db, wsID, marketplace, researchID, false)
+	if err != nil {
+		return translateErr(err)
+	}
 	for _, l := range links {
 		if err := r.db.WithContext(ctx).
-			Model(&model.ResearchKeywordLink{}).
-			Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND keyword_id = ?", wsID, marketplace, researchID, l.KeywordID).
+			Model(&model.ProductEvaluationKeyword{}).
+			Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND keyword_id = ?", wsID, marketplace, eval.ID, l.KeywordID).
 			Updates(map[string]any{"rank_order": l.RankOrder}).Error; err != nil {
 			return translateErr(err)
 		}
@@ -336,18 +494,54 @@ func (r *gormResearchRepo) UpdateKeywordRanks(ctx context.Context, wsID uint64, 
 }
 
 // ---------------------------------------------------------------------------
-// Audit Repo
+// Audit Repo (product_evaluation_logs, log_scope = 'research_command')
 // ---------------------------------------------------------------------------
 
 type gormAuditRepo struct {
 	db *gorm.DB
 }
 
-// GetByOperationID 获取按操作ID。
+// toAuditLogEntry 将统一日志表中的调研命令日志行转换为应用层 DTO。
+func toAuditLogEntry(row model.ProductEvaluationLog, publicResearchID uint64) application.AuditLogEntry {
+	pubLogID := uint64(0)
+	if row.ResearchLogPublicID != nil {
+		pubLogID = *row.ResearchLogPublicID
+	}
+	opID := ""
+	if row.OperationID != nil {
+		opID = *row.OperationID
+	}
+	return application.AuditLogEntry{
+		ID:               pubLogID,
+		WorkspaceID:      row.WorkspaceID,
+		Marketplace:      row.Marketplace,
+		ResearchID:       publicResearchID,
+		OperationID:      opID,
+		CommandType:      row.CommandType,
+		RequestHash:      row.RequestHash,
+		ActorID:          row.OperatorID,
+		ActorDisplayName: row.ActorDisplayName,
+		BeforeJSON:       row.BeforeJSON,
+		AfterJSON:        row.AfterJSON,
+		ResultJSON:       row.ResultJSON,
+		ResultVersion:    row.ResultVersion,
+		CreatedAt:        row.CreatedAt,
+	}
+}
+
+// GetByOperationID 按命令幂等键查询调研审计日志。
 func (r *gormAuditRepo) GetByOperationID(ctx context.Context, wsID uint64, marketplace string, researchID uint64, opID string) (*application.AuditLogEntry, error) {
-	var row model.ResearchLog
-	err := r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND operation_id = ?", wsID, marketplace, researchID, opID).
+	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	if err != nil {
+		return nil, translateErr(err)
+	}
+	if !found {
+		return nil, nil
+	}
+	var row model.ProductEvaluationLog
+	err = r.db.WithContext(ctx).
+		Where("log_scope = ? AND workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND operation_id = ?",
+			model.LogScopeResearchCommand, wsID, marketplace, eval.ID, opID).
 		First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -355,77 +549,70 @@ func (r *gormAuditRepo) GetByOperationID(ctx context.Context, wsID uint64, marke
 	if err != nil {
 		return nil, translateErr(err)
 	}
-	return &application.AuditLogEntry{
-		ID:               row.ID,
-		WorkspaceID:      row.WorkspaceID,
-		Marketplace:      row.Marketplace,
-		ResearchID:       row.ResearchID,
-		OperationID:      row.OperationID,
-		CommandType:      row.CommandType,
-		RequestHash:      row.RequestHash,
-		ActorID:          row.ActorID,
-		ActorDisplayName: row.ActorDisplayName,
-		BeforeJSON:       row.BeforeJSON,
-		AfterJSON:        row.AfterJSON,
-		ResultJSON:       row.ResultJSON,
-		ResultVersion:    row.ResultVersion,
-		CreatedAt:        row.CreatedAt,
-	}, nil
+	entry := toAuditLogEntry(row, researchID)
+	return &entry, nil
 }
 
-// CreateLog 创建审计日志。
+// CreateLog 创建调研审计日志（分配永久公开日志 ID）。
 func (r *gormAuditRepo) CreateLog(ctx context.Context, entry *application.AuditLogEntry) error {
-	row := model.ResearchLog{
-		WorkspaceID:      entry.WorkspaceID,
-		Marketplace:      entry.Marketplace,
-		ResearchID:       entry.ResearchID,
-		OperationID:      entry.OperationID,
-		CommandType:      entry.CommandType,
-		RequestHash:      entry.RequestHash,
-		ActorID:          entry.ActorID,
-		ActorDisplayName: entry.ActorDisplayName,
-		BeforeJSON:       datatypes.JSON(entry.BeforeJSON),
-		AfterJSON:        datatypes.JSON(entry.AfterJSON),
-		ResultJSON:       datatypes.JSON(entry.ResultJSON),
-		ResultVersion:    entry.ResultVersion,
-		CreatedAt:        entry.CreatedAt,
-	}
-	if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
+	eval, err := resolveEvaluationByPublicID(ctx, r.db, entry.WorkspaceID, entry.Marketplace, entry.ResearchID, false)
+	if err != nil {
 		return translateErr(err)
 	}
-	entry.ID = row.ID
+	opID := entry.OperationID
+	pubID, err := withPublicIDRetry(ctx, r.db, "product_evaluation_logs", "research_log_public_id", "uk_eval_log_research_public_id", func(candidate uint64) error {
+		p := candidate
+		row := model.ProductEvaluationLog{
+			ResearchLogPublicID: &p,
+			LogScope:            model.LogScopeResearchCommand,
+			WorkspaceID:         entry.WorkspaceID,
+			Marketplace:         entry.Marketplace,
+			EvaluationID:        eval.ID,
+			ProductID:           eval.ProductID,
+			ASIN:                eval.ASIN,
+			OperatorID:          entry.ActorID,
+			OperationID:         &opID,
+			CommandType:         entry.CommandType,
+			RequestHash:         entry.RequestHash,
+			ActorDisplayName:    entry.ActorDisplayName,
+			BeforeJSON:          datatypes.JSON(entry.BeforeJSON),
+			AfterJSON:           datatypes.JSON(entry.AfterJSON),
+			ResultJSON:          datatypes.JSON(entry.ResultJSON),
+			ResultVersion:       entry.ResultVersion,
+			CreatedAt:           entry.CreatedAt,
+			UpdatedAt:           entry.CreatedAt,
+		}
+		return r.db.WithContext(ctx).Create(&row).Error
+	})
+	if err != nil {
+		return translateErr(err)
+	}
+	entry.ID = pubID
 	return nil
 }
 
-// ListLogs 查询列表：审计日志。
+// ListLogs 查询调研审计日志列表（严格使用 research_log_public_id 游标与排序）。
 func (r *gormAuditRepo) ListLogs(ctx context.Context, wsID uint64, marketplace string, researchID uint64, beforeID uint64, limit int) ([]application.AuditLogEntry, error) {
-	q := r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND research_id = ?", wsID, marketplace, researchID)
-	if beforeID > 0 {
-		q = q.Where("id < ?", beforeID)
+	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	if err != nil {
+		return nil, translateErr(err)
 	}
-	var rows []model.ResearchLog
-	if err := q.Order("id DESC").Limit(limit).Find(&rows).Error; err != nil {
+	if !found {
+		return []application.AuditLogEntry{}, nil
+	}
+	q := r.db.WithContext(ctx).
+		Where("log_scope = ? AND workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND research_log_public_id IS NOT NULL",
+			model.LogScopeResearchCommand, wsID, marketplace, eval.ID)
+	if beforeID > 0 {
+		q = q.Where("research_log_public_id < ?", beforeID)
+	}
+	var rows []model.ProductEvaluationLog
+	if err := q.Order("research_log_public_id DESC").Limit(limit).Find(&rows).Error; err != nil {
 		return nil, translateErr(err)
 	}
 	out := make([]application.AuditLogEntry, len(rows))
 	for i, row := range rows {
-		out[i] = application.AuditLogEntry{
-			ID:               row.ID,
-			WorkspaceID:      row.WorkspaceID,
-			Marketplace:      row.Marketplace,
-			ResearchID:       row.ResearchID,
-			OperationID:      row.OperationID,
-			CommandType:      row.CommandType,
-			RequestHash:      row.RequestHash,
-			ActorID:          row.ActorID,
-			ActorDisplayName: row.ActorDisplayName,
-			BeforeJSON:       row.BeforeJSON,
-			AfterJSON:        row.AfterJSON,
-			ResultJSON:       row.ResultJSON,
-			ResultVersion:    row.ResultVersion,
-			CreatedAt:        row.CreatedAt,
-		}
+		out[i] = toAuditLogEntry(row, researchID)
 	}
 	return out, nil
 }
