@@ -425,6 +425,7 @@ export function ResearchCostPlanSection({
       {/* Side-by-side Scheme Comparison Table (when >= 2 saved plans) */}
       {plans.length >= 2 ? (
         <div
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Named overflow region keeps keyboard scrolling reachable.
           tabIndex={0}
           role='region'
           aria-labelledby={compareCaptionId}
@@ -671,13 +672,18 @@ export function ResearchCostPlanSection({
         {/* Scheme Name & Notes */}
         <div className='grid gap-3 sm:grid-cols-3'>
           <div className='space-y-1'>
-            <label htmlFor={`${uid}-name`} className='block text-xs font-semibold'>
+            <label
+              id={`${uid}-name-label`}
+              htmlFor={`${uid}-name`}
+              className='block text-xs font-semibold'
+            >
               方案名称{' '}
               <span aria-hidden='true' className='text-destructive'>
                 *
               </span>
             </label>
             <input
+              aria-labelledby={`${uid}-name-label`}
               id={`${uid}-name`}
               name='plan_name'
               type='text'
@@ -699,10 +705,15 @@ export function ResearchCostPlanSection({
             ) : null}
           </div>
           <div className='space-y-1 sm:col-span-2'>
-            <label htmlFor={`${uid}-notes`} className='block text-xs font-semibold'>
+            <label
+              id={`${uid}-notes-label`}
+              htmlFor={`${uid}-notes`}
+              className='block text-xs font-semibold'
+            >
               包装结构备注
             </label>
             <input
+              aria-labelledby={`${uid}-notes-label`}
               id={`${uid}-notes`}
               name='plan_notes'
               type='text'
@@ -722,10 +733,15 @@ export function ResearchCostPlanSection({
           <div className='flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground'>
             <span>按配件单重 × 用量自动汇总单件重量；也可在右侧手动覆盖单件重量。</span>
             <div className='flex flex-wrap items-center gap-2'>
-              <label htmlFor={`${uid}-weight-override`} className='text-xs text-foreground'>
+              <label
+                id={`${uid}-weight-override-label`}
+                htmlFor={`${uid}-weight-override`}
+                className='text-xs text-foreground'
+              >
                 手动覆盖单件重(g)：
               </label>
               <input
+                aria-labelledby={`${uid}-weight-override-label`}
                 id={`${uid}-weight-override`}
                 name='unit_weight_override_g'
                 type='text'
@@ -769,10 +785,15 @@ export function ResearchCostPlanSection({
                 className='grid grid-cols-12 items-center gap-2 rounded-lg bg-muted/20 p-2 text-xs'
               >
                 <div className='col-span-4'>
-                  <label htmlFor={`${uid}-comp-name-${idx}`} className='sr-only'>
+                  <label
+                    id={`${uid}-comp-name-${idx}-label`}
+                    htmlFor={`${uid}-comp-name-${idx}`}
+                    className='sr-only'
+                  >
                     配件名称
                   </label>
                   <input
+                    aria-labelledby={`${uid}-comp-name-${idx}-label`}
                     id={`${uid}-comp-name-${idx}`}
                     name={`comp_name_${idx}`}
                     type='text'
@@ -784,12 +805,14 @@ export function ResearchCostPlanSection({
                 </div>
                 <div className='col-span-2'>
                   <label
+                    id={`${uid}-comp-wt-${idx}-label`}
                     htmlFor={`${uid}-comp-wt-${idx}`}
                     className='block text-[10px] text-muted-foreground'
                   >
                     单重(g)
                   </label>
                   <input
+                    aria-labelledby={`${uid}-comp-wt-${idx}-label`}
                     id={`${uid}-comp-wt-${idx}`}
                     name={`comp_weight_${idx}`}
                     type='text'
@@ -803,12 +826,14 @@ export function ResearchCostPlanSection({
                 </div>
                 <div className='col-span-2'>
                   <label
+                    id={`${uid}-comp-qty-${idx}-label`}
                     htmlFor={`${uid}-comp-qty-${idx}`}
                     className='block text-[10px] text-muted-foreground'
                   >
                     用量
                   </label>
                   <input
+                    aria-labelledby={`${uid}-comp-qty-${idx}-label`}
                     id={`${uid}-comp-qty-${idx}`}
                     name={`comp_qty_${idx}`}
                     type='text'
@@ -822,12 +847,14 @@ export function ResearchCostPlanSection({
                 </div>
                 <div className='col-span-2'>
                   <label
+                    id={`${uid}-comp-cost-${idx}-label`}
                     htmlFor={`${uid}-comp-cost-${idx}`}
                     className='block text-[10px] text-muted-foreground'
                   >
                     单价(RMB)
                   </label>
                   <input
+                    aria-labelledby={`${uid}-comp-cost-${idx}-label`}
                     id={`${uid}-comp-cost-${idx}`}
                     name={`comp_cost_${idx}`}
                     type='text'
@@ -864,10 +891,15 @@ export function ResearchCostPlanSection({
           </legend>
           <div className='grid grid-cols-2 gap-3 sm:grid-cols-6'>
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-ul`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-ul-label`}
+                htmlFor={`${uid}-ul`}
+                className='block text-[11px] font-medium'
+              >
                 单件长 (cm)
               </label>
               <input
+                aria-labelledby={`${uid}-ul-label`}
                 id={`${uid}-ul`}
                 name='unit_length_cm'
                 type='text'
@@ -883,10 +915,15 @@ export function ResearchCostPlanSection({
               </span>
             </div>
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-uw`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-uw-label`}
+                htmlFor={`${uid}-uw`}
+                className='block text-[11px] font-medium'
+              >
                 单件宽 (cm)
               </label>
               <input
+                aria-labelledby={`${uid}-uw-label`}
                 id={`${uid}-uw`}
                 name='unit_width_cm'
                 type='text'
@@ -902,10 +939,15 @@ export function ResearchCostPlanSection({
               </span>
             </div>
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-uh`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-uh-label`}
+                htmlFor={`${uid}-uh`}
+                className='block text-[11px] font-medium'
+              >
                 单件高 (cm)
               </label>
               <input
+                aria-labelledby={`${uid}-uh-label`}
                 id={`${uid}-uh`}
                 name='unit_height_cm'
                 type='text'
@@ -922,12 +964,14 @@ export function ResearchCostPlanSection({
             </div>
             <div className='space-y-1'>
               <label
+                id={`${uid}-fba-ov-label`}
                 htmlFor={`${uid}-fba-ov`}
                 className='block text-[11px] font-medium text-amber-700 dark:text-amber-300'
               >
                 FBA 配送费 ($)
               </label>
               <input
+                aria-labelledby={`${uid}-fba-ov-label`}
                 id={`${uid}-fba-ov`}
                 name='fba_fee_override_usd'
                 type='text'
@@ -949,12 +993,14 @@ export function ResearchCostPlanSection({
             </div>
             <div className='space-y-1'>
               <label
+                id={`${uid}-storage-ov-label`}
                 htmlFor={`${uid}-storage-ov`}
                 className='block text-[11px] font-medium text-amber-700 dark:text-amber-300'
               >
                 月度仓租 ($)
               </label>
               <input
+                aria-labelledby={`${uid}-storage-ov-label`}
                 id={`${uid}-storage-ov`}
                 name='storage_fee_override_usd'
                 type='text'
@@ -974,10 +1020,15 @@ export function ResearchCostPlanSection({
               </span>
             </div>
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-inbound`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-inbound-label`}
+                htmlFor={`${uid}-inbound`}
+                className='block text-[11px] font-medium'
+              >
                 入库配置费 ($)
               </label>
               <input
+                aria-labelledby={`${uid}-inbound-label`}
                 id={`${uid}-inbound`}
                 name='inbound_placement_usd'
                 type='text'
@@ -995,8 +1046,14 @@ export function ResearchCostPlanSection({
           <div className='flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/20 px-3 py-2 text-[11px]'>
             <div className='flex flex-wrap items-center gap-3'>
               <span className='font-medium'>仓租季节：</span>
-              <label className='inline-flex cursor-pointer items-center gap-1'>
+              <label
+                id={`${uid}-choice-1-label`}
+                htmlFor={`${uid}-choice-1`}
+                className='inline-flex cursor-pointer items-center gap-1'
+              >
                 <input
+                  aria-labelledby={`${uid}-choice-1-label`}
+                  id={`${uid}-choice-1`}
                   type='radio'
                   name={`${uid}-season`}
                   checked={draft.storageSeason !== 'peak'}
@@ -1004,8 +1061,14 @@ export function ResearchCostPlanSection({
                 />
                 <span>淡季 1-9月 ($0.78/ft³)</span>
               </label>
-              <label className='inline-flex cursor-pointer items-center gap-1'>
+              <label
+                id={`${uid}-choice-2-label`}
+                htmlFor={`${uid}-choice-2`}
+                className='inline-flex cursor-pointer items-center gap-1'
+              >
                 <input
+                  aria-labelledby={`${uid}-choice-2-label`}
+                  id={`${uid}-choice-2`}
                   type='radio'
                   name={`${uid}-season`}
                   checked={draft.storageSeason === 'peak'}
@@ -1014,8 +1077,9 @@ export function ResearchCostPlanSection({
                 <span>旺季 10-12月 ($2.40/ft³)</span>
               </label>
               <label htmlFor={`${uid}-days`} className='inline-flex items-center gap-1'>
-                <span>在库天数：</span>
+                <span id={`${uid}-days-label`}>在库天数：</span>
                 <input
+                  aria-labelledby={`${uid}-days-label`}
                   id={`${uid}-days`}
                   name='storage_days'
                   type='text'
@@ -1051,6 +1115,7 @@ export function ResearchCostPlanSection({
           {showFbaRef ? (
             <div
               id={`${uid}-fba-ref`}
+              // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Named overflow region keeps keyboard scrolling reachable.
               tabIndex={0}
               role='region'
               aria-labelledby={fbaRefCaptionId}
@@ -1205,10 +1270,15 @@ export function ResearchCostPlanSection({
             </div>
 
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-tare`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-tare-label`}
+                htmlFor={`${uid}-tare`}
+                className='block text-[11px] font-medium'
+              >
                 纸箱空重 (kg)
               </label>
               <input
+                aria-labelledby={`${uid}-tare-label`}
                 id={`${uid}-tare`}
                 name='carton_tare_weight_kg'
                 type='text'
@@ -1225,10 +1295,15 @@ export function ResearchCostPlanSection({
             </div>
 
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-cartons`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-cartons-label`}
+                htmlFor={`${uid}-cartons`}
+                className='block text-[11px] font-medium'
+              >
                 总箱数
               </label>
               <input
+                aria-labelledby={`${uid}-cartons-label`}
                 id={`${uid}-cartons`}
                 name='carton_count'
                 type='text'
@@ -1265,6 +1340,7 @@ export function ResearchCostPlanSection({
             </div>
 
             <div
+              // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Named overflow region keeps keyboard scrolling reachable.
               tabIndex={0}
               role='region'
               aria-labelledby={shippingCaptionId}
@@ -1306,7 +1382,7 @@ export function ResearchCostPlanSection({
                     <th scope='col' className='border-b px-2 py-1.5 text-right'>
                       单件运费
                     </th>
-                    <th scope='col' className='border-b px-2 py-1.5' />
+                    <th scope='col' className='border-b px-2 py-1.5' aria-label='操作' />
                   </tr>
                 </thead>
                 <tbody className='divide-y'>
@@ -1408,10 +1484,15 @@ export function ResearchCostPlanSection({
           <legend className='px-1 text-xs font-semibold'>4. 售价、采购成本与广告/退货参数</legend>
           <div className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-sell`} className='block text-[11px] font-semibold'>
+              <label
+                id={`${uid}-sell-label`}
+                htmlFor={`${uid}-sell`}
+                className='block text-[11px] font-semibold'
+              >
                 目标售价 ($)
               </label>
               <input
+                aria-labelledby={`${uid}-sell-label`}
                 id={`${uid}-sell`}
                 name='sell_price_usd'
                 type='text'
@@ -1424,10 +1505,15 @@ export function ResearchCostPlanSection({
               />
             </div>
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-coupon`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-coupon-label`}
+                htmlFor={`${uid}-coupon`}
+                className='block text-[11px] font-medium'
+              >
                 Coupon 折扣 ($)
               </label>
               <input
+                aria-labelledby={`${uid}-coupon-label`}
                 id={`${uid}-coupon`}
                 name='coupon_usd'
                 type='text'
@@ -1440,10 +1526,15 @@ export function ResearchCostPlanSection({
               />
             </div>
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-fx`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-fx-label`}
+                htmlFor={`${uid}-fx`}
+                className='block text-[11px] font-medium'
+              >
                 汇率 (CNY/USD)
               </label>
               <input
+                aria-labelledby={`${uid}-fx-label`}
                 id={`${uid}-fx`}
                 name='exchange_rate'
                 type='text'
@@ -1456,10 +1547,15 @@ export function ResearchCostPlanSection({
               />
             </div>
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-pack`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-pack-label`}
+                htmlFor={`${uid}-pack`}
+                className='block text-[11px] font-medium'
+              >
                 每件内含数 (Pack)
               </label>
               <input
+                aria-labelledby={`${uid}-pack-label`}
                 id={`${uid}-pack`}
                 name='pack_qty'
                 type='text'
@@ -1476,10 +1572,15 @@ export function ResearchCostPlanSection({
             </div>
 
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-purchase`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-purchase-label`}
+                htmlFor={`${uid}-purchase`}
+                className='block text-[11px] font-medium'
+              >
                 采购成本 (RMB/件)
               </label>
               <input
+                aria-labelledby={`${uid}-purchase-label`}
                 id={`${uid}-purchase`}
                 name='purchase_cost_cny'
                 type='text'
@@ -1492,10 +1593,15 @@ export function ResearchCostPlanSection({
               />
             </div>
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-pkg`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-pkg-label`}
+                htmlFor={`${uid}-pkg`}
+                className='block text-[11px] font-medium'
+              >
                 彩盒/包材费 (RMB/件)
               </label>
               <input
+                aria-labelledby={`${uid}-pkg-label`}
                 id={`${uid}-pkg`}
                 name='packaging_cost_cny'
                 type='text'
@@ -1508,10 +1614,15 @@ export function ResearchCostPlanSection({
               />
             </div>
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-other-cny`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-other-cny-label`}
+                htmlFor={`${uid}-other-cny`}
+                className='block text-[11px] font-medium'
+              >
                 国内运费/关税 (RMB/件)
               </label>
               <input
+                aria-labelledby={`${uid}-other-cny-label`}
                 id={`${uid}-other-cny`}
                 name='other_landed_cny'
                 type='text'
@@ -1524,10 +1635,15 @@ export function ResearchCostPlanSection({
               />
             </div>
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-other-usd`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-other-usd-label`}
+                htmlFor={`${uid}-other-usd`}
+                className='block text-[11px] font-medium'
+              >
                 其他美元费用 ($/件)
               </label>
               <input
+                aria-labelledby={`${uid}-other-usd-label`}
                 id={`${uid}-other-usd`}
                 name='other_usd'
                 type='text'
@@ -1539,10 +1655,15 @@ export function ResearchCostPlanSection({
             </div>
 
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-ref`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-ref-label`}
+                htmlFor={`${uid}-ref`}
+                className='block text-[11px] font-medium'
+              >
                 亚马逊佣金 (%)
               </label>
               <input
+                aria-labelledby={`${uid}-ref-label`}
                 id={`${uid}-ref`}
                 name='referral_fee_pct'
                 type='text'
@@ -1555,10 +1676,15 @@ export function ResearchCostPlanSection({
               />
             </div>
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-acos`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-acos-label`}
+                htmlFor={`${uid}-acos`}
+                className='block text-[11px] font-medium'
+              >
                 预估广告 TACOS (%)
               </label>
               <input
+                aria-labelledby={`${uid}-acos-label`}
                 id={`${uid}-acos`}
                 name='ad_acos_pct'
                 type='text'
@@ -1571,10 +1697,15 @@ export function ResearchCostPlanSection({
               />
             </div>
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-ret`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-ret-label`}
+                htmlFor={`${uid}-ret`}
+                className='block text-[11px] font-medium'
+              >
                 预估退货率 (%)
               </label>
               <input
+                aria-labelledby={`${uid}-ret-label`}
                 id={`${uid}-ret`}
                 name='return_rate_pct'
                 type='text'
@@ -1587,8 +1718,14 @@ export function ResearchCostPlanSection({
               />
             </div>
             <div className='flex items-end pb-1'>
-              <label className='inline-flex cursor-pointer items-center gap-1.5 text-xs'>
+              <label
+                id={`${uid}-choice-3-label`}
+                htmlFor={`${uid}-choice-3`}
+                className='inline-flex cursor-pointer items-center gap-1.5 text-xs'
+              >
                 <input
+                  aria-labelledby={`${uid}-choice-3-label`}
+                  id={`${uid}-choice-3`}
                   type='checkbox'
                   checked={draft.isActive}
                   onChange={(e) => updateDraft((p) => ({ ...p, isActive: e.target.checked }))}

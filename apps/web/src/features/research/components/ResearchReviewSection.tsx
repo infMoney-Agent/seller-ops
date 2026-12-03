@@ -674,8 +674,14 @@ export function ResearchReviewSection({
           <fieldset className='flex flex-wrap items-center gap-4'>
             <legend className='sr-only'>洞察类型</legend>
             <span className='text-[11px] font-medium text-muted-foreground'>洞察类型：</span>
-            <label className='inline-flex cursor-pointer items-center gap-1.5 font-medium text-rose-700 dark:text-rose-300'>
+            <label
+              id={`${uid}-choice-1-label`}
+              htmlFor={`${uid}-choice-1`}
+              className='inline-flex cursor-pointer items-center gap-1.5 font-medium text-rose-700 dark:text-rose-300'
+            >
               <input
+                aria-labelledby={`${uid}-choice-1-label`}
+                id={`${uid}-choice-1`}
                 type='radio'
                 name={`${uid}-type`}
                 checked={form.insightType === 'pain_point'}
@@ -683,8 +689,14 @@ export function ResearchReviewSection({
               />
               <span>差评痛点（产品改进切入点）</span>
             </label>
-            <label className='inline-flex cursor-pointer items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-300'>
+            <label
+              id={`${uid}-choice-2-label`}
+              htmlFor={`${uid}-choice-2`}
+              className='inline-flex cursor-pointer items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-300'
+            >
               <input
+                aria-labelledby={`${uid}-choice-2-label`}
+                id={`${uid}-choice-2`}
                 type='radio'
                 name={`${uid}-type`}
                 checked={form.insightType === 'delight_point'}
@@ -696,13 +708,18 @@ export function ResearchReviewSection({
 
           <div className='grid gap-3 sm:grid-cols-4'>
             <div className='space-y-1 sm:col-span-2'>
-              <label htmlFor={`${uid}-tag`} className='block text-[11px] font-semibold'>
+              <label
+                id={`${uid}-tag-label`}
+                htmlFor={`${uid}-tag`}
+                className='block text-[11px] font-semibold'
+              >
                 标签关键词{' '}
                 <span aria-hidden='true' className='text-destructive'>
                   *
                 </span>
               </label>
               <input
+                aria-labelledby={`${uid}-tag-label`}
                 id={`${uid}-tag`}
                 name='tag'
                 type='text'
@@ -725,10 +742,15 @@ export function ResearchReviewSection({
             </div>
 
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-ratio`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-ratio-label`}
+                htmlFor={`${uid}-ratio`}
+                className='block text-[11px] font-medium'
+              >
                 提及占比 (%)
               </label>
               <input
+                aria-labelledby={`${uid}-ratio-label`}
                 id={`${uid}-ratio`}
                 name='mention_ratio_pct'
                 type='text'
@@ -748,10 +770,15 @@ export function ResearchReviewSection({
             </div>
 
             <div className='space-y-1'>
-              <label htmlFor={`${uid}-count`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-count-label`}
+                htmlFor={`${uid}-count`}
+                className='block text-[11px] font-medium'
+              >
                 提及条数
               </label>
               <input
+                aria-labelledby={`${uid}-count-label`}
                 id={`${uid}-count`}
                 name='mention_count'
                 type='text'
@@ -789,10 +816,15 @@ export function ResearchReviewSection({
             </div>
 
             <div className='space-y-1 sm:col-span-3'>
-              <label htmlFor={`${uid}-advice`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-advice-label`}
+                htmlFor={`${uid}-advice`}
+                className='block text-[11px] font-medium'
+              >
                 对应改进 / 卖点落地建议
               </label>
               <input
+                aria-labelledby={`${uid}-advice-label`}
                 id={`${uid}-advice`}
                 name='action_advice'
                 type='text'
@@ -804,10 +836,15 @@ export function ResearchReviewSection({
             </div>
 
             <div className='space-y-1 sm:col-span-4'>
-              <label htmlFor={`${uid}-quote`} className='block text-[11px] font-medium'>
+              <label
+                id={`${uid}-quote-label`}
+                htmlFor={`${uid}-quote`}
+                className='block text-[11px] font-medium'
+              >
                 典型买家评论原声摘录（选填）
               </label>
               <textarea
+                aria-labelledby={`${uid}-quote-label`}
                 id={`${uid}-quote`}
                 name='sample_quote'
                 rows={2}

@@ -30,6 +30,12 @@ const fields: [keyof Product, string][] = [
   ['carton_height_cm', '外箱高 cm']
 ];
 
+const readField = (obj: Record<string, unknown>, snakeKey: string): unknown => {
+  if (obj[snakeKey] !== undefined && obj[snakeKey] !== null) return obj[snakeKey];
+  const camelKey = snakeKey.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase());
+  return obj[camelKey];
+};
+
 export default function ProductParameters({
   product,
   act,
@@ -54,12 +60,6 @@ export default function ProductParameters({
   const [amazonFetch, setAmazonFetch] = useState<ScreeningAmazonFetchResult | null>(null);
   const [syncedItemDim, setSyncedItemDim] = useState('');
   const [syncedPkgDim, setSyncedPkgDim] = useState('');
-
-  const readField = (obj: Record<string, unknown>, snakeKey: string): unknown => {
-    if (obj[snakeKey] !== undefined && obj[snakeKey] !== null) return obj[snakeKey];
-    const camelKey = snakeKey.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase());
-    return obj[camelKey];
-  };
 
   const syncLocalValuesFromProduct = (updated?: Record<string, unknown>) => {
     if (!updated) return;
