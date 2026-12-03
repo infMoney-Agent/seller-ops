@@ -2361,6 +2361,7 @@ export default function ResearchDetailDrawer({
                                       <button
                                         type='button'
                                         disabled={amazonFetchingAsin !== ''}
+                                        aria-label={`获取资料 ${comp.product.asin}`}
                                         onClick={() =>
                                           void handleFetchAmazonProduct(comp.product.asin)
                                         }

@@ -561,17 +561,21 @@ export function ResearchReviewSection({
                 {pendingReviewDiffs.map((d) => (
                   <label
                     key={d.reviewId}
+                    htmlFor={`${uid}-review-diff-${d.reviewId}`}
+                    aria-labelledby={`${uid}-review-diff-${d.reviewId}-label`}
                     className='flex items-start gap-2 rounded-md border bg-card p-2'
                   >
                     <input
+                      id={`${uid}-review-diff-${d.reviewId}`}
                       type='checkbox'
+                      aria-labelledby={`${uid}-review-diff-${d.reviewId}-label`}
                       checked={Boolean(selectedDiffIds[d.reviewId])}
                       onChange={(e) =>
                         setSelectedDiffIds((prev) => ({ ...prev, [d.reviewId]: e.target.checked }))
                       }
                     />
                     <div className='min-w-0 flex-1 space-y-1'>
-                      <div className='font-medium'>
+                      <div id={`${uid}-review-diff-${d.reviewId}-label`} className='font-medium'>
                         评论 #{d.reviewId}
                         {d.externalReviewId ? ` (${d.externalReviewId})` : ''}
                       </div>
