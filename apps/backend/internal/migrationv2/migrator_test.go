@@ -308,6 +308,49 @@ func TestValidateFrozenOffsetsRejectsZeroAndOverlap(t *testing.T) {
 	if err := ValidateFrozenOffsets(overlap, fp); err == nil {
 		t.Fatalf("expected overlapping placeholder offset to be rejected")
 	}
+	// 伪造/篡改偏移量（即使非零且不重叠，只要与确定性重算结果不一致必须拒绝）
+	forged := valid
+	forged.ResearchLogOffset += 1_000_000
+	if err := ValidateFrozenOffsets(forged, fp); err == nil {
+		t.Fatalf("expected forged offset to be rejected")
+	}
+
+	// 旧 R3 JSON 状态文件（version="2.2-r3" 且缺少 research_only_placeholder_product_offset）必须被拒绝
+	srcID := DBIdentity{ServerUUID: "u-1", Schema: "src_db", MySQLVersion: "8.4.13"}
+	dstID := DBIdentity{ServerUUID: "u-1", Schema: "dst_db", MySQLVersion: "8.4.13"}
+	legacyR3 := &CheckpointState{
+		Version:           "2.2-r3",
+		SourceIdentity:    srcID,
+		TargetIdentity:    dstID,
+		SourceFingerprint: fp,
+		Offsets: FrozenOffsets{
+			ResearchImportBatchOffset: valid.ResearchImportBatchOffset,
+			ResearchImportRowOffset:   valid.ResearchImportRowOffset,
+			ResearchLogOffset:         valid.ResearchLogOffset,
+			ResearchCostPlanOffset:    valid.ResearchCostPlanOffset,
+			ResearchOnlyProductOffset: valid.ResearchOnlyProductOffset,
+			ResearchOnlyEvalOffset:    valid.ResearchOnlyEvalOffset,
+			// ResearchOnlyPlaceholderProductOffset 缺失（解码为 0）
+		},
+	}
+	if err := ValidateCheckpointState(legacyR3, srcID, dstID, nil); err == nil {
+		t.Fatalf("expected legacy R3 checkpoint to be rejected")
+	}
+	// 即使把版本改成 2.2-r4 但仍缺少 placeholder offset 或伪造偏移也必须拒绝
+	legacyR3.Version = CurrentCheckpointVersion
+	if err := ValidateCheckpointState(legacyR3, srcID, dstID, nil); err == nil {
+		t.Fatalf("expected missing placeholder offset checkpoint to be rejected")
+	}
+	validSt := &CheckpointState{
+		Version:           CurrentCheckpointVersion,
+		SourceIdentity:    srcID,
+		TargetIdentity:    dstID,
+		SourceFingerprint: fp,
+		Offsets:           valid,
+	}
+	if err := ValidateCheckpointState(validSt, srcID, dstID, nil); err != nil {
+		t.Fatalf("expected valid 2.2-r4 checkpoint to pass: %v", err)
+	}
 }
 
 // TestRuntimeAndMigrationV2SchemaParity 逐表、逐列、逐索引比对 runtime model.AllModels() 与 migrationv2.AllTargetModels() 的 GORM MySQL DDL，

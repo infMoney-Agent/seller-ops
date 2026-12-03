@@ -64,21 +64,12 @@ func ReconcileAll(ctx context.Context, srcDB, dstDB *gorm.DB, st *CheckpointStat
 	if st == nil {
 		return nil, fmt.Errorf("checkpoint state is required for reconciliation")
 	}
-	if st.Version != CurrentCheckpointVersion {
-		return nil, fmt.Errorf("unsupported checkpoint version %q for reconciliation (expected %q)", st.Version, CurrentCheckpointVersion)
-	}
 	srcID, dstID, err := ValidateSourceTargetGuard(ctx, srcDB, dstDB)
 	if err != nil {
 		return nil, err
 	}
-	if st.SourceIdentity != srcID {
-		return nil, fmt.Errorf("reconcile source identity mismatch: checkpoint=%+v actual=%+v", st.SourceIdentity, srcID)
-	}
-	if st.TargetIdentity != dstID {
-		return nil, fmt.Errorf("reconcile target identity mismatch: checkpoint=%+v actual=%+v", st.TargetIdentity, dstID)
-	}
-	if err := ValidateFrozenOffsets(st.Offsets, st.SourceFingerprint); err != nil {
-		return nil, fmt.Errorf("reconcile checkpoint offset validation: %w", err)
+	if err := ValidateCheckpointState(st, srcID, dstID, nil); err != nil {
+		return nil, fmt.Errorf("reconcile checkpoint validation: %w", err)
 	}
 	rep := &ReconcileReport{}
 

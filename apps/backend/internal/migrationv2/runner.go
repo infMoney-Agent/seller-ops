@@ -263,36 +263,46 @@ func verifyFingerprintMatch(frozen, current map[string]TableFingerprint) error {
 // CurrentCheckpointVersion 为当前迁移断点协议版本，恢复与对账均严格校验。
 const CurrentCheckpointVersion = "2.2-r4"
 
-// ValidateFrozenOffsets 校验检查点中冻结的偏移量非零、无交叉重叠且与源库最大 ID 相加不溢出 uint64。
+// ValidateFrozenOffsets 校验检查点中冻结的偏移量非零、无交叉重叠、不溢出 uint64，且与当前冻结指纹重算结果完全一致（拒绝缺字段与伪造/篡改偏移）。
 func ValidateFrozenOffsets(off FrozenOffsets, fp map[string]TableFingerprint) error {
 	if off.ResearchOnlyProductOffset == 0 || off.ResearchOnlyPlaceholderProductOffset == 0 ||
 		off.ResearchImportBatchOffset == 0 || off.ResearchImportRowOffset == 0 ||
 		off.ResearchLogOffset == 0 || off.ResearchCostPlanOffset == 0 || off.ResearchOnlyEvalOffset == 0 {
 		return fmt.Errorf("invalid checkpoint offsets: zero offset detected (%+v)", off)
 	}
-	rpMaxAllocated, err := SafeOffsetAdd(off.ResearchOnlyProductOffset, fp["research_products"].MaxID, fp["screening_items"].MaxID)
+	expected, err := computeFrozenOffsets(fp)
 	if err != nil {
-		return fmt.Errorf("checkpoint offset check research_products: %w", err)
+		return fmt.Errorf("recompute expected offsets: %w", err)
 	}
-	if _, err := SafeOffsetAdd(off.ResearchOnlyPlaceholderProductOffset, fp["research_records"].MaxID, rpMaxAllocated); err != nil {
-		return fmt.Errorf("checkpoint offset check research_placeholder_products: %w", err)
+	if off != expected {
+		return fmt.Errorf("checkpoint offsets mismatch expected deterministic offsets: frozen=%+v expected=%+v", off, expected)
 	}
-	checks := []struct {
-		name string
-		off  uint64
-		sec  uint64
-		pri  uint64
-	}{
-		{"research_import_batches", off.ResearchImportBatchOffset, fp["research_import_batches"].MaxID, fp["import_tasks"].MaxID},
-		{"research_import_rows", off.ResearchImportRowOffset, fp["research_import_rows"].MaxID, fp["import_records"].MaxID},
-		{"research_logs", off.ResearchLogOffset, fp["research_logs"].MaxID, fp["screening_review_logs"].MaxID},
-		{"research_cost_plans", off.ResearchCostPlanOffset, fp["research_cost_plans"].MaxID, fp["profit_calculations"].MaxID},
-		{"research_records", off.ResearchOnlyEvalOffset, fp["research_records"].MaxID, fp["screening_items"].MaxID},
+	return nil
+}
+
+// ValidateCheckpointState 在任何 AutoMigrate、续跑写入或对账前统一校验检查点版本、源/目标身份、源指纹（可选）与完整偏移量。
+func ValidateCheckpointState(st *CheckpointState, srcID, dstID DBIdentity, currentFP map[string]TableFingerprint) error {
+	if st == nil {
+		return fmt.Errorf("checkpoint state is nil")
 	}
-	for _, c := range checks {
-		if _, err := SafeOffsetAdd(c.off, c.sec, c.pri); err != nil {
-			return fmt.Errorf("checkpoint offset check %s: %w", c.name, err)
+	if st.Version != CurrentCheckpointVersion {
+		return fmt.Errorf("checkpoint version mismatch: frozen=%q expected=%q", st.Version, CurrentCheckpointVersion)
+	}
+	if st.SourceIdentity != srcID {
+		return fmt.Errorf("checkpoint source mismatch: frozen=%+v current=%+v", st.SourceIdentity, srcID)
+	}
+	if st.TargetIdentity != dstID {
+		return fmt.Errorf("checkpoint target mismatch: frozen=%+v current=%+v", st.TargetIdentity, dstID)
+	}
+	fpForOffsets := st.SourceFingerprint
+	if currentFP != nil {
+		if err := verifyFingerprintMatch(st.SourceFingerprint, currentFP); err != nil {
+			return err
 		}
+		fpForOffsets = currentFP
+	}
+	if err := ValidateFrozenOffsets(st.Offsets, fpForOffsets); err != nil {
+		return err
 	}
 	return nil
 }
@@ -386,20 +396,8 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 			return nil, err
 		}
 	} else {
-		// 严禁跨版本、跨源库或跨目标库/实例复用检查点，且校验冻结偏移量无冲突无溢出
-		if st.Version != CurrentCheckpointVersion {
-			return nil, fmt.Errorf("checkpoint version mismatch: frozen=%q expected=%q", st.Version, CurrentCheckpointVersion)
-		}
-		if st.SourceIdentity != srcID {
-			return nil, fmt.Errorf("checkpoint source mismatch: frozen=%+v current=%+v", st.SourceIdentity, srcID)
-		}
-		if st.TargetIdentity != dstID {
-			return nil, fmt.Errorf("checkpoint target mismatch: frozen=%+v current=%+v", st.TargetIdentity, dstID)
-		}
-		if err := verifyFingerprintMatch(st.SourceFingerprint, currentFP); err != nil {
-			return nil, err
-		}
-		if err := ValidateFrozenOffsets(st.Offsets, currentFP); err != nil {
+		// 严禁跨版本、跨源库、跨目标库或伪造/缺失偏移量复用检查点（任何 AutoMigrate 或写入前拦截）
+		if err := ValidateCheckpointState(st, srcID, dstID, currentFP); err != nil {
 			return nil, err
 		}
 	}
