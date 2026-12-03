@@ -140,6 +140,17 @@ func TestMySQLFullMigrationReconcileIdempotencyFaultResumeAndTamperDetection(t *
 
 	stateFile := filepath.Join(t.TempDir(), "checkpoint.json")
 
+	// Phase A0: 同库迁移与受保护目标库必须在任何 AutoMigrate 前被拒绝
+	if _, err := RunMigration(ctx, srcDB, srcDB, RunOptions{StateFile: filepath.Join(t.TempDir(), "same.json")}); err == nil || !strings.Contains(err.Error(), "same database") {
+		t.Fatalf("expected same-database refusal, got err=%v", err)
+	}
+	if protDSN := os.Getenv("MIGRATION_V2_PROTECTED_DST_DSN"); protDSN != "" {
+		protDB := openTestMySQL(t, protDSN)
+		if _, err := RunMigration(ctx, srcDB, protDB, RunOptions{StateFile: filepath.Join(t.TempDir(), "prot.json")}); err == nil || !strings.Contains(err.Error(), "protected live/system database") {
+			t.Fatalf("expected protected-target refusal, got err=%v", err)
+		}
+	}
+
 	// Phase A: 故障注入 + 断点续跑
 	faultRep, err := RunMigration(ctx, srcDB, dstDB, RunOptions{
 		StateFile:     stateFile,
@@ -151,6 +162,45 @@ func TestMySQLFullMigrationReconcileIdempotencyFaultResumeAndTamperDetection(t *
 	}
 	if len(faultRep.StepsExecuted) == 0 {
 		t.Fatalf("expected steps executed before fault")
+	}
+
+	// Phase A1: 负向测试 — 同检查点换目标库必须被拒绝（且不得在备用目标库建表）
+	crossTargetRefused := false
+	if altDSN := os.Getenv("MIGRATION_V2_ALT_DST_DSN"); altDSN != "" {
+		altDB := openTestMySQL(t, altDSN)
+		if _, err := RunMigration(ctx, srcDB, altDB, RunOptions{StateFile: stateFile, BatchSize: 500}); err == nil || !strings.Contains(err.Error(), "checkpoint target mismatch") {
+			t.Fatalf("expected checkpoint target mismatch refusal, got err=%v", err)
+		}
+		var altTableCnt int64
+		if err := altDB.Raw("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()").Scan(&altTableCnt).Error; err != nil {
+			t.Fatalf("check alt target tables: %v", err)
+		}
+		if altTableCnt != 0 {
+			t.Fatalf("expected 0 tables in alt target after refusal, got %d", altTableCnt)
+		}
+		crossTargetRefused = true
+	}
+
+	// Phase A2: 负向测试 — 同 COUNT/MAX 修改源表某行值后恢复检查点必须检出内容漂移并拒绝
+	sameCountMaxDriftRefused := false
+	{
+		var origTitle string
+		var sampleID uint64
+		if err := srcDB.Raw("SELECT id, title_zh FROM screening_items ORDER BY id ASC LIMIT 1").Row().Scan(&sampleID, &origTitle); err != nil {
+			t.Fatalf("read sample src row: %v", err)
+		}
+		if err := srcDB.Exec("UPDATE screening_items SET title_zh = CONCAT(title_zh, '_DRIFT') WHERE id = ?", sampleID).Error; err != nil {
+			t.Fatalf("inject src drift: %v", err)
+		}
+		_, driftErr := RunMigration(ctx, srcDB, dstDB, RunOptions{StateFile: stateFile, BatchSize: 500})
+		// 无论测试结果立即还原源表
+		if revertErr := srcDB.Exec("UPDATE screening_items SET title_zh = ? WHERE id = ?", origTitle, sampleID).Error; revertErr != nil {
+			t.Fatalf("revert src drift: %v", revertErr)
+		}
+		if driftErr == nil || !strings.Contains(driftErr.Error(), "source fingerprint drifted") {
+			t.Fatalf("expected source content drift refusal with same count/max, got err=%v", driftErr)
+		}
+		sameCountMaxDriftRefused = true
 	}
 
 	resumeRep, err := RunMigration(ctx, srcDB, dstDB, RunOptions{
@@ -288,16 +338,21 @@ func TestMySQLFullMigrationReconcileIdempotencyFaultResumeAndTamperDetection(t *
 
 	if reportPath := os.Getenv("MIGRATION_V2_REPORT_PATH"); reportPath != "" {
 		payload := map[string]any{
-			"generated_at":         time.Now().UTC().Format(time.RFC3339),
-			"fault_resume_ok":      true,
-			"fault_steps_executed": faultRep.StepsExecuted,
-			"resume_steps_skipped": resumeRep.StepsSkipped,
-			"resume_steps_done":    resumeRep.StepsExecuted,
-			"idempotent_rerun_ok":  true,
-			"rerun_duration_ms":    rerunRep.DurationMillis,
-			"reconcile_final":      recFinal,
-			"tamper_detection":     tamperResults,
-			"frozen_offsets":       rerunRep.State.Offsets,
+			"generated_at":                 time.Now().UTC().Format(time.RFC3339),
+			"same_db_refused":              true,
+			"cross_target_refused":         crossTargetRefused,
+			"same_count_max_drift_refused": sameCountMaxDriftRefused,
+			"fault_resume_ok":              true,
+			"fault_steps_executed":         faultRep.StepsExecuted,
+			"resume_steps_skipped":         resumeRep.StepsSkipped,
+			"resume_steps_done":            resumeRep.StepsExecuted,
+			"idempotent_rerun_ok":          true,
+			"rerun_duration_ms":            rerunRep.DurationMillis,
+			"source_identity":              rerunRep.State.SourceIdentity,
+			"target_identity":              rerunRep.State.TargetIdentity,
+			"reconcile_final":              recFinal,
+			"tamper_detection":             tamperResults,
+			"frozen_offsets":               rerunRep.State.Offsets,
 		}
 		b, _ := json.MarshalIndent(payload, "", "  ")
 		if err := os.WriteFile(reportPath, b, 0o600); err != nil {

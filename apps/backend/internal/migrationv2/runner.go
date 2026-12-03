@@ -2,11 +2,14 @@ package migrationv2
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -41,10 +44,30 @@ var LegacyTableNames = []string{
 	"research_product_monthly_metrics",
 }
 
-// TableFingerprint 记录单张旧表的冻结行数与最大主键。
+// ProtectedTargetSchemas 列出禁止作为迁移写入目标的现存受保护库与系统库。
+var ProtectedTargetSchemas = map[string]bool{
+	"seller_ops_gorm_dev":  true,
+	"seller_ops_gorm_test": true,
+	"seller_ops":           true,
+	"mysql":                true,
+	"sys":                  true,
+	"information_schema":   true,
+	"performance_schema":   true,
+}
+
+// DBIdentity 记录数据库实例 UUID、库名与 MySQL 版本，防止检查点跨实例/跨目标库复用或源目标同库误写。
+type DBIdentity struct {
+	ServerUUID   string `json:"server_uuid"`
+	Schema       string `json:"schema"`
+	MySQLVersion string `json:"mysql_version"`
+}
+
+// TableFingerprint 记录单张旧表的冻结行数、最大主键、表结构摘要与行内容校验和（同 count/max 改值必检出）。
 type TableFingerprint struct {
-	RowCount int64  `json:"row_count"`
-	MaxID    uint64 `json:"max_id"`
+	RowCount        int64  `json:"row_count"`
+	MaxID           uint64 `json:"max_id"`
+	SchemaHash      string `json:"schema_hash"`
+	ContentChecksum uint64 `json:"content_checksum"`
 }
 
 // FrozenOffsets 持久化保存全部合并表的确定性 ID 偏移，确保重复迁移与断点续跑 ID 100% 不变。
@@ -57,11 +80,13 @@ type FrozenOffsets struct {
 	ResearchOnlyEvalOffset    uint64 `json:"research_only_eval_offset"`
 }
 
-// CheckpointState 保存迁移断点、源库冻结指纹与确定性 ID 偏移。
+// CheckpointState 保存迁移断点、源/目标实例与库绑定、源库冻结内容/结构指纹与确定性 ID 偏移。
 type CheckpointState struct {
 	Version           string                      `json:"version"`
 	CreatedAt         time.Time                   `json:"created_at"`
 	UpdatedAt         time.Time                   `json:"updated_at"`
+	SourceIdentity    DBIdentity                  `json:"source_identity"`
+	TargetIdentity    DBIdentity                  `json:"target_identity"`
 	SourceFingerprint map[string]TableFingerprint `json:"source_fingerprint"`
 	Offsets           FrozenOffsets               `json:"offsets"`
 	CompletedSteps    map[string]time.Time        `json:"completed_steps"`
@@ -129,7 +154,46 @@ func SaveCheckpointState(path string, st *CheckpointState) error {
 	return nil
 }
 
-// CaptureSourceFingerprint 只读采集源库全部 23 张旧表的精确行数与最大主键，并验证旧月度表为 0 行。
+// InspectDBIdentity 只读采集数据库连接对应的实例 UUID、当前库名与 MySQL 版本。
+func InspectDBIdentity(ctx context.Context, db *gorm.DB) (DBIdentity, error) {
+	var row struct {
+		UUID    string `gorm:"column:server_uuid"`
+		Schema  string `gorm:"column:db_name"`
+		Version string `gorm:"column:mysql_version"`
+	}
+	if err := db.WithContext(ctx).Raw("SELECT @@server_uuid AS server_uuid, DATABASE() AS db_name, VERSION() AS mysql_version").Scan(&row).Error; err != nil {
+		return DBIdentity{}, fmt.Errorf("inspect db identity: %w", err)
+	}
+	if strings.TrimSpace(row.Schema) == "" {
+		return DBIdentity{}, fmt.Errorf("database connection has no selected schema")
+	}
+	return DBIdentity{
+		ServerUUID:   row.UUID,
+		Schema:       row.Schema,
+		MySQLVersion: row.Version,
+	}, nil
+}
+
+// ValidateSourceTargetGuard 在任何 AutoMigrate 或写入前校验源目标非同库且目标非受保护库。
+func ValidateSourceTargetGuard(ctx context.Context, srcDB, dstDB *gorm.DB) (DBIdentity, DBIdentity, error) {
+	srcID, err := InspectDBIdentity(ctx, srcDB)
+	if err != nil {
+		return DBIdentity{}, DBIdentity{}, fmt.Errorf("source identity: %w", err)
+	}
+	dstID, err := InspectDBIdentity(ctx, dstDB)
+	if err != nil {
+		return DBIdentity{}, DBIdentity{}, fmt.Errorf("target identity: %w", err)
+	}
+	if ProtectedTargetSchemas[strings.ToLower(dstID.Schema)] {
+		return srcID, dstID, fmt.Errorf("refused: target schema %q is a protected live/system database", dstID.Schema)
+	}
+	if srcID.ServerUUID == dstID.ServerUUID && strings.EqualFold(srcID.Schema, dstID.Schema) {
+		return srcID, dstID, fmt.Errorf("refused: source and target point to the same database (%s/%s)", srcID.ServerUUID, srcID.Schema)
+	}
+	return srcID, dstID, nil
+}
+
+// CaptureSourceFingerprint 只读采集源库全部 23 张旧表的精确行数、最大主键、列结构哈希与行内容校验和，并验证旧月度表为 0 行。
 func CaptureSourceFingerprint(ctx context.Context, srcDB *gorm.DB) (map[string]TableFingerprint, error) {
 	fp := make(map[string]TableFingerprint, len(LegacyTableNames))
 	for _, tbl := range LegacyTableNames {
@@ -141,7 +205,43 @@ func CaptureSourceFingerprint(ctx context.Context, srcDB *gorm.DB) (map[string]T
 		if err := srcDB.WithContext(ctx).Raw(q).Scan(&row).Error; err != nil {
 			return nil, fmt.Errorf("fingerprint table %s: %w", tbl, err)
 		}
-		fp[tbl] = TableFingerprint{RowCount: row.Cnt, MaxID: row.MaxID}
+
+		// 计算表结构哈希（覆盖列名、类型、可空性、默认值与排序规则）
+		var cols []struct {
+			Name      string  `gorm:"column:column_name"`
+			ColType   string  `gorm:"column:column_type"`
+			Nullable  string  `gorm:"column:is_nullable"`
+			DefVal    *string `gorm:"column:column_default"`
+			Collation *string `gorm:"column:collation_name"`
+		}
+		if err := srcDB.WithContext(ctx).Raw(
+			"SELECT column_name, column_type, is_nullable, column_default, collation_name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? ORDER BY ordinal_position",
+			tbl,
+		).Scan(&cols).Error; err != nil {
+			return nil, fmt.Errorf("schema fingerprint table %s: %w", tbl, err)
+		}
+		schemaBytes, _ := json.Marshal(cols)
+		schemaSum := sha256.Sum256(schemaBytes)
+
+		// 计算行内容校验和（MySQL CHECKSUM TABLE 覆盖全行全列，同 count/max 改值必变）
+		var csumRow struct {
+			Table    string  `gorm:"column:Table"`
+			Checksum *uint64 `gorm:"column:Checksum"`
+		}
+		if err := srcDB.WithContext(ctx).Raw(fmt.Sprintf("CHECKSUM TABLE `%s`", tbl)).Scan(&csumRow).Error; err != nil {
+			return nil, fmt.Errorf("checksum table %s: %w", tbl, err)
+		}
+		var csum uint64
+		if csumRow.Checksum != nil {
+			csum = *csumRow.Checksum
+		}
+
+		fp[tbl] = TableFingerprint{
+			RowCount:        row.Cnt,
+			MaxID:           row.MaxID,
+			SchemaHash:      hex.EncodeToString(schemaSum[:]),
+			ContentChecksum: csum,
+		}
 	}
 	if fp["research_product_monthly_metrics"].RowCount != 0 {
 		return nil, fmt.Errorf("refusing to retire non-empty research_product_monthly_metrics (%d rows)", fp["research_product_monthly_metrics"].RowCount)
@@ -190,12 +290,18 @@ func computeFrozenOffsets(fp map[string]TableFingerprint) (FrozenOffsets, error)
 	return off, nil
 }
 
-// RunMigration 执行只读源库 → 新隔离目标库的完整 23→17 表迁移，支持冻结指纹、持久化断点续跑与幂等重跑。
+// RunMigration 执行只读源库 → 新隔离目标库的完整 23→17 表迁移，支持源/目标安全拦截、冻结指纹、持久化断点续跑与幂等重跑。
 func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (*MigrationReport, error) {
 	start := time.Now()
 	batchSize := opts.BatchSize
 	if batchSize <= 0 {
 		batchSize = 500
+	}
+
+	// 1. 任何 AutoMigrate 或写操作前强制校验：拒绝源目标同库及受保护目标库
+	srcID, dstID, err := ValidateSourceTargetGuard(ctx, srcDB, dstDB)
+	if err != nil {
+		return nil, err
 	}
 
 	currentFP, err := CaptureSourceFingerprint(ctx, srcDB)
@@ -215,6 +321,8 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 		st = &CheckpointState{
 			Version:           "2.2-r3",
 			CreatedAt:         time.Now().UTC(),
+			SourceIdentity:    srcID,
+			TargetIdentity:    dstID,
 			SourceFingerprint: currentFP,
 			Offsets:           offsets,
 			CompletedSteps:    map[string]time.Time{},
@@ -223,6 +331,13 @@ func RunMigration(ctx context.Context, srcDB, dstDB *gorm.DB, opts RunOptions) (
 			return nil, err
 		}
 	} else {
+		// 严禁跨源库或跨目标库/实例复用检查点
+		if st.SourceIdentity != srcID {
+			return nil, fmt.Errorf("checkpoint source mismatch: frozen=%+v current=%+v", st.SourceIdentity, srcID)
+		}
+		if st.TargetIdentity != dstID {
+			return nil, fmt.Errorf("checkpoint target mismatch: frozen=%+v current=%+v", st.TargetIdentity, dstID)
+		}
 		if err := verifyFingerprintMatch(st.SourceFingerprint, currentFP); err != nil {
 			return nil, err
 		}

@@ -41,6 +41,10 @@ func main() {
 	}
 
 	ctx := context.Background()
+	if _, _, err := migrationv2.ValidateSourceTargetGuard(ctx, srcDB, dstDB); err != nil {
+		fmt.Fprintf(os.Stderr, "GUARD_REFUSED: %v\n", err)
+		os.Exit(3)
+	}
 	out := map[string]any{"mode": *mode}
 
 	var st *migrationv2.CheckpointState
