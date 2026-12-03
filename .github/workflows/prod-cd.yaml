@@ -2,8 +2,6 @@ name: prod-cd
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - ".github/**"
   workflow_dispatch:
     inputs:
       benchmark_only:
@@ -17,11 +15,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: ${{ !inputs.benchmark_only }}
+    if: ${{ !inputs.benchmark_only && github.ref == 'refs/heads/main' }}
     uses: ./.github/workflows/dev-ci.yaml
   benchmark:
     name: Measure Runner to registry throughput
-    if: ${{ inputs.benchmark_only }}
+    if: ${{ inputs.benchmark_only && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     environment: prod-server
@@ -248,5 +246,12 @@ jobs:
           printf '%s\n' "$DEPLOY_HOST_KEY" > "$ssh_dir/known_hosts"
           printf '%s\n%s\n%s\n%s\n' "$registry" "$prefix" "$reg_user" "$reg_pass" |
             ssh -T -p "$ssh_port" -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes \
+              -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
               -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$ssh_dir/known_hosts" \
               -i "$ssh_dir/key" "$DEPLOY_USER@$DEPLOY_HOST" "deploy $GITHUB_SHA"
+      - name: Record production release
+        env:
+          REVISION: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          printf '### Production release\n\nVerified frontend, authentication and backend revision: `%s`\n\n[Deployment run](%s)\n' "$REVISION" "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"

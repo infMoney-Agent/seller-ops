@@ -118,6 +118,8 @@ if [[ ! $latest_revision =~ ^[a-f0-9]{40}$ ]]; then
 fi
 if [[ $latest_revision != "$revision" ]]; then
   echo "Skipping superseded main revision $revision"
+  # Do not report a successful production deployment for an obsolete revision.
+  [[ $action != deploy ]] || exit 1
   # Drain a superseded upload so the sender does not fail with a broken pipe.
   [[ $action != upload ]] || cat >/dev/null
   exit 0
@@ -222,6 +224,16 @@ rm -rf -- "$release"
 mkdir -p "$release"
 git -C "$REPO_DIR" archive "$revision" | tar --no-same-owner --same-permissions -xf - -C "$release"
 
+# A rollback must use the environment and volume mapping from that release.
+install -m 600 "$COMPOSE_ENV" "$release/runtime.env"
+if [[ -n ${SERVER_OVERRIDE:-} && -f "$SERVER_OVERRIDE" ]]; then
+  install -m 600 "$SERVER_OVERRIDE" "$release/server-override.yaml"
+fi
+if [[ -f "$config_dir/casdoor-policy.yaml" ]]; then
+  install -m 600 "$config_dir/casdoor-policy.yaml" "$release/casdoor-policy.yaml"
+fi
+touch "$release/.runtime-snapshot"
+
 cat >"$release/images.yaml" <<YAML
 services:
   web:
@@ -237,19 +249,35 @@ YAML
 compose() {
   local directory=$1
   shift
+  local env_file="$COMPOSE_ENV"
+  [[ ! -f "$directory/runtime.env" ]] || env_file="$directory/runtime.env"
   local args=(
     --project-directory "$directory"
     --project-name "$COMPOSE_PROJECT"
-    --env-file "$COMPOSE_ENV"
+    --env-file "$env_file"
     --profile app
     -f "$directory/compose.yaml"
     -f "$directory/apps/auth/casdoor/compose.prod-http.yaml"
   )
-  if [[ -n ${SERVER_OVERRIDE:-} && -f "$SERVER_OVERRIDE" ]]; then
+  if [[ -f "$directory/.runtime-snapshot" ]]; then
+    [[ ! -f "$directory/server-override.yaml" ]] || args+=(-f "$directory/server-override.yaml")
+    [[ ! -f "$directory/casdoor-policy.yaml" ]] || args+=(-f "$directory/casdoor-policy.yaml")
+  elif [[ -n ${SERVER_OVERRIDE:-} && -f "$SERVER_OVERRIDE" ]]; then
     args+=(-f "$SERVER_OVERRIDE")
   fi
   args+=(-f "$directory/images.yaml")
   docker compose "${args[@]}" "$@"
+}
+
+verify_image_versions() {
+  local directory=$1 expected=${1##*/} service container image actual
+  for service in web api backend; do
+    container=$(compose "$directory" ps -q "$service") || return 1
+    [[ -n "$container" ]] || return 1
+    image=$(docker inspect --format '{{.Image}}' "$container") || return 1
+    actual=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image") || return 1
+    [[ "$actual" == "$expected" ]] || { echo "Version mismatch: $service" >&2; return 1; }
+  done
 }
 
 healthy() {
@@ -264,7 +292,8 @@ healthy() {
   [[ $(curl -sS --max-time 4 -o /dev/null -w '%{http_code}' "http://$HEALTH_HOST/login") =~ ^(200|302)$ ]] &&
   [[ $(curl -sS --max-time 4 -o /dev/null -w '%{http_code}' "http://$HEALTH_HOST/sellerops.auth.v1.AuthService/GetSession") == 404 ]] &&
   curl -fsS --max-time 4 "http://$CASDOOR_ADMIN_ADDR/.well-known/openid-configuration" -o /dev/null &&
-  compose "$directory" exec -T backend seller-backend health
+  compose "$directory" exec -T backend seller-backend health &&
+  verify_image_versions "$directory"
 }
 
 wait_healthy() {
@@ -295,8 +324,16 @@ prune_old_releases() {
 }
 
 compose "$release" config --quiet
+compose "$release" config --format json |
+  python3 "$release/.github/scripts/verify-prod-config.py" "$revision" "${PROD_BUSINESS_DATABASE:-seller_screening_prod}"
 compose "$release" pull web api backend backend-migrate
 compose "$release" pull --policy missing proxy casdoor db ecom-redis screening-storage-init
+
+# Optional, operator-managed one-time data cutover; ordinary releases need no hook.
+if [[ -n ${PRE_DEPLOY_SCRIPT:-} ]]; then
+  test -f "$PRE_DEPLOY_SCRIPT"
+  bash "$PRE_DEPLOY_SCRIPT"
+fi
 
 if compose "$release" up -d --no-build --pull never --remove-orphans && wait_healthy "$release"; then
   rm -f "$STATE_DIR/current.next"
