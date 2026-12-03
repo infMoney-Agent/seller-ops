@@ -34,6 +34,8 @@ export interface ResearchProduct {
   asin: string;
   parentAsin?: string;
   title?: string;
+  titleZh?: string;
+  titleEn?: string;
   currency: string;
   priceMinor?: string;
   priceAsOf?: string;

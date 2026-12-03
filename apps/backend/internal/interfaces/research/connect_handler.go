@@ -207,6 +207,8 @@ func toProtoProduct(p application.ProductFact) *researchv1.Product {
 		Asin:             p.ASIN,
 		ParentAsin:       p.ParentASIN,
 		Title:            p.Title,
+		TitleZh:          p.TitleZh,
+		TitleEn:          p.TitleEn,
 		Currency:         p.Currency,
 		PriceMinor:       p.PriceMinor,
 		PriceAsOf:        optTimestamp(p.PriceAsOf),

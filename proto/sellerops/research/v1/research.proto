@@ -113,6 +113,8 @@ message Product {
   optional string launch_date = 8;
   optional int32 rating_hundredths = 9;
   optional int64 review_count = 10;
+  optional string title_zh = 11;
+  optional string title_en = 12;
 }
 
 message MonthlyPoint {

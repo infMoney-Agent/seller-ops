@@ -105,6 +105,13 @@ func toProductFact(m model.Product) application.ProductFact {
 	if rev == 0 {
 		rev = 1
 	}
+	var titleZhPtr, titleEnPtr *string
+	if tz := strings.TrimSpace(m.TitleZh); tz != "" {
+		titleZhPtr = &tz
+	}
+	if te := strings.TrimSpace(m.TitleEn); te != "" {
+		titleEnPtr = &te
+	}
 	return application.ProductFact{
 		ID:               m.ID,
 		WorkspaceID:      m.WorkspaceID,
@@ -112,6 +119,8 @@ func toProductFact(m model.Product) application.ProductFact {
 		ASIN:             m.ASIN,
 		ParentASIN:       m.ResearchParentASIN,
 		Title:            m.ResearchTitle,
+		TitleZh:          titleZhPtr,
+		TitleEn:          titleEnPtr,
 		Currency:         currency,
 		PriceMinor:       m.PriceMinor,
 		PriceAsOf:        m.PriceAsOf,
@@ -158,6 +167,16 @@ func (r *gormFactRepo) GetProductsByASINs(ctx context.Context, wsID uint64, mark
 			}
 			// 只读复用 US 初筛基础信息（仅补齐调研事实中未填写的字段，绝不覆盖已导入的调研数据）
 			if hasScreeningFallback {
+				if pf.TitleZh == nil || strings.TrimSpace(*pf.TitleZh) == "" {
+					if tz := strings.TrimSpace(m.TitleZh); tz != "" {
+						pf.TitleZh = &tz
+					}
+				}
+				if pf.TitleEn == nil || strings.TrimSpace(*pf.TitleEn) == "" {
+					if te := strings.TrimSpace(m.TitleEn); te != "" {
+						pf.TitleEn = &te
+					}
+				}
 				if pf.Title == nil || strings.TrimSpace(*pf.Title) == "" {
 					title := strings.TrimSpace(m.TitleZh)
 					if title == "" {
@@ -304,12 +323,22 @@ func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketp
 			Where("workspace_id = ? AND marketplace = ? AND asin = ?", wsID, marketplace, fact.ASIN).
 			First(&existing).Error
 		if errors.Is(findErr, gorm.ErrRecordNotFound) {
+			titleZh := ""
+			if fact.TitleZh != nil {
+				titleZh = strings.TrimSpace(*fact.TitleZh)
+			}
+			titleEn := ""
+			if fact.TitleEn != nil {
+				titleEn = strings.TrimSpace(*fact.TitleEn)
+			}
 			row := model.Product{
 				WorkspaceID:         wsID,
 				Marketplace:         marketplace,
 				ASIN:                fact.ASIN,
 				InScreening:         false,
 				HasResearchFact:     true,
+				TitleZh:             titleZh,
+				TitleEn:             titleEn,
 				Currency:            fact.Currency,
 				ResearchParentASIN:  fact.ParentASIN,
 				ResearchTitle:       fact.Title,
@@ -338,36 +367,10 @@ func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketp
 		if existing.HasResearchFact && !existing.DeletedAt.Valid {
 			return domain.Aborted(domain.ReasonPreviewStale, "商品资料已被并发修改，请重新预览", nil)
 		}
-		// 复用已有初筛行或软删行：仅通过 UpdateColumns 写入调研事实列，不触碰初筛列与 products.updated_at
-		return translateErr(r.db.WithContext(ctx).Unscoped().
-			Model(&model.Product{}).
-			Where("id = ?", existing.ID).
-			UpdateColumns(map[string]any{
-				"deleted_at":            nil,
-				"has_research_fact":     true,
-				"research_parent_asin":  fact.ParentASIN,
-				"research_title":        fact.Title,
-				"research_currency":     curr,
-				"price_minor":           fact.PriceMinor,
-				"price_as_of":           fact.PriceAsOf,
-				"fulfillment":           fact.Fulfillment,
-				"launch_date":           fact.LaunchDate,
-				"rating_hundredths":     fact.RatingHundredths,
-				"research_review_count": fact.ReviewCount,
-				"fact_source":           src,
-				"fact_source_as_of":     fact.SourceAsOf,
-				"fact_import_batch_id":  fact.ImportBatchID,
-				"fact_revision":         uint64(1),
-				"field_provenance":      encodeProvenance(fact.FieldProvenance),
-				"research_created_at":   ts,
-				"research_updated_at":   ts,
-			}).Error)
-	}
-
-	res := r.db.WithContext(ctx).
-		Model(&model.Product{}).
-		Where("workspace_id = ? AND marketplace = ? AND asin = ? AND has_research_fact = ? AND fact_revision = ?", wsID, marketplace, fact.ASIN, true, fact.Revision-1).
-		UpdateColumns(map[string]any{
+		// 复用已有初筛行或软删行：仅通过 UpdateColumns 写入调研事实列，不触碰初筛中文标题与 products.updated_at
+		cols := map[string]any{
+			"deleted_at":            nil,
+			"has_research_fact":     true,
 			"research_parent_asin":  fact.ParentASIN,
 			"research_title":        fact.Title,
 			"research_currency":     curr,
@@ -380,10 +383,44 @@ func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketp
 			"fact_source":           src,
 			"fact_source_as_of":     fact.SourceAsOf,
 			"fact_import_batch_id":  fact.ImportBatchID,
-			"fact_revision":         fact.Revision,
+			"fact_revision":         uint64(1),
 			"field_provenance":      encodeProvenance(fact.FieldProvenance),
+			"research_created_at":   ts,
 			"research_updated_at":   ts,
-		})
+		}
+		if fact.TitleEn != nil && strings.TrimSpace(*fact.TitleEn) != "" {
+			cols["title_en"] = strings.TrimSpace(*fact.TitleEn)
+		}
+		return translateErr(r.db.WithContext(ctx).Unscoped().
+			Model(&model.Product{}).
+			Where("id = ?", existing.ID).
+			UpdateColumns(cols).Error)
+	}
+
+	updateCols := map[string]any{
+		"research_parent_asin":  fact.ParentASIN,
+		"research_title":        fact.Title,
+		"research_currency":     curr,
+		"price_minor":           fact.PriceMinor,
+		"price_as_of":           fact.PriceAsOf,
+		"fulfillment":           fact.Fulfillment,
+		"launch_date":           fact.LaunchDate,
+		"rating_hundredths":     fact.RatingHundredths,
+		"research_review_count": fact.ReviewCount,
+		"fact_source":           src,
+		"fact_source_as_of":     fact.SourceAsOf,
+		"fact_import_batch_id":  fact.ImportBatchID,
+		"fact_revision":         fact.Revision,
+		"field_provenance":      encodeProvenance(fact.FieldProvenance),
+		"research_updated_at":   ts,
+	}
+	if fact.TitleEn != nil && strings.TrimSpace(*fact.TitleEn) != "" {
+		updateCols["title_en"] = strings.TrimSpace(*fact.TitleEn)
+	}
+	res := r.db.WithContext(ctx).
+		Model(&model.Product{}).
+		Where("workspace_id = ? AND marketplace = ? AND asin = ? AND has_research_fact = ? AND fact_revision = ?", wsID, marketplace, fact.ASIN, true, fact.Revision-1).
+		UpdateColumns(updateCols)
 	if res.Error != nil {
 		return translateErr(res.Error)
 	}
