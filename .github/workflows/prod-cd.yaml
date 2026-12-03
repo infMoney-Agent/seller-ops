@@ -3,15 +3,41 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      benchmark_only:
+        description: 'Only measure Runner to registry upload speed; do not deploy'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: seller-ops-prod-deploy
+  group: seller-ops-prod-${{ inputs.benchmark_only && 'benchmark' || 'deploy' }}
   cancel-in-progress: false
 jobs:
   verify:
+    if: ${{ !inputs.benchmark_only }}
     uses: ./.github/workflows/dev-ci.yaml
+  benchmark:
+    name: Measure Runner to registry throughput
+    if: ${{ inputs.benchmark_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: prod-server
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Measure bounded registry upload
+        env:
+          IMAGE_REGISTRY: ${{ vars.IMAGE_REGISTRY }}
+          IMAGE_NAMESPACE: ${{ vars.IMAGE_NAMESPACE }}
+          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/registry-probe.py
   images:
+    if: ${{ !inputs.benchmark_only && github.ref == 'refs/heads/main' }}
     name: Build and publish ${{ matrix.image }}
     needs: verify
     runs-on: ubuntu-latest
@@ -63,6 +89,16 @@ jobs:
           echo "username=$username" >> "$GITHUB_OUTPUT"
           echo "::add-mask::$password"
           echo "password=$password" >> "$GITHUB_OUTPUT"
+      - name: Choose transport using registry throughput
+        id: transport
+        env:
+          IMAGE_REGISTRY: ${{ vars.IMAGE_REGISTRY }}
+          IMAGE_NAMESPACE: ${{ vars.IMAGE_NAMESPACE }}
+          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_TRANSFER_MODE: ${{ vars.REGISTRY_TRANSFER_MODE }}
+        run: python3 .github/scripts/registry-probe.py
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
@@ -78,7 +114,23 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
+      - name: Push changed layers directly to registry
+        if: steps.transport.outputs.mode == 'direct'
+        id: direct
+        continue-on-error: true
+        env:
+          REGISTRY: ${{ steps.registry.outputs.registry }}
+          PREFIX: ${{ steps.registry.outputs.prefix }}
+          REG_USER: ${{ steps.registry.outputs.username }}
+          REG_PASS: ${{ steps.registry.outputs.password }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$REG_PASS" | timeout 30 docker login "$REGISTRY" -u "$REG_USER" --password-stdin
+          timeout 300 docker push "$PREFIX-$IMAGE:$GITHUB_SHA"
+          timeout 60 docker push "$PREFIX-$IMAGE:main"
       - name: Transfer image over SSH and publish from production server
+        if: steps.transport.outputs.mode != 'direct' || steps.direct.outcome == 'failure'
         env:
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
           DEPLOY_USER: ${{ vars.DEPLOY_USER }}
@@ -98,7 +150,7 @@ jobs:
           transfer_dir=$(mktemp -d)
           export PROD_TRANSFER_DIR="$transfer_dir" PROD_ARCHIVE_DIGEST=""
           ssh_prod() {
-            ssh -T -p "${DEPLOY_PORT:-22}" -o BatchMode=yes -o ConnectTimeout=15 \
+            timeout "${SSH_COMMAND_TIMEOUT:-180}" ssh -T -p "${DEPLOY_PORT:-22}" -o BatchMode=yes -o ConnectTimeout=15 \
               -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o IdentitiesOnly=yes \
               -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$PROD_TRANSFER_DIR/known_hosts" \
               -i "$PROD_TRANSFER_DIR/key" "$DEPLOY_USER@$DEPLOY_HOST" "$1"
@@ -112,7 +164,10 @@ jobs:
           trap cleanup_transfer EXIT
           printf '%s\n' "$DEPLOY_KEY" > "$transfer_dir/key"
           printf '%s\n' "$DEPLOY_HOST_KEY" > "$transfer_dir/known_hosts"
+          started=$SECONDS
           docker save "$PREFIX-$IMAGE:$GITHUB_SHA" | gzip -1 > "$transfer_dir/image.tar.gz"
+          archive_bytes=$(stat -c %s "$transfer_dir/image.tar.gz")
+          echo "Packed $IMAGE: $archive_bytes bytes in $((SECONDS-started)) seconds"
           digest=$(sha256sum "$transfer_dir/image.tar.gz")
           export PROD_ARCHIVE_DIGEST="${digest%% *}"
           split -b 4194304 -d -a 3 "$transfer_dir/image.tar.gz" "$transfer_dir/chunk."
@@ -125,7 +180,10 @@ jobs:
             checksum=$(sha256sum "$file")
             checksum=${checksum%% *}
             for attempt in 1 2 3; do
+              chunk_started=$SECONDS
               if ssh_prod "chunk $GITHUB_SHA $IMAGE $PROD_ARCHIVE_DIGEST $index $checksum" <"$file"; then
+                bytes=$(stat -c %s "$file")
+                echo "$IMAGE chunk $index: $bytes bytes in $((SECONDS-chunk_started)) seconds (attempt $attempt)"
                 return 0
               fi
               [[ $attempt == 3 ]] || sleep 5
@@ -133,10 +191,13 @@ jobs:
             return 1
           }
           export -f ssh_prod send_chunk
+          upload_started=$SECONDS
           printf '%s\0' "${chunks[@]}" | xargs -0 -n 1 -P 8 bash -c 'send_chunk "$1"' _
+          elapsed=$((SECONDS-upload_started))
+          awk -v b="$archive_bytes" -v s="$elapsed" -v image="$IMAGE" 'BEGIN {printf "%s upload: %.2f MiB in %ds (%.2f MiB/s)\n", image,b/1048576,s,b/1048576/(s?s:1)}'
           for attempt in 1 2 3; do
             if printf '%s\n%s\n%s\n%s\n' "$REGISTRY" "$PREFIX" "$REG_USER" "$REG_PASS" |
-              ssh_prod "publish $GITHUB_SHA $IMAGE $PROD_ARCHIVE_DIGEST ${#chunks[@]}"; then
+              SSH_COMMAND_TIMEOUT=600 ssh_prod "publish $GITHUB_SHA $IMAGE $PROD_ARCHIVE_DIGEST ${#chunks[@]}"; then
               exit 0
             fi
             [[ $attempt == 3 ]] || sleep 5
