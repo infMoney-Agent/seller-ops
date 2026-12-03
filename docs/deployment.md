@@ -35,6 +35,14 @@
 
 ## Proto 元数据传输
 
+### 生产 CD 与数据隔离检查
+
+生产应用由 GitHub `prod-cd` 发布。推送 `main`（包括工作流变更）或在 `main` 手动运行工作流，均先通过完整 CI，再发布三个同 SHA 镜像。发布前检查业务库名称、认证库隔离、持久化卷及 fixture 开关；发布后检查前端、认证和后端的实际镜像 revision，并检查登录入口、OIDC 和后端健康。
+
+服务器私有 `prod.env` 可设置 `PROD_BUSINESS_DATABASE`，默认 `seller_screening_prod`；开发业务库使用独立的 `seller_ops_gorm_v2`，禁止生产连接开发/测试库。同步数据仅复制快照，不共享数据库或卷，生产认证账号不随业务数据覆盖。
+
+每次发布在私有 release 目录保存 `runtime.env`、服务器 override 和 Casdoor policy，失败时使用上一发布的原配置与卷映射回滚。首次从 PostgreSQL 切换时，运维必须先为当前旧 release 保存原 `.env`、override 并创建 `.runtime-snapshot` 标记；保留旧数据库卷和备份。数据切换可通过服务器私有 `PRE_DEPLOY_SCRIPT` 挂接到 CD：镜像拉取及配置检查通过后、服务更新前执行。该 hook 必须可重复执行，失败时恢复写入服务，常规发布不需要该配置。
+
 详见 [Proto 迁移状态](proto-migration-status.md)。业务与认证镜像均使用仓库根目录作为构建上下文，包含 proto/gen/go 和 packages/rpccompat。Web 侧已移除旧元数据 HTTP 转发分支与六个 *_TRANSPORT 过渡开关，所有 80 个业务与认证元数据接口均统一走 Connect RPC；须配置 `SELLER_APP_ORIGIN`，身份仍由 Go 认证服务验证。内部 RPC 不应映射到公网。回滚通过恢复上一版本应用镜像/构建产物完成，不执行数据库降级。
 
 ### Native build and Casdoor restart checks
