@@ -2,11 +2,11 @@
 
 ## 1. 背景与目标
 
-截至当前基线，业务与认证服务已完成 80 个具名 Connect RPC 方法与 Proto 契约迁移（详见 [Proto 接口迁移状态](proto-migration-status.md)），CI 已在 6 个开关全量 `connect` 模式下通过浏览器与回归验收。但目前仍处于 **Legacy HTTP 与 Connect RPC 双轨并行** 阶段：
+截至当前基线，业务与认证服务已完成 80 个具名 Connect RPC 方法与 Proto 契约迁移（详见 [Proto 接口迁移状态](proto-migration-status.md)），并已完成 **Phase 2（Web 侧全量 Connect 收口）与 Phase 3 Step 3.1 / 3.2 / 测试迁移（Go 后端旧元数据 HTTP 下线与字符串路径分发拆除）**：
 
-- `compose.yaml` 与 Web 代码中 6 个 `*_TRANSPORT` 开关默认仍为 `legacy`。
-- Web 代理层同时维护 Connect 调用分支与旧 HTTP HMAC 转发分支。
-- Go 后端同时暴露旧元数据 HTTP 路由和 Connect RPC，且 `ScreeningService` / `EcomService` 的 Connect 适配层仍通过 `rpccompat.Legacy` 转回 `map[string]any` 后再拼接路径字符串分发到 `executeScreening` / `executeEcom`。
+- Web 代理层已完成收口：6 个 `*_TRANSPORT` 开关与旧元数据 HTTP 转发分支已移除，仅保留 4 个初筛文件流端点及认证页面/Cookie HTTP 透传。
+- Go 后端已完成收口：`apps/backend`（`ecom` + `screening`）与 `apps/auth` 已下线全部旧内部元数据 HTTP 路由，80 个 Connect RPC 全部直调具名 Go 用例（已删除 `executeScreening`、`executeEcom`、`monitorUsecase` 及 `auth` 按 HTTP Method 复合分支的过渡胶水层）。
+- 后续持续演进项（Step 3.3 兼容投影退出与第 7 节领域强类型化）：逐步提升 `legacy_fields` 消费字段以退出 `packages/rpccompat`，并推进 `screening` 核心写路径去 `map[string]any` 与错误解耦。
 
 本方案的目标是**先平稳完成全量 Connect 切流，再分步拆除双轨过渡代码**，使系统收敛到单一、清晰的内部 RPC 架构，为后续 `screening` 核心域强类型化与错误解耦打下基础。
 
@@ -108,27 +108,27 @@
   - [apps/web/src/app/api/ecom/[...path]/route.ts](file:///data/workspace/yijiangli/seller-ops/apps/web/src/app/api/ecom/%5B...path%5D/route.ts#L60)
   - [apps/web/src/lib/auth-backend.ts](file:///data/workspace/yijiangli/seller-ops/apps/web/src/lib/auth-backend.ts#L30)
 
-### Step 2.2：移除 Web 侧 Legacy 代理分支与 6 个过渡开关
+### Step 2.2：移除 Web 侧 Legacy 代理分支与 6 个过渡开关（已完成）
 
-确认默认值切换稳定后，执行 Web 侧代码收口：
+> 状态：**已完成**（Web 侧 6 个过渡开关与旧元数据 HTTP 转发分支已移除，4 个初筛文件流与认证页面/Cookie HTTP 端点保留；配置、CI 与文档已同步更新）。
 
 1. **清理 `apps/web/src/app/api/ecom/[...path]/route.ts`**
-   - 删除 `ECOM_TRANSPORT` 判断与整个旧 HTTP 转发逻辑（`createHmac`、`ECOM_API_URL` fetch、`64KB` 旧 body buffer 读取）。
+   - 已删除 `ECOM_TRANSPORT` 判断与整个旧 HTTP 转发逻辑（`createHmac`、`ECOM_API_URL` fetch、`64KB` 旧 body buffer 读取）。
    - 该文件只负责：路由白名单校验 -> Origin 校验 -> 会话鉴权 -> `connectEcom(...)`。
 
 2. **清理 `apps/web/src/app/api/ecom/screening/[...path]/route.ts`**
-   - 删除 `SCREENING_BUSINESS_TRANSPORT`、`SCREENING_IMPORTS_TRANSPORT`、`SCREENING_IMPORT_READS_TRANSPORT`、`SCREENING_IMPORT_WRITES_TRANSPORT` 四个开关分支。
+   - 已删除 `SCREENING_BUSINESS_TRANSPORT`、`SCREENING_IMPORTS_TRANSPORT`、`SCREENING_IMPORT_READS_TRANSPORT`、`SCREENING_IMPORT_WRITES_TRANSPORT` 四个开关分支。
    - 46 个元数据路由直接按分类进入 `connectScreening` / `connectImportRead` / `connectImportCommand`。
-   - **显式收窄旧 HTTP 转发代码**：仅允许 4 个文件流端点（`POST imports`、`GET imports/{id}/source`、`GET imports/{id}/errors`、`GET exports/{id}/download`）走流式 `fetch` + HMAC 签名，其余未匹配路径直接返回 `404`（防止意外回落到旧 HTTP）。
+   - **已显式收窄旧 HTTP 转发代码**：仅允许 4 个文件流端点（`POST imports`、`GET imports/{id}/source`、`GET imports/{id}/errors`、`GET exports/{id}/download`）走流式 `fetch` + HMAC 签名，其余未匹配路径直接返回 `404`（同时移除旧 JSON 路径重复的 gzip 代码，保留 `screeningRPCResponse` 压缩逻辑）。
 
 3. **清理 `apps/web/src/lib/auth-backend.ts`**
-   - 删除 `AUTH_TRANSPORT` 判断。
+   - 已删除 `AUTH_TRANSPORT` 判断。
    - 命中 `authRPCRoutes`（20 个方法）一律走 `AuthService` Connect RPC；未命中的保留端点（登录/回调/注销/注册表单与 `registration/prepare`）继续透传 HTTP 到 `SELLER_API_URL`。
 
 4. **清理配置与 CI 环境变量**
-   - `compose.yaml`：移除 6 个已失效的 `*_TRANSPORT` 环境变量传递。
-   - `.github/workflows/dev-ci.yaml`：移除浏览器验收 job 中显式传入的 6 个 `*_TRANSPORT: connect`（已成唯一路径）。
-   - 同步更新 `docs/deployment.md`、`docs/proto-migration-status.md`、`AGENTS.md`。
+   - `compose.yaml`：已移除 6 个已失效的 `*_TRANSPORT` 环境变量传递。
+   - `.github/workflows/dev-ci.yaml`：已移除浏览器验收 job 中显式传入的 6 个 `*_TRANSPORT: connect`（已成唯一路径）。
+   - 已同步更新 `docs/deployment.md`、`docs/proto-migration-status.md`、`AGENTS.md`。
 
 ---
 
@@ -136,46 +136,42 @@
 
 > **准入条件**：Phase 2 已稳定上线，且确认不再需要通过环境变量切回旧 HTTP 元数据接口。
 
-### Step 3.1：下线 Go 后端已废弃的内部元数据 HTTP 路由
+### Step 3.1：下线 Go 后端已废弃的内部元数据 HTTP 路由（已完成）
+
+> 状态：**已完成**（旧内部元数据 HTTP 路由全部下线并返回 `404`，仅保留 4 个初筛文件流端点、认证 OIDC/登录/注册页面与 `registration/prepare`、健康检查与 OpenAPI）。
 
 1. **电商模块（`apps/backend/internal/ecom/` & `apps/backend/main.go`）**
-   - `apps/backend/main.go`：移除 `/api/v1/` 向 `ecommerce.Handler()` 的旧元数据路由挂载（保留 `ecom.RPCPrefix` 与按需保留 `GET /openapi.json`）。
-   - `apps/backend/internal/ecom/http.go` & `modules.go`：移除旧 HTTP `route()` 与 `/api/v1/` Handler 分发逻辑。
+   - `apps/backend/main.go`：已移除 `/api/v1/` 向 `ecommerce.Handler()` 的旧元数据路由挂载（保留 `ecom.RPCPrefix` 与 `GET /openapi.json`）。
+   - `apps/backend/internal/ecom/http.go` & `modules.go`：已移除旧 HTTP `route()` 与 `/api/v1/` Handler 分发逻辑。
 
 2. **初筛模块（`apps/backend/internal/screening/`）**
    - `apps/backend/internal/screening/api.go`：`/api/v1/screening/` 的 HTTP `route()` 仅保留 4 个文件上传/下载端点（`upload`、`importDownload`、`exportDownload`），其余路径统一返回 `404`。
    - 保留 `verifyIdentity`（4 个文件流端点仍需 HMAC 签名验权）。
 
 3. **认证服务（`apps/auth/`）**
-   - `apps/auth/main.go`、`business.go`、`workspace.go`：移除已完全由 `AuthService` 接管的 20 个旧 JSON HTTP 路由注册（`/api/auth/session`、`/api/products*`、`/api/users*`、`/api/invitations*`、`/api/auth/registration/status` 等）。
+   - `apps/auth/main.go`、`business.go`、`workspace.go`、`internal/auth/registration.go`：已移除已完全由 `AuthService` 接管的 20 个旧 JSON HTTP 路由注册（`/api/auth/session`、`/api/products*`、`/api/users*`、`/api/invitations*`、`/api/auth/registration/status`、`/api/auth/company`、`/api/auth/join-requests*`），并删除废弃的 `business_transport.go`。
    - 保留 `s.auth.Register(mux)` 中必要的浏览器 Cookie / OIDC / 注册表单与 `registration/prepare` 端点。
 
-### Step 3.2：拆除 Connect 层的“伪 REST 字符串路径路由”
+### Step 3.2：拆除 Connect 层的“伪 REST 字符串路径路由”（已完成）
 
-当前最核心的过渡态债务是：Connect Handler 拿到强类型 Proto 请求后，又退化成字符串路径 + `map[string]any` 分发（例如 `screening_connect.go` 中的 `s.screeningRPC(ctx, "GET", "products/"+req.Msg.GetId()+"/family", ...)`）。
+> 状态：**已完成**（全部 80 个 Connect RPC 已改为直调具名 Go 用例，`executeScreening`、`executeEcom`、`monitorUsecase` 与 `auth` 按 HTTP Method 分支的复合函数已全部拆除）。
 
-收口改造（可按模块分 PR 执行）：
+1. **`apps/backend/internal/screening/screening_connect.go` & `api.go`**
+   - 37 个 RPC 方法已全部改为**直接调用对应具名 Go 用例函数**，已删除 `screeningCommand`、`executeScreening` 整套伪 HTTP 路由分发器。
+   - **幂等指纹兼容**：已抽取共享的 `buildIdempotencyHash(method, canonicalPath, rawQuery, body)` 辅助函数供 `ScreeningService` 与 `ScreeningImportService` 共用，与既有 `ps_idempotency` 指纹算法完全一致。
 
-1. **`apps/backend/internal/screening/screening_connect.go`**
-   - 将 37 个 RPC 方法逐批改为**直接调用对应具名 Go 用例函数**（如 `productsUsecase`、`summaryUsecase`、`mutateProduct`、`saveProfit`、`reviewWorkspaceUsecase` 等），参考 `import_connect.go` 中 `ListImports` 与 `import_mutations_connect.go` 中 `GetImportRemovalPreview` 的直调方式。
-   - 删除 `screeningCommand`、`executeScreening` 整套伪 HTTP 路由分发器。
-   - **幂等指纹兼容**：抽取独立的 `buildIdempotencyHash(method, canonicalPath, rawQuery, body)` 辅助函数，保持与既有 `ps_idempotency` 表内指纹算法一致，避免切流后重放失效。
-
-2. **`apps/backend/internal/ecom/connect.go` & `modules.go`**
-   - 将 14 个 RPC 方法改为直接调用具名函数（如 `listCategories`、`researchProducts`、`scoreProduct`、`generateListing`、`analyzeReviews`、`optimizeAds` 以及 `monitor` 拆出的 5 个具体方法），删除 `executeEcom` 和 `monitorUsecase` 里的字符串路径解析。
+2. **`apps/backend/internal/ecom/connect.go`、`modules.go` & `monitor.go`**
+   - 14 个 RPC 方法已全部改为直接调用具名函数（`listResearchCategories`、`researchProducts`、`scoreProduct`、`listListingLanguages`、`generateListing`、`optimizeListing`、`analyzeReviews`、`analyzeReviewsLegacy`、`optimizeAdsRequest` 以及监控 5 个独立方法），已删除 `executeEcom` 和 `monitorUsecase`。
 
 3. **`apps/auth/connect.go` & `business.go`**
-   - 将 `productsUsecase`、`invitationsUsecase` 等按 HTTP Method 分支的复合函数拆分为清晰的具名方法（`ListProducts`、`CreateProduct`、`UpdateProduct`、`DeleteProduct` 等），由 `AuthService` RPC 方法直接调用。
+   - 已将 `productsUsecase`、`changeMemberUsecase`、`invitationsUsecase` 等复合函数拆分为 13 个清晰具名方法并由 `AuthService` RPC 方法直接调用。
 
-### Step 3.3：测试与兼容投影收口
+### Step 3.3：测试与兼容投影收口（测试迁移已完成，`legacy_fields` 退出待后续迭代）
 
-- **保留并强化**：
-  - `apps/web/tests/rpc-coverage.test.mjs`（确保 50 个暴露路由 = 46 个 RPC + 4 个文件流，不遗漏也不退化）；
-  - `apps/web/tests/rpc-compat.test.mjs` 与 `import-connect.test.mjs`；
-  - Go 端 RPC 身份签名、过期、跨租户隔离、幂等冲突、最后管理员保护等安全回归测试。
-- **清理冗余**：
-  - 移除仅用于验证“旧 HTTP vs 新 Connect 投影一致”且对应旧 HTTP 已下线的对比测试代码。
-- **规划 `legacy_fields` / `omitted_fields` 逐步退出**：
+- **已完成**：
+  - Go 端 `ecom`、`screening`、`auth` 集成/契约测试已迁移至直接验证 Connect RPC，并新增旧元数据 HTTP 路由返回 `404` 及 `buildIdempotencyHash` 回归断言；
+  - 保留 `apps/web/tests/rpc-coverage.test.mjs`、`rpc-compat.test.mjs`、`import-connect.test.mjs` 与 Go 端身份签名、跨租户隔离、幂等冲突、最后管理员保护等安全回归测试。
+- **待后续迭代规划 `legacy_fields` / `omitted_fields` 逐步退出**：
   - 盘点仍写入 `legacy_fields` 的字段，前端真正消费的字段按 Proto 演进规范（遵守 `buf breaking` FILE 级别，**只增新字段号、不复用/删改旧编号**）提升为具名字段，为后续移除 `packages/rpccompat` 创造条件。
 
 ---
@@ -202,4 +198,4 @@
 2. **误删初筛文件流的签名与 30MB 限流逻辑**：清理 `apps/web/src/app/api/ecom/screening/[...path]/route.ts` 时，必须保留 `POST imports`（30MB + 64KB 限制、180s 超时）和 3 个下载端点的流式透传与 HMAC 签名。
 3. **性能回退风险**：`screening` 商品列表与分组查询在 Connect 模式下依赖 `screeningRPCResponse` 的 gzip 压缩逻辑，清理 `route.ts` 时不可误删。
 4. **跨协议幂等冲突**：Phase 3 拆掉 `executeScreening` 后，写接口的幂等 `RequestHash` 生成规则须保持一致（或在所有历史幂等记录过期后再简化）。
-5. **先切流稳态，再做领域模型改造**：完成本方案 Phase 1–3 后，后端将不存在双轨入口与字符串路由转发，届时再推进 **`screening` 核心写路径去 `map[string]any`（强类型领域结构/值对象）+ 业务错误与 HTTP 状态码解耦**，改动面最小、收益最高。
+5. **先切流稳态，再做领域模型改造**：完成本方案 Phase 1–3 后，后端已不存在双轨入口与字符串路由转发；后续领域层改造第一版（`screening` 领域错误与 HTTP 状态码解耦 + 核心写路径与复核批次强类型化）已落地，详见 [初筛领域错误解耦与核心写路径强类型化说明](screening-domain-typing.md)。

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -18,8 +19,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 )
 
 type registrationConfig struct {
@@ -56,11 +55,6 @@ func (s *Service) registerRegistration(m *http.ServeMux) {
 	m.HandleFunc("GET /api/auth/register-page", s.registrationPage)
 	m.HandleFunc("POST /api/auth/register-page", s.registrationPage)
 	m.HandleFunc("POST /api/auth/registration/prepare", s.prepareRegistrationInvitation)
-	m.HandleFunc("GET /api/auth/registration/status", s.registrationStatus)
-	m.HandleFunc("GET /api/auth/company", s.companyInfo)
-	m.HandleFunc("GET /api/auth/join-requests", s.joinRequests)
-	m.HandleFunc("POST /api/auth/join-requests", s.applyToCompany)
-	m.HandleFunc("POST /api/auth/join-requests/{id}/{action}", s.decideJoinRequest)
 }
 func regJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -103,7 +97,8 @@ func (s *Service) identityAPI(ctx context.Context, path string, body any) (json.
 		return nil, errors.New("账号服务返回异常")
 	}
 	if result.Status != "ok" {
-		if strings.Contains(strings.ToLower(result.Msg), "already exists") || strings.Contains(result.Msg, "账号已被使用") {
+		lowerMsg := strings.ToLower(result.Msg)
+		if strings.Contains(lowerMsg, "already exists") || strings.Contains(lowerMsg, "duplicate entry") || strings.Contains(result.Msg, "账号已被使用") {
 			return nil, errors.New("账号或邮箱已被使用，请更换后重试")
 		}
 		return nil, errors.New("账号服务未能完成操作")
@@ -126,14 +121,19 @@ func (s *Service) readRegistration(r *http.Request) (registrationFlow, error) {
 	var f registrationFlow
 	key := s.readCookie(r, "__Host-seller_register")
 	if len(key) != 43 {
-		return f, pgx.ErrNoRows
+		return f, sql.ErrNoRows
 	}
-	e := s.db.QueryRow(r.Context(), "SELECT csrf,mode,state,error,target_tenant,invitation_hash,payload,result FROM registration_flows WHERE token_hash=$1 AND expires_at>now()", HashToken(key)).Scan(&f.CSRF, &f.Mode, &f.State, &f.Error, &f.Target, &f.Invitation, &f.Payload, &f.Result)
+	var target sql.NullInt64
+	e := s.db.QueryRowContext(r.Context(), "SELECT csrf,mode,state,error,target_tenant,invitation_hash,payload,result FROM registration_flows WHERE token_hash=? AND expires_at>UTC_TIMESTAMP(6)", HashToken(key)).Scan(&f.CSRF, &f.Mode, &f.State, &f.Error, &target, &f.Invitation, &f.Payload, &f.Result)
+	if target.Valid {
+		v := target.Int64
+		f.Target = &v
+	}
 	return f, e
 }
 func (s *Service) newRegistration(w http.ResponseWriter, r *http.Request) (registrationFlow, error) {
 	key, csrf := NewToken(), NewToken()
-	_, e := s.db.Exec(r.Context(), "INSERT INTO registration_flows(token_hash,csrf,expires_at) VALUES($1,$2,now()+interval '30 minutes')", HashToken(key), csrf)
+	_, e := s.db.ExecContext(r.Context(), "INSERT INTO registration_flows(token_hash,csrf,expires_at) VALUES(?,?,DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 30 MINUTE))", HashToken(key), csrf)
 	if e == nil {
 		s.cookie(w, "__Host-seller_register", key, 1800)
 	}
@@ -177,7 +177,7 @@ func (s *Service) registrationPage(w http.ResponseWriter, r *http.Request) {
 	var input signupPayload
 	_ = json.Unmarshal(f.Payload, &input)
 	if mode == "invite" && f.Target != nil {
-		_ = s.db.QueryRow(r.Context(), "SELECT t.name,i.email FROM invitations i JOIN tenants t ON t.id=i.tenant_id WHERE i.token_hash=$1 AND i.tenant_id=$2 AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>now()", f.Invitation, *f.Target).Scan(&input.Company, &input.Email)
+		_ = s.db.QueryRowContext(r.Context(), "SELECT t.name,i.email FROM invitations i JOIN tenants t ON t.id=i.tenant_id WHERE i.token_hash=? AND i.tenant_id=? AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>UTC_TIMESTAMP(6)", f.Invitation, *f.Target).Scan(&input.Company, &input.Email)
 	}
 	nonce := NewToken()
 	registrationHeaders(w, nonce)
@@ -203,13 +203,17 @@ func (s *Service) prepareRegistrationInvitation(w http.ResponseWriter, r *http.R
 	}
 	var tenant int64
 	var org string
-	e = s.db.QueryRow(r.Context(), "SELECT i.tenant_id,t.casdoor_org FROM invitations i JOIN tenants t ON t.id=i.tenant_id WHERE i.token_hash=$1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>now() AND t.casdoor_org IS NOT NULL", HashToken(in.Token)).Scan(&tenant, &org)
+	e = s.db.QueryRowContext(r.Context(), "SELECT i.tenant_id,t.casdoor_org FROM invitations i JOIN tenants t ON t.id=i.tenant_id WHERE i.token_hash=? AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>UTC_TIMESTAMP(6) AND t.casdoor_org IS NOT NULL", HashToken(in.Token)).Scan(&tenant, &org)
 	if e != nil {
 		regError(w, 404, "邀请无效或已过期")
 		return
 	}
-	tag, e := s.db.Exec(r.Context(), "UPDATE registration_flows SET mode='invite',target_tenant=$2,invitation_hash=$3,payload='{}',error='' WHERE token_hash=$1 AND state='editing'", HashToken(s.readCookie(r, "__Host-seller_register")), tenant, HashToken(in.Token))
-	if e != nil || tag.RowsAffected() != 1 {
+	res, e := s.db.ExecContext(r.Context(), "UPDATE registration_flows SET mode='invite',target_tenant=?,invitation_hash=?,payload='{}',error='' WHERE token_hash=? AND state='editing'", tenant, HashToken(in.Token), HashToken(s.readCookie(r, "__Host-seller_register")))
+	var affected int64
+	if e == nil {
+		affected, e = res.RowsAffected()
+	}
+	if e != nil || affected != 1 {
 		regError(w, 409, "注册流程已变化，请重新打开邀请链接")
 		return
 	}
@@ -241,7 +245,7 @@ func validateSignup(in signupPayload, password, confirm string) error {
 	return nil
 }
 func (s *Service) resolveCompany(ctx context.Context, target string) (int64, string, error) {
-	rows, e := s.db.Query(ctx, "SELECT id,casdoor_org FROM tenants WHERE casdoor_org IS NOT NULL AND (upper('C'||id::text)=upper($1) OR lower(name)=lower($1)) LIMIT 2", target)
+	rows, e := s.db.QueryContext(ctx, "SELECT id,casdoor_org FROM tenants WHERE casdoor_org IS NOT NULL AND (UPPER(CONCAT('C', CAST(id AS CHAR)))=UPPER(?) OR LOWER(name)=LOWER(?)) LIMIT 2", target, target)
 	if e != nil {
 		return 0, "", e
 	}
@@ -374,7 +378,7 @@ func (s *Service) submitRegistration(w http.ResponseWriter, r *http.Request, f r
 	redirectURL := "/register?mode=" + in.Mode
 	failForm := func(message string) {
 		raw, _ := json.Marshal(in)
-		_, _ = s.db.Exec(r.Context(), "UPDATE registration_flows SET error=$2,payload=$3 WHERE token_hash=$1 AND state='editing'", key, message, raw)
+		_, _ = s.db.ExecContext(r.Context(), "UPDATE registration_flows SET error=?,payload=? WHERE token_hash=? AND state='editing'", message, raw, key)
 		http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 	}
 	if e := validateSignup(in, r.PostForm.Get("password"), r.PostForm.Get("confirm")); e != nil {
@@ -397,7 +401,7 @@ func (s *Service) submitRegistration(w http.ResponseWriter, r *http.Request, f r
 		}
 		target = *f.Target
 		var email string
-		e = s.db.QueryRow(r.Context(), "SELECT t.casdoor_org,i.email FROM invitations i JOIN tenants t ON t.id=i.tenant_id WHERE i.token_hash=$1 AND i.tenant_id=$2 AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>now()", f.Invitation, target).Scan(&in.Organization, &email)
+		e = s.db.QueryRowContext(r.Context(), "SELECT t.casdoor_org,i.email FROM invitations i JOIN tenants t ON t.id=i.tenant_id WHERE i.token_hash=? AND i.tenant_id=? AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>UTC_TIMESTAMP(6)", f.Invitation, target).Scan(&in.Organization, &email)
 		if e != nil || !strings.EqualFold(in.Email, email) {
 			failForm("邀请已失效，或邮箱与受邀邮箱不一致")
 			return
@@ -409,13 +413,17 @@ func (s *Service) submitRegistration(w http.ResponseWriter, r *http.Request, f r
 		in.NewOrganization = true
 	}
 	raw, _ := json.Marshal(in)
-	tag, e := s.db.Exec(r.Context(), "UPDATE registration_flows SET state='working',payload=$2,updated_at=now(),error='' WHERE token_hash=$1 AND state='editing' AND expires_at>now()", key, raw)
-	if e != nil || tag.RowsAffected() != 1 {
+	res, e := s.db.ExecContext(r.Context(), "UPDATE registration_flows SET state='working',payload=?,updated_at=UTC_TIMESTAMP(6),error='' WHERE token_hash=? AND state='editing' AND expires_at>UTC_TIMESTAMP(6)", raw, key)
+	var affected int64
+	if e == nil {
+		affected, e = res.RowsAffected()
+	}
+	if e != nil || affected != 1 {
 		regError(w, 409, "注册正在处理，请勿重复提交")
 		return
 	}
 	if !s.registrationRate(r) {
-		_, _ = s.db.Exec(r.Context(), "UPDATE registration_flows SET state='editing',error='操作过于频繁，请稍后再试' WHERE token_hash=$1", key)
+		_, _ = s.db.ExecContext(r.Context(), "UPDATE registration_flows SET state='editing',error='操作过于频繁，请稍后再试' WHERE token_hash=?", key)
 		http.Redirect(w, r, redirectURL, 303)
 		return
 	}
@@ -426,7 +434,7 @@ func (s *Service) submitRegistration(w http.ResponseWriter, r *http.Request, f r
 			state = "cleanup_required"
 			message = "注册暂未完成，请联系管理员处理后重试"
 		}
-		_, _ = s.db.Exec(context.Background(), "UPDATE registration_flows SET state=$2,error=$3,updated_at=now() WHERE token_hash=$1", key, state, message)
+		_, _ = s.db.ExecContext(context.Background(), "UPDATE registration_flows SET state=?,error=?,updated_at=UTC_TIMESTAMP(6) WHERE token_hash=?", state, message, key)
 		http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 	}
 	if in.NewOrganization {
@@ -441,67 +449,75 @@ func (s *Service) submitRegistration(w http.ResponseWriter, r *http.Request, f r
 		rollback(e.Error())
 		return
 	}
-	tx, e := s.db.Begin(r.Context())
+	tx, e := s.db.BeginTx(r.Context(), nil)
 	if e != nil {
 		rollback("注册暂未完成，请重试")
 		return
 	}
-	defer tx.Rollback(r.Context())
+	defer tx.Rollback()
 	var user int64
 	var membership any
 	if in.NewOrganization {
-		e = tx.QueryRow(r.Context(), "INSERT INTO tenants(name,casdoor_org) VALUES($1,$2) RETURNING id", in.Company, in.Organization).Scan(&target)
+		var insertRes sql.Result
+		insertRes, e = tx.ExecContext(r.Context(), "INSERT INTO tenants(name,casdoor_org) VALUES(?,?)", in.Company, in.Organization)
+		if e == nil {
+			target, e = insertRes.LastInsertId()
+		}
 	} else {
 		var currentOrg string
-		e = tx.QueryRow(r.Context(), "SELECT casdoor_org FROM tenants WHERE id=$1 FOR SHARE", target).Scan(&currentOrg)
+		e = tx.QueryRowContext(r.Context(), "SELECT casdoor_org FROM tenants WHERE id=? FOR SHARE", target).Scan(&currentOrg)
 		if e == nil && currentOrg != in.Organization {
 			e = errors.New("company changed")
 		}
 	}
 	if e == nil {
-		e = tx.QueryRow(r.Context(), "INSERT INTO users(issuer,subject,email,email_verified,name,casdoor_org) VALUES($1,$2,$3,false,$4,$5) RETURNING id", s.registration.Issuer, in.Subject, in.Email, in.Username, in.Organization).Scan(&user)
+		var userRes sql.Result
+		userRes, e = tx.ExecContext(r.Context(), "INSERT INTO users(issuer,subject,email,email_verified,name,casdoor_org) VALUES(?,?,?,FALSE,?,?)", s.registration.Issuer, in.Subject, in.Email, in.Username, in.Organization)
+		if e == nil {
+			user, e = userRes.LastInsertId()
+		}
 	}
 	if e == nil && in.Mode == "invite" {
 		var invited string
-		e = tx.QueryRow(r.Context(), "SELECT email FROM invitations WHERE token_hash=$1 AND tenant_id=$2 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>now() FOR UPDATE", f.Invitation, target).Scan(&invited)
+		e = tx.QueryRowContext(r.Context(), "SELECT email FROM invitations WHERE token_hash=? AND tenant_id=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>UTC_TIMESTAMP(6) FOR UPDATE", f.Invitation, target).Scan(&invited)
 		if e == nil && !strings.EqualFold(invited, in.Email) {
 			e = errors.New("invitation changed")
 		}
 		if e == nil {
-			_, e = tx.Exec(r.Context(), "UPDATE invitations SET accepted_at=now() WHERE token_hash=$1", f.Invitation)
+			_, e = tx.ExecContext(r.Context(), "UPDATE invitations SET accepted_at=UTC_TIMESTAMP(6) WHERE token_hash=?", f.Invitation)
 		}
 	}
 	if e == nil {
 		if in.Mode == "join" {
-			_, e = tx.Exec(r.Context(), "INSERT INTO company_join_requests(tenant_id,user_id) VALUES($1,$2)", target, user)
+			_, e = tx.ExecContext(r.Context(), "INSERT INTO company_join_requests(tenant_id,user_id) VALUES(?,?)", target, user)
 		} else {
 			role := "member"
 			if in.Mode == "create" {
 				role = "owner"
 			}
-			_, e = tx.Exec(r.Context(), "INSERT INTO memberships(tenant_id,user_id,role) VALUES($1,$2,$3)", target, user, role)
+			_, e = tx.ExecContext(r.Context(), "INSERT INTO memberships(tenant_id,user_id,role) VALUES(?,?,?)", target, user, role)
 			membership = target
 		}
 	}
 	session := NewToken()
 	if e == nil {
-		_, e = tx.Exec(r.Context(), "INSERT INTO sessions(token_hash,user_id,tenant_id,expires_at) VALUES($1,$2,$3,now()+interval '12 hours')", HashToken(session), user, membership)
+		_, e = tx.ExecContext(r.Context(), "INSERT INTO sessions(token_hash,user_id,tenant_id,expires_at) VALUES(?,?,?,DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 12 HOUR))", HashToken(session), user, membership)
 	}
 	if e == nil {
 		result, _ := json.Marshal(map[string]any{"user_id": user, "tenant_id": target, "mode": in.Mode})
-		_, e = tx.Exec(r.Context(), "UPDATE registration_flows SET state='done',result=$2,error='',updated_at=now() WHERE token_hash=$1", key, result)
+		_, e = tx.ExecContext(r.Context(), "UPDATE registration_flows SET state='done',result=?,error='',updated_at=UTC_TIMESTAMP(6) WHERE token_hash=?", result, key)
 	}
 	if e != nil {
-		_ = tx.Rollback(r.Context())
+		_ = tx.Rollback()
 		rollback("注册暂未完成，请核对公司或邀请后重试")
 		return
 	}
-	if e = tx.Commit(r.Context()); e != nil {
+	if e = tx.Commit(); e != nil {
 		// Commit acknowledgements can be lost: never delete external accounts if the DB actually committed.
 		current, readErr := s.readRegistration(r)
 		if readErr != nil || current.State != "done" {
 			if readErr != nil {
-				_, _ = s.db.Exec(context.Background(), "UPDATE registration_flows SET state='cleanup_required',error='注册结果待核对，请联系管理员' WHERE token_hash=$1 AND state<>'done'", key)
+				_, _ = s.db.ExecContext(context.Background(), "UPDATE registration_flows SET state='cleanup_required',error='注册结果待核对，请联系管理员' WHERE token_hash=? AND state<>'done'", key)
 				regError(w, 503, "注册结果待核对，请稍后再试")
 				return
 			}
@@ -517,107 +533,43 @@ func (s *Service) submitRegistration(w http.ResponseWriter, r *http.Request, f r
 	http.Redirect(w, r, destination, http.StatusSeeOther)
 }
 
-func (s *Service) companyInfo(w http.ResponseWriter, r *http.Request) {
-	a, ok := s.Authenticate(w, r)
-	if !ok {
-		return
-	}
-	input := map[string]any{}
-	if r.Method == "POST" && "companyInfo" == "applyToCompany" {
-		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-		if d.Decode(&input) != nil {
-			regError(w, 400, "请求无效")
-			return
-		}
-	}
-	result, err := s.CompanyInfoUsecase(r.Context(), a, r.PathValue("id"), r.PathValue("action"), input)
-	if err != nil {
-		var e APIError
-		if errors.As(err, &e) {
-			regError(w, e.Status, e.Message)
-		} else {
-			regError(w, 503, "服务暂不可用")
-		}
-		return
-	}
-	regJSON(w, result.Status, result.Data)
-}
-func (s *Service) CompanyInfoUsecase(ctx context.Context, a Principal, resourceID, decisionAction string, input map[string]any) (*Result, error) {
+func (s *Service) CompanyInfoUsecase(ctx context.Context, a Principal) (*Result, error) {
 	if a.TenantID == 0 {
 		return nil, APIError{Status: 403, Message: "尚未加入公司", Plain: true}
 	}
 	var name string
-	if s.db.QueryRow(ctx, "SELECT name FROM tenants WHERE id=$1", a.TenantID).Scan(&name) != nil {
+	if s.db.QueryRowContext(ctx, "SELECT name FROM tenants WHERE id=?", a.TenantID).Scan(&name) != nil {
 		return nil, APIError{Status: 404, Message: "公司不存在", Plain: true}
 	}
 	return &Result{Status: 200, Data: map[string]any{"name": name, "code": fmt.Sprintf("C%d", a.TenantID)}}, nil
 }
-func (s *Service) registrationStatus(w http.ResponseWriter, r *http.Request) {
-	a, ok := s.Authenticate(w, r)
-	if !ok {
-		return
-	}
-	input := map[string]any{}
-	if r.Method == "POST" && "registrationStatus" == "applyToCompany" {
-		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-		if d.Decode(&input) != nil {
-			regError(w, 400, "请求无效")
-			return
-		}
-	}
-	result, err := s.RegistrationStatusUsecase(r.Context(), a, r.PathValue("id"), r.PathValue("action"), input)
-	if err != nil {
-		var e APIError
-		if errors.As(err, &e) {
-			regError(w, e.Status, e.Message)
-		} else {
-			regError(w, 503, "服务暂不可用")
-		}
-		return
-	}
-	regJSON(w, result.Status, result.Data)
-}
-func (s *Service) RegistrationStatusUsecase(ctx context.Context, a Principal, resourceID, decisionAction string, input map[string]any) (*Result, error) {
-	var raw []byte
-	e := s.db.QueryRow(ctx, "SELECT jsonb_build_object('id',j.id,'companyName',t.name,'companyCode','C'||t.id::text,'state',j.state,'note',j.note,'createdAt',j.created_at) FROM company_join_requests j JOIN tenants t ON t.id=j.tenant_id WHERE j.user_id=$1", a.UserID).Scan(&raw)
-	if errors.Is(e, pgx.ErrNoRows) {
+
+func (s *Service) RegistrationStatusUsecase(ctx context.Context, a Principal) (*Result, error) {
+	var id, tenantID int64
+	var companyName, state, note string
+	var createdAt time.Time
+	e := s.db.QueryRowContext(ctx, "SELECT j.id,t.name,t.id,j.state,j.note,j.created_at FROM company_join_requests j JOIN tenants t ON t.id=j.tenant_id WHERE j.user_id=?", a.UserID).Scan(&id, &companyName, &tenantID, &state, &note, &createdAt)
+	if errors.Is(e, sql.ErrNoRows) {
 		return &Result{Status: 200, Data: map[string]any{"request": nil}}, nil
 	}
 	if e != nil {
 		return nil, APIError{Status: 503, Message: "暂时无法读取审批状态", Plain: true}
 	}
-	return &Result{Status: 200, Data: map[string]any{"request": json.RawMessage(raw)}}, nil
+	return &Result{Status: 200, Data: map[string]any{"request": map[string]any{
+		"id":          id,
+		"companyName": companyName,
+		"companyCode": fmt.Sprintf("C%d", tenantID),
+		"state":       state,
+		"note":        note,
+		"createdAt":   createdAt,
+	}}}, nil
 }
-func (s *Service) joinRequests(w http.ResponseWriter, r *http.Request) {
-	a, ok := s.Authenticate(w, r)
-	if !ok {
-		return
-	}
-	input := map[string]any{}
-	if r.Method == "POST" && "joinRequests" == "applyToCompany" {
-		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-		if d.Decode(&input) != nil {
-			regError(w, 400, "请求无效")
-			return
-		}
-	}
-	result, err := s.JoinRequestsUsecase(r.Context(), a, r.PathValue("id"), r.PathValue("action"), input)
-	if err != nil {
-		var e APIError
-		if errors.As(err, &e) {
-			regError(w, e.Status, e.Message)
-		} else {
-			regError(w, 503, "服务暂不可用")
-		}
-		return
-	}
-	regJSON(w, result.Status, result.Data)
-}
-func (s *Service) JoinRequestsUsecase(ctx context.Context, a Principal, resourceID, decisionAction string, input map[string]any) (*Result, error) {
+
+func (s *Service) JoinRequestsUsecase(ctx context.Context, a Principal) (*Result, error) {
 	if a.Role != "owner" || a.TenantID == 0 {
 		return nil, APIError{Status: 403, Message: "只有公司管理员可以审批", Plain: true}
 	}
-	rows, e := s.db.Query(ctx, "SELECT j.id,u.name,u.email,j.created_at FROM company_join_requests j JOIN users u ON u.id=j.user_id WHERE j.tenant_id=$1 AND j.state='pending' ORDER BY j.created_at,j.id LIMIT 100", a.TenantID)
+	rows, e := s.db.QueryContext(ctx, "SELECT j.id,u.name,u.email,j.created_at FROM company_join_requests j JOIN users u ON u.id=j.user_id WHERE j.tenant_id=? AND j.state='pending' ORDER BY j.created_at,j.id LIMIT 100", a.TenantID)
 	if e != nil {
 		return nil, APIError{Status: 503, Message: "暂时无法读取申请", Plain: true}
 	}
@@ -637,32 +589,8 @@ func (s *Service) JoinRequestsUsecase(ctx context.Context, a Principal, resource
 	}
 	return &Result{Status: 200, Data: items}, nil
 }
-func (s *Service) applyToCompany(w http.ResponseWriter, r *http.Request) {
-	a, ok := s.Authenticate(w, r)
-	if !ok {
-		return
-	}
-	input := map[string]any{}
-	if r.Method == "POST" && "applyToCompany" == "applyToCompany" {
-		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-		if d.Decode(&input) != nil {
-			regError(w, 400, "请求无效")
-			return
-		}
-	}
-	result, err := s.ApplyToCompanyUsecase(r.Context(), a, r.PathValue("id"), r.PathValue("action"), input)
-	if err != nil {
-		var e APIError
-		if errors.As(err, &e) {
-			regError(w, e.Status, e.Message)
-		} else {
-			regError(w, 503, "服务暂不可用")
-		}
-		return
-	}
-	regJSON(w, result.Status, result.Data)
-}
-func (s *Service) ApplyToCompanyUsecase(ctx context.Context, a Principal, resourceID, decisionAction string, input map[string]any) (*Result, error) {
+
+func (s *Service) ApplyToCompanyUsecase(ctx context.Context, a Principal, input map[string]any) (*Result, error) {
 	if a.TenantID != 0 {
 		return nil, APIError{Status: 409, Message: "当前账号已加入公司", Plain: true}
 	}
@@ -675,41 +603,29 @@ func (s *Service) ApplyToCompanyUsecase(ctx context.Context, a Principal, resour
 		return nil, APIError{Status: 422, Message: e.Error(), Plain: true}
 	}
 	var userOrg string
-	if s.db.QueryRow(ctx, "SELECT casdoor_org FROM users WHERE id=$1", a.UserID).Scan(&userOrg) != nil || userOrg != org {
+	if s.db.QueryRowContext(ctx, "SELECT casdoor_org FROM users WHERE id=?", a.UserID).Scan(&userOrg) != nil || userOrg != org {
 		return nil, APIError{Status: 409, Message: "该账号属于其他组织，请联系管理员处理", Plain: true}
 	}
-	_, e = s.db.Exec(ctx, "INSERT INTO company_join_requests(tenant_id,user_id) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET state='pending',note='',decided_by=NULL,decided_at=NULL,created_at=now() WHERE company_join_requests.tenant_id=EXCLUDED.tenant_id AND company_join_requests.state<>'pending'", tenant, a.UserID)
+	tx, e := s.db.BeginTx(ctx, nil)
 	if e != nil {
+		return nil, APIError{Status: 409, Message: "申请未提交，请刷新后重试", Plain: true}
+	}
+	defer tx.Rollback()
+	var existingTenant int64
+	var existingState string
+	e = tx.QueryRowContext(ctx, "SELECT tenant_id,state FROM company_join_requests WHERE user_id=? FOR UPDATE", a.UserID).Scan(&existingTenant, &existingState)
+	if errors.Is(e, sql.ErrNoRows) {
+		_, e = tx.ExecContext(ctx, "INSERT INTO company_join_requests(tenant_id,user_id) VALUES(?,?)", tenant, a.UserID)
+	} else if e == nil && existingTenant == tenant && existingState != "pending" {
+		_, e = tx.ExecContext(ctx, "UPDATE company_join_requests SET state='pending',note='',decided_by=NULL,decided_at=NULL,created_at=UTC_TIMESTAMP(6) WHERE user_id=?", a.UserID)
+	}
+	if e != nil || tx.Commit() != nil {
 		return nil, APIError{Status: 409, Message: "申请未提交，请刷新后重试", Plain: true}
 	}
 	return &Result{Status: 200, Data: map[string]bool{"submitted": true}}, nil
 }
-func (s *Service) decideJoinRequest(w http.ResponseWriter, r *http.Request) {
-	a, ok := s.Authenticate(w, r)
-	if !ok {
-		return
-	}
-	input := map[string]any{}
-	if r.Method == "POST" && "decideJoinRequest" == "applyToCompany" {
-		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-		if d.Decode(&input) != nil {
-			regError(w, 400, "请求无效")
-			return
-		}
-	}
-	result, err := s.DecideJoinRequestUsecase(r.Context(), a, r.PathValue("id"), r.PathValue("action"), input)
-	if err != nil {
-		var e APIError
-		if errors.As(err, &e) {
-			regError(w, e.Status, e.Message)
-		} else {
-			regError(w, 503, "服务暂不可用")
-		}
-		return
-	}
-	regJSON(w, result.Status, result.Data)
-}
-func (s *Service) DecideJoinRequestUsecase(ctx context.Context, a Principal, resourceID, decisionAction string, input map[string]any) (*Result, error) {
+
+func (s *Service) DecideJoinRequestUsecase(ctx context.Context, a Principal, resourceID, decisionAction string) (*Result, error) {
 	if a.TenantID == 0 || a.Role != "owner" {
 		return nil, APIError{Status: 403, Message: "只有公司管理员可以审批", Plain: true}
 	}
@@ -718,14 +634,14 @@ func (s *Service) DecideJoinRequestUsecase(ctx context.Context, a Principal, res
 		return nil, APIError{Status: 404, Message: "操作不存在", Plain: true}
 	}
 
-	tx, e := s.db.Begin(ctx)
+	tx, e := s.db.BeginTx(ctx, nil)
 	if e != nil {
 		return nil, APIError{Status: 503, Message: "审批暂不可用", Plain: true}
 	}
-	defer tx.Rollback(ctx)
+	defer tx.Rollback()
 	var user int64
 	var state string
-	e = tx.QueryRow(ctx, "SELECT user_id,state FROM company_join_requests WHERE id=$1 AND tenant_id=$2 FOR UPDATE", resourceID, a.TenantID).Scan(&user, &state)
+	e = tx.QueryRowContext(ctx, "SELECT user_id,state FROM company_join_requests WHERE id=? AND tenant_id=? FOR UPDATE", resourceID, a.TenantID).Scan(&user, &state)
 	if e != nil {
 		return nil, APIError{Status: 404, Message: "申请不存在", Plain: true}
 	}
@@ -740,34 +656,34 @@ func (s *Service) DecideJoinRequestUsecase(ctx context.Context, a Principal, res
 		return nil, APIError{Status: 409, Message: "申请已被处理", Plain: true}
 	}
 	var currentOrg, targetOrg string
-	e = tx.QueryRow(ctx, "SELECT casdoor_org FROM users WHERE id=$1 FOR UPDATE", user).Scan(&currentOrg)
+	e = tx.QueryRowContext(ctx, "SELECT casdoor_org FROM users WHERE id=? FOR UPDATE", user).Scan(&currentOrg)
 	if e == nil {
-		e = tx.QueryRow(ctx, "SELECT casdoor_org FROM tenants WHERE id=$1", a.TenantID).Scan(&targetOrg)
+		e = tx.QueryRowContext(ctx, "SELECT casdoor_org FROM tenants WHERE id=?", a.TenantID).Scan(&targetOrg)
 	}
 	if e != nil || currentOrg != targetOrg {
 		return nil, APIError{Status: 409, Message: "申请人组织已变化", Plain: true}
 	}
 	if action == "approve" {
 		var bound int64
-		e = tx.QueryRow(ctx, "SELECT tenant_id FROM memberships WHERE user_id=$1", user).Scan(&bound)
-		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
+		e = tx.QueryRowContext(ctx, "SELECT tenant_id FROM memberships WHERE user_id=?", user).Scan(&bound)
+		if e != nil && !errors.Is(e, sql.ErrNoRows) {
 			return nil, APIError{Status: 503, Message: "审批暂不可用", Plain: true}
 		}
 		if bound != 0 && bound != a.TenantID {
 			return nil, APIError{Status: 409, Message: "申请人已加入其他公司", Plain: true}
 		}
 		if bound == 0 {
-			if _, e = tx.Exec(ctx, "INSERT INTO memberships(tenant_id,user_id,role) VALUES($1,$2,'member')", a.TenantID, user); e != nil {
+			if _, e = tx.ExecContext(ctx, "INSERT INTO memberships(tenant_id,user_id,role) VALUES(?,?,'member')", a.TenantID, user); e != nil {
 				return nil, APIError{Status: 409, Message: "成员关系已变化，请刷新", Plain: true}
 			}
 		}
-		_, e = tx.Exec(ctx, "UPDATE sessions SET tenant_id=$1 WHERE user_id=$2", a.TenantID, user)
+		_, e = tx.ExecContext(ctx, "UPDATE sessions SET tenant_id=? WHERE user_id=?", a.TenantID, user)
 		if e != nil {
 			return nil, APIError{Status: 503, Message: "审批暂不可用", Plain: true}
 		}
 	}
-	_, e = tx.Exec(ctx, "UPDATE company_join_requests SET state=$1,decided_by=$2,decided_at=now() WHERE id=$3 AND tenant_id=$4", decision, a.UserID, resourceID, a.TenantID)
-	if e != nil || tx.Commit(ctx) != nil {
+	_, e = tx.ExecContext(ctx, "UPDATE company_join_requests SET state=?,decided_by=?,decided_at=UTC_TIMESTAMP(6) WHERE id=? AND tenant_id=?", decision, a.UserID, resourceID, a.TenantID)
+	if e != nil || tx.Commit() != nil {
 		return nil, APIError{Status: 503, Message: "审批未完成，请刷新确认", Plain: true}
 	}
 	return &Result{Status: 200, Data: map[string]string{"state": decision}}, nil
@@ -796,7 +712,7 @@ func (s *Service) RegistrationMaintenance(ctx context.Context) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	for {
-		rows, e := s.db.Query(ctx, "SELECT token_hash,payload FROM registration_flows WHERE state IN ('working','cleanup_required') AND updated_at<now()-interval '5 minutes' ORDER BY updated_at LIMIT 5")
+		rows, e := s.db.QueryContext(ctx, "SELECT token_hash,payload FROM registration_flows WHERE state IN ('working','cleanup_required') AND updated_at<DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 5 MINUTE) ORDER BY updated_at LIMIT 5")
 		if e == nil {
 			type entry struct{ Key, Payload []byte }
 			entries := []entry{}
@@ -808,8 +724,12 @@ func (s *Service) RegistrationMaintenance(ctx context.Context) {
 			}
 			rows.Close()
 			for _, item := range entries {
-				tag, err := s.db.Exec(ctx, "UPDATE registration_flows SET state='cleanup_required',updated_at=now() WHERE token_hash=$1 AND state IN ('working','cleanup_required') AND updated_at<now()-interval '5 minutes'", item.Key)
-				if err != nil || tag.RowsAffected() != 1 {
+				res, err := s.db.ExecContext(ctx, "UPDATE registration_flows SET state='cleanup_required',updated_at=UTC_TIMESTAMP(6) WHERE token_hash=? AND state IN ('working','cleanup_required') AND updated_at<DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 5 MINUTE)", item.Key)
+				var affected int64
+				if err == nil {
+					affected, err = res.RowsAffected()
+				}
+				if err != nil || affected != 1 {
 					continue
 				}
 				var input signupPayload
@@ -817,11 +737,11 @@ func (s *Service) RegistrationMaintenance(ctx context.Context) {
 					continue
 				}
 				if s.cleanupSignup(input) == nil {
-					_, _ = s.db.Exec(ctx, "UPDATE registration_flows SET state='editing',error='上次注册未完成，已恢复，请重新提交' WHERE token_hash=$1 AND state='cleanup_required'", item.Key)
+					_, _ = s.db.ExecContext(ctx, "UPDATE registration_flows SET state='editing',error='上次注册未完成，已恢复，请重新提交' WHERE token_hash=? AND state='cleanup_required'", item.Key)
 				}
 			}
 		}
-		_, _ = s.db.Exec(ctx, "DELETE FROM registration_flows WHERE token_hash IN(SELECT token_hash FROM registration_flows WHERE state IN ('editing','done') AND expires_at<now()-interval '1 day' LIMIT 1000)")
+		_, _ = s.db.ExecContext(ctx, "DELETE FROM registration_flows WHERE state IN ('editing','done') AND expires_at<DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 DAY) LIMIT 1000")
 		select {
 		case <-ctx.Done():
 			return

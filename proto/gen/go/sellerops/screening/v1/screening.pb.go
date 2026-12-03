@@ -11013,6 +11013,454 @@ func (x *CreateProfitBatchResponse) GetData() *ScreenJob {
 	return nil
 }
 
+type AmazonFieldChange struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Field         string                 `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`
+	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	OldDisplay    string                 `protobuf:"bytes,3,opt,name=old_display,json=oldDisplay,proto3" json:"old_display,omitempty"`
+	NewDisplay    string                 `protobuf:"bytes,4,opt,name=new_display,json=newDisplay,proto3" json:"new_display,omitempty"`
+	RawText       string                 `protobuf:"bytes,5,opt,name=raw_text,json=rawText,proto3" json:"raw_text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AmazonFieldChange) Reset() {
+	*x = AmazonFieldChange{}
+	mi := &file_sellerops_screening_v1_screening_proto_msgTypes[128]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AmazonFieldChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AmazonFieldChange) ProtoMessage() {}
+
+func (x *AmazonFieldChange) ProtoReflect() protoreflect.Message {
+	mi := &file_sellerops_screening_v1_screening_proto_msgTypes[128]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AmazonFieldChange.ProtoReflect.Descriptor instead.
+func (*AmazonFieldChange) Descriptor() ([]byte, []int) {
+	return file_sellerops_screening_v1_screening_proto_rawDescGZIP(), []int{128}
+}
+
+func (x *AmazonFieldChange) GetField() string {
+	if x != nil {
+		return x.Field
+	}
+	return ""
+}
+
+func (x *AmazonFieldChange) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *AmazonFieldChange) GetOldDisplay() string {
+	if x != nil {
+		return x.OldDisplay
+	}
+	return ""
+}
+
+func (x *AmazonFieldChange) GetNewDisplay() string {
+	if x != nil {
+		return x.NewDisplay
+	}
+	return ""
+}
+
+func (x *AmazonFieldChange) GetRawText() string {
+	if x != nil {
+		return x.RawText
+	}
+	return ""
+}
+
+type AmazonFieldDiff struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Field           string                 `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`
+	Label           string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	CurrentDisplay  string                 `protobuf:"bytes,3,opt,name=current_display,json=currentDisplay,proto3" json:"current_display,omitempty"`
+	IncomingDisplay string                 `protobuf:"bytes,4,opt,name=incoming_display,json=incomingDisplay,proto3" json:"incoming_display,omitempty"`
+	IncomingRaw     string                 `protobuf:"bytes,5,opt,name=incoming_raw,json=incomingRaw,proto3" json:"incoming_raw,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *AmazonFieldDiff) Reset() {
+	*x = AmazonFieldDiff{}
+	mi := &file_sellerops_screening_v1_screening_proto_msgTypes[129]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AmazonFieldDiff) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AmazonFieldDiff) ProtoMessage() {}
+
+func (x *AmazonFieldDiff) ProtoReflect() protoreflect.Message {
+	mi := &file_sellerops_screening_v1_screening_proto_msgTypes[129]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AmazonFieldDiff.ProtoReflect.Descriptor instead.
+func (*AmazonFieldDiff) Descriptor() ([]byte, []int) {
+	return file_sellerops_screening_v1_screening_proto_rawDescGZIP(), []int{129}
+}
+
+func (x *AmazonFieldDiff) GetField() string {
+	if x != nil {
+		return x.Field
+	}
+	return ""
+}
+
+func (x *AmazonFieldDiff) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *AmazonFieldDiff) GetCurrentDisplay() string {
+	if x != nil {
+		return x.CurrentDisplay
+	}
+	return ""
+}
+
+func (x *AmazonFieldDiff) GetIncomingDisplay() string {
+	if x != nil {
+		return x.IncomingDisplay
+	}
+	return ""
+}
+
+func (x *AmazonFieldDiff) GetIncomingRaw() string {
+	if x != nil {
+		return x.IncomingRaw
+	}
+	return ""
+}
+
+type FetchProductFromAmazonRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FetchProductFromAmazonRequest) Reset() {
+	*x = FetchProductFromAmazonRequest{}
+	mi := &file_sellerops_screening_v1_screening_proto_msgTypes[130]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FetchProductFromAmazonRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FetchProductFromAmazonRequest) ProtoMessage() {}
+
+func (x *FetchProductFromAmazonRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_sellerops_screening_v1_screening_proto_msgTypes[130]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FetchProductFromAmazonRequest.ProtoReflect.Descriptor instead.
+func (*FetchProductFromAmazonRequest) Descriptor() ([]byte, []int) {
+	return file_sellerops_screening_v1_screening_proto_rawDescGZIP(), []int{130}
+}
+
+func (x *FetchProductFromAmazonRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type FetchProductFromAmazonResponse struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Product           *Product               `protobuf:"bytes,1,opt,name=product,proto3" json:"product,omitempty"`
+	FilledFields      []*AmazonFieldChange   `protobuf:"bytes,2,rep,name=filled_fields,json=filledFields,proto3" json:"filled_fields,omitempty"`
+	UnchangedFields   []string               `protobuf:"bytes,3,rep,name=unchanged_fields,json=unchangedFields,proto3" json:"unchanged_fields,omitempty"`
+	PendingDiffs      []*AmazonFieldDiff     `protobuf:"bytes,4,rep,name=pending_diffs,json=pendingDiffs,proto3" json:"pending_diffs,omitempty"`
+	UnavailableFields []string               `protobuf:"bytes,5,rep,name=unavailable_fields,json=unavailableFields,proto3" json:"unavailable_fields,omitempty"`
+	ConfirmToken      string                 `protobuf:"bytes,6,opt,name=confirm_token,json=confirmToken,proto3" json:"confirm_token,omitempty"`
+	Warnings          []string               `protobuf:"bytes,7,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	Source            string                 `protobuf:"bytes,8,opt,name=source,proto3" json:"source,omitempty"`
+	ObservedAt        string                 `protobuf:"bytes,9,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *FetchProductFromAmazonResponse) Reset() {
+	*x = FetchProductFromAmazonResponse{}
+	mi := &file_sellerops_screening_v1_screening_proto_msgTypes[131]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FetchProductFromAmazonResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FetchProductFromAmazonResponse) ProtoMessage() {}
+
+func (x *FetchProductFromAmazonResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_sellerops_screening_v1_screening_proto_msgTypes[131]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FetchProductFromAmazonResponse.ProtoReflect.Descriptor instead.
+func (*FetchProductFromAmazonResponse) Descriptor() ([]byte, []int) {
+	return file_sellerops_screening_v1_screening_proto_rawDescGZIP(), []int{131}
+}
+
+func (x *FetchProductFromAmazonResponse) GetProduct() *Product {
+	if x != nil {
+		return x.Product
+	}
+	return nil
+}
+
+func (x *FetchProductFromAmazonResponse) GetFilledFields() []*AmazonFieldChange {
+	if x != nil {
+		return x.FilledFields
+	}
+	return nil
+}
+
+func (x *FetchProductFromAmazonResponse) GetUnchangedFields() []string {
+	if x != nil {
+		return x.UnchangedFields
+	}
+	return nil
+}
+
+func (x *FetchProductFromAmazonResponse) GetPendingDiffs() []*AmazonFieldDiff {
+	if x != nil {
+		return x.PendingDiffs
+	}
+	return nil
+}
+
+func (x *FetchProductFromAmazonResponse) GetUnavailableFields() []string {
+	if x != nil {
+		return x.UnavailableFields
+	}
+	return nil
+}
+
+func (x *FetchProductFromAmazonResponse) GetConfirmToken() string {
+	if x != nil {
+		return x.ConfirmToken
+	}
+	return ""
+}
+
+func (x *FetchProductFromAmazonResponse) GetWarnings() []string {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
+}
+
+func (x *FetchProductFromAmazonResponse) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *FetchProductFromAmazonResponse) GetObservedAt() string {
+	if x != nil {
+		return x.ObservedAt
+	}
+	return ""
+}
+
+type ConfirmAmazonProductDiffsRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	ConfirmToken   string                 `protobuf:"bytes,2,opt,name=confirm_token,json=confirmToken,proto3" json:"confirm_token,omitempty"`
+	SelectedFields []string               `protobuf:"bytes,3,rep,name=selected_fields,json=selectedFields,proto3" json:"selected_fields,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ConfirmAmazonProductDiffsRequest) Reset() {
+	*x = ConfirmAmazonProductDiffsRequest{}
+	mi := &file_sellerops_screening_v1_screening_proto_msgTypes[132]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfirmAmazonProductDiffsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfirmAmazonProductDiffsRequest) ProtoMessage() {}
+
+func (x *ConfirmAmazonProductDiffsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_sellerops_screening_v1_screening_proto_msgTypes[132]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfirmAmazonProductDiffsRequest.ProtoReflect.Descriptor instead.
+func (*ConfirmAmazonProductDiffsRequest) Descriptor() ([]byte, []int) {
+	return file_sellerops_screening_v1_screening_proto_rawDescGZIP(), []int{132}
+}
+
+func (x *ConfirmAmazonProductDiffsRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ConfirmAmazonProductDiffsRequest) GetConfirmToken() string {
+	if x != nil {
+		return x.ConfirmToken
+	}
+	return ""
+}
+
+func (x *ConfirmAmazonProductDiffsRequest) GetSelectedFields() []string {
+	if x != nil {
+		return x.SelectedFields
+	}
+	return nil
+}
+
+type ConfirmAmazonProductDiffsResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Product          *Product               `protobuf:"bytes,1,opt,name=product,proto3" json:"product,omitempty"`
+	AppliedFields    []*AmazonFieldChange   `protobuf:"bytes,2,rep,name=applied_fields,json=appliedFields,proto3" json:"applied_fields,omitempty"`
+	SkippedFields    []string               `protobuf:"bytes,3,rep,name=skipped_fields,json=skippedFields,proto3" json:"skipped_fields,omitempty"`
+	StaleDiffs       []*AmazonFieldDiff     `protobuf:"bytes,4,rep,name=stale_diffs,json=staleDiffs,proto3" json:"stale_diffs,omitempty"`
+	NextConfirmToken string                 `protobuf:"bytes,5,opt,name=next_confirm_token,json=nextConfirmToken,proto3" json:"next_confirm_token,omitempty"`
+	Conflict         bool                   `protobuf:"varint,6,opt,name=conflict,proto3" json:"conflict,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ConfirmAmazonProductDiffsResponse) Reset() {
+	*x = ConfirmAmazonProductDiffsResponse{}
+	mi := &file_sellerops_screening_v1_screening_proto_msgTypes[133]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfirmAmazonProductDiffsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfirmAmazonProductDiffsResponse) ProtoMessage() {}
+
+func (x *ConfirmAmazonProductDiffsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_sellerops_screening_v1_screening_proto_msgTypes[133]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfirmAmazonProductDiffsResponse.ProtoReflect.Descriptor instead.
+func (*ConfirmAmazonProductDiffsResponse) Descriptor() ([]byte, []int) {
+	return file_sellerops_screening_v1_screening_proto_rawDescGZIP(), []int{133}
+}
+
+func (x *ConfirmAmazonProductDiffsResponse) GetProduct() *Product {
+	if x != nil {
+		return x.Product
+	}
+	return nil
+}
+
+func (x *ConfirmAmazonProductDiffsResponse) GetAppliedFields() []*AmazonFieldChange {
+	if x != nil {
+		return x.AppliedFields
+	}
+	return nil
+}
+
+func (x *ConfirmAmazonProductDiffsResponse) GetSkippedFields() []string {
+	if x != nil {
+		return x.SkippedFields
+	}
+	return nil
+}
+
+func (x *ConfirmAmazonProductDiffsResponse) GetStaleDiffs() []*AmazonFieldDiff {
+	if x != nil {
+		return x.StaleDiffs
+	}
+	return nil
+}
+
+func (x *ConfirmAmazonProductDiffsResponse) GetNextConfirmToken() string {
+	if x != nil {
+		return x.NextConfirmToken
+	}
+	return ""
+}
+
+func (x *ConfirmAmazonProductDiffsResponse) GetConflict() bool {
+	if x != nil {
+		return x.Conflict
+	}
+	return false
+}
+
 var File_sellerops_screening_v1_screening_proto protoreflect.FileDescriptor
 
 const file_sellerops_screening_v1_screening_proto_rawDesc = "" +
@@ -12507,13 +12955,52 @@ const file_sellerops_screening_v1_screening_proto_rawDesc = "" +
 	"\n" +
 	"_group_key\"R\n" +
 	"\x19CreateProfitBatchResponse\x125\n" +
-	"\x04data\x18\x01 \x01(\v2!.sellerops.screening.v1.ScreenJobR\x04data*\x96\x01\n" +
+	"\x04data\x18\x01 \x01(\v2!.sellerops.screening.v1.ScreenJobR\x04data\"\x9c\x01\n" +
+	"\x11AmazonFieldChange\x12\x14\n" +
+	"\x05field\x18\x01 \x01(\tR\x05field\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x1f\n" +
+	"\vold_display\x18\x03 \x01(\tR\n" +
+	"oldDisplay\x12\x1f\n" +
+	"\vnew_display\x18\x04 \x01(\tR\n" +
+	"newDisplay\x12\x19\n" +
+	"\braw_text\x18\x05 \x01(\tR\arawText\"\xb4\x01\n" +
+	"\x0fAmazonFieldDiff\x12\x14\n" +
+	"\x05field\x18\x01 \x01(\tR\x05field\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12'\n" +
+	"\x0fcurrent_display\x18\x03 \x01(\tR\x0ecurrentDisplay\x12)\n" +
+	"\x10incoming_display\x18\x04 \x01(\tR\x0fincomingDisplay\x12!\n" +
+	"\fincoming_raw\x18\x05 \x01(\tR\vincomingRaw\"/\n" +
+	"\x1dFetchProductFromAmazonRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\xcd\x03\n" +
+	"\x1eFetchProductFromAmazonResponse\x129\n" +
+	"\aproduct\x18\x01 \x01(\v2\x1f.sellerops.screening.v1.ProductR\aproduct\x12N\n" +
+	"\rfilled_fields\x18\x02 \x03(\v2).sellerops.screening.v1.AmazonFieldChangeR\ffilledFields\x12)\n" +
+	"\x10unchanged_fields\x18\x03 \x03(\tR\x0funchangedFields\x12L\n" +
+	"\rpending_diffs\x18\x04 \x03(\v2'.sellerops.screening.v1.AmazonFieldDiffR\fpendingDiffs\x12-\n" +
+	"\x12unavailable_fields\x18\x05 \x03(\tR\x11unavailableFields\x12#\n" +
+	"\rconfirm_token\x18\x06 \x01(\tR\fconfirmToken\x12\x1a\n" +
+	"\bwarnings\x18\a \x03(\tR\bwarnings\x12\x16\n" +
+	"\x06source\x18\b \x01(\tR\x06source\x12\x1f\n" +
+	"\vobserved_at\x18\t \x01(\tR\n" +
+	"observedAt\"\x80\x01\n" +
+	" ConfirmAmazonProductDiffsRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12#\n" +
+	"\rconfirm_token\x18\x02 \x01(\tR\fconfirmToken\x12'\n" +
+	"\x0fselected_fields\x18\x03 \x03(\tR\x0eselectedFields\"\xeb\x02\n" +
+	"!ConfirmAmazonProductDiffsResponse\x129\n" +
+	"\aproduct\x18\x01 \x01(\v2\x1f.sellerops.screening.v1.ProductR\aproduct\x12P\n" +
+	"\x0eapplied_fields\x18\x02 \x03(\v2).sellerops.screening.v1.AmazonFieldChangeR\rappliedFields\x12%\n" +
+	"\x0eskipped_fields\x18\x03 \x03(\tR\rskippedFields\x12H\n" +
+	"\vstale_diffs\x18\x04 \x03(\v2'.sellerops.screening.v1.AmazonFieldDiffR\n" +
+	"staleDiffs\x12,\n" +
+	"\x12next_confirm_token\x18\x05 \x01(\tR\x10nextConfirmToken\x12\x1a\n" +
+	"\bconflict\x18\x06 \x01(\bR\bconflict*\x96\x01\n" +
 	"\fReviewStatus\x12\x1d\n" +
 	"\x19REVIEW_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15REVIEW_STATUS_PENDING\x10\x01\x12\x16\n" +
 	"\x12REVIEW_STATUS_KEPT\x10\x02\x12\x1a\n" +
 	"\x16REVIEW_STATUS_EXCLUDED\x10\x03\x12\x18\n" +
-	"\x14REVIEW_STATUS_UNSURE\x10\x042\xe8\"\n" +
+	"\x14REVIEW_STATUS_UNSURE\x10\x042\x85%\n" +
 	"\x10ScreeningService\x12i\n" +
 	"\fListProducts\x12+.sellerops.screening.v1.ListProductsRequest\x1a,.sellerops.screening.v1.ListProductsResponse\x12c\n" +
 	"\n" +
@@ -12555,7 +13042,9 @@ const file_sellerops_screening_v1_screening_proto_rawDesc = "" +
 	"\x0eActivatePolicy\x12-.sellerops.screening.v1.ActivatePolicyRequest\x1a..sellerops.screening.v1.ActivatePolicyResponse\x12r\n" +
 	"\x0fCreateScreenRun\x12..sellerops.screening.v1.CreateScreenRunRequest\x1a/.sellerops.screening.v1.CreateScreenRunResponse\x12i\n" +
 	"\fCreateExport\x12+.sellerops.screening.v1.CreateExportRequest\x1a,.sellerops.screening.v1.CreateExportResponse\x12x\n" +
-	"\x11CreateProfitBatch\x120.sellerops.screening.v1.CreateProfitBatchRequest\x1a1.sellerops.screening.v1.CreateProfitBatchResponseB9Z7seller-ops/contracts/sellerops/screening/v1;screeningv1b\x06proto3"
+	"\x11CreateProfitBatch\x120.sellerops.screening.v1.CreateProfitBatchRequest\x1a1.sellerops.screening.v1.CreateProfitBatchResponse\x12\x87\x01\n" +
+	"\x16FetchProductFromAmazon\x125.sellerops.screening.v1.FetchProductFromAmazonRequest\x1a6.sellerops.screening.v1.FetchProductFromAmazonResponse\x12\x90\x01\n" +
+	"\x19ConfirmAmazonProductDiffs\x128.sellerops.screening.v1.ConfirmAmazonProductDiffsRequest\x1a9.sellerops.screening.v1.ConfirmAmazonProductDiffsResponseB9Z7seller-ops/contracts/sellerops/screening/v1;screeningv1b\x06proto3"
 
 var (
 	file_sellerops_screening_v1_screening_proto_rawDescOnce sync.Once
@@ -12570,518 +13059,534 @@ func file_sellerops_screening_v1_screening_proto_rawDescGZIP() []byte {
 }
 
 var file_sellerops_screening_v1_screening_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_sellerops_screening_v1_screening_proto_msgTypes = make([]protoimpl.MessageInfo, 129)
+var file_sellerops_screening_v1_screening_proto_msgTypes = make([]protoimpl.MessageInfo, 135)
 var file_sellerops_screening_v1_screening_proto_goTypes = []any{
-	(ReviewStatus)(0),                       // 0: sellerops.screening.v1.ReviewStatus
-	(*Product)(nil),                         // 1: sellerops.screening.v1.Product
-	(*ImportRow)(nil),                       // 2: sellerops.screening.v1.ImportRow
-	(*Target)(nil),                          // 3: sellerops.screening.v1.Target
-	(*BatchPreview)(nil),                    // 4: sellerops.screening.v1.BatchPreview
-	(*BatchResult)(nil),                     // 5: sellerops.screening.v1.BatchResult
-	(*BatchRecord)(nil),                     // 6: sellerops.screening.v1.BatchRecord
-	(*Policy)(nil),                          // 7: sellerops.screening.v1.Policy
-	(*ProfitOutput)(nil),                    // 8: sellerops.screening.v1.ProfitOutput
-	(*ProfitInputs)(nil),                    // 9: sellerops.screening.v1.ProfitInputs
-	(*ProfitScenario)(nil),                  // 10: sellerops.screening.v1.ProfitScenario
-	(*ProfitTemplate)(nil),                  // 11: sellerops.screening.v1.ProfitTemplate
-	(*MonthlyRecord)(nil),                   // 12: sellerops.screening.v1.MonthlyRecord
-	(*MonthOption)(nil),                     // 13: sellerops.screening.v1.MonthOption
-	(*ParentMonthly)(nil),                   // 14: sellerops.screening.v1.ParentMonthly
-	(*FamilyResult)(nil),                    // 15: sellerops.screening.v1.FamilyResult
-	(*ReviewTypeGroup)(nil),                 // 16: sellerops.screening.v1.ReviewTypeGroup
-	(*PageReviewTypeGroup)(nil),             // 17: sellerops.screening.v1.PageReviewTypeGroup
-	(*ReviewWorkspaceCounts)(nil),           // 18: sellerops.screening.v1.ReviewWorkspaceCounts
-	(*PageProduct)(nil),                     // 19: sellerops.screening.v1.PageProduct
-	(*ReviewWorkspace)(nil),                 // 20: sellerops.screening.v1.ReviewWorkspace
-	(*ReviewCategory)(nil),                  // 21: sellerops.screening.v1.ReviewCategory
-	(*SummaryRecord)(nil),                   // 22: sellerops.screening.v1.SummaryRecord
-	(*TrademarkOption)(nil),                 // 23: sellerops.screening.v1.TrademarkOption
-	(*ReferralOption)(nil),                  // 24: sellerops.screening.v1.ReferralOption
-	(*ProductEvent)(nil),                    // 25: sellerops.screening.v1.ProductEvent
-	(*ObservationSource)(nil),               // 26: sellerops.screening.v1.ObservationSource
-	(*ProductParameters)(nil),               // 27: sellerops.screening.v1.ProductParameters
-	(*ReviewInput)(nil),                     // 28: sellerops.screening.v1.ReviewInput
-	(*CategoryInput)(nil),                   // 29: sellerops.screening.v1.CategoryInput
-	(*ParametersInput)(nil),                 // 30: sellerops.screening.v1.ParametersInput
-	(*SaveProfitInput)(nil),                 // 31: sellerops.screening.v1.SaveProfitInput
-	(*CalculateProfitInput)(nil),            // 32: sellerops.screening.v1.CalculateProfitInput
-	(*CalculateProfitResult)(nil),           // 33: sellerops.screening.v1.CalculateProfitResult
-	(*SelectionInput)(nil),                  // 34: sellerops.screening.v1.SelectionInput
-	(*ReviewBatchInput)(nil),                // 35: sellerops.screening.v1.ReviewBatchInput
-	(*ConfigInput)(nil),                     // 36: sellerops.screening.v1.ConfigInput
-	(*PolicyTestInput)(nil),                 // 37: sellerops.screening.v1.PolicyTestInput
-	(*PageMonthlyRecord)(nil),               // 38: sellerops.screening.v1.PageMonthlyRecord
-	(*PageImportRow)(nil),                   // 39: sellerops.screening.v1.PageImportRow
-	(*PageProductEvent)(nil),                // 40: sellerops.screening.v1.PageProductEvent
-	(*PageProfitScenario)(nil),              // 41: sellerops.screening.v1.PageProfitScenario
-	(*PageParentMonthly)(nil),               // 42: sellerops.screening.v1.PageParentMonthly
-	(*PageBatchRecord)(nil),                 // 43: sellerops.screening.v1.PageBatchRecord
-	(*ProductItems)(nil),                    // 44: sellerops.screening.v1.ProductItems
-	(*MonthItems)(nil),                      // 45: sellerops.screening.v1.MonthItems
-	(*TrademarkItems)(nil),                  // 46: sellerops.screening.v1.TrademarkItems
-	(*CategoryItems)(nil),                   // 47: sellerops.screening.v1.CategoryItems
-	(*PolicyItems)(nil),                     // 48: sellerops.screening.v1.PolicyItems
-	(*TemplateItems)(nil),                   // 49: sellerops.screening.v1.TemplateItems
-	(*ProfitProducts)(nil),                  // 50: sellerops.screening.v1.ProfitProducts
-	(*ScreenJob)(nil),                       // 51: sellerops.screening.v1.ScreenJob
-	(*PolicyTestResult)(nil),                // 52: sellerops.screening.v1.PolicyTestResult
-	(*ScreeningQuery)(nil),                  // 53: sellerops.screening.v1.ScreeningQuery
-	(*QueryValues)(nil),                     // 54: sellerops.screening.v1.QueryValues
-	(*ListProductsRequest)(nil),             // 55: sellerops.screening.v1.ListProductsRequest
-	(*ListProductsResponse)(nil),            // 56: sellerops.screening.v1.ListProductsResponse
-	(*GetSummaryRequest)(nil),               // 57: sellerops.screening.v1.GetSummaryRequest
-	(*GetSummaryResponse)(nil),              // 58: sellerops.screening.v1.GetSummaryResponse
-	(*GetProductRequest)(nil),               // 59: sellerops.screening.v1.GetProductRequest
-	(*GetProductResponse)(nil),              // 60: sellerops.screening.v1.GetProductResponse
-	(*GetProductFamilyRequest)(nil),         // 61: sellerops.screening.v1.GetProductFamilyRequest
-	(*GetProductFamilyResponse)(nil),        // 62: sellerops.screening.v1.GetProductFamilyResponse
-	(*ListProductMonthlyRequest)(nil),       // 63: sellerops.screening.v1.ListProductMonthlyRequest
-	(*ListProductMonthlyResponse)(nil),      // 64: sellerops.screening.v1.ListProductMonthlyResponse
-	(*ListProductObservationsRequest)(nil),  // 65: sellerops.screening.v1.ListProductObservationsRequest
-	(*ListProductObservationsResponse)(nil), // 66: sellerops.screening.v1.ListProductObservationsResponse
-	(*GetObservationSourceRequest)(nil),     // 67: sellerops.screening.v1.GetObservationSourceRequest
-	(*GetObservationSourceResponse)(nil),    // 68: sellerops.screening.v1.GetObservationSourceResponse
-	(*ListProductHistoryRequest)(nil),       // 69: sellerops.screening.v1.ListProductHistoryRequest
-	(*ListProductHistoryResponse)(nil),      // 70: sellerops.screening.v1.ListProductHistoryResponse
-	(*ListProductReferencesRequest)(nil),    // 71: sellerops.screening.v1.ListProductReferencesRequest
-	(*ListProductReferencesResponse)(nil),   // 72: sellerops.screening.v1.ListProductReferencesResponse
-	(*ListProfitScenariosRequest)(nil),      // 73: sellerops.screening.v1.ListProfitScenariosRequest
-	(*ListProfitScenariosResponse)(nil),     // 74: sellerops.screening.v1.ListProfitScenariosResponse
-	(*ListGroupProductsRequest)(nil),        // 75: sellerops.screening.v1.ListGroupProductsRequest
-	(*ListGroupProductsResponse)(nil),       // 76: sellerops.screening.v1.ListGroupProductsResponse
-	(*ListParentMonthlyRequest)(nil),        // 77: sellerops.screening.v1.ListParentMonthlyRequest
-	(*ListParentMonthlyResponse)(nil),       // 78: sellerops.screening.v1.ListParentMonthlyResponse
-	(*ListMonthsRequest)(nil),               // 79: sellerops.screening.v1.ListMonthsRequest
-	(*ListMonthsResponse)(nil),              // 80: sellerops.screening.v1.ListMonthsResponse
-	(*ListTrademarkOptionsRequest)(nil),     // 81: sellerops.screening.v1.ListTrademarkOptionsRequest
-	(*ListTrademarkOptionsResponse)(nil),    // 82: sellerops.screening.v1.ListTrademarkOptionsResponse
-	(*ListReviewCategoriesRequest)(nil),     // 83: sellerops.screening.v1.ListReviewCategoriesRequest
-	(*ListReviewCategoriesResponse)(nil),    // 84: sellerops.screening.v1.ListReviewCategoriesResponse
-	(*GetReviewWorkspaceRequest)(nil),       // 85: sellerops.screening.v1.GetReviewWorkspaceRequest
-	(*GetReviewWorkspaceResponse)(nil),      // 86: sellerops.screening.v1.GetReviewWorkspaceResponse
-	(*ListReviewBatchesRequest)(nil),        // 87: sellerops.screening.v1.ListReviewBatchesRequest
-	(*ListReviewBatchesResponse)(nil),       // 88: sellerops.screening.v1.ListReviewBatchesResponse
-	(*GetReviewBatchRequest)(nil),           // 89: sellerops.screening.v1.GetReviewBatchRequest
-	(*GetReviewBatchResponse)(nil),          // 90: sellerops.screening.v1.GetReviewBatchResponse
-	(*ListPoliciesRequest)(nil),             // 91: sellerops.screening.v1.ListPoliciesRequest
-	(*ListPoliciesResponse)(nil),            // 92: sellerops.screening.v1.ListPoliciesResponse
-	(*ListProfitTemplatesRequest)(nil),      // 93: sellerops.screening.v1.ListProfitTemplatesRequest
-	(*ListProfitTemplatesResponse)(nil),     // 94: sellerops.screening.v1.ListProfitTemplatesResponse
-	(*ListProfitProductsRequest)(nil),       // 95: sellerops.screening.v1.ListProfitProductsRequest
-	(*ListProfitProductsResponse)(nil),      // 96: sellerops.screening.v1.ListProfitProductsResponse
-	(*GetScreenRunRequest)(nil),             // 97: sellerops.screening.v1.GetScreenRunRequest
-	(*GetScreenRunResponse)(nil),            // 98: sellerops.screening.v1.GetScreenRunResponse
-	(*ReviewProductRequest)(nil),            // 99: sellerops.screening.v1.ReviewProductRequest
-	(*ReviewProductResponse)(nil),           // 100: sellerops.screening.v1.ReviewProductResponse
-	(*UpdateProductCategoryRequest)(nil),    // 101: sellerops.screening.v1.UpdateProductCategoryRequest
-	(*UpdateProductCategoryResponse)(nil),   // 102: sellerops.screening.v1.UpdateProductCategoryResponse
-	(*UpdateProductParametersRequest)(nil),  // 103: sellerops.screening.v1.UpdateProductParametersRequest
-	(*UpdateProductParametersResponse)(nil), // 104: sellerops.screening.v1.UpdateProductParametersResponse
-	(*SaveProfitScenarioRequest)(nil),       // 105: sellerops.screening.v1.SaveProfitScenarioRequest
-	(*SaveProfitScenarioResponse)(nil),      // 106: sellerops.screening.v1.SaveProfitScenarioResponse
-	(*CalculateProfitRequest)(nil),          // 107: sellerops.screening.v1.CalculateProfitRequest
-	(*CalculateProfitResponse)(nil),         // 108: sellerops.screening.v1.CalculateProfitResponse
-	(*CreateReviewPreviewRequest)(nil),      // 109: sellerops.screening.v1.CreateReviewPreviewRequest
-	(*CreateReviewPreviewResponse)(nil),     // 110: sellerops.screening.v1.CreateReviewPreviewResponse
-	(*ApplyReviewBatchRequest)(nil),         // 111: sellerops.screening.v1.ApplyReviewBatchRequest
-	(*ApplyReviewBatchResponse)(nil),        // 112: sellerops.screening.v1.ApplyReviewBatchResponse
-	(*UndoReviewBatchRequest)(nil),          // 113: sellerops.screening.v1.UndoReviewBatchRequest
-	(*UndoReviewBatchResponse)(nil),         // 114: sellerops.screening.v1.UndoReviewBatchResponse
-	(*CreatePolicyRequest)(nil),             // 115: sellerops.screening.v1.CreatePolicyRequest
-	(*CreatePolicyResponse)(nil),            // 116: sellerops.screening.v1.CreatePolicyResponse
-	(*CreateProfitTemplateRequest)(nil),     // 117: sellerops.screening.v1.CreateProfitTemplateRequest
-	(*CreateProfitTemplateResponse)(nil),    // 118: sellerops.screening.v1.CreateProfitTemplateResponse
-	(*TestPolicyRequest)(nil),               // 119: sellerops.screening.v1.TestPolicyRequest
-	(*TestPolicyResponse)(nil),              // 120: sellerops.screening.v1.TestPolicyResponse
-	(*ActivatePolicyRequest)(nil),           // 121: sellerops.screening.v1.ActivatePolicyRequest
-	(*ActivatePolicyResponse)(nil),          // 122: sellerops.screening.v1.ActivatePolicyResponse
-	(*CreateScreenRunRequest)(nil),          // 123: sellerops.screening.v1.CreateScreenRunRequest
-	(*CreateScreenRunResponse)(nil),         // 124: sellerops.screening.v1.CreateScreenRunResponse
-	(*CreateExportRequest)(nil),             // 125: sellerops.screening.v1.CreateExportRequest
-	(*CreateExportResponse)(nil),            // 126: sellerops.screening.v1.CreateExportResponse
-	(*CreateProfitBatchRequest)(nil),        // 127: sellerops.screening.v1.CreateProfitBatchRequest
-	(*CreateProfitBatchResponse)(nil),       // 128: sellerops.screening.v1.CreateProfitBatchResponse
-	nil,                                     // 129: sellerops.screening.v1.ScreeningQuery.ExtraEntry
-	(*structpb.Value)(nil),                  // 130: google.protobuf.Value
-	(*structpb.Struct)(nil),                 // 131: google.protobuf.Struct
-	(*ImportMutationMetadata)(nil),          // 132: sellerops.screening.v1.ImportMutationMetadata
-	(*JobRecord)(nil),                       // 133: sellerops.screening.v1.JobRecord
+	(ReviewStatus)(0),                         // 0: sellerops.screening.v1.ReviewStatus
+	(*Product)(nil),                           // 1: sellerops.screening.v1.Product
+	(*ImportRow)(nil),                         // 2: sellerops.screening.v1.ImportRow
+	(*Target)(nil),                            // 3: sellerops.screening.v1.Target
+	(*BatchPreview)(nil),                      // 4: sellerops.screening.v1.BatchPreview
+	(*BatchResult)(nil),                       // 5: sellerops.screening.v1.BatchResult
+	(*BatchRecord)(nil),                       // 6: sellerops.screening.v1.BatchRecord
+	(*Policy)(nil),                            // 7: sellerops.screening.v1.Policy
+	(*ProfitOutput)(nil),                      // 8: sellerops.screening.v1.ProfitOutput
+	(*ProfitInputs)(nil),                      // 9: sellerops.screening.v1.ProfitInputs
+	(*ProfitScenario)(nil),                    // 10: sellerops.screening.v1.ProfitScenario
+	(*ProfitTemplate)(nil),                    // 11: sellerops.screening.v1.ProfitTemplate
+	(*MonthlyRecord)(nil),                     // 12: sellerops.screening.v1.MonthlyRecord
+	(*MonthOption)(nil),                       // 13: sellerops.screening.v1.MonthOption
+	(*ParentMonthly)(nil),                     // 14: sellerops.screening.v1.ParentMonthly
+	(*FamilyResult)(nil),                      // 15: sellerops.screening.v1.FamilyResult
+	(*ReviewTypeGroup)(nil),                   // 16: sellerops.screening.v1.ReviewTypeGroup
+	(*PageReviewTypeGroup)(nil),               // 17: sellerops.screening.v1.PageReviewTypeGroup
+	(*ReviewWorkspaceCounts)(nil),             // 18: sellerops.screening.v1.ReviewWorkspaceCounts
+	(*PageProduct)(nil),                       // 19: sellerops.screening.v1.PageProduct
+	(*ReviewWorkspace)(nil),                   // 20: sellerops.screening.v1.ReviewWorkspace
+	(*ReviewCategory)(nil),                    // 21: sellerops.screening.v1.ReviewCategory
+	(*SummaryRecord)(nil),                     // 22: sellerops.screening.v1.SummaryRecord
+	(*TrademarkOption)(nil),                   // 23: sellerops.screening.v1.TrademarkOption
+	(*ReferralOption)(nil),                    // 24: sellerops.screening.v1.ReferralOption
+	(*ProductEvent)(nil),                      // 25: sellerops.screening.v1.ProductEvent
+	(*ObservationSource)(nil),                 // 26: sellerops.screening.v1.ObservationSource
+	(*ProductParameters)(nil),                 // 27: sellerops.screening.v1.ProductParameters
+	(*ReviewInput)(nil),                       // 28: sellerops.screening.v1.ReviewInput
+	(*CategoryInput)(nil),                     // 29: sellerops.screening.v1.CategoryInput
+	(*ParametersInput)(nil),                   // 30: sellerops.screening.v1.ParametersInput
+	(*SaveProfitInput)(nil),                   // 31: sellerops.screening.v1.SaveProfitInput
+	(*CalculateProfitInput)(nil),              // 32: sellerops.screening.v1.CalculateProfitInput
+	(*CalculateProfitResult)(nil),             // 33: sellerops.screening.v1.CalculateProfitResult
+	(*SelectionInput)(nil),                    // 34: sellerops.screening.v1.SelectionInput
+	(*ReviewBatchInput)(nil),                  // 35: sellerops.screening.v1.ReviewBatchInput
+	(*ConfigInput)(nil),                       // 36: sellerops.screening.v1.ConfigInput
+	(*PolicyTestInput)(nil),                   // 37: sellerops.screening.v1.PolicyTestInput
+	(*PageMonthlyRecord)(nil),                 // 38: sellerops.screening.v1.PageMonthlyRecord
+	(*PageImportRow)(nil),                     // 39: sellerops.screening.v1.PageImportRow
+	(*PageProductEvent)(nil),                  // 40: sellerops.screening.v1.PageProductEvent
+	(*PageProfitScenario)(nil),                // 41: sellerops.screening.v1.PageProfitScenario
+	(*PageParentMonthly)(nil),                 // 42: sellerops.screening.v1.PageParentMonthly
+	(*PageBatchRecord)(nil),                   // 43: sellerops.screening.v1.PageBatchRecord
+	(*ProductItems)(nil),                      // 44: sellerops.screening.v1.ProductItems
+	(*MonthItems)(nil),                        // 45: sellerops.screening.v1.MonthItems
+	(*TrademarkItems)(nil),                    // 46: sellerops.screening.v1.TrademarkItems
+	(*CategoryItems)(nil),                     // 47: sellerops.screening.v1.CategoryItems
+	(*PolicyItems)(nil),                       // 48: sellerops.screening.v1.PolicyItems
+	(*TemplateItems)(nil),                     // 49: sellerops.screening.v1.TemplateItems
+	(*ProfitProducts)(nil),                    // 50: sellerops.screening.v1.ProfitProducts
+	(*ScreenJob)(nil),                         // 51: sellerops.screening.v1.ScreenJob
+	(*PolicyTestResult)(nil),                  // 52: sellerops.screening.v1.PolicyTestResult
+	(*ScreeningQuery)(nil),                    // 53: sellerops.screening.v1.ScreeningQuery
+	(*QueryValues)(nil),                       // 54: sellerops.screening.v1.QueryValues
+	(*ListProductsRequest)(nil),               // 55: sellerops.screening.v1.ListProductsRequest
+	(*ListProductsResponse)(nil),              // 56: sellerops.screening.v1.ListProductsResponse
+	(*GetSummaryRequest)(nil),                 // 57: sellerops.screening.v1.GetSummaryRequest
+	(*GetSummaryResponse)(nil),                // 58: sellerops.screening.v1.GetSummaryResponse
+	(*GetProductRequest)(nil),                 // 59: sellerops.screening.v1.GetProductRequest
+	(*GetProductResponse)(nil),                // 60: sellerops.screening.v1.GetProductResponse
+	(*GetProductFamilyRequest)(nil),           // 61: sellerops.screening.v1.GetProductFamilyRequest
+	(*GetProductFamilyResponse)(nil),          // 62: sellerops.screening.v1.GetProductFamilyResponse
+	(*ListProductMonthlyRequest)(nil),         // 63: sellerops.screening.v1.ListProductMonthlyRequest
+	(*ListProductMonthlyResponse)(nil),        // 64: sellerops.screening.v1.ListProductMonthlyResponse
+	(*ListProductObservationsRequest)(nil),    // 65: sellerops.screening.v1.ListProductObservationsRequest
+	(*ListProductObservationsResponse)(nil),   // 66: sellerops.screening.v1.ListProductObservationsResponse
+	(*GetObservationSourceRequest)(nil),       // 67: sellerops.screening.v1.GetObservationSourceRequest
+	(*GetObservationSourceResponse)(nil),      // 68: sellerops.screening.v1.GetObservationSourceResponse
+	(*ListProductHistoryRequest)(nil),         // 69: sellerops.screening.v1.ListProductHistoryRequest
+	(*ListProductHistoryResponse)(nil),        // 70: sellerops.screening.v1.ListProductHistoryResponse
+	(*ListProductReferencesRequest)(nil),      // 71: sellerops.screening.v1.ListProductReferencesRequest
+	(*ListProductReferencesResponse)(nil),     // 72: sellerops.screening.v1.ListProductReferencesResponse
+	(*ListProfitScenariosRequest)(nil),        // 73: sellerops.screening.v1.ListProfitScenariosRequest
+	(*ListProfitScenariosResponse)(nil),       // 74: sellerops.screening.v1.ListProfitScenariosResponse
+	(*ListGroupProductsRequest)(nil),          // 75: sellerops.screening.v1.ListGroupProductsRequest
+	(*ListGroupProductsResponse)(nil),         // 76: sellerops.screening.v1.ListGroupProductsResponse
+	(*ListParentMonthlyRequest)(nil),          // 77: sellerops.screening.v1.ListParentMonthlyRequest
+	(*ListParentMonthlyResponse)(nil),         // 78: sellerops.screening.v1.ListParentMonthlyResponse
+	(*ListMonthsRequest)(nil),                 // 79: sellerops.screening.v1.ListMonthsRequest
+	(*ListMonthsResponse)(nil),                // 80: sellerops.screening.v1.ListMonthsResponse
+	(*ListTrademarkOptionsRequest)(nil),       // 81: sellerops.screening.v1.ListTrademarkOptionsRequest
+	(*ListTrademarkOptionsResponse)(nil),      // 82: sellerops.screening.v1.ListTrademarkOptionsResponse
+	(*ListReviewCategoriesRequest)(nil),       // 83: sellerops.screening.v1.ListReviewCategoriesRequest
+	(*ListReviewCategoriesResponse)(nil),      // 84: sellerops.screening.v1.ListReviewCategoriesResponse
+	(*GetReviewWorkspaceRequest)(nil),         // 85: sellerops.screening.v1.GetReviewWorkspaceRequest
+	(*GetReviewWorkspaceResponse)(nil),        // 86: sellerops.screening.v1.GetReviewWorkspaceResponse
+	(*ListReviewBatchesRequest)(nil),          // 87: sellerops.screening.v1.ListReviewBatchesRequest
+	(*ListReviewBatchesResponse)(nil),         // 88: sellerops.screening.v1.ListReviewBatchesResponse
+	(*GetReviewBatchRequest)(nil),             // 89: sellerops.screening.v1.GetReviewBatchRequest
+	(*GetReviewBatchResponse)(nil),            // 90: sellerops.screening.v1.GetReviewBatchResponse
+	(*ListPoliciesRequest)(nil),               // 91: sellerops.screening.v1.ListPoliciesRequest
+	(*ListPoliciesResponse)(nil),              // 92: sellerops.screening.v1.ListPoliciesResponse
+	(*ListProfitTemplatesRequest)(nil),        // 93: sellerops.screening.v1.ListProfitTemplatesRequest
+	(*ListProfitTemplatesResponse)(nil),       // 94: sellerops.screening.v1.ListProfitTemplatesResponse
+	(*ListProfitProductsRequest)(nil),         // 95: sellerops.screening.v1.ListProfitProductsRequest
+	(*ListProfitProductsResponse)(nil),        // 96: sellerops.screening.v1.ListProfitProductsResponse
+	(*GetScreenRunRequest)(nil),               // 97: sellerops.screening.v1.GetScreenRunRequest
+	(*GetScreenRunResponse)(nil),              // 98: sellerops.screening.v1.GetScreenRunResponse
+	(*ReviewProductRequest)(nil),              // 99: sellerops.screening.v1.ReviewProductRequest
+	(*ReviewProductResponse)(nil),             // 100: sellerops.screening.v1.ReviewProductResponse
+	(*UpdateProductCategoryRequest)(nil),      // 101: sellerops.screening.v1.UpdateProductCategoryRequest
+	(*UpdateProductCategoryResponse)(nil),     // 102: sellerops.screening.v1.UpdateProductCategoryResponse
+	(*UpdateProductParametersRequest)(nil),    // 103: sellerops.screening.v1.UpdateProductParametersRequest
+	(*UpdateProductParametersResponse)(nil),   // 104: sellerops.screening.v1.UpdateProductParametersResponse
+	(*SaveProfitScenarioRequest)(nil),         // 105: sellerops.screening.v1.SaveProfitScenarioRequest
+	(*SaveProfitScenarioResponse)(nil),        // 106: sellerops.screening.v1.SaveProfitScenarioResponse
+	(*CalculateProfitRequest)(nil),            // 107: sellerops.screening.v1.CalculateProfitRequest
+	(*CalculateProfitResponse)(nil),           // 108: sellerops.screening.v1.CalculateProfitResponse
+	(*CreateReviewPreviewRequest)(nil),        // 109: sellerops.screening.v1.CreateReviewPreviewRequest
+	(*CreateReviewPreviewResponse)(nil),       // 110: sellerops.screening.v1.CreateReviewPreviewResponse
+	(*ApplyReviewBatchRequest)(nil),           // 111: sellerops.screening.v1.ApplyReviewBatchRequest
+	(*ApplyReviewBatchResponse)(nil),          // 112: sellerops.screening.v1.ApplyReviewBatchResponse
+	(*UndoReviewBatchRequest)(nil),            // 113: sellerops.screening.v1.UndoReviewBatchRequest
+	(*UndoReviewBatchResponse)(nil),           // 114: sellerops.screening.v1.UndoReviewBatchResponse
+	(*CreatePolicyRequest)(nil),               // 115: sellerops.screening.v1.CreatePolicyRequest
+	(*CreatePolicyResponse)(nil),              // 116: sellerops.screening.v1.CreatePolicyResponse
+	(*CreateProfitTemplateRequest)(nil),       // 117: sellerops.screening.v1.CreateProfitTemplateRequest
+	(*CreateProfitTemplateResponse)(nil),      // 118: sellerops.screening.v1.CreateProfitTemplateResponse
+	(*TestPolicyRequest)(nil),                 // 119: sellerops.screening.v1.TestPolicyRequest
+	(*TestPolicyResponse)(nil),                // 120: sellerops.screening.v1.TestPolicyResponse
+	(*ActivatePolicyRequest)(nil),             // 121: sellerops.screening.v1.ActivatePolicyRequest
+	(*ActivatePolicyResponse)(nil),            // 122: sellerops.screening.v1.ActivatePolicyResponse
+	(*CreateScreenRunRequest)(nil),            // 123: sellerops.screening.v1.CreateScreenRunRequest
+	(*CreateScreenRunResponse)(nil),           // 124: sellerops.screening.v1.CreateScreenRunResponse
+	(*CreateExportRequest)(nil),               // 125: sellerops.screening.v1.CreateExportRequest
+	(*CreateExportResponse)(nil),              // 126: sellerops.screening.v1.CreateExportResponse
+	(*CreateProfitBatchRequest)(nil),          // 127: sellerops.screening.v1.CreateProfitBatchRequest
+	(*CreateProfitBatchResponse)(nil),         // 128: sellerops.screening.v1.CreateProfitBatchResponse
+	(*AmazonFieldChange)(nil),                 // 129: sellerops.screening.v1.AmazonFieldChange
+	(*AmazonFieldDiff)(nil),                   // 130: sellerops.screening.v1.AmazonFieldDiff
+	(*FetchProductFromAmazonRequest)(nil),     // 131: sellerops.screening.v1.FetchProductFromAmazonRequest
+	(*FetchProductFromAmazonResponse)(nil),    // 132: sellerops.screening.v1.FetchProductFromAmazonResponse
+	(*ConfirmAmazonProductDiffsRequest)(nil),  // 133: sellerops.screening.v1.ConfirmAmazonProductDiffsRequest
+	(*ConfirmAmazonProductDiffsResponse)(nil), // 134: sellerops.screening.v1.ConfirmAmazonProductDiffsResponse
+	nil,                            // 135: sellerops.screening.v1.ScreeningQuery.ExtraEntry
+	(*structpb.Value)(nil),         // 136: google.protobuf.Value
+	(*structpb.Struct)(nil),        // 137: google.protobuf.Struct
+	(*ImportMutationMetadata)(nil), // 138: sellerops.screening.v1.ImportMutationMetadata
+	(*JobRecord)(nil),              // 139: sellerops.screening.v1.JobRecord
 }
 var file_sellerops_screening_v1_screening_proto_depIdxs = []int32{
 	1,   // 0: sellerops.screening.v1.Product.family_items:type_name -> sellerops.screening.v1.Product
-	130, // 1: sellerops.screening.v1.Product.product_length_cm:type_name -> google.protobuf.Value
-	130, // 2: sellerops.screening.v1.Product.product_width_cm:type_name -> google.protobuf.Value
-	130, // 3: sellerops.screening.v1.Product.product_height_cm:type_name -> google.protobuf.Value
-	130, // 4: sellerops.screening.v1.Product.weight_g:type_name -> google.protobuf.Value
-	130, // 5: sellerops.screening.v1.Product.package_weight_g:type_name -> google.protobuf.Value
-	130, // 6: sellerops.screening.v1.Product.package_length_cm:type_name -> google.protobuf.Value
-	130, // 7: sellerops.screening.v1.Product.package_width_cm:type_name -> google.protobuf.Value
-	130, // 8: sellerops.screening.v1.Product.package_height_cm:type_name -> google.protobuf.Value
-	130, // 9: sellerops.screening.v1.Product.carton_weight_g:type_name -> google.protobuf.Value
-	130, // 10: sellerops.screening.v1.Product.carton_length_cm:type_name -> google.protobuf.Value
-	130, // 11: sellerops.screening.v1.Product.carton_width_cm:type_name -> google.protobuf.Value
-	130, // 12: sellerops.screening.v1.Product.carton_height_cm:type_name -> google.protobuf.Value
-	131, // 13: sellerops.screening.v1.Product.specs:type_name -> google.protobuf.Struct
+	136, // 1: sellerops.screening.v1.Product.product_length_cm:type_name -> google.protobuf.Value
+	136, // 2: sellerops.screening.v1.Product.product_width_cm:type_name -> google.protobuf.Value
+	136, // 3: sellerops.screening.v1.Product.product_height_cm:type_name -> google.protobuf.Value
+	136, // 4: sellerops.screening.v1.Product.weight_g:type_name -> google.protobuf.Value
+	136, // 5: sellerops.screening.v1.Product.package_weight_g:type_name -> google.protobuf.Value
+	136, // 6: sellerops.screening.v1.Product.package_length_cm:type_name -> google.protobuf.Value
+	136, // 7: sellerops.screening.v1.Product.package_width_cm:type_name -> google.protobuf.Value
+	136, // 8: sellerops.screening.v1.Product.package_height_cm:type_name -> google.protobuf.Value
+	136, // 9: sellerops.screening.v1.Product.carton_weight_g:type_name -> google.protobuf.Value
+	136, // 10: sellerops.screening.v1.Product.carton_length_cm:type_name -> google.protobuf.Value
+	136, // 11: sellerops.screening.v1.Product.carton_width_cm:type_name -> google.protobuf.Value
+	136, // 12: sellerops.screening.v1.Product.carton_height_cm:type_name -> google.protobuf.Value
+	137, // 13: sellerops.screening.v1.Product.specs:type_name -> google.protobuf.Struct
 	0,   // 14: sellerops.screening.v1.Product.review_status:type_name -> sellerops.screening.v1.ReviewStatus
 	8,   // 15: sellerops.screening.v1.Product.profit_output:type_name -> sellerops.screening.v1.ProfitOutput
-	131, // 16: sellerops.screening.v1.Product.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 16: sellerops.screening.v1.Product.legacy_fields:type_name -> google.protobuf.Struct
 	10,  // 17: sellerops.screening.v1.Product.scenario:type_name -> sellerops.screening.v1.ProfitScenario
-	131, // 18: sellerops.screening.v1.Product.imported_fees:type_name -> google.protobuf.Struct
-	131, // 19: sellerops.screening.v1.ImportRow.raw_data:type_name -> google.protobuf.Struct
-	131, // 20: sellerops.screening.v1.ImportRow.normalized_data:type_name -> google.protobuf.Struct
-	131, // 21: sellerops.screening.v1.ImportRow.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 18: sellerops.screening.v1.Product.imported_fees:type_name -> google.protobuf.Struct
+	137, // 19: sellerops.screening.v1.ImportRow.raw_data:type_name -> google.protobuf.Struct
+	137, // 20: sellerops.screening.v1.ImportRow.normalized_data:type_name -> google.protobuf.Struct
+	137, // 21: sellerops.screening.v1.ImportRow.legacy_fields:type_name -> google.protobuf.Struct
 	0,   // 22: sellerops.screening.v1.Target.review_status:type_name -> sellerops.screening.v1.ReviewStatus
-	131, // 23: sellerops.screening.v1.Target.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 23: sellerops.screening.v1.Target.legacy_fields:type_name -> google.protobuf.Struct
 	3,   // 24: sellerops.screening.v1.BatchPreview.targets:type_name -> sellerops.screening.v1.Target
-	131, // 25: sellerops.screening.v1.BatchPreview.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 25: sellerops.screening.v1.BatchPreview.legacy_fields:type_name -> google.protobuf.Struct
 	3,   // 26: sellerops.screening.v1.BatchResult.items:type_name -> sellerops.screening.v1.Target
-	131, // 27: sellerops.screening.v1.BatchResult.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 27: sellerops.screening.v1.BatchResult.legacy_fields:type_name -> google.protobuf.Struct
 	4,   // 28: sellerops.screening.v1.BatchRecord.payload:type_name -> sellerops.screening.v1.BatchPreview
 	5,   // 29: sellerops.screening.v1.BatchRecord.result:type_name -> sellerops.screening.v1.BatchResult
 	5,   // 30: sellerops.screening.v1.BatchRecord.undo_result:type_name -> sellerops.screening.v1.BatchResult
-	131, // 31: sellerops.screening.v1.BatchRecord.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 32: sellerops.screening.v1.Policy.config:type_name -> google.protobuf.Struct
-	131, // 33: sellerops.screening.v1.Policy.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 34: sellerops.screening.v1.ProfitOutput.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 35: sellerops.screening.v1.ProfitInputs.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 31: sellerops.screening.v1.BatchRecord.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 32: sellerops.screening.v1.Policy.config:type_name -> google.protobuf.Struct
+	137, // 33: sellerops.screening.v1.Policy.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 34: sellerops.screening.v1.ProfitOutput.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 35: sellerops.screening.v1.ProfitInputs.legacy_fields:type_name -> google.protobuf.Struct
 	9,   // 36: sellerops.screening.v1.ProfitScenario.inputs:type_name -> sellerops.screening.v1.ProfitInputs
 	8,   // 37: sellerops.screening.v1.ProfitScenario.output:type_name -> sellerops.screening.v1.ProfitOutput
-	131, // 38: sellerops.screening.v1.ProfitScenario.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 38: sellerops.screening.v1.ProfitScenario.legacy_fields:type_name -> google.protobuf.Struct
 	9,   // 39: sellerops.screening.v1.ProfitTemplate.params:type_name -> sellerops.screening.v1.ProfitInputs
-	131, // 40: sellerops.screening.v1.ProfitTemplate.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 41: sellerops.screening.v1.MonthlyRecord.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 42: sellerops.screening.v1.MonthOption.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 43: sellerops.screening.v1.ParentMonthly.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 40: sellerops.screening.v1.ProfitTemplate.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 41: sellerops.screening.v1.MonthlyRecord.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 42: sellerops.screening.v1.MonthOption.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 43: sellerops.screening.v1.ParentMonthly.legacy_fields:type_name -> google.protobuf.Struct
 	1,   // 44: sellerops.screening.v1.FamilyResult.items:type_name -> sellerops.screening.v1.Product
 	14,  // 45: sellerops.screening.v1.FamilyResult.parent_monthly:type_name -> sellerops.screening.v1.ParentMonthly
-	131, // 46: sellerops.screening.v1.FamilyResult.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 47: sellerops.screening.v1.ReviewTypeGroup.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 46: sellerops.screening.v1.FamilyResult.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 47: sellerops.screening.v1.ReviewTypeGroup.legacy_fields:type_name -> google.protobuf.Struct
 	16,  // 48: sellerops.screening.v1.PageReviewTypeGroup.items:type_name -> sellerops.screening.v1.ReviewTypeGroup
-	131, // 49: sellerops.screening.v1.PageReviewTypeGroup.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 50: sellerops.screening.v1.ReviewWorkspaceCounts.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 49: sellerops.screening.v1.PageReviewTypeGroup.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 50: sellerops.screening.v1.ReviewWorkspaceCounts.legacy_fields:type_name -> google.protobuf.Struct
 	1,   // 51: sellerops.screening.v1.PageProduct.items:type_name -> sellerops.screening.v1.Product
-	131, // 52: sellerops.screening.v1.PageProduct.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 52: sellerops.screening.v1.PageProduct.legacy_fields:type_name -> google.protobuf.Struct
 	17,  // 53: sellerops.screening.v1.ReviewWorkspace.groups:type_name -> sellerops.screening.v1.PageReviewTypeGroup
 	18,  // 54: sellerops.screening.v1.ReviewWorkspace.counts:type_name -> sellerops.screening.v1.ReviewWorkspaceCounts
 	16,  // 55: sellerops.screening.v1.ReviewWorkspace.group:type_name -> sellerops.screening.v1.ReviewTypeGroup
 	1,   // 56: sellerops.screening.v1.ReviewWorkspace.items:type_name -> sellerops.screening.v1.Product
 	19,  // 57: sellerops.screening.v1.ReviewWorkspace.samples:type_name -> sellerops.screening.v1.PageProduct
-	131, // 58: sellerops.screening.v1.ReviewWorkspace.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 58: sellerops.screening.v1.ReviewWorkspace.legacy_fields:type_name -> google.protobuf.Struct
 	21,  // 59: sellerops.screening.v1.ReviewCategory.children:type_name -> sellerops.screening.v1.ReviewCategory
-	131, // 60: sellerops.screening.v1.ReviewCategory.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 61: sellerops.screening.v1.SummaryRecord.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 62: sellerops.screening.v1.TrademarkOption.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 63: sellerops.screening.v1.ReferralOption.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 64: sellerops.screening.v1.ProductEvent.before_value:type_name -> google.protobuf.Struct
-	131, // 65: sellerops.screening.v1.ProductEvent.after_value:type_name -> google.protobuf.Struct
-	131, // 66: sellerops.screening.v1.ProductEvent.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 67: sellerops.screening.v1.ObservationSource.raw_data:type_name -> google.protobuf.Struct
-	131, // 68: sellerops.screening.v1.ObservationSource.legacy_fields:type_name -> google.protobuf.Struct
-	130, // 69: sellerops.screening.v1.ProductParameters.product_length_cm:type_name -> google.protobuf.Value
-	130, // 70: sellerops.screening.v1.ProductParameters.product_width_cm:type_name -> google.protobuf.Value
-	130, // 71: sellerops.screening.v1.ProductParameters.product_height_cm:type_name -> google.protobuf.Value
-	130, // 72: sellerops.screening.v1.ProductParameters.weight_g:type_name -> google.protobuf.Value
-	130, // 73: sellerops.screening.v1.ProductParameters.package_length_cm:type_name -> google.protobuf.Value
-	130, // 74: sellerops.screening.v1.ProductParameters.package_width_cm:type_name -> google.protobuf.Value
-	130, // 75: sellerops.screening.v1.ProductParameters.package_height_cm:type_name -> google.protobuf.Value
-	130, // 76: sellerops.screening.v1.ProductParameters.package_weight_g:type_name -> google.protobuf.Value
-	130, // 77: sellerops.screening.v1.ProductParameters.carton_weight_g:type_name -> google.protobuf.Value
-	130, // 78: sellerops.screening.v1.ProductParameters.carton_length_cm:type_name -> google.protobuf.Value
-	130, // 79: sellerops.screening.v1.ProductParameters.carton_width_cm:type_name -> google.protobuf.Value
-	130, // 80: sellerops.screening.v1.ProductParameters.carton_height_cm:type_name -> google.protobuf.Value
-	131, // 81: sellerops.screening.v1.ProductParameters.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 60: sellerops.screening.v1.ReviewCategory.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 61: sellerops.screening.v1.SummaryRecord.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 62: sellerops.screening.v1.TrademarkOption.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 63: sellerops.screening.v1.ReferralOption.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 64: sellerops.screening.v1.ProductEvent.before_value:type_name -> google.protobuf.Struct
+	137, // 65: sellerops.screening.v1.ProductEvent.after_value:type_name -> google.protobuf.Struct
+	137, // 66: sellerops.screening.v1.ProductEvent.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 67: sellerops.screening.v1.ObservationSource.raw_data:type_name -> google.protobuf.Struct
+	137, // 68: sellerops.screening.v1.ObservationSource.legacy_fields:type_name -> google.protobuf.Struct
+	136, // 69: sellerops.screening.v1.ProductParameters.product_length_cm:type_name -> google.protobuf.Value
+	136, // 70: sellerops.screening.v1.ProductParameters.product_width_cm:type_name -> google.protobuf.Value
+	136, // 71: sellerops.screening.v1.ProductParameters.product_height_cm:type_name -> google.protobuf.Value
+	136, // 72: sellerops.screening.v1.ProductParameters.weight_g:type_name -> google.protobuf.Value
+	136, // 73: sellerops.screening.v1.ProductParameters.package_length_cm:type_name -> google.protobuf.Value
+	136, // 74: sellerops.screening.v1.ProductParameters.package_width_cm:type_name -> google.protobuf.Value
+	136, // 75: sellerops.screening.v1.ProductParameters.package_height_cm:type_name -> google.protobuf.Value
+	136, // 76: sellerops.screening.v1.ProductParameters.package_weight_g:type_name -> google.protobuf.Value
+	136, // 77: sellerops.screening.v1.ProductParameters.carton_weight_g:type_name -> google.protobuf.Value
+	136, // 78: sellerops.screening.v1.ProductParameters.carton_length_cm:type_name -> google.protobuf.Value
+	136, // 79: sellerops.screening.v1.ProductParameters.carton_width_cm:type_name -> google.protobuf.Value
+	136, // 80: sellerops.screening.v1.ProductParameters.carton_height_cm:type_name -> google.protobuf.Value
+	137, // 81: sellerops.screening.v1.ProductParameters.legacy_fields:type_name -> google.protobuf.Struct
 	0,   // 82: sellerops.screening.v1.ReviewInput.status:type_name -> sellerops.screening.v1.ReviewStatus
-	131, // 83: sellerops.screening.v1.ReviewInput.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 84: sellerops.screening.v1.CategoryInput.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 83: sellerops.screening.v1.ReviewInput.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 84: sellerops.screening.v1.CategoryInput.legacy_fields:type_name -> google.protobuf.Struct
 	27,  // 85: sellerops.screening.v1.ParametersInput.parameters:type_name -> sellerops.screening.v1.ProductParameters
-	131, // 86: sellerops.screening.v1.ParametersInput.legacy_fields:type_name -> google.protobuf.Struct
-	130, // 87: sellerops.screening.v1.ParametersInput.product_length_cm:type_name -> google.protobuf.Value
-	130, // 88: sellerops.screening.v1.ParametersInput.product_width_cm:type_name -> google.protobuf.Value
-	130, // 89: sellerops.screening.v1.ParametersInput.product_height_cm:type_name -> google.protobuf.Value
-	130, // 90: sellerops.screening.v1.ParametersInput.weight_g:type_name -> google.protobuf.Value
-	130, // 91: sellerops.screening.v1.ParametersInput.package_length_cm:type_name -> google.protobuf.Value
-	130, // 92: sellerops.screening.v1.ParametersInput.package_width_cm:type_name -> google.protobuf.Value
-	130, // 93: sellerops.screening.v1.ParametersInput.package_height_cm:type_name -> google.protobuf.Value
-	130, // 94: sellerops.screening.v1.ParametersInput.package_weight_g:type_name -> google.protobuf.Value
-	130, // 95: sellerops.screening.v1.ParametersInput.carton_weight_g:type_name -> google.protobuf.Value
-	130, // 96: sellerops.screening.v1.ParametersInput.carton_length_cm:type_name -> google.protobuf.Value
-	130, // 97: sellerops.screening.v1.ParametersInput.carton_width_cm:type_name -> google.protobuf.Value
-	130, // 98: sellerops.screening.v1.ParametersInput.carton_height_cm:type_name -> google.protobuf.Value
+	137, // 86: sellerops.screening.v1.ParametersInput.legacy_fields:type_name -> google.protobuf.Struct
+	136, // 87: sellerops.screening.v1.ParametersInput.product_length_cm:type_name -> google.protobuf.Value
+	136, // 88: sellerops.screening.v1.ParametersInput.product_width_cm:type_name -> google.protobuf.Value
+	136, // 89: sellerops.screening.v1.ParametersInput.product_height_cm:type_name -> google.protobuf.Value
+	136, // 90: sellerops.screening.v1.ParametersInput.weight_g:type_name -> google.protobuf.Value
+	136, // 91: sellerops.screening.v1.ParametersInput.package_length_cm:type_name -> google.protobuf.Value
+	136, // 92: sellerops.screening.v1.ParametersInput.package_width_cm:type_name -> google.protobuf.Value
+	136, // 93: sellerops.screening.v1.ParametersInput.package_height_cm:type_name -> google.protobuf.Value
+	136, // 94: sellerops.screening.v1.ParametersInput.package_weight_g:type_name -> google.protobuf.Value
+	136, // 95: sellerops.screening.v1.ParametersInput.carton_weight_g:type_name -> google.protobuf.Value
+	136, // 96: sellerops.screening.v1.ParametersInput.carton_length_cm:type_name -> google.protobuf.Value
+	136, // 97: sellerops.screening.v1.ParametersInput.carton_width_cm:type_name -> google.protobuf.Value
+	136, // 98: sellerops.screening.v1.ParametersInput.carton_height_cm:type_name -> google.protobuf.Value
 	9,   // 99: sellerops.screening.v1.SaveProfitInput.inputs:type_name -> sellerops.screening.v1.ProfitInputs
-	131, // 100: sellerops.screening.v1.SaveProfitInput.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 100: sellerops.screening.v1.SaveProfitInput.legacy_fields:type_name -> google.protobuf.Struct
 	9,   // 101: sellerops.screening.v1.CalculateProfitInput.scenarios:type_name -> sellerops.screening.v1.ProfitInputs
-	131, // 102: sellerops.screening.v1.CalculateProfitInput.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 102: sellerops.screening.v1.CalculateProfitInput.legacy_fields:type_name -> google.protobuf.Struct
 	10,  // 103: sellerops.screening.v1.CalculateProfitResult.items:type_name -> sellerops.screening.v1.ProfitScenario
-	131, // 104: sellerops.screening.v1.CalculateProfitResult.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 105: sellerops.screening.v1.SelectionInput.filters:type_name -> google.protobuf.Struct
+	137, // 104: sellerops.screening.v1.CalculateProfitResult.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 105: sellerops.screening.v1.SelectionInput.filters:type_name -> google.protobuf.Struct
 	9,   // 106: sellerops.screening.v1.SelectionInput.inputs:type_name -> sellerops.screening.v1.ProfitInputs
-	131, // 107: sellerops.screening.v1.SelectionInput.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 107: sellerops.screening.v1.SelectionInput.legacy_fields:type_name -> google.protobuf.Struct
 	0,   // 108: sellerops.screening.v1.ReviewBatchInput.status:type_name -> sellerops.screening.v1.ReviewStatus
-	131, // 109: sellerops.screening.v1.ReviewBatchInput.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 110: sellerops.screening.v1.ConfigInput.config:type_name -> google.protobuf.Struct
+	137, // 109: sellerops.screening.v1.ReviewBatchInput.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 110: sellerops.screening.v1.ConfigInput.config:type_name -> google.protobuf.Struct
 	9,   // 111: sellerops.screening.v1.ConfigInput.params:type_name -> sellerops.screening.v1.ProfitInputs
-	131, // 112: sellerops.screening.v1.ConfigInput.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 113: sellerops.screening.v1.PolicyTestInput.filters:type_name -> google.protobuf.Struct
-	131, // 114: sellerops.screening.v1.PolicyTestInput.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 112: sellerops.screening.v1.ConfigInput.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 113: sellerops.screening.v1.PolicyTestInput.filters:type_name -> google.protobuf.Struct
+	137, // 114: sellerops.screening.v1.PolicyTestInput.legacy_fields:type_name -> google.protobuf.Struct
 	12,  // 115: sellerops.screening.v1.PageMonthlyRecord.items:type_name -> sellerops.screening.v1.MonthlyRecord
-	131, // 116: sellerops.screening.v1.PageMonthlyRecord.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 116: sellerops.screening.v1.PageMonthlyRecord.legacy_fields:type_name -> google.protobuf.Struct
 	2,   // 117: sellerops.screening.v1.PageImportRow.items:type_name -> sellerops.screening.v1.ImportRow
-	131, // 118: sellerops.screening.v1.PageImportRow.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 118: sellerops.screening.v1.PageImportRow.legacy_fields:type_name -> google.protobuf.Struct
 	25,  // 119: sellerops.screening.v1.PageProductEvent.items:type_name -> sellerops.screening.v1.ProductEvent
-	131, // 120: sellerops.screening.v1.PageProductEvent.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 120: sellerops.screening.v1.PageProductEvent.legacy_fields:type_name -> google.protobuf.Struct
 	10,  // 121: sellerops.screening.v1.PageProfitScenario.items:type_name -> sellerops.screening.v1.ProfitScenario
-	131, // 122: sellerops.screening.v1.PageProfitScenario.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 122: sellerops.screening.v1.PageProfitScenario.legacy_fields:type_name -> google.protobuf.Struct
 	14,  // 123: sellerops.screening.v1.PageParentMonthly.items:type_name -> sellerops.screening.v1.ParentMonthly
-	131, // 124: sellerops.screening.v1.PageParentMonthly.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 124: sellerops.screening.v1.PageParentMonthly.legacy_fields:type_name -> google.protobuf.Struct
 	6,   // 125: sellerops.screening.v1.PageBatchRecord.items:type_name -> sellerops.screening.v1.BatchRecord
-	131, // 126: sellerops.screening.v1.PageBatchRecord.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 126: sellerops.screening.v1.PageBatchRecord.legacy_fields:type_name -> google.protobuf.Struct
 	1,   // 127: sellerops.screening.v1.ProductItems.items:type_name -> sellerops.screening.v1.Product
-	131, // 128: sellerops.screening.v1.ProductItems.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 128: sellerops.screening.v1.ProductItems.legacy_fields:type_name -> google.protobuf.Struct
 	13,  // 129: sellerops.screening.v1.MonthItems.items:type_name -> sellerops.screening.v1.MonthOption
-	131, // 130: sellerops.screening.v1.MonthItems.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 130: sellerops.screening.v1.MonthItems.legacy_fields:type_name -> google.protobuf.Struct
 	23,  // 131: sellerops.screening.v1.TrademarkItems.items:type_name -> sellerops.screening.v1.TrademarkOption
-	131, // 132: sellerops.screening.v1.TrademarkItems.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 132: sellerops.screening.v1.TrademarkItems.legacy_fields:type_name -> google.protobuf.Struct
 	21,  // 133: sellerops.screening.v1.CategoryItems.items:type_name -> sellerops.screening.v1.ReviewCategory
-	131, // 134: sellerops.screening.v1.CategoryItems.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 134: sellerops.screening.v1.CategoryItems.legacy_fields:type_name -> google.protobuf.Struct
 	7,   // 135: sellerops.screening.v1.PolicyItems.items:type_name -> sellerops.screening.v1.Policy
-	131, // 136: sellerops.screening.v1.PolicyItems.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 136: sellerops.screening.v1.PolicyItems.legacy_fields:type_name -> google.protobuf.Struct
 	11,  // 137: sellerops.screening.v1.TemplateItems.items:type_name -> sellerops.screening.v1.ProfitTemplate
-	131, // 138: sellerops.screening.v1.TemplateItems.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 138: sellerops.screening.v1.TemplateItems.legacy_fields:type_name -> google.protobuf.Struct
 	1,   // 139: sellerops.screening.v1.ProfitProducts.items:type_name -> sellerops.screening.v1.Product
 	24,  // 140: sellerops.screening.v1.ProfitProducts.referral_categories:type_name -> sellerops.screening.v1.ReferralOption
-	131, // 141: sellerops.screening.v1.ProfitProducts.legacy_fields:type_name -> google.protobuf.Struct
-	131, // 142: sellerops.screening.v1.ScreenJob.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 141: sellerops.screening.v1.ProfitProducts.legacy_fields:type_name -> google.protobuf.Struct
+	137, // 142: sellerops.screening.v1.ScreenJob.legacy_fields:type_name -> google.protobuf.Struct
 	1,   // 143: sellerops.screening.v1.PolicyTestResult.items:type_name -> sellerops.screening.v1.Product
-	131, // 144: sellerops.screening.v1.PolicyTestResult.legacy_fields:type_name -> google.protobuf.Struct
-	129, // 145: sellerops.screening.v1.ScreeningQuery.extra:type_name -> sellerops.screening.v1.ScreeningQuery.ExtraEntry
+	137, // 144: sellerops.screening.v1.PolicyTestResult.legacy_fields:type_name -> google.protobuf.Struct
+	135, // 145: sellerops.screening.v1.ScreeningQuery.extra:type_name -> sellerops.screening.v1.ScreeningQuery.ExtraEntry
 	53,  // 146: sellerops.screening.v1.ListProductsRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 147: sellerops.screening.v1.ListProductsRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 148: sellerops.screening.v1.ListProductsRequest.body:type_name -> google.protobuf.Struct
+	138, // 147: sellerops.screening.v1.ListProductsRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 148: sellerops.screening.v1.ListProductsRequest.body:type_name -> google.protobuf.Struct
 	19,  // 149: sellerops.screening.v1.ListProductsResponse.data:type_name -> sellerops.screening.v1.PageProduct
 	53,  // 150: sellerops.screening.v1.GetSummaryRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 151: sellerops.screening.v1.GetSummaryRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 152: sellerops.screening.v1.GetSummaryRequest.body:type_name -> google.protobuf.Struct
+	138, // 151: sellerops.screening.v1.GetSummaryRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 152: sellerops.screening.v1.GetSummaryRequest.body:type_name -> google.protobuf.Struct
 	22,  // 153: sellerops.screening.v1.GetSummaryResponse.data:type_name -> sellerops.screening.v1.SummaryRecord
 	53,  // 154: sellerops.screening.v1.GetProductRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 155: sellerops.screening.v1.GetProductRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 156: sellerops.screening.v1.GetProductRequest.body:type_name -> google.protobuf.Struct
+	138, // 155: sellerops.screening.v1.GetProductRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 156: sellerops.screening.v1.GetProductRequest.body:type_name -> google.protobuf.Struct
 	1,   // 157: sellerops.screening.v1.GetProductResponse.data:type_name -> sellerops.screening.v1.Product
 	53,  // 158: sellerops.screening.v1.GetProductFamilyRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 159: sellerops.screening.v1.GetProductFamilyRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 160: sellerops.screening.v1.GetProductFamilyRequest.body:type_name -> google.protobuf.Struct
+	138, // 159: sellerops.screening.v1.GetProductFamilyRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 160: sellerops.screening.v1.GetProductFamilyRequest.body:type_name -> google.protobuf.Struct
 	15,  // 161: sellerops.screening.v1.GetProductFamilyResponse.data:type_name -> sellerops.screening.v1.FamilyResult
 	53,  // 162: sellerops.screening.v1.ListProductMonthlyRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 163: sellerops.screening.v1.ListProductMonthlyRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 164: sellerops.screening.v1.ListProductMonthlyRequest.body:type_name -> google.protobuf.Struct
+	138, // 163: sellerops.screening.v1.ListProductMonthlyRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 164: sellerops.screening.v1.ListProductMonthlyRequest.body:type_name -> google.protobuf.Struct
 	38,  // 165: sellerops.screening.v1.ListProductMonthlyResponse.data:type_name -> sellerops.screening.v1.PageMonthlyRecord
 	53,  // 166: sellerops.screening.v1.ListProductObservationsRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 167: sellerops.screening.v1.ListProductObservationsRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 168: sellerops.screening.v1.ListProductObservationsRequest.body:type_name -> google.protobuf.Struct
+	138, // 167: sellerops.screening.v1.ListProductObservationsRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 168: sellerops.screening.v1.ListProductObservationsRequest.body:type_name -> google.protobuf.Struct
 	39,  // 169: sellerops.screening.v1.ListProductObservationsResponse.data:type_name -> sellerops.screening.v1.PageImportRow
 	53,  // 170: sellerops.screening.v1.GetObservationSourceRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 171: sellerops.screening.v1.GetObservationSourceRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 172: sellerops.screening.v1.GetObservationSourceRequest.body:type_name -> google.protobuf.Struct
+	138, // 171: sellerops.screening.v1.GetObservationSourceRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 172: sellerops.screening.v1.GetObservationSourceRequest.body:type_name -> google.protobuf.Struct
 	26,  // 173: sellerops.screening.v1.GetObservationSourceResponse.data:type_name -> sellerops.screening.v1.ObservationSource
 	53,  // 174: sellerops.screening.v1.ListProductHistoryRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 175: sellerops.screening.v1.ListProductHistoryRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 176: sellerops.screening.v1.ListProductHistoryRequest.body:type_name -> google.protobuf.Struct
+	138, // 175: sellerops.screening.v1.ListProductHistoryRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 176: sellerops.screening.v1.ListProductHistoryRequest.body:type_name -> google.protobuf.Struct
 	40,  // 177: sellerops.screening.v1.ListProductHistoryResponse.data:type_name -> sellerops.screening.v1.PageProductEvent
 	53,  // 178: sellerops.screening.v1.ListProductReferencesRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 179: sellerops.screening.v1.ListProductReferencesRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 180: sellerops.screening.v1.ListProductReferencesRequest.body:type_name -> google.protobuf.Struct
+	138, // 179: sellerops.screening.v1.ListProductReferencesRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 180: sellerops.screening.v1.ListProductReferencesRequest.body:type_name -> google.protobuf.Struct
 	44,  // 181: sellerops.screening.v1.ListProductReferencesResponse.data:type_name -> sellerops.screening.v1.ProductItems
 	53,  // 182: sellerops.screening.v1.ListProfitScenariosRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 183: sellerops.screening.v1.ListProfitScenariosRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 184: sellerops.screening.v1.ListProfitScenariosRequest.body:type_name -> google.protobuf.Struct
+	138, // 183: sellerops.screening.v1.ListProfitScenariosRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 184: sellerops.screening.v1.ListProfitScenariosRequest.body:type_name -> google.protobuf.Struct
 	41,  // 185: sellerops.screening.v1.ListProfitScenariosResponse.data:type_name -> sellerops.screening.v1.PageProfitScenario
 	53,  // 186: sellerops.screening.v1.ListGroupProductsRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 187: sellerops.screening.v1.ListGroupProductsRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 188: sellerops.screening.v1.ListGroupProductsRequest.body:type_name -> google.protobuf.Struct
+	138, // 187: sellerops.screening.v1.ListGroupProductsRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 188: sellerops.screening.v1.ListGroupProductsRequest.body:type_name -> google.protobuf.Struct
 	19,  // 189: sellerops.screening.v1.ListGroupProductsResponse.data:type_name -> sellerops.screening.v1.PageProduct
 	53,  // 190: sellerops.screening.v1.ListParentMonthlyRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 191: sellerops.screening.v1.ListParentMonthlyRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 192: sellerops.screening.v1.ListParentMonthlyRequest.body:type_name -> google.protobuf.Struct
+	138, // 191: sellerops.screening.v1.ListParentMonthlyRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 192: sellerops.screening.v1.ListParentMonthlyRequest.body:type_name -> google.protobuf.Struct
 	42,  // 193: sellerops.screening.v1.ListParentMonthlyResponse.data:type_name -> sellerops.screening.v1.PageParentMonthly
 	53,  // 194: sellerops.screening.v1.ListMonthsRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 195: sellerops.screening.v1.ListMonthsRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 196: sellerops.screening.v1.ListMonthsRequest.body:type_name -> google.protobuf.Struct
+	138, // 195: sellerops.screening.v1.ListMonthsRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 196: sellerops.screening.v1.ListMonthsRequest.body:type_name -> google.protobuf.Struct
 	45,  // 197: sellerops.screening.v1.ListMonthsResponse.data:type_name -> sellerops.screening.v1.MonthItems
 	53,  // 198: sellerops.screening.v1.ListTrademarkOptionsRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 199: sellerops.screening.v1.ListTrademarkOptionsRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 200: sellerops.screening.v1.ListTrademarkOptionsRequest.body:type_name -> google.protobuf.Struct
+	138, // 199: sellerops.screening.v1.ListTrademarkOptionsRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 200: sellerops.screening.v1.ListTrademarkOptionsRequest.body:type_name -> google.protobuf.Struct
 	46,  // 201: sellerops.screening.v1.ListTrademarkOptionsResponse.data:type_name -> sellerops.screening.v1.TrademarkItems
 	53,  // 202: sellerops.screening.v1.ListReviewCategoriesRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 203: sellerops.screening.v1.ListReviewCategoriesRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 204: sellerops.screening.v1.ListReviewCategoriesRequest.body:type_name -> google.protobuf.Struct
+	138, // 203: sellerops.screening.v1.ListReviewCategoriesRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 204: sellerops.screening.v1.ListReviewCategoriesRequest.body:type_name -> google.protobuf.Struct
 	47,  // 205: sellerops.screening.v1.ListReviewCategoriesResponse.data:type_name -> sellerops.screening.v1.CategoryItems
 	53,  // 206: sellerops.screening.v1.GetReviewWorkspaceRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 207: sellerops.screening.v1.GetReviewWorkspaceRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 208: sellerops.screening.v1.GetReviewWorkspaceRequest.body:type_name -> google.protobuf.Struct
+	138, // 207: sellerops.screening.v1.GetReviewWorkspaceRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 208: sellerops.screening.v1.GetReviewWorkspaceRequest.body:type_name -> google.protobuf.Struct
 	20,  // 209: sellerops.screening.v1.GetReviewWorkspaceResponse.data:type_name -> sellerops.screening.v1.ReviewWorkspace
 	53,  // 210: sellerops.screening.v1.ListReviewBatchesRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 211: sellerops.screening.v1.ListReviewBatchesRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 212: sellerops.screening.v1.ListReviewBatchesRequest.body:type_name -> google.protobuf.Struct
+	138, // 211: sellerops.screening.v1.ListReviewBatchesRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 212: sellerops.screening.v1.ListReviewBatchesRequest.body:type_name -> google.protobuf.Struct
 	43,  // 213: sellerops.screening.v1.ListReviewBatchesResponse.data:type_name -> sellerops.screening.v1.PageBatchRecord
 	53,  // 214: sellerops.screening.v1.GetReviewBatchRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 215: sellerops.screening.v1.GetReviewBatchRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 216: sellerops.screening.v1.GetReviewBatchRequest.body:type_name -> google.protobuf.Struct
+	138, // 215: sellerops.screening.v1.GetReviewBatchRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 216: sellerops.screening.v1.GetReviewBatchRequest.body:type_name -> google.protobuf.Struct
 	6,   // 217: sellerops.screening.v1.GetReviewBatchResponse.data:type_name -> sellerops.screening.v1.BatchRecord
 	53,  // 218: sellerops.screening.v1.ListPoliciesRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 219: sellerops.screening.v1.ListPoliciesRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 220: sellerops.screening.v1.ListPoliciesRequest.body:type_name -> google.protobuf.Struct
+	138, // 219: sellerops.screening.v1.ListPoliciesRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 220: sellerops.screening.v1.ListPoliciesRequest.body:type_name -> google.protobuf.Struct
 	48,  // 221: sellerops.screening.v1.ListPoliciesResponse.data:type_name -> sellerops.screening.v1.PolicyItems
 	53,  // 222: sellerops.screening.v1.ListProfitTemplatesRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 223: sellerops.screening.v1.ListProfitTemplatesRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 224: sellerops.screening.v1.ListProfitTemplatesRequest.body:type_name -> google.protobuf.Struct
+	138, // 223: sellerops.screening.v1.ListProfitTemplatesRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 224: sellerops.screening.v1.ListProfitTemplatesRequest.body:type_name -> google.protobuf.Struct
 	49,  // 225: sellerops.screening.v1.ListProfitTemplatesResponse.data:type_name -> sellerops.screening.v1.TemplateItems
 	53,  // 226: sellerops.screening.v1.ListProfitProductsRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 227: sellerops.screening.v1.ListProfitProductsRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 228: sellerops.screening.v1.ListProfitProductsRequest.body:type_name -> google.protobuf.Struct
+	138, // 227: sellerops.screening.v1.ListProfitProductsRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 228: sellerops.screening.v1.ListProfitProductsRequest.body:type_name -> google.protobuf.Struct
 	50,  // 229: sellerops.screening.v1.ListProfitProductsResponse.data:type_name -> sellerops.screening.v1.ProfitProducts
 	53,  // 230: sellerops.screening.v1.GetScreenRunRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 231: sellerops.screening.v1.GetScreenRunRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 232: sellerops.screening.v1.GetScreenRunRequest.body:type_name -> google.protobuf.Struct
-	133, // 233: sellerops.screening.v1.GetScreenRunResponse.data:type_name -> sellerops.screening.v1.JobRecord
+	138, // 231: sellerops.screening.v1.GetScreenRunRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 232: sellerops.screening.v1.GetScreenRunRequest.body:type_name -> google.protobuf.Struct
+	139, // 233: sellerops.screening.v1.GetScreenRunResponse.data:type_name -> sellerops.screening.v1.JobRecord
 	53,  // 234: sellerops.screening.v1.ReviewProductRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 235: sellerops.screening.v1.ReviewProductRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	138, // 235: sellerops.screening.v1.ReviewProductRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
 	28,  // 236: sellerops.screening.v1.ReviewProductRequest.body:type_name -> sellerops.screening.v1.ReviewInput
 	1,   // 237: sellerops.screening.v1.ReviewProductResponse.data:type_name -> sellerops.screening.v1.Product
 	53,  // 238: sellerops.screening.v1.UpdateProductCategoryRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 239: sellerops.screening.v1.UpdateProductCategoryRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	138, // 239: sellerops.screening.v1.UpdateProductCategoryRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
 	29,  // 240: sellerops.screening.v1.UpdateProductCategoryRequest.body:type_name -> sellerops.screening.v1.CategoryInput
 	1,   // 241: sellerops.screening.v1.UpdateProductCategoryResponse.data:type_name -> sellerops.screening.v1.Product
 	53,  // 242: sellerops.screening.v1.UpdateProductParametersRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 243: sellerops.screening.v1.UpdateProductParametersRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	138, // 243: sellerops.screening.v1.UpdateProductParametersRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
 	30,  // 244: sellerops.screening.v1.UpdateProductParametersRequest.body:type_name -> sellerops.screening.v1.ParametersInput
 	1,   // 245: sellerops.screening.v1.UpdateProductParametersResponse.data:type_name -> sellerops.screening.v1.Product
 	53,  // 246: sellerops.screening.v1.SaveProfitScenarioRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 247: sellerops.screening.v1.SaveProfitScenarioRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	138, // 247: sellerops.screening.v1.SaveProfitScenarioRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
 	31,  // 248: sellerops.screening.v1.SaveProfitScenarioRequest.body:type_name -> sellerops.screening.v1.SaveProfitInput
 	10,  // 249: sellerops.screening.v1.SaveProfitScenarioResponse.data:type_name -> sellerops.screening.v1.ProfitScenario
 	53,  // 250: sellerops.screening.v1.CalculateProfitRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 251: sellerops.screening.v1.CalculateProfitRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	138, // 251: sellerops.screening.v1.CalculateProfitRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
 	32,  // 252: sellerops.screening.v1.CalculateProfitRequest.body:type_name -> sellerops.screening.v1.CalculateProfitInput
 	33,  // 253: sellerops.screening.v1.CalculateProfitResponse.data:type_name -> sellerops.screening.v1.CalculateProfitResult
 	53,  // 254: sellerops.screening.v1.CreateReviewPreviewRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 255: sellerops.screening.v1.CreateReviewPreviewRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	138, // 255: sellerops.screening.v1.CreateReviewPreviewRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
 	35,  // 256: sellerops.screening.v1.CreateReviewPreviewRequest.body:type_name -> sellerops.screening.v1.ReviewBatchInput
 	4,   // 257: sellerops.screening.v1.CreateReviewPreviewResponse.data:type_name -> sellerops.screening.v1.BatchPreview
 	53,  // 258: sellerops.screening.v1.ApplyReviewBatchRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 259: sellerops.screening.v1.ApplyReviewBatchRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 260: sellerops.screening.v1.ApplyReviewBatchRequest.body:type_name -> google.protobuf.Struct
+	138, // 259: sellerops.screening.v1.ApplyReviewBatchRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 260: sellerops.screening.v1.ApplyReviewBatchRequest.body:type_name -> google.protobuf.Struct
 	5,   // 261: sellerops.screening.v1.ApplyReviewBatchResponse.data:type_name -> sellerops.screening.v1.BatchResult
 	53,  // 262: sellerops.screening.v1.UndoReviewBatchRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 263: sellerops.screening.v1.UndoReviewBatchRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
-	131, // 264: sellerops.screening.v1.UndoReviewBatchRequest.body:type_name -> google.protobuf.Struct
+	138, // 263: sellerops.screening.v1.UndoReviewBatchRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	137, // 264: sellerops.screening.v1.UndoReviewBatchRequest.body:type_name -> google.protobuf.Struct
 	5,   // 265: sellerops.screening.v1.UndoReviewBatchResponse.data:type_name -> sellerops.screening.v1.BatchResult
 	53,  // 266: sellerops.screening.v1.CreatePolicyRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 267: sellerops.screening.v1.CreatePolicyRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	138, // 267: sellerops.screening.v1.CreatePolicyRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
 	36,  // 268: sellerops.screening.v1.CreatePolicyRequest.body:type_name -> sellerops.screening.v1.ConfigInput
 	7,   // 269: sellerops.screening.v1.CreatePolicyResponse.data:type_name -> sellerops.screening.v1.Policy
 	53,  // 270: sellerops.screening.v1.CreateProfitTemplateRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 271: sellerops.screening.v1.CreateProfitTemplateRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	138, // 271: sellerops.screening.v1.CreateProfitTemplateRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
 	36,  // 272: sellerops.screening.v1.CreateProfitTemplateRequest.body:type_name -> sellerops.screening.v1.ConfigInput
 	11,  // 273: sellerops.screening.v1.CreateProfitTemplateResponse.data:type_name -> sellerops.screening.v1.ProfitTemplate
 	53,  // 274: sellerops.screening.v1.TestPolicyRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 275: sellerops.screening.v1.TestPolicyRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	138, // 275: sellerops.screening.v1.TestPolicyRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
 	37,  // 276: sellerops.screening.v1.TestPolicyRequest.body:type_name -> sellerops.screening.v1.PolicyTestInput
 	52,  // 277: sellerops.screening.v1.TestPolicyResponse.data:type_name -> sellerops.screening.v1.PolicyTestResult
 	53,  // 278: sellerops.screening.v1.ActivatePolicyRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 279: sellerops.screening.v1.ActivatePolicyRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	138, // 279: sellerops.screening.v1.ActivatePolicyRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
 	37,  // 280: sellerops.screening.v1.ActivatePolicyRequest.body:type_name -> sellerops.screening.v1.PolicyTestInput
 	51,  // 281: sellerops.screening.v1.ActivatePolicyResponse.data:type_name -> sellerops.screening.v1.ScreenJob
 	53,  // 282: sellerops.screening.v1.CreateScreenRunRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 283: sellerops.screening.v1.CreateScreenRunRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	138, // 283: sellerops.screening.v1.CreateScreenRunRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
 	34,  // 284: sellerops.screening.v1.CreateScreenRunRequest.body:type_name -> sellerops.screening.v1.SelectionInput
 	51,  // 285: sellerops.screening.v1.CreateScreenRunResponse.data:type_name -> sellerops.screening.v1.ScreenJob
 	53,  // 286: sellerops.screening.v1.CreateExportRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 287: sellerops.screening.v1.CreateExportRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	138, // 287: sellerops.screening.v1.CreateExportRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
 	34,  // 288: sellerops.screening.v1.CreateExportRequest.body:type_name -> sellerops.screening.v1.SelectionInput
 	51,  // 289: sellerops.screening.v1.CreateExportResponse.data:type_name -> sellerops.screening.v1.ScreenJob
 	53,  // 290: sellerops.screening.v1.CreateProfitBatchRequest.query:type_name -> sellerops.screening.v1.ScreeningQuery
-	132, // 291: sellerops.screening.v1.CreateProfitBatchRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
+	138, // 291: sellerops.screening.v1.CreateProfitBatchRequest.mutation:type_name -> sellerops.screening.v1.ImportMutationMetadata
 	34,  // 292: sellerops.screening.v1.CreateProfitBatchRequest.body:type_name -> sellerops.screening.v1.SelectionInput
 	51,  // 293: sellerops.screening.v1.CreateProfitBatchResponse.data:type_name -> sellerops.screening.v1.ScreenJob
-	54,  // 294: sellerops.screening.v1.ScreeningQuery.ExtraEntry.value:type_name -> sellerops.screening.v1.QueryValues
-	55,  // 295: sellerops.screening.v1.ScreeningService.ListProducts:input_type -> sellerops.screening.v1.ListProductsRequest
-	57,  // 296: sellerops.screening.v1.ScreeningService.GetSummary:input_type -> sellerops.screening.v1.GetSummaryRequest
-	59,  // 297: sellerops.screening.v1.ScreeningService.GetProduct:input_type -> sellerops.screening.v1.GetProductRequest
-	61,  // 298: sellerops.screening.v1.ScreeningService.GetProductFamily:input_type -> sellerops.screening.v1.GetProductFamilyRequest
-	63,  // 299: sellerops.screening.v1.ScreeningService.ListProductMonthly:input_type -> sellerops.screening.v1.ListProductMonthlyRequest
-	65,  // 300: sellerops.screening.v1.ScreeningService.ListProductObservations:input_type -> sellerops.screening.v1.ListProductObservationsRequest
-	67,  // 301: sellerops.screening.v1.ScreeningService.GetObservationSource:input_type -> sellerops.screening.v1.GetObservationSourceRequest
-	69,  // 302: sellerops.screening.v1.ScreeningService.ListProductHistory:input_type -> sellerops.screening.v1.ListProductHistoryRequest
-	71,  // 303: sellerops.screening.v1.ScreeningService.ListProductReferences:input_type -> sellerops.screening.v1.ListProductReferencesRequest
-	73,  // 304: sellerops.screening.v1.ScreeningService.ListProfitScenarios:input_type -> sellerops.screening.v1.ListProfitScenariosRequest
-	75,  // 305: sellerops.screening.v1.ScreeningService.ListGroupProducts:input_type -> sellerops.screening.v1.ListGroupProductsRequest
-	77,  // 306: sellerops.screening.v1.ScreeningService.ListParentMonthly:input_type -> sellerops.screening.v1.ListParentMonthlyRequest
-	79,  // 307: sellerops.screening.v1.ScreeningService.ListMonths:input_type -> sellerops.screening.v1.ListMonthsRequest
-	81,  // 308: sellerops.screening.v1.ScreeningService.ListTrademarkOptions:input_type -> sellerops.screening.v1.ListTrademarkOptionsRequest
-	83,  // 309: sellerops.screening.v1.ScreeningService.ListReviewCategories:input_type -> sellerops.screening.v1.ListReviewCategoriesRequest
-	85,  // 310: sellerops.screening.v1.ScreeningService.GetReviewWorkspace:input_type -> sellerops.screening.v1.GetReviewWorkspaceRequest
-	87,  // 311: sellerops.screening.v1.ScreeningService.ListReviewBatches:input_type -> sellerops.screening.v1.ListReviewBatchesRequest
-	89,  // 312: sellerops.screening.v1.ScreeningService.GetReviewBatch:input_type -> sellerops.screening.v1.GetReviewBatchRequest
-	91,  // 313: sellerops.screening.v1.ScreeningService.ListPolicies:input_type -> sellerops.screening.v1.ListPoliciesRequest
-	93,  // 314: sellerops.screening.v1.ScreeningService.ListProfitTemplates:input_type -> sellerops.screening.v1.ListProfitTemplatesRequest
-	95,  // 315: sellerops.screening.v1.ScreeningService.ListProfitProducts:input_type -> sellerops.screening.v1.ListProfitProductsRequest
-	97,  // 316: sellerops.screening.v1.ScreeningService.GetScreenRun:input_type -> sellerops.screening.v1.GetScreenRunRequest
-	99,  // 317: sellerops.screening.v1.ScreeningService.ReviewProduct:input_type -> sellerops.screening.v1.ReviewProductRequest
-	101, // 318: sellerops.screening.v1.ScreeningService.UpdateProductCategory:input_type -> sellerops.screening.v1.UpdateProductCategoryRequest
-	103, // 319: sellerops.screening.v1.ScreeningService.UpdateProductParameters:input_type -> sellerops.screening.v1.UpdateProductParametersRequest
-	105, // 320: sellerops.screening.v1.ScreeningService.SaveProfitScenario:input_type -> sellerops.screening.v1.SaveProfitScenarioRequest
-	107, // 321: sellerops.screening.v1.ScreeningService.CalculateProfit:input_type -> sellerops.screening.v1.CalculateProfitRequest
-	109, // 322: sellerops.screening.v1.ScreeningService.CreateReviewPreview:input_type -> sellerops.screening.v1.CreateReviewPreviewRequest
-	111, // 323: sellerops.screening.v1.ScreeningService.ApplyReviewBatch:input_type -> sellerops.screening.v1.ApplyReviewBatchRequest
-	113, // 324: sellerops.screening.v1.ScreeningService.UndoReviewBatch:input_type -> sellerops.screening.v1.UndoReviewBatchRequest
-	115, // 325: sellerops.screening.v1.ScreeningService.CreatePolicy:input_type -> sellerops.screening.v1.CreatePolicyRequest
-	117, // 326: sellerops.screening.v1.ScreeningService.CreateProfitTemplate:input_type -> sellerops.screening.v1.CreateProfitTemplateRequest
-	119, // 327: sellerops.screening.v1.ScreeningService.TestPolicy:input_type -> sellerops.screening.v1.TestPolicyRequest
-	121, // 328: sellerops.screening.v1.ScreeningService.ActivatePolicy:input_type -> sellerops.screening.v1.ActivatePolicyRequest
-	123, // 329: sellerops.screening.v1.ScreeningService.CreateScreenRun:input_type -> sellerops.screening.v1.CreateScreenRunRequest
-	125, // 330: sellerops.screening.v1.ScreeningService.CreateExport:input_type -> sellerops.screening.v1.CreateExportRequest
-	127, // 331: sellerops.screening.v1.ScreeningService.CreateProfitBatch:input_type -> sellerops.screening.v1.CreateProfitBatchRequest
-	56,  // 332: sellerops.screening.v1.ScreeningService.ListProducts:output_type -> sellerops.screening.v1.ListProductsResponse
-	58,  // 333: sellerops.screening.v1.ScreeningService.GetSummary:output_type -> sellerops.screening.v1.GetSummaryResponse
-	60,  // 334: sellerops.screening.v1.ScreeningService.GetProduct:output_type -> sellerops.screening.v1.GetProductResponse
-	62,  // 335: sellerops.screening.v1.ScreeningService.GetProductFamily:output_type -> sellerops.screening.v1.GetProductFamilyResponse
-	64,  // 336: sellerops.screening.v1.ScreeningService.ListProductMonthly:output_type -> sellerops.screening.v1.ListProductMonthlyResponse
-	66,  // 337: sellerops.screening.v1.ScreeningService.ListProductObservations:output_type -> sellerops.screening.v1.ListProductObservationsResponse
-	68,  // 338: sellerops.screening.v1.ScreeningService.GetObservationSource:output_type -> sellerops.screening.v1.GetObservationSourceResponse
-	70,  // 339: sellerops.screening.v1.ScreeningService.ListProductHistory:output_type -> sellerops.screening.v1.ListProductHistoryResponse
-	72,  // 340: sellerops.screening.v1.ScreeningService.ListProductReferences:output_type -> sellerops.screening.v1.ListProductReferencesResponse
-	74,  // 341: sellerops.screening.v1.ScreeningService.ListProfitScenarios:output_type -> sellerops.screening.v1.ListProfitScenariosResponse
-	76,  // 342: sellerops.screening.v1.ScreeningService.ListGroupProducts:output_type -> sellerops.screening.v1.ListGroupProductsResponse
-	78,  // 343: sellerops.screening.v1.ScreeningService.ListParentMonthly:output_type -> sellerops.screening.v1.ListParentMonthlyResponse
-	80,  // 344: sellerops.screening.v1.ScreeningService.ListMonths:output_type -> sellerops.screening.v1.ListMonthsResponse
-	82,  // 345: sellerops.screening.v1.ScreeningService.ListTrademarkOptions:output_type -> sellerops.screening.v1.ListTrademarkOptionsResponse
-	84,  // 346: sellerops.screening.v1.ScreeningService.ListReviewCategories:output_type -> sellerops.screening.v1.ListReviewCategoriesResponse
-	86,  // 347: sellerops.screening.v1.ScreeningService.GetReviewWorkspace:output_type -> sellerops.screening.v1.GetReviewWorkspaceResponse
-	88,  // 348: sellerops.screening.v1.ScreeningService.ListReviewBatches:output_type -> sellerops.screening.v1.ListReviewBatchesResponse
-	90,  // 349: sellerops.screening.v1.ScreeningService.GetReviewBatch:output_type -> sellerops.screening.v1.GetReviewBatchResponse
-	92,  // 350: sellerops.screening.v1.ScreeningService.ListPolicies:output_type -> sellerops.screening.v1.ListPoliciesResponse
-	94,  // 351: sellerops.screening.v1.ScreeningService.ListProfitTemplates:output_type -> sellerops.screening.v1.ListProfitTemplatesResponse
-	96,  // 352: sellerops.screening.v1.ScreeningService.ListProfitProducts:output_type -> sellerops.screening.v1.ListProfitProductsResponse
-	98,  // 353: sellerops.screening.v1.ScreeningService.GetScreenRun:output_type -> sellerops.screening.v1.GetScreenRunResponse
-	100, // 354: sellerops.screening.v1.ScreeningService.ReviewProduct:output_type -> sellerops.screening.v1.ReviewProductResponse
-	102, // 355: sellerops.screening.v1.ScreeningService.UpdateProductCategory:output_type -> sellerops.screening.v1.UpdateProductCategoryResponse
-	104, // 356: sellerops.screening.v1.ScreeningService.UpdateProductParameters:output_type -> sellerops.screening.v1.UpdateProductParametersResponse
-	106, // 357: sellerops.screening.v1.ScreeningService.SaveProfitScenario:output_type -> sellerops.screening.v1.SaveProfitScenarioResponse
-	108, // 358: sellerops.screening.v1.ScreeningService.CalculateProfit:output_type -> sellerops.screening.v1.CalculateProfitResponse
-	110, // 359: sellerops.screening.v1.ScreeningService.CreateReviewPreview:output_type -> sellerops.screening.v1.CreateReviewPreviewResponse
-	112, // 360: sellerops.screening.v1.ScreeningService.ApplyReviewBatch:output_type -> sellerops.screening.v1.ApplyReviewBatchResponse
-	114, // 361: sellerops.screening.v1.ScreeningService.UndoReviewBatch:output_type -> sellerops.screening.v1.UndoReviewBatchResponse
-	116, // 362: sellerops.screening.v1.ScreeningService.CreatePolicy:output_type -> sellerops.screening.v1.CreatePolicyResponse
-	118, // 363: sellerops.screening.v1.ScreeningService.CreateProfitTemplate:output_type -> sellerops.screening.v1.CreateProfitTemplateResponse
-	120, // 364: sellerops.screening.v1.ScreeningService.TestPolicy:output_type -> sellerops.screening.v1.TestPolicyResponse
-	122, // 365: sellerops.screening.v1.ScreeningService.ActivatePolicy:output_type -> sellerops.screening.v1.ActivatePolicyResponse
-	124, // 366: sellerops.screening.v1.ScreeningService.CreateScreenRun:output_type -> sellerops.screening.v1.CreateScreenRunResponse
-	126, // 367: sellerops.screening.v1.ScreeningService.CreateExport:output_type -> sellerops.screening.v1.CreateExportResponse
-	128, // 368: sellerops.screening.v1.ScreeningService.CreateProfitBatch:output_type -> sellerops.screening.v1.CreateProfitBatchResponse
-	332, // [332:369] is the sub-list for method output_type
-	295, // [295:332] is the sub-list for method input_type
-	295, // [295:295] is the sub-list for extension type_name
-	295, // [295:295] is the sub-list for extension extendee
-	0,   // [0:295] is the sub-list for field type_name
+	1,   // 294: sellerops.screening.v1.FetchProductFromAmazonResponse.product:type_name -> sellerops.screening.v1.Product
+	129, // 295: sellerops.screening.v1.FetchProductFromAmazonResponse.filled_fields:type_name -> sellerops.screening.v1.AmazonFieldChange
+	130, // 296: sellerops.screening.v1.FetchProductFromAmazonResponse.pending_diffs:type_name -> sellerops.screening.v1.AmazonFieldDiff
+	1,   // 297: sellerops.screening.v1.ConfirmAmazonProductDiffsResponse.product:type_name -> sellerops.screening.v1.Product
+	129, // 298: sellerops.screening.v1.ConfirmAmazonProductDiffsResponse.applied_fields:type_name -> sellerops.screening.v1.AmazonFieldChange
+	130, // 299: sellerops.screening.v1.ConfirmAmazonProductDiffsResponse.stale_diffs:type_name -> sellerops.screening.v1.AmazonFieldDiff
+	54,  // 300: sellerops.screening.v1.ScreeningQuery.ExtraEntry.value:type_name -> sellerops.screening.v1.QueryValues
+	55,  // 301: sellerops.screening.v1.ScreeningService.ListProducts:input_type -> sellerops.screening.v1.ListProductsRequest
+	57,  // 302: sellerops.screening.v1.ScreeningService.GetSummary:input_type -> sellerops.screening.v1.GetSummaryRequest
+	59,  // 303: sellerops.screening.v1.ScreeningService.GetProduct:input_type -> sellerops.screening.v1.GetProductRequest
+	61,  // 304: sellerops.screening.v1.ScreeningService.GetProductFamily:input_type -> sellerops.screening.v1.GetProductFamilyRequest
+	63,  // 305: sellerops.screening.v1.ScreeningService.ListProductMonthly:input_type -> sellerops.screening.v1.ListProductMonthlyRequest
+	65,  // 306: sellerops.screening.v1.ScreeningService.ListProductObservations:input_type -> sellerops.screening.v1.ListProductObservationsRequest
+	67,  // 307: sellerops.screening.v1.ScreeningService.GetObservationSource:input_type -> sellerops.screening.v1.GetObservationSourceRequest
+	69,  // 308: sellerops.screening.v1.ScreeningService.ListProductHistory:input_type -> sellerops.screening.v1.ListProductHistoryRequest
+	71,  // 309: sellerops.screening.v1.ScreeningService.ListProductReferences:input_type -> sellerops.screening.v1.ListProductReferencesRequest
+	73,  // 310: sellerops.screening.v1.ScreeningService.ListProfitScenarios:input_type -> sellerops.screening.v1.ListProfitScenariosRequest
+	75,  // 311: sellerops.screening.v1.ScreeningService.ListGroupProducts:input_type -> sellerops.screening.v1.ListGroupProductsRequest
+	77,  // 312: sellerops.screening.v1.ScreeningService.ListParentMonthly:input_type -> sellerops.screening.v1.ListParentMonthlyRequest
+	79,  // 313: sellerops.screening.v1.ScreeningService.ListMonths:input_type -> sellerops.screening.v1.ListMonthsRequest
+	81,  // 314: sellerops.screening.v1.ScreeningService.ListTrademarkOptions:input_type -> sellerops.screening.v1.ListTrademarkOptionsRequest
+	83,  // 315: sellerops.screening.v1.ScreeningService.ListReviewCategories:input_type -> sellerops.screening.v1.ListReviewCategoriesRequest
+	85,  // 316: sellerops.screening.v1.ScreeningService.GetReviewWorkspace:input_type -> sellerops.screening.v1.GetReviewWorkspaceRequest
+	87,  // 317: sellerops.screening.v1.ScreeningService.ListReviewBatches:input_type -> sellerops.screening.v1.ListReviewBatchesRequest
+	89,  // 318: sellerops.screening.v1.ScreeningService.GetReviewBatch:input_type -> sellerops.screening.v1.GetReviewBatchRequest
+	91,  // 319: sellerops.screening.v1.ScreeningService.ListPolicies:input_type -> sellerops.screening.v1.ListPoliciesRequest
+	93,  // 320: sellerops.screening.v1.ScreeningService.ListProfitTemplates:input_type -> sellerops.screening.v1.ListProfitTemplatesRequest
+	95,  // 321: sellerops.screening.v1.ScreeningService.ListProfitProducts:input_type -> sellerops.screening.v1.ListProfitProductsRequest
+	97,  // 322: sellerops.screening.v1.ScreeningService.GetScreenRun:input_type -> sellerops.screening.v1.GetScreenRunRequest
+	99,  // 323: sellerops.screening.v1.ScreeningService.ReviewProduct:input_type -> sellerops.screening.v1.ReviewProductRequest
+	101, // 324: sellerops.screening.v1.ScreeningService.UpdateProductCategory:input_type -> sellerops.screening.v1.UpdateProductCategoryRequest
+	103, // 325: sellerops.screening.v1.ScreeningService.UpdateProductParameters:input_type -> sellerops.screening.v1.UpdateProductParametersRequest
+	105, // 326: sellerops.screening.v1.ScreeningService.SaveProfitScenario:input_type -> sellerops.screening.v1.SaveProfitScenarioRequest
+	107, // 327: sellerops.screening.v1.ScreeningService.CalculateProfit:input_type -> sellerops.screening.v1.CalculateProfitRequest
+	109, // 328: sellerops.screening.v1.ScreeningService.CreateReviewPreview:input_type -> sellerops.screening.v1.CreateReviewPreviewRequest
+	111, // 329: sellerops.screening.v1.ScreeningService.ApplyReviewBatch:input_type -> sellerops.screening.v1.ApplyReviewBatchRequest
+	113, // 330: sellerops.screening.v1.ScreeningService.UndoReviewBatch:input_type -> sellerops.screening.v1.UndoReviewBatchRequest
+	115, // 331: sellerops.screening.v1.ScreeningService.CreatePolicy:input_type -> sellerops.screening.v1.CreatePolicyRequest
+	117, // 332: sellerops.screening.v1.ScreeningService.CreateProfitTemplate:input_type -> sellerops.screening.v1.CreateProfitTemplateRequest
+	119, // 333: sellerops.screening.v1.ScreeningService.TestPolicy:input_type -> sellerops.screening.v1.TestPolicyRequest
+	121, // 334: sellerops.screening.v1.ScreeningService.ActivatePolicy:input_type -> sellerops.screening.v1.ActivatePolicyRequest
+	123, // 335: sellerops.screening.v1.ScreeningService.CreateScreenRun:input_type -> sellerops.screening.v1.CreateScreenRunRequest
+	125, // 336: sellerops.screening.v1.ScreeningService.CreateExport:input_type -> sellerops.screening.v1.CreateExportRequest
+	127, // 337: sellerops.screening.v1.ScreeningService.CreateProfitBatch:input_type -> sellerops.screening.v1.CreateProfitBatchRequest
+	131, // 338: sellerops.screening.v1.ScreeningService.FetchProductFromAmazon:input_type -> sellerops.screening.v1.FetchProductFromAmazonRequest
+	133, // 339: sellerops.screening.v1.ScreeningService.ConfirmAmazonProductDiffs:input_type -> sellerops.screening.v1.ConfirmAmazonProductDiffsRequest
+	56,  // 340: sellerops.screening.v1.ScreeningService.ListProducts:output_type -> sellerops.screening.v1.ListProductsResponse
+	58,  // 341: sellerops.screening.v1.ScreeningService.GetSummary:output_type -> sellerops.screening.v1.GetSummaryResponse
+	60,  // 342: sellerops.screening.v1.ScreeningService.GetProduct:output_type -> sellerops.screening.v1.GetProductResponse
+	62,  // 343: sellerops.screening.v1.ScreeningService.GetProductFamily:output_type -> sellerops.screening.v1.GetProductFamilyResponse
+	64,  // 344: sellerops.screening.v1.ScreeningService.ListProductMonthly:output_type -> sellerops.screening.v1.ListProductMonthlyResponse
+	66,  // 345: sellerops.screening.v1.ScreeningService.ListProductObservations:output_type -> sellerops.screening.v1.ListProductObservationsResponse
+	68,  // 346: sellerops.screening.v1.ScreeningService.GetObservationSource:output_type -> sellerops.screening.v1.GetObservationSourceResponse
+	70,  // 347: sellerops.screening.v1.ScreeningService.ListProductHistory:output_type -> sellerops.screening.v1.ListProductHistoryResponse
+	72,  // 348: sellerops.screening.v1.ScreeningService.ListProductReferences:output_type -> sellerops.screening.v1.ListProductReferencesResponse
+	74,  // 349: sellerops.screening.v1.ScreeningService.ListProfitScenarios:output_type -> sellerops.screening.v1.ListProfitScenariosResponse
+	76,  // 350: sellerops.screening.v1.ScreeningService.ListGroupProducts:output_type -> sellerops.screening.v1.ListGroupProductsResponse
+	78,  // 351: sellerops.screening.v1.ScreeningService.ListParentMonthly:output_type -> sellerops.screening.v1.ListParentMonthlyResponse
+	80,  // 352: sellerops.screening.v1.ScreeningService.ListMonths:output_type -> sellerops.screening.v1.ListMonthsResponse
+	82,  // 353: sellerops.screening.v1.ScreeningService.ListTrademarkOptions:output_type -> sellerops.screening.v1.ListTrademarkOptionsResponse
+	84,  // 354: sellerops.screening.v1.ScreeningService.ListReviewCategories:output_type -> sellerops.screening.v1.ListReviewCategoriesResponse
+	86,  // 355: sellerops.screening.v1.ScreeningService.GetReviewWorkspace:output_type -> sellerops.screening.v1.GetReviewWorkspaceResponse
+	88,  // 356: sellerops.screening.v1.ScreeningService.ListReviewBatches:output_type -> sellerops.screening.v1.ListReviewBatchesResponse
+	90,  // 357: sellerops.screening.v1.ScreeningService.GetReviewBatch:output_type -> sellerops.screening.v1.GetReviewBatchResponse
+	92,  // 358: sellerops.screening.v1.ScreeningService.ListPolicies:output_type -> sellerops.screening.v1.ListPoliciesResponse
+	94,  // 359: sellerops.screening.v1.ScreeningService.ListProfitTemplates:output_type -> sellerops.screening.v1.ListProfitTemplatesResponse
+	96,  // 360: sellerops.screening.v1.ScreeningService.ListProfitProducts:output_type -> sellerops.screening.v1.ListProfitProductsResponse
+	98,  // 361: sellerops.screening.v1.ScreeningService.GetScreenRun:output_type -> sellerops.screening.v1.GetScreenRunResponse
+	100, // 362: sellerops.screening.v1.ScreeningService.ReviewProduct:output_type -> sellerops.screening.v1.ReviewProductResponse
+	102, // 363: sellerops.screening.v1.ScreeningService.UpdateProductCategory:output_type -> sellerops.screening.v1.UpdateProductCategoryResponse
+	104, // 364: sellerops.screening.v1.ScreeningService.UpdateProductParameters:output_type -> sellerops.screening.v1.UpdateProductParametersResponse
+	106, // 365: sellerops.screening.v1.ScreeningService.SaveProfitScenario:output_type -> sellerops.screening.v1.SaveProfitScenarioResponse
+	108, // 366: sellerops.screening.v1.ScreeningService.CalculateProfit:output_type -> sellerops.screening.v1.CalculateProfitResponse
+	110, // 367: sellerops.screening.v1.ScreeningService.CreateReviewPreview:output_type -> sellerops.screening.v1.CreateReviewPreviewResponse
+	112, // 368: sellerops.screening.v1.ScreeningService.ApplyReviewBatch:output_type -> sellerops.screening.v1.ApplyReviewBatchResponse
+	114, // 369: sellerops.screening.v1.ScreeningService.UndoReviewBatch:output_type -> sellerops.screening.v1.UndoReviewBatchResponse
+	116, // 370: sellerops.screening.v1.ScreeningService.CreatePolicy:output_type -> sellerops.screening.v1.CreatePolicyResponse
+	118, // 371: sellerops.screening.v1.ScreeningService.CreateProfitTemplate:output_type -> sellerops.screening.v1.CreateProfitTemplateResponse
+	120, // 372: sellerops.screening.v1.ScreeningService.TestPolicy:output_type -> sellerops.screening.v1.TestPolicyResponse
+	122, // 373: sellerops.screening.v1.ScreeningService.ActivatePolicy:output_type -> sellerops.screening.v1.ActivatePolicyResponse
+	124, // 374: sellerops.screening.v1.ScreeningService.CreateScreenRun:output_type -> sellerops.screening.v1.CreateScreenRunResponse
+	126, // 375: sellerops.screening.v1.ScreeningService.CreateExport:output_type -> sellerops.screening.v1.CreateExportResponse
+	128, // 376: sellerops.screening.v1.ScreeningService.CreateProfitBatch:output_type -> sellerops.screening.v1.CreateProfitBatchResponse
+	132, // 377: sellerops.screening.v1.ScreeningService.FetchProductFromAmazon:output_type -> sellerops.screening.v1.FetchProductFromAmazonResponse
+	134, // 378: sellerops.screening.v1.ScreeningService.ConfirmAmazonProductDiffs:output_type -> sellerops.screening.v1.ConfirmAmazonProductDiffsResponse
+	340, // [340:379] is the sub-list for method output_type
+	301, // [301:340] is the sub-list for method input_type
+	301, // [301:301] is the sub-list for extension type_name
+	301, // [301:301] is the sub-list for extension extendee
+	0,   // [0:301] is the sub-list for field type_name
 }
 
 func init() { file_sellerops_screening_v1_screening_proto_init() }
@@ -13176,7 +13681,7 @@ func file_sellerops_screening_v1_screening_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sellerops_screening_v1_screening_proto_rawDesc), len(file_sellerops_screening_v1_screening_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   129,
+			NumMessages:   135,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

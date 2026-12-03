@@ -3,57 +3,117 @@ package screening
 import (
 	"context"
 	"fmt"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
+	"os"
+
+	researchapp "seller-ops/backend/internal/application/research"
+	"seller-ops/backend/internal/application/screening"
+	"seller-ops/backend/internal/db"
+	"seller-ops/backend/internal/domain/screening"
+	"seller-ops/backend/internal/infrastructure/amazonscraper"
+	researchinfra "seller-ops/backend/internal/infrastructure/research"
+	"seller-ops/backend/internal/infrastructure/screening"
+	"seller-ops/backend/internal/interfaces/screening"
+	"seller-ops/backend/internal/storage/gormrepo"
 )
 
-// Runtime shares the business host's listener and cancellation context.
-type Runtime struct{ service *service }
+const (
+	ImportsRPCPrefix   = interfaces.ImportsRPCPrefix
+	ScreeningRPCPrefix = interfaces.ScreeningRPCPrefix
+	ResearchRPCPrefix  = interfaces.ResearchRPCPrefix
+)
 
-func NewRuntime(ctx context.Context) (*Runtime, error) {
-	cfg, err := loadConfig()
-	if err != nil {
-		return nil, err
-	}
-	if len(cfg.Secret) < 32 {
+// Runtime is the DDD composition root for the screening bounded context.
+// It wires infrastructure (GORM MySQL + spreadsheet ACL + worker) into
+// application use cases and transport interfaces (Connect RPC + HTTP streaming).
+type Runtime struct {
+	repo    *infrastructure.GORMRepository
+	app     *application.Service
+	handler *interfaces.Handler
+}
+
+// NewGORMRuntime initializes the screening DDD runtime against MySQL.
+// Startup only verifies schema currency and never runs implicit AutoMigrate.
+// NewGORMRuntime 基于 MySQL 初始化初筛与调研运行态。
+func NewGORMRuntime(ctx context.Context) (*Runtime, error) {
+	secret := os.Getenv("SCREENING_INTERNAL_SECRET")
+	if len(secret) < 32 {
 		return nil, fmt.Errorf("SCREENING_INTERNAL_SECRET must contain at least 32 bytes")
 	}
-	poolConfig, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	storageDir := os.Getenv("SCREENING_STORAGE_DIR")
+	if storageDir == "" {
+		storageDir = "/screening-data"
+	}
+	dbCfg, err := db.LoadConfig()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load mysql config: %w", err)
 	}
-	// Interactive catalog queries spend more time compiling complex expressions
-	// than executing them once JIT cost thresholds are crossed. Apply this to
-	// every screening connection, including replacements after reconnects.
-	poolConfig.ConnConfig.RuntimeParams["jit"] = "off"
-	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
+	gdb, err := db.OpenMySQL(ctx, dbCfg)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("screening mysql unavailable: %w", err)
 	}
-	if err = pool.Ping(ctx); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("screening database unavailable: %w", err)
+	if _, err := db.VerifySchema(ctx, gdb); err != nil {
+		_ = db.CloseMySQL(gdb)
+		return nil, fmt.Errorf("screening mysql schema is not current; run cmd/migrate before startup: %w", err)
 	}
-	var version int
-	if err = pool.QueryRow(ctx, "SELECT COALESCE(max(version),0) FROM screening_schema_versions").Scan(&version); err != nil || version != 10 {
-		pool.Close()
-		return nil, fmt.Errorf("screening schema is not current; run seller-backend migrate before startup")
-	}
-	return &Runtime{&service{pool, cfg}}, nil
+	return newWiredRuntime(gormrepo.NewStore(gdb), domain.Config{Secret: secret, Storage: storageDir}), nil
 }
-func (r *Runtime) Handler() http.Handler            { return r.service.handler() }
-func (r *Runtime) Worker(ctx context.Context) error { return r.service.worker(ctx) }
-func (r *Runtime) Health(ctx context.Context) error { return r.service.db.Ping(ctx) }
-func (r *Runtime) Close() error                     { r.service.db.Close(); return nil }
+
+// newWiredRuntime 装配基础设施、应用层与接口层运行态。
+func newWiredRuntime(store *gormrepo.Store, cfg domain.Config) *Runtime {
+	repo := infrastructure.NewGORMRepository(store, cfg)
+	scraper := amazonscraper.NewBrowserScraper(amazonscraper.ConfigFromEnv())
+	app := application.NewService(repo)
+	app.SetAmazonSource(scraper, cfg.Secret)
+	var researchSvc *researchapp.Service
+	if store != nil && store.DB() != nil {
+		uow := researchinfra.NewGORMUnitOfWork(store.DB())
+		researchSvc = researchapp.NewService(uow, researchapp.RealClock{})
+		researchSvc.SetTableParser(researchinfra.ParseImportTable)
+		researchSvc.SetAmazonSource(scraper, cfg.Secret)
+	}
+	handler := interfaces.NewHandler(app, cfg, researchSvc)
+	return &Runtime{repo: repo, app: app, handler: handler}
+}
+
+// NewRuntime initializes the unified GORM MySQL screening runtime.
+// NewRuntime 初始化初筛与调研统一运行态。
+func NewRuntime(ctx context.Context) (*Runtime, error) {
+	return NewGORMRuntime(ctx)
+}
+
+// Handler 返回对外暴露的 HTTP 处理器。
+func (r *Runtime) Handler() http.Handler { return r.handler.HTTPHandler() }
+
+// Worker 启动后台异步任务循环。
+func (r *Runtime) Worker(ctx context.Context) error { return r.app.RunWorker(ctx) }
+
+// Health 检查运行态健康状态。
+func (r *Runtime) Health(ctx context.Context) error { return r.app.Ping(ctx) }
+
+// Close 关闭底层资源连接。
+func (r *Runtime) Close() error {
+	if r.repo != nil && r.repo.Store() != nil {
+		return db.CloseMySQL(r.repo.Store().DB())
+	}
+	return nil
+}
+
+// MigrateDatabase executes controlled GORM MySQL schema migration / verification.
+// MigrateDatabase 执行受控 MySQL 表结构同步与索引校验。
 func MigrateDatabase(ctx context.Context) error {
-	cfg, err := loadConfig()
+	dbCfg, err := db.LoadConfig()
 	if err != nil {
 		return err
 	}
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	gdb, err := db.OpenMySQL(ctx, dbCfg)
 	if err != nil {
 		return err
 	}
-	defer pool.Close()
-	return migrate(ctx, pool)
+	defer db.CloseMySQL(gdb)
+	_, err = db.Migrate(ctx, gdb, db.MigrateOptions{
+		AppEnv: dbCfg.AppEnv,
+		Mode:   os.Getenv("MIGRATE_MODE"),
+	})
+	return err
 }

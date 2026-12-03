@@ -144,6 +144,12 @@ const (
 	// ScreeningServiceCreateProfitBatchProcedure is the fully-qualified name of the ScreeningService's
 	// CreateProfitBatch RPC.
 	ScreeningServiceCreateProfitBatchProcedure = "/sellerops.screening.v1.ScreeningService/CreateProfitBatch"
+	// ScreeningServiceFetchProductFromAmazonProcedure is the fully-qualified name of the
+	// ScreeningService's FetchProductFromAmazon RPC.
+	ScreeningServiceFetchProductFromAmazonProcedure = "/sellerops.screening.v1.ScreeningService/FetchProductFromAmazon"
+	// ScreeningServiceConfirmAmazonProductDiffsProcedure is the fully-qualified name of the
+	// ScreeningService's ConfirmAmazonProductDiffs RPC.
+	ScreeningServiceConfirmAmazonProductDiffsProcedure = "/sellerops.screening.v1.ScreeningService/ConfirmAmazonProductDiffs"
 )
 
 // ScreeningServiceClient is a client for the sellerops.screening.v1.ScreeningService service.
@@ -185,6 +191,8 @@ type ScreeningServiceClient interface {
 	CreateScreenRun(context.Context, *connect.Request[v1.CreateScreenRunRequest]) (*connect.Response[v1.CreateScreenRunResponse], error)
 	CreateExport(context.Context, *connect.Request[v1.CreateExportRequest]) (*connect.Response[v1.CreateExportResponse], error)
 	CreateProfitBatch(context.Context, *connect.Request[v1.CreateProfitBatchRequest]) (*connect.Response[v1.CreateProfitBatchResponse], error)
+	FetchProductFromAmazon(context.Context, *connect.Request[v1.FetchProductFromAmazonRequest]) (*connect.Response[v1.FetchProductFromAmazonResponse], error)
+	ConfirmAmazonProductDiffs(context.Context, *connect.Request[v1.ConfirmAmazonProductDiffsRequest]) (*connect.Response[v1.ConfirmAmazonProductDiffsResponse], error)
 }
 
 // NewScreeningServiceClient constructs a client for the sellerops.screening.v1.ScreeningService
@@ -420,48 +428,62 @@ func NewScreeningServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(screeningServiceMethods.ByName("CreateProfitBatch")),
 			connect.WithClientOptions(opts...),
 		),
+		fetchProductFromAmazon: connect.NewClient[v1.FetchProductFromAmazonRequest, v1.FetchProductFromAmazonResponse](
+			httpClient,
+			baseURL+ScreeningServiceFetchProductFromAmazonProcedure,
+			connect.WithSchema(screeningServiceMethods.ByName("FetchProductFromAmazon")),
+			connect.WithClientOptions(opts...),
+		),
+		confirmAmazonProductDiffs: connect.NewClient[v1.ConfirmAmazonProductDiffsRequest, v1.ConfirmAmazonProductDiffsResponse](
+			httpClient,
+			baseURL+ScreeningServiceConfirmAmazonProductDiffsProcedure,
+			connect.WithSchema(screeningServiceMethods.ByName("ConfirmAmazonProductDiffs")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // screeningServiceClient implements ScreeningServiceClient.
 type screeningServiceClient struct {
-	listProducts            *connect.Client[v1.ListProductsRequest, v1.ListProductsResponse]
-	getSummary              *connect.Client[v1.GetSummaryRequest, v1.GetSummaryResponse]
-	getProduct              *connect.Client[v1.GetProductRequest, v1.GetProductResponse]
-	getProductFamily        *connect.Client[v1.GetProductFamilyRequest, v1.GetProductFamilyResponse]
-	listProductMonthly      *connect.Client[v1.ListProductMonthlyRequest, v1.ListProductMonthlyResponse]
-	listProductObservations *connect.Client[v1.ListProductObservationsRequest, v1.ListProductObservationsResponse]
-	getObservationSource    *connect.Client[v1.GetObservationSourceRequest, v1.GetObservationSourceResponse]
-	listProductHistory      *connect.Client[v1.ListProductHistoryRequest, v1.ListProductHistoryResponse]
-	listProductReferences   *connect.Client[v1.ListProductReferencesRequest, v1.ListProductReferencesResponse]
-	listProfitScenarios     *connect.Client[v1.ListProfitScenariosRequest, v1.ListProfitScenariosResponse]
-	listGroupProducts       *connect.Client[v1.ListGroupProductsRequest, v1.ListGroupProductsResponse]
-	listParentMonthly       *connect.Client[v1.ListParentMonthlyRequest, v1.ListParentMonthlyResponse]
-	listMonths              *connect.Client[v1.ListMonthsRequest, v1.ListMonthsResponse]
-	listTrademarkOptions    *connect.Client[v1.ListTrademarkOptionsRequest, v1.ListTrademarkOptionsResponse]
-	listReviewCategories    *connect.Client[v1.ListReviewCategoriesRequest, v1.ListReviewCategoriesResponse]
-	getReviewWorkspace      *connect.Client[v1.GetReviewWorkspaceRequest, v1.GetReviewWorkspaceResponse]
-	listReviewBatches       *connect.Client[v1.ListReviewBatchesRequest, v1.ListReviewBatchesResponse]
-	getReviewBatch          *connect.Client[v1.GetReviewBatchRequest, v1.GetReviewBatchResponse]
-	listPolicies            *connect.Client[v1.ListPoliciesRequest, v1.ListPoliciesResponse]
-	listProfitTemplates     *connect.Client[v1.ListProfitTemplatesRequest, v1.ListProfitTemplatesResponse]
-	listProfitProducts      *connect.Client[v1.ListProfitProductsRequest, v1.ListProfitProductsResponse]
-	getScreenRun            *connect.Client[v1.GetScreenRunRequest, v1.GetScreenRunResponse]
-	reviewProduct           *connect.Client[v1.ReviewProductRequest, v1.ReviewProductResponse]
-	updateProductCategory   *connect.Client[v1.UpdateProductCategoryRequest, v1.UpdateProductCategoryResponse]
-	updateProductParameters *connect.Client[v1.UpdateProductParametersRequest, v1.UpdateProductParametersResponse]
-	saveProfitScenario      *connect.Client[v1.SaveProfitScenarioRequest, v1.SaveProfitScenarioResponse]
-	calculateProfit         *connect.Client[v1.CalculateProfitRequest, v1.CalculateProfitResponse]
-	createReviewPreview     *connect.Client[v1.CreateReviewPreviewRequest, v1.CreateReviewPreviewResponse]
-	applyReviewBatch        *connect.Client[v1.ApplyReviewBatchRequest, v1.ApplyReviewBatchResponse]
-	undoReviewBatch         *connect.Client[v1.UndoReviewBatchRequest, v1.UndoReviewBatchResponse]
-	createPolicy            *connect.Client[v1.CreatePolicyRequest, v1.CreatePolicyResponse]
-	createProfitTemplate    *connect.Client[v1.CreateProfitTemplateRequest, v1.CreateProfitTemplateResponse]
-	testPolicy              *connect.Client[v1.TestPolicyRequest, v1.TestPolicyResponse]
-	activatePolicy          *connect.Client[v1.ActivatePolicyRequest, v1.ActivatePolicyResponse]
-	createScreenRun         *connect.Client[v1.CreateScreenRunRequest, v1.CreateScreenRunResponse]
-	createExport            *connect.Client[v1.CreateExportRequest, v1.CreateExportResponse]
-	createProfitBatch       *connect.Client[v1.CreateProfitBatchRequest, v1.CreateProfitBatchResponse]
+	listProducts              *connect.Client[v1.ListProductsRequest, v1.ListProductsResponse]
+	getSummary                *connect.Client[v1.GetSummaryRequest, v1.GetSummaryResponse]
+	getProduct                *connect.Client[v1.GetProductRequest, v1.GetProductResponse]
+	getProductFamily          *connect.Client[v1.GetProductFamilyRequest, v1.GetProductFamilyResponse]
+	listProductMonthly        *connect.Client[v1.ListProductMonthlyRequest, v1.ListProductMonthlyResponse]
+	listProductObservations   *connect.Client[v1.ListProductObservationsRequest, v1.ListProductObservationsResponse]
+	getObservationSource      *connect.Client[v1.GetObservationSourceRequest, v1.GetObservationSourceResponse]
+	listProductHistory        *connect.Client[v1.ListProductHistoryRequest, v1.ListProductHistoryResponse]
+	listProductReferences     *connect.Client[v1.ListProductReferencesRequest, v1.ListProductReferencesResponse]
+	listProfitScenarios       *connect.Client[v1.ListProfitScenariosRequest, v1.ListProfitScenariosResponse]
+	listGroupProducts         *connect.Client[v1.ListGroupProductsRequest, v1.ListGroupProductsResponse]
+	listParentMonthly         *connect.Client[v1.ListParentMonthlyRequest, v1.ListParentMonthlyResponse]
+	listMonths                *connect.Client[v1.ListMonthsRequest, v1.ListMonthsResponse]
+	listTrademarkOptions      *connect.Client[v1.ListTrademarkOptionsRequest, v1.ListTrademarkOptionsResponse]
+	listReviewCategories      *connect.Client[v1.ListReviewCategoriesRequest, v1.ListReviewCategoriesResponse]
+	getReviewWorkspace        *connect.Client[v1.GetReviewWorkspaceRequest, v1.GetReviewWorkspaceResponse]
+	listReviewBatches         *connect.Client[v1.ListReviewBatchesRequest, v1.ListReviewBatchesResponse]
+	getReviewBatch            *connect.Client[v1.GetReviewBatchRequest, v1.GetReviewBatchResponse]
+	listPolicies              *connect.Client[v1.ListPoliciesRequest, v1.ListPoliciesResponse]
+	listProfitTemplates       *connect.Client[v1.ListProfitTemplatesRequest, v1.ListProfitTemplatesResponse]
+	listProfitProducts        *connect.Client[v1.ListProfitProductsRequest, v1.ListProfitProductsResponse]
+	getScreenRun              *connect.Client[v1.GetScreenRunRequest, v1.GetScreenRunResponse]
+	reviewProduct             *connect.Client[v1.ReviewProductRequest, v1.ReviewProductResponse]
+	updateProductCategory     *connect.Client[v1.UpdateProductCategoryRequest, v1.UpdateProductCategoryResponse]
+	updateProductParameters   *connect.Client[v1.UpdateProductParametersRequest, v1.UpdateProductParametersResponse]
+	saveProfitScenario        *connect.Client[v1.SaveProfitScenarioRequest, v1.SaveProfitScenarioResponse]
+	calculateProfit           *connect.Client[v1.CalculateProfitRequest, v1.CalculateProfitResponse]
+	createReviewPreview       *connect.Client[v1.CreateReviewPreviewRequest, v1.CreateReviewPreviewResponse]
+	applyReviewBatch          *connect.Client[v1.ApplyReviewBatchRequest, v1.ApplyReviewBatchResponse]
+	undoReviewBatch           *connect.Client[v1.UndoReviewBatchRequest, v1.UndoReviewBatchResponse]
+	createPolicy              *connect.Client[v1.CreatePolicyRequest, v1.CreatePolicyResponse]
+	createProfitTemplate      *connect.Client[v1.CreateProfitTemplateRequest, v1.CreateProfitTemplateResponse]
+	testPolicy                *connect.Client[v1.TestPolicyRequest, v1.TestPolicyResponse]
+	activatePolicy            *connect.Client[v1.ActivatePolicyRequest, v1.ActivatePolicyResponse]
+	createScreenRun           *connect.Client[v1.CreateScreenRunRequest, v1.CreateScreenRunResponse]
+	createExport              *connect.Client[v1.CreateExportRequest, v1.CreateExportResponse]
+	createProfitBatch         *connect.Client[v1.CreateProfitBatchRequest, v1.CreateProfitBatchResponse]
+	fetchProductFromAmazon    *connect.Client[v1.FetchProductFromAmazonRequest, v1.FetchProductFromAmazonResponse]
+	confirmAmazonProductDiffs *connect.Client[v1.ConfirmAmazonProductDiffsRequest, v1.ConfirmAmazonProductDiffsResponse]
 }
 
 // ListProducts calls sellerops.screening.v1.ScreeningService.ListProducts.
@@ -649,6 +671,17 @@ func (c *screeningServiceClient) CreateProfitBatch(ctx context.Context, req *con
 	return c.createProfitBatch.CallUnary(ctx, req)
 }
 
+// FetchProductFromAmazon calls sellerops.screening.v1.ScreeningService.FetchProductFromAmazon.
+func (c *screeningServiceClient) FetchProductFromAmazon(ctx context.Context, req *connect.Request[v1.FetchProductFromAmazonRequest]) (*connect.Response[v1.FetchProductFromAmazonResponse], error) {
+	return c.fetchProductFromAmazon.CallUnary(ctx, req)
+}
+
+// ConfirmAmazonProductDiffs calls
+// sellerops.screening.v1.ScreeningService.ConfirmAmazonProductDiffs.
+func (c *screeningServiceClient) ConfirmAmazonProductDiffs(ctx context.Context, req *connect.Request[v1.ConfirmAmazonProductDiffsRequest]) (*connect.Response[v1.ConfirmAmazonProductDiffsResponse], error) {
+	return c.confirmAmazonProductDiffs.CallUnary(ctx, req)
+}
+
 // ScreeningServiceHandler is an implementation of the sellerops.screening.v1.ScreeningService
 // service.
 type ScreeningServiceHandler interface {
@@ -689,6 +722,8 @@ type ScreeningServiceHandler interface {
 	CreateScreenRun(context.Context, *connect.Request[v1.CreateScreenRunRequest]) (*connect.Response[v1.CreateScreenRunResponse], error)
 	CreateExport(context.Context, *connect.Request[v1.CreateExportRequest]) (*connect.Response[v1.CreateExportResponse], error)
 	CreateProfitBatch(context.Context, *connect.Request[v1.CreateProfitBatchRequest]) (*connect.Response[v1.CreateProfitBatchResponse], error)
+	FetchProductFromAmazon(context.Context, *connect.Request[v1.FetchProductFromAmazonRequest]) (*connect.Response[v1.FetchProductFromAmazonResponse], error)
+	ConfirmAmazonProductDiffs(context.Context, *connect.Request[v1.ConfirmAmazonProductDiffsRequest]) (*connect.Response[v1.ConfirmAmazonProductDiffsResponse], error)
 }
 
 // NewScreeningServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -920,6 +955,18 @@ func NewScreeningServiceHandler(svc ScreeningServiceHandler, opts ...connect.Han
 		connect.WithSchema(screeningServiceMethods.ByName("CreateProfitBatch")),
 		connect.WithHandlerOptions(opts...),
 	)
+	screeningServiceFetchProductFromAmazonHandler := connect.NewUnaryHandler(
+		ScreeningServiceFetchProductFromAmazonProcedure,
+		svc.FetchProductFromAmazon,
+		connect.WithSchema(screeningServiceMethods.ByName("FetchProductFromAmazon")),
+		connect.WithHandlerOptions(opts...),
+	)
+	screeningServiceConfirmAmazonProductDiffsHandler := connect.NewUnaryHandler(
+		ScreeningServiceConfirmAmazonProductDiffsProcedure,
+		svc.ConfirmAmazonProductDiffs,
+		connect.WithSchema(screeningServiceMethods.ByName("ConfirmAmazonProductDiffs")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/sellerops.screening.v1.ScreeningService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ScreeningServiceListProductsProcedure:
@@ -996,6 +1043,10 @@ func NewScreeningServiceHandler(svc ScreeningServiceHandler, opts ...connect.Han
 			screeningServiceCreateExportHandler.ServeHTTP(w, r)
 		case ScreeningServiceCreateProfitBatchProcedure:
 			screeningServiceCreateProfitBatchHandler.ServeHTTP(w, r)
+		case ScreeningServiceFetchProductFromAmazonProcedure:
+			screeningServiceFetchProductFromAmazonHandler.ServeHTTP(w, r)
+		case ScreeningServiceConfirmAmazonProductDiffsProcedure:
+			screeningServiceConfirmAmazonProductDiffsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1151,4 +1202,12 @@ func (UnimplementedScreeningServiceHandler) CreateExport(context.Context, *conne
 
 func (UnimplementedScreeningServiceHandler) CreateProfitBatch(context.Context, *connect.Request[v1.CreateProfitBatchRequest]) (*connect.Response[v1.CreateProfitBatchResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.screening.v1.ScreeningService.CreateProfitBatch is not implemented"))
+}
+
+func (UnimplementedScreeningServiceHandler) FetchProductFromAmazon(context.Context, *connect.Request[v1.FetchProductFromAmazonRequest]) (*connect.Response[v1.FetchProductFromAmazonResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.screening.v1.ScreeningService.FetchProductFromAmazon is not implemented"))
+}
+
+func (UnimplementedScreeningServiceHandler) ConfirmAmazonProductDiffs(context.Context, *connect.Request[v1.ConfirmAmazonProductDiffsRequest]) (*connect.Response[v1.ConfirmAmazonProductDiffsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.screening.v1.ScreeningService.ConfirmAmazonProductDiffs is not implemented"))
 }

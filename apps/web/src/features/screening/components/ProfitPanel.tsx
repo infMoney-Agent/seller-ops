@@ -64,7 +64,8 @@ export default function ProfitPanel({
   filters,
   act,
   watch,
-  busy
+  busy,
+  onOpenResearch
 }: {
   product: Product | null;
   onClearFocus: () => void;
@@ -73,6 +74,7 @@ export default function ProfitPanel({
   act: Action;
   watch: (id: string) => void;
   busy: boolean;
+  onOpenResearch?: (asin: string) => void;
 }) {
   const [page, setPage] = useState(1),
     [pageSize, setPageSize] = useState(50),
@@ -435,6 +437,7 @@ export default function ProfitPanel({
               update={updateRow}
               openEditor={openEditor}
               openExclude={openExclude}
+              onOpenResearch={onOpenResearch}
               busy={busy || rows.isFetching}
             />
           ))}
@@ -602,6 +605,7 @@ function ProfitFamilyRows({
   update: UpdateRow;
   openEditor: (p: ProfitTableProduct) => void;
   openExclude: (p: ProfitTableProduct) => void;
+  onOpenResearch?: (asin: string) => void;
   busy: boolean;
 }) {
   const [open, setOpen] = useState(true),
@@ -714,6 +718,7 @@ const ProfitTableRow = memo(function ProfitTableRow({
   flush,
   openEditor,
   openExclude,
+  onOpenResearch,
   busy,
   familyControl
 }: {
@@ -726,6 +731,7 @@ const ProfitTableRow = memo(function ProfitTableRow({
   flush: () => void;
   openEditor: (p: ProfitTableProduct) => void;
   openExclude: (p: ProfitTableProduct) => void;
+  onOpenResearch?: (asin: string) => void;
   busy: boolean;
 }) {
   const draft = cached || initialProfitDraft(p),
@@ -1100,6 +1106,18 @@ const ProfitTableRow = memo(function ProfitTableRow({
           >
             参数 / 历史
           </Button>
+          {onOpenResearch ? (
+            <Button
+              type='button'
+              size='sm'
+              variant='ghost'
+              className='h-6 px-1 text-[11px] text-primary hover:text-primary'
+              disabled={disabled}
+              onClick={() => onOpenResearch(p.asin)}
+            >
+              调研
+            </Button>
+          ) : null}
           <Button
             type='button'
             size='sm'

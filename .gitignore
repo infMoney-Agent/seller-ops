@@ -12,7 +12,7 @@ pnpm-lock.yaml
 coverage/
 
 # next.js
-.next/
+.next
 out/
 
 # production build artifacts (all compiled output, incl. future build/bin/)

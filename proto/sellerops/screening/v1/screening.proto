@@ -1060,6 +1060,47 @@ message CreateProfitBatchRequest {
 message CreateProfitBatchResponse {
   ScreenJob data = 1;
 }
+message AmazonFieldChange {
+  string field = 1;
+  string label = 2;
+  string old_display = 3;
+  string new_display = 4;
+  string raw_text = 5;
+}
+message AmazonFieldDiff {
+  string field = 1;
+  string label = 2;
+  string current_display = 3;
+  string incoming_display = 4;
+  string incoming_raw = 5;
+}
+message FetchProductFromAmazonRequest {
+  string id = 1;
+}
+message FetchProductFromAmazonResponse {
+  Product product = 1;
+  repeated AmazonFieldChange filled_fields = 2;
+  repeated string unchanged_fields = 3;
+  repeated AmazonFieldDiff pending_diffs = 4;
+  repeated string unavailable_fields = 5;
+  string confirm_token = 6;
+  repeated string warnings = 7;
+  string source = 8;
+  string observed_at = 9;
+}
+message ConfirmAmazonProductDiffsRequest {
+  string id = 1;
+  string confirm_token = 2;
+  repeated string selected_fields = 3;
+}
+message ConfirmAmazonProductDiffsResponse {
+  Product product = 1;
+  repeated AmazonFieldChange applied_fields = 2;
+  repeated string skipped_fields = 3;
+  repeated AmazonFieldDiff stale_diffs = 4;
+  string next_confirm_token = 5;
+  bool conflict = 6;
+}
 service ScreeningService {
   rpc ListProducts(ListProductsRequest) returns (ListProductsResponse);
   rpc GetSummary(GetSummaryRequest) returns (GetSummaryResponse);
@@ -1098,4 +1139,6 @@ service ScreeningService {
   rpc CreateScreenRun(CreateScreenRunRequest) returns (CreateScreenRunResponse);
   rpc CreateExport(CreateExportRequest) returns (CreateExportResponse);
   rpc CreateProfitBatch(CreateProfitBatchRequest) returns (CreateProfitBatchResponse);
+  rpc FetchProductFromAmazon(FetchProductFromAmazonRequest) returns (FetchProductFromAmazonResponse);
+  rpc ConfirmAmazonProductDiffs(ConfirmAmazonProductDiffsRequest) returns (ConfirmAmazonProductDiffsResponse);
 }

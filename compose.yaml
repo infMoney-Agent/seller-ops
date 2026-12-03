@@ -22,12 +22,6 @@ services:
       SELLER_APP_ORIGIN: https://${APP_DOMAIN}
       ECOM_API_URL: http://backend:8000
       SCREENING_API_URL: http://backend:8000
-      SCREENING_IMPORTS_TRANSPORT: ${SCREENING_IMPORTS_TRANSPORT:-connect}
-      SCREENING_IMPORT_READS_TRANSPORT: ${SCREENING_IMPORT_READS_TRANSPORT:-connect}
-      SCREENING_IMPORT_WRITES_TRANSPORT: ${SCREENING_IMPORT_WRITES_TRANSPORT:-connect}
-      SCREENING_BUSINESS_TRANSPORT: ${SCREENING_BUSINESS_TRANSPORT:-connect}
-      ECOM_TRANSPORT: ${ECOM_TRANSPORT:-connect}
-      AUTH_TRANSPORT: ${AUTH_TRANSPORT:-connect}
       ECOM_INTERNAL_SECRET: ${ECOM_INTERNAL_SECRET:?Set ECOM_INTERNAL_SECRET}
       SCREENING_INTERNAL_SECRET: ${SCREENING_INTERNAL_SECRET:?Set SCREENING_INTERNAL_SECRET}
   api:
@@ -44,7 +38,7 @@ services:
       OIDC_ISSUER: https://${AUTH_DOMAIN}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
-      DATABASE_URL: postgres://seller_app:${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}@db:5432/seller_ops?sslmode=disable
+      DATABASE_URL: seller_app:${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}@tcp(db:3306)/seller_ops?charset=utf8mb4&parseTime=True&loc=UTC
   backend:
     profiles: [app]
     build:
@@ -58,10 +52,13 @@ services:
         condition: service_completed_successfully
       ecom-redis:
         condition: service_healthy
+      scraper-browser:
+        condition: service_healthy
     environment: &backend-env
       BACKEND_ADDR: :8000
-      AUTH_DATABASE_NAME: seller_ops
-      SCREENING_DATABASE_URL: postgresql://seller_screening:${SCREENING_DB_PASSWORD:?Set SCREENING_DB_PASSWORD}@db:5432/seller_screening?sslmode=disable
+      APP_ENV: ${APP_ENV:-prod}
+      MYSQL_DSN: ${MYSQL_DSN:?Set MYSQL_DSN}
+      MIGRATE_MODE: ${MIGRATE_MODE:-dry-run}
       SCREENING_INTERNAL_SECRET: ${SCREENING_INTERNAL_SECRET:?Set SCREENING_INTERNAL_SECRET}
       SCREENING_STORAGE_DIR: /screening-data
       ECOM_INTERNAL_SECRET: ${ECOM_INTERNAL_SECRET:?Set ECOM_INTERNAL_SECRET}
@@ -81,6 +78,7 @@ services:
       AMAZON_ADS_CLIENT_SECRET: ${AMAZON_ADS_CLIENT_SECRET:-}
       AMAZON_ADS_REFRESH_TOKEN: ${AMAZON_ADS_REFRESH_TOKEN:-}
       AMAZON_ADS_PROFILE_ID: ${AMAZON_ADS_PROFILE_ID:-}
+      SCRAPER_BROWSER_URL: ${SCRAPER_BROWSER_URL:-ws://scraper-browser:3000}
       SCRAPER_PROXY_URL: ${SCRAPER_PROXY_URL:-}
     volumes:
       - ecom-data:/data
@@ -92,49 +90,35 @@ services:
       dockerfile: apps/backend/Dockerfile
     environment: *backend-env
     command: [migrate]
-    depends_on:
-      screening-db-init:
-        condition: service_completed_successfully
   screening-storage-init:
     profiles: [app]
     image: alpine:3.22
     user: root
     volumes: ["screening-data:/screening-data"]
     command: [sh, -c, "chown -R 10001:10001 /screening-data"]
-  screening-db-init:
-    profiles: [app]
-    image: postgres:17.7-alpine
-    depends_on:
-      db:
-        condition: service_healthy
-    environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
-      SCREENING_DB_PASSWORD: ${SCREENING_DB_PASSWORD:?Set SCREENING_DB_PASSWORD}
-    volumes: ["./apps/backend/scripts/init-db.sh:/init-screening-db.sh:ro"]
-    entrypoint: [sh, /init-screening-db.sh]
   casdoor:
-    image: casbin/casdoor:v4.25.0
+    image: ${CASDOOR_IMAGE:-casbin/casdoor:v4.25.0}
     depends_on:
       db:
         condition: service_healthy
     environment:
       RUNNING_IN_DOCKER: "true"
-      driverName: postgres
-      dataSourceName: host=db port=5432 user=casdoor password=${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD} sslmode=disable dbname=casdoor
+      driverName: mysql
+      dataSourceName: casdoor:${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}@tcp(db:3306)/
       dbName: casdoor
       origin: https://${AUTH_DOMAIN}
       runmode: prod
   db:
-    image: postgres:17.7-alpine
+    image: mysql:8.4
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
-      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
-      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
     volumes:
-      - database:/var/lib/postgresql/data
+      - auth-mysql-data:/var/lib/mysql
       - ./apps/auth/casdoor/init-db.sh:/docker-entrypoint-initdb.d/10-seller.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
       interval: 5s
       timeout: 3s
       retries: 15
@@ -149,10 +133,24 @@ services:
       interval: 5s
       timeout: 3s
       retries: 15
+  scraper-browser:
+    profiles: [app]
+    image: ${SCRAPER_BROWSER_IMAGE:-ghcr.io/browserless/chromium:latest}
+    restart: on-failure
+    shm_size: 1gb
+    environment:
+      CONCURRENT: ${SCRAPER_BROWSER_CONCURRENT:-4}
+      TIMEOUT: ${SCRAPER_BROWSER_TIMEOUT_MS:-60000}
+      DEFAULT_LAUNCH_ARGS: '["--no-sandbox","--disable-dev-shm-usage","--lang=en-US"]'
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/pressure').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 volumes:
   ecom-data:
   screening-data:
   ecom-redis-data:
-  database:
+  auth-mysql-data:
   caddy-data:
   caddy-config:

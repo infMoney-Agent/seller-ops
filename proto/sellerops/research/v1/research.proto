@@ -1,0 +1,794 @@
+syntax = "proto3";
+package sellerops.research.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "seller-ops/contracts/sellerops/research/v1;researchv1";
+
+service ResearchService {
+  rpc EnsureResearch(EnsureResearchRequest) returns (EnsureResearchResponse);
+  rpc ListResearch(ListResearchRequest) returns (ListResearchResponse);
+  rpc GetResearch(GetResearchRequest) returns (GetResearchResponse);
+  rpc SearchKeywords(SearchKeywordsRequest) returns (SearchKeywordsResponse);
+  rpc SetCompetitor(SetCompetitorRequest) returns (SetCompetitorResponse);
+  rpc RemoveCompetitor(RemoveCompetitorRequest) returns (RemoveCompetitorResponse);
+  rpc AttachKeyword(AttachKeywordRequest) returns (AttachKeywordResponse);
+  rpc RemoveKeyword(RemoveKeywordRequest) returns (RemoveKeywordResponse);
+  rpc SetKeywordVisibility(SetKeywordVisibilityRequest) returns (SetKeywordVisibilityResponse);
+  rpc ReorderKeywords(ReorderKeywordsRequest) returns (ReorderKeywordsResponse);
+  rpc SaveConclusion(SaveConclusionRequest) returns (SaveConclusionResponse);
+  rpc ListLogs(ListLogsRequest) returns (ListLogsResponse);
+  rpc GetImportPreview(GetImportPreviewRequest) returns (GetImportPreviewResponse);
+  rpc ResolveImportConflicts(ResolveImportConflictsRequest) returns (ResolveImportConflictsResponse);
+  rpc CommitImport(CommitImportRequest) returns (CommitImportResponse);
+  rpc SaveCostPlan(SaveCostPlanRequest) returns (SaveCostPlanResponse);
+  rpc DeleteCostPlan(DeleteCostPlanRequest) returns (DeleteCostPlanResponse);
+  rpc SetActiveCostPlan(SetActiveCostPlanRequest) returns (SetActiveCostPlanResponse);
+  rpc SaveReviewInsight(SaveReviewInsightRequest) returns (SaveReviewInsightResponse);
+  rpc DeleteReviewInsight(DeleteReviewInsightRequest) returns (DeleteReviewInsightResponse);
+  rpc FetchProductFromAmazon(FetchProductFromAmazonRequest) returns (FetchProductFromAmazonResponse);
+  rpc ConfirmAmazonProductDiffs(ConfirmAmazonProductDiffsRequest) returns (ConfirmAmazonProductDiffsResponse);
+  rpc FetchReviewsFromAmazon(FetchReviewsFromAmazonRequest) returns (FetchReviewsFromAmazonResponse);
+  rpc ConfirmAmazonReviewDiffs(ConfirmAmazonReviewDiffsRequest) returns (ConfirmAmazonReviewDiffsResponse);
+  rpc ListReviews(ListReviewsRequest) returns (ListReviewsResponse);
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_PENDING = 1;
+  STATUS_IN_PROGRESS = 2;
+  STATUS_APPROVED = 3;
+  STATUS_REJECTED = 4;
+}
+
+enum Trend {
+  TREND_UNSPECIFIED = 0;
+  TREND_UNKNOWN = 1;
+  TREND_UPTREND = 2;
+  TREND_STABLE = 3;
+  TREND_DOWNTREND = 4;
+}
+
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_BENCHMARK = 1;
+  ROLE_DIRECT = 2;
+  ROLE_BUDGET = 3;
+  ROLE_OTHER = 4;
+  ROLE_SIBLING = 5;
+}
+
+enum ConflictChoice {
+  CONFLICT_CHOICE_UNSPECIFIED = 0;
+  CONFLICT_CHOICE_KEEP_EXISTING = 1;
+  CONFLICT_CHOICE_USE_INCOMING = 2;
+}
+
+message RecordKey {
+  string marketplace = 1;
+  uint64 research_id = 2;
+}
+
+message Window {
+  int32 months = 1;
+  optional string end_month = 2;
+}
+
+message MutationMeta {
+  RecordKey key = 1;
+  uint64 expected_version = 2;
+  string operation_id = 3;
+}
+
+message EnsureResearchRequest {
+  string marketplace = 1;
+  string asin = 2;
+}
+
+message EnsureResearchResponse {
+  Record record = 1;
+}
+
+message Record {
+  uint64 id = 1;
+  string marketplace = 2;
+  string target_asin = 3;
+  Status status = 4;
+  string note_trend = 5;
+  string note_diff = 6;
+  string note_summary = 7;
+  uint64 version = 8;
+  google.protobuf.Timestamp updated_at = 9;
+  optional google.protobuf.Timestamp last_concluded_at = 10;
+}
+
+message Product {
+  string asin = 1;
+  optional string parent_asin = 2;
+  optional string title = 3;
+  string currency = 4;
+  optional int64 price_minor = 5;
+  optional google.protobuf.Timestamp price_as_of = 6;
+  optional string fulfillment = 7;
+  optional string launch_date = 8;
+  optional int32 rating_hundredths = 9;
+  optional int64 review_count = 10;
+  optional string title_zh = 11;
+  optional string title_en = 12;
+}
+
+message MonthlyPoint {
+  string month = 1;
+  optional int64 sales = 2;
+  optional int64 revenue_minor = 3;
+  optional int64 avg_price_minor = 4;
+  optional int64 bsr_rank = 5;
+  optional string bsr_category = 6;
+  bool avg_price_derived = 7;
+  bool incomplete = 8;
+  optional google.protobuf.Timestamp imported_at = 9;
+  optional google.protobuf.Timestamp source_as_of = 10;
+  string source = 11;
+}
+
+message Stats {
+  optional int64 avg_monthly_sales = 1;
+  int32 valid_sales_months = 2;
+  optional int32 yoy_bp = 3;
+  optional int64 peak_valley_ratio_bp = 4;
+  Trend trend = 5;
+  repeated string warnings = 6;
+}
+
+message Upstream {
+  bool matched = 1;
+  optional string manual_status = 2;
+  optional int32 profit_margin_bp = 3;
+  optional int64 unit_profit_minor = 4;
+  optional google.protobuf.Timestamp calculated_at = 5;
+  optional string image_url = 6;
+}
+
+message Keyword {
+  uint64 id = 1;
+  string text = 2;
+  optional int64 latest_search_volume = 3;
+  optional string latest_month = 4;
+}
+
+message KeywordPoint {
+  string month = 1;
+  optional int64 search_volume = 2;
+  optional int64 purchase_volume = 3;
+  optional int32 purchase_rate_bp = 4;
+  optional int64 aba_rank = 5;
+  optional google.protobuf.Timestamp imported_at = 6;
+  optional google.protobuf.Timestamp source_as_of = 7;
+  string source = 8;
+}
+
+message KeywordLink {
+  Keyword keyword = 1;
+  int32 rank_order = 2;
+  optional int32 traffic_share_bp = 3;
+  optional string traffic_as_of = 4;
+  bool visible = 5;
+  repeated KeywordPoint points = 6;
+}
+
+message Competitor {
+  Product product = 1;
+  Role role = 2;
+  bool selected = 3;
+  int32 sort_order = 4;
+  Stats stats = 5;
+  repeated MonthlyPoint points = 6;
+}
+
+message Comparison {
+  optional int64 competitor_avg_price_minor = 1;
+  int32 effective_price_count = 2;
+  optional int32 price_gap_bp = 3;
+  repeated string warnings = 4;
+}
+
+message ListResearchRequest {
+  string marketplace = 1;
+  Window window = 2;
+  string keyword = 3;
+  repeated Status statuses = 4;
+  optional string manual_status = 5;
+  bool high_margin_only = 6;
+  optional int32 min_profit_margin_bp = 7;
+  bool uptrend_only = 8;
+  string sort_by = 9;
+  bool descending = 10;
+  int32 page = 11;
+  int32 page_size = 12;
+}
+
+message ListItem {
+  Record record = 1;
+  Product product = 2;
+  Upstream upstream = 3;
+  Stats stats = 4;
+  repeated MonthlyPoint sparkline = 5;
+  optional Keyword first_keyword = 6;
+  int32 competitor_count = 7;
+  Comparison comparison = 8;
+  optional CostPlanSummary active_cost_plan = 9;
+}
+
+message Kpis {
+  int64 research_count = 1;
+  int64 approved_count = 2;
+  optional int64 avg_monthly_sales = 3;
+  int64 valid_product_count = 4;
+  int64 competitor_link_count = 5;
+}
+
+message ListResearchResponse {
+  repeated ListItem items = 1;
+  int64 total = 2;
+  Kpis kpis = 3;
+  string end_month = 4;
+  int32 page = 5;
+  int32 page_size = 6;
+  google.protobuf.Timestamp calculated_at = 7;
+}
+
+message GetResearchRequest {
+  RecordKey key = 1;
+  Window window = 2;
+}
+
+message GetResearchResponse {
+  Detail detail = 1;
+}
+
+message Detail {
+  Record record = 1;
+  Product product = 2;
+  Upstream upstream = 3;
+  Stats stats_12m = 4;
+  Stats stats_24m = 5;
+  string end_month = 6;
+  repeated MonthlyPoint points = 7;
+  repeated KeywordLink keywords = 8;
+  repeated Competitor competitors = 9;
+  Comparison comparison = 10;
+  repeated AuditLog recent_logs = 11;
+  repeated string warnings = 12;
+  repeated CostPlan cost_plans = 13;
+  repeated ReviewInsight review_insights = 14;
+}
+
+message MutationResult {
+  uint64 version = 1;
+  google.protobuf.Timestamp updated_at = 2;
+}
+
+message SetCompetitorRequest {
+  MutationMeta meta = 1;
+  string asin = 2;
+  Role role = 3;
+  optional bool selected = 4;
+  optional int32 sort_order = 5;
+}
+
+message SetCompetitorResponse {
+  MutationResult result = 1;
+}
+
+message RemoveCompetitorRequest {
+  MutationMeta meta = 1;
+  string asin = 2;
+}
+
+message RemoveCompetitorResponse {
+  MutationResult result = 1;
+}
+
+message AttachKeywordRequest {
+  MutationMeta meta = 1;
+  uint64 keyword_id = 2;
+  optional int32 traffic_share_bp = 3;
+  optional string traffic_as_of = 4;
+  optional string keyword_text = 5;
+}
+
+message AttachKeywordResponse {
+  MutationResult result = 1;
+}
+
+message RemoveKeywordRequest {
+  MutationMeta meta = 1;
+  uint64 keyword_id = 2;
+}
+
+message RemoveKeywordResponse {
+  MutationResult result = 1;
+}
+
+message SetKeywordVisibilityRequest {
+  MutationMeta meta = 1;
+  uint64 keyword_id = 2;
+  optional bool visible = 3;
+}
+
+message SetKeywordVisibilityResponse {
+  MutationResult result = 1;
+}
+
+message ReorderKeywordsRequest {
+  MutationMeta meta = 1;
+  repeated uint64 keyword_ids = 2;
+}
+
+message ReorderKeywordsResponse {
+  MutationResult result = 1;
+}
+
+message SaveConclusionRequest {
+  MutationMeta meta = 1;
+  Status status = 2;
+  string note_trend = 3;
+  string note_diff = 4;
+  string note_summary = 5;
+}
+
+message SaveConclusionResponse {
+  MutationResult result = 1;
+}
+
+message SearchKeywordsRequest {
+  string marketplace = 1;
+  string query = 2;
+  int32 page_size = 3;
+  optional string cursor = 4;
+}
+
+message SearchKeywordsResponse {
+  repeated Keyword items = 1;
+  optional string next_cursor = 2;
+}
+
+message AuditLog {
+  uint64 id = 1;
+  string command_type = 2;
+  string actor_display_name = 3;
+  string before_json = 4;
+  string after_json = 5;
+  uint64 result_version = 6;
+  google.protobuf.Timestamp created_at = 7;
+}
+
+message ListLogsRequest {
+  RecordKey key = 1;
+  optional string cursor = 2;
+  int32 page_size = 3;
+}
+
+message ListLogsResponse {
+  repeated AuditLog items = 1;
+  optional string next_cursor = 2;
+}
+
+message GetImportPreviewRequest {
+  string marketplace = 1;
+  uint64 batch_id = 2;
+  int32 page = 3;
+  int32 page_size = 4;
+}
+
+message GetImportPreviewResponse {
+  ImportPreview preview = 1;
+}
+
+message ImportRow {
+  int32 row_number = 1;
+  string entity_key = 2;
+  string action = 3;
+  string normalized_json = 4;
+  repeated string issues = 5;
+  optional string resolution = 6;
+}
+
+message ImportPreview {
+  uint64 batch_id = 1;
+  string status = 2;
+  int32 row_count = 3;
+  int32 error_count = 4;
+  int32 conflict_count = 5;
+  repeated ImportRow rows = 6;
+  google.protobuf.Timestamp expires_at = 7;
+  string summary_json = 8;
+}
+
+message ConflictResolution {
+  int32 row_number = 1;
+  ConflictChoice choice = 2;
+}
+
+message ResolveImportConflictsRequest {
+  string marketplace = 1;
+  uint64 batch_id = 2;
+  string preview_token = 3;
+  repeated ConflictResolution resolutions = 4;
+}
+
+message ResolveImportConflictsResponse {
+  ImportPreview preview = 1;
+}
+
+message CommitImportRequest {
+  string marketplace = 1;
+  uint64 batch_id = 2;
+  string preview_token = 3;
+}
+
+message CommitImportResponse {
+  uint64 batch_id = 1;
+  string status = 2;
+  int32 inserted = 3;
+  int32 updated = 4;
+  int32 unchanged = 5;
+  google.protobuf.Timestamp committed_at = 6;
+}
+
+message CostComponent {
+  string name = 1;
+  double unit_weight_g = 2;
+  double quantity = 3;
+  double unit_cost_cny = 4;
+}
+
+message ShippingChannelInput {
+  string name = 1;
+  string transit_days = 2;
+  double volumetric_factor = 3;
+  double rate_cny_per_kg = 4;
+  bool selected = 5;
+}
+
+message ShippingChannelComputed {
+  string name = 1;
+  string transit_days = 2;
+  double volumetric_factor = 3;
+  double rate_cny_per_kg = 4;
+  bool selected = 5;
+  double carton_volumetric_weight_kg = 6;
+  double carton_billable_weight_kg = 7;
+  double total_billable_weight_kg = 8;
+  double total_freight_cny = 9;
+  double unit_freight_cny = 10;
+}
+
+message CostPlanInput {
+  string name = 1;
+  string notes = 2;
+  bool is_active = 3;
+  int32 pack_qty = 4;
+
+  repeated CostComponent components = 5;
+  optional double unit_weight_override_g = 6;
+
+  double unit_length_cm = 7;
+  double unit_width_cm = 8;
+  double unit_height_cm = 9;
+
+  int32 carton_layers_l = 10;
+  int32 carton_layers_w = 11;
+  int32 carton_layers_h = 12;
+  optional int32 units_per_carton_override = 13;
+  double carton_length_cm = 14;
+  double carton_width_cm = 15;
+  double carton_height_cm = 16;
+  double carton_tare_weight_kg = 17;
+  int32 carton_count = 18;
+
+  repeated ShippingChannelInput shipping_channels = 19;
+
+  double sell_price_usd = 20;
+  double coupon_usd = 21;
+  double exchange_rate = 22;
+  double purchase_cost_cny = 23;
+  double packaging_cost_cny = 24;
+  double other_landed_cny = 25;
+
+  optional double fba_fee_override_usd = 26;
+  string storage_season = 27; // "off_peak" or "peak"
+  int32 storage_days = 28;
+  optional double storage_fee_override_usd = 29;
+  double inbound_placement_usd = 30;
+
+  double referral_fee_pct = 31;
+  double ad_acos_pct = 32;
+  double return_rate_pct = 33;
+  double other_usd = 34;
+}
+
+message CostPlanComputed {
+  double unit_weight_g = 1;
+  double components_cost_cny = 2;
+
+  double unit_length_in = 3;
+  double unit_width_in = 4;
+  double unit_height_in = 5;
+  double unit_volume_ft3 = 6;
+
+  string fba_size_tier = 7;
+  string fba_weight_bracket = 8;
+  double fba_actual_weight_lb = 9;
+  double fba_volumetric_weight_lb = 10;
+  double fba_billable_weight_lb = 11;
+  double fba_billable_weight_g = 12;
+  double fba_fulfillment_fee_usd = 13;
+  bool fba_fee_is_override = 14;
+  double fba_storage_fee_usd = 15;
+  bool storage_fee_is_override = 16;
+  double fba_total_usd = 17;
+
+  int32 units_per_carton = 18;
+  int32 total_units = 19;
+  double carton_volume_cbm = 20;
+  double carton_gross_weight_kg = 21;
+  repeated ShippingChannelComputed shipping_channels = 22;
+  string selected_channel_name = 23;
+  double selected_unit_freight_cny = 24;
+  double selected_total_freight_cny = 25;
+
+  double net_revenue_usd = 26;
+  double unit_equiv_price_usd = 27;
+  double product_and_pkg_usd = 28;
+  double first_leg_usd = 29;
+  double landed_cost_usd = 30;
+  double referral_fee_usd = 31;
+  double ad_cost_usd = 32;
+  double return_loss_usd = 33;
+  double total_cost_usd = 34;
+
+  double net_profit_usd = 35;
+  double net_profit_cny = 36;
+  double net_margin_pct = 37;
+  double roi_pct = 38;
+  double breakeven_acos_pct = 39;
+  double breakeven_price_usd = 40;
+
+  double batch_total_investment_cny = 41;
+  double batch_total_profit_cny = 42;
+}
+
+message CostPlan {
+  uint64 id = 1;
+  int32 sort_order = 2;
+  CostPlanInput input = 3;
+  CostPlanComputed computed = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
+
+message CostPlanSummary {
+  uint64 id = 1;
+  string name = 2;
+  double sell_price_usd = 3;
+  double net_profit_usd = 4;
+  double net_margin_pct = 5;
+  double roi_pct = 6;
+  string fba_size_tier = 7;
+  google.protobuf.Timestamp updated_at = 8;
+}
+
+message SaveCostPlanRequest {
+  MutationMeta meta = 1;
+  optional uint64 plan_id = 2;
+  CostPlanInput input = 3;
+}
+
+message SaveCostPlanResponse {
+  MutationResult result = 1;
+  CostPlan plan = 2;
+}
+
+message DeleteCostPlanRequest {
+  MutationMeta meta = 1;
+  uint64 plan_id = 2;
+}
+
+message DeleteCostPlanResponse {
+  MutationResult result = 1;
+}
+
+message SetActiveCostPlanRequest {
+  MutationMeta meta = 1;
+  uint64 plan_id = 2;
+}
+
+message SetActiveCostPlanResponse {
+  MutationResult result = 1;
+}
+
+message ReviewInsightInput {
+  string competitor_asin = 1;
+  string insight_type = 2; // "review", "pain_point" or "delight_point"
+  string tag = 3;
+  int32 mention_count = 4;
+  double mention_ratio_pct = 5;
+  string sample_quote = 6;
+  string action_advice = 7;
+}
+
+message ReviewInsight {
+  uint64 id = 1;
+  int32 sort_order = 2;
+  string competitor_asin = 3;
+  string insight_type = 4;
+  string tag = 5;
+  int32 mention_count = 6;
+  double mention_ratio_pct = 7;
+  string sample_quote = 8;
+  string action_advice = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+  string review_title = 12;
+  optional int32 rating = 13;
+  string author_name = 14;
+  string review_date = 15;
+  optional bool verified_purchase = 16;
+  optional int32 helpful_votes = 17;
+  string external_review_id = 18;
+  string review_url = 19;
+  string source = 20;
+  optional google.protobuf.Timestamp observed_at = 21;
+}
+
+message SaveReviewInsightRequest {
+  MutationMeta meta = 1;
+  optional uint64 insight_id = 2;
+  ReviewInsightInput input = 3;
+}
+
+message SaveReviewInsightResponse {
+  MutationResult result = 1;
+  ReviewInsight insight = 2;
+}
+
+message DeleteReviewInsightRequest {
+  MutationMeta meta = 1;
+  uint64 insight_id = 2;
+}
+
+message DeleteReviewInsightResponse {
+  MutationResult result = 1;
+}
+
+message ResearchAmazonFieldChange {
+  string field = 1;
+  string label = 2;
+  string old_display = 3;
+  string new_display = 4;
+  string raw_text = 5;
+}
+
+message ResearchAmazonFieldDiff {
+  string field = 1;
+  string label = 2;
+  string current_display = 3;
+  string incoming_display = 4;
+  string incoming_raw = 5;
+}
+
+message FetchProductFromAmazonRequest {
+  RecordKey key = 1;
+  string asin = 2;
+}
+
+message FetchProductFromAmazonResponse {
+  Product product = 1;
+  repeated ResearchAmazonFieldChange filled_fields = 2;
+  repeated string unchanged_fields = 3;
+  repeated ResearchAmazonFieldDiff pending_diffs = 4;
+  repeated string unavailable_fields = 5;
+  string confirm_token = 6;
+  repeated string warnings = 7;
+  string source = 8;
+  google.protobuf.Timestamp observed_at = 9;
+}
+
+message ConfirmAmazonProductDiffsRequest {
+  RecordKey key = 1;
+  string asin = 2;
+  string confirm_token = 3;
+  repeated string selected_fields = 4;
+}
+
+message ConfirmAmazonProductDiffsResponse {
+  Product product = 1;
+  repeated ResearchAmazonFieldChange applied_fields = 2;
+  repeated string skipped_fields = 3;
+  repeated ResearchAmazonFieldDiff stale_diffs = 4;
+  string next_confirm_token = 5;
+  bool conflict = 6;
+}
+
+message OverwrittenManualReview {
+  uint64 review_id = 1;
+  string previous_insight_type = 2;
+  string previous_tag = 3;
+  string sample_quote = 4;
+}
+
+message ResearchAmazonReviewDiff {
+  uint64 review_id = 1;
+  string external_review_id = 2;
+  string current_title = 3;
+  string current_body = 4;
+  optional int32 current_rating = 5;
+  string current_insight_type = 6;
+  string incoming_title = 7;
+  string incoming_body = 8;
+  optional int32 incoming_rating = 9;
+  string incoming_author = 10;
+  string incoming_review_date = 11;
+  optional bool incoming_verified = 12;
+  optional int32 incoming_helpful_votes = 13;
+  string incoming_review_url = 14;
+}
+
+message FetchReviewsFromAmazonRequest {
+  RecordKey key = 1;
+  string asin = 2;
+  int32 page = 3;
+}
+
+message FetchReviewsFromAmazonResponse {
+  int32 page = 1;
+  bool has_next_page = 2;
+  int32 next_page = 3;
+  bool is_detail_sample = 4;
+  int32 inserted_count = 5;
+  int32 overwritten_manual_count = 6;
+  int32 updated_scraped_count = 7;
+  repeated OverwrittenManualReview overwritten_manual_reviews = 8;
+  repeated ResearchAmazonReviewDiff pending_diffs = 9;
+  string confirm_token = 10;
+  repeated string warnings = 11;
+  string source = 12;
+  google.protobuf.Timestamp observed_at = 13;
+}
+
+message ConfirmAmazonReviewDiffsRequest {
+  RecordKey key = 1;
+  string asin = 2;
+  string confirm_token = 3;
+  repeated uint64 selected_review_ids = 4;
+}
+
+message ConfirmAmazonReviewDiffsResponse {
+  repeated uint64 applied_review_ids = 1;
+  repeated uint64 skipped_review_ids = 2;
+  repeated ResearchAmazonReviewDiff stale_diffs = 3;
+  string next_confirm_token = 4;
+  bool conflict = 5;
+}
+
+message ListReviewsRequest {
+  RecordKey key = 1;
+  string asin = 2;
+  string insight_type = 3; // "", "review", "pain_point", "delight_point"
+  int32 rating = 4; // 0 = all, 1..5 = specific star
+  string keyword = 5;
+}
+
+message ReviewSampleStats {
+  int32 total_count = 1;
+  int32 rated_count = 2;
+  map<int32, int32> rating_distribution = 3;
+  int32 verified_known_count = 4;
+  int32 verified_true_count = 5;
+}
+
+message ListReviewsResponse {
+  repeated ReviewInsight reviews = 1;
+  ReviewSampleStats stats = 2;
+}

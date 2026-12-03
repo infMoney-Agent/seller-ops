@@ -1,0 +1,264 @@
+package gormrepo
+
+import (
+	"strings"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+	"seller-ops/backend/internal/model"
+)
+
+// ScreeningSelectColumns 返回初筛商品联合投影所需的全部列（products + product_evaluations）。
+const ScreeningSelectColumns = "products.id, products.created_at, products.updated_at, products.deleted_at, " +
+	"products.workspace_id, products.asin, products.parent_asin, products.is_parent, products.child_count, " +
+	"products.title_zh, products.title_en, products.brand, products.brand_category, products.category_path, " +
+	"products.category_zh, products.image_url, products.listing_period, products.latest_price, products.currency, " +
+	"products.latest_sales, products.child_sales, products.rating, products.review_count, " +
+	"products.item_dimensions, products.package_dimensions, products.net_weight_grams, products.gross_weight_grams, " +
+	"products.last_import_task_id, products.source_data, products.source_family_rank, products.profit_source_data, " +
+	"product_evaluations.machine_result, product_evaluations.machine_rule_version, product_evaluations.machine_reasons, " +
+	"product_evaluations.manual_status, product_evaluations.manual_note, product_evaluations.reviewed_by, product_evaluations.reviewed_at, " +
+	"product_evaluations.profit_calc_status, product_evaluations.latest_calc_id, product_evaluations.profit_margin, product_evaluations.estimated_profit"
+
+// WithWorkspace 强制注入工作空间隔离条件，杜绝跨空间越权读写。
+func WithWorkspace(workspaceID uint64) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		return db.Where(clause.Eq{
+			Column: clause.Column{Name: "workspace_id"},
+			Value:  workspaceID,
+		})
+	}
+}
+
+// ScreeningJoinedFrom 构建初筛商品联合表与隔离条件（不含 Select，供自定义投影、Count 与子查询使用，防止覆盖调用方 Select）。
+func ScreeningJoinedFrom(workspaceID uint64) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		return db.Table("products").
+			Joins("INNER JOIN product_evaluations ON product_evaluations.product_id = products.id AND product_evaluations.workspace_id = products.workspace_id AND product_evaluations.marketplace = products.marketplace AND product_evaluations.in_screening = ? AND product_evaluations.deleted_at IS NULL", true).
+			Where("products.workspace_id = ? AND products.marketplace = ? AND products.in_screening = ? AND products.deleted_at IS NULL", workspaceID, "US", true)
+	}
+}
+
+// ScreeningJoined 构建初筛商品默认全列投影联合查询（仅用于读取完整 ScreeningItem）。
+func ScreeningJoined(workspaceID uint64) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		return db.Scopes(ScreeningJoinedFrom(workspaceID)).Select(ScreeningSelectColumns)
+	}
+}
+
+// ScreeningProductScope 限定 products 表中属于初筛 US 集合的有效记录。
+func ScreeningProductScope(workspaceID uint64) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		return db.Where("workspace_id = ? AND marketplace = ? AND in_screening = ?", workspaceID, "US", true)
+	}
+}
+
+// ScreeningEvalScope 限定 product_evaluations 表中属于初筛 US 集合的有效记录。
+func ScreeningEvalScope(workspaceID uint64) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		return db.Where("workspace_id = ? AND marketplace = ? AND in_screening = ?", workspaceID, "US", true)
+	}
+}
+
+// WithKeyword 按 ASIN、父体 ASIN、中英文标题或品牌做模糊筛选。
+func WithKeyword(keyword string) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		kw := strings.TrimSpace(keyword)
+		if kw == "" {
+			return db
+		}
+		pattern := "%" + kw + "%"
+		return db.Where(clause.Or(
+			clause.Like{Column: clause.Column{Table: "products", Name: "asin"}, Value: pattern},
+			clause.Like{Column: clause.Column{Table: "products", Name: "parent_asin"}, Value: pattern},
+			clause.Like{Column: clause.Column{Table: "products", Name: "title_zh"}, Value: pattern},
+			clause.Like{Column: clause.Column{Table: "products", Name: "title_en"}, Value: pattern},
+			clause.Like{Column: clause.Column{Table: "products", Name: "brand"}, Value: pattern},
+		))
+	}
+}
+
+// TrademarkLabelExpr 提取商品用途商标分类标签：优先读取 specs.trademark_class，
+// 其次回退 legacy_site_snapshot.p.trademark_class，最后回退 products.brand_category 列。
+const TrademarkLabelExpr = "COALESCE(NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(products.source_data,'$.specs.trademark_class')),'null'),''),NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(products.source_data,'$.specs.legacy_site_snapshot.p.trademark_class')),'null'),''),NULLIF(products.brand_category,''),'')"
+
+// WithBrandCategory 按商标分类列精确过滤。
+func WithBrandCategory(brandCategory string) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		v := strings.TrimSpace(brandCategory)
+		if v == "" {
+			return db
+		}
+		return db.Where(clause.Eq{Column: clause.Column{Table: "products", Name: "brand_category"}, Value: v})
+	}
+}
+
+// WithTrademark 按商品用途商标分类（01-34 或 pending）过滤。
+func WithTrademark(trademark string) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		v := strings.TrimSpace(trademark)
+		if v == "" {
+			return db
+		}
+		if v == "pending" {
+			return db.Where("("+TrademarkLabelExpr+" = '' OR "+TrademarkLabelExpr+" LIKE ?)", "%待核实%")
+		}
+		return db.Where(TrademarkLabelExpr+" LIKE ?", "%第"+v+"类%")
+	}
+}
+
+// WithMachineResult 按机器初筛结论过滤（pending / passed / rejected）。
+func WithMachineResult(result string) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		v := strings.TrimSpace(result)
+		if v == "" {
+			return db
+		}
+		return db.Where(clause.Eq{Column: clause.Column{Table: "product_evaluations", Name: "machine_result"}, Value: v})
+	}
+}
+
+// WithManualStatus 按人工复核结论过滤（pending / approved / rejected / unsure）。
+func WithManualStatus(status string) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		v := strings.TrimSpace(status)
+		if v == "" {
+			return db
+		}
+		return db.Where(clause.Eq{Column: clause.Column{Table: "product_evaluations", Name: "manual_status"}, Value: v})
+	}
+}
+
+// WithProfitCalcStatus 按利润测算状态过滤（pending / calculated）。
+func WithProfitCalcStatus(status string) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		v := strings.TrimSpace(status)
+		if v == "" {
+			return db
+		}
+		return db.Where(clause.Eq{Column: clause.Column{Table: "product_evaluations", Name: "profit_calc_status"}, Value: v})
+	}
+}
+
+// WithPriceRange 按最新售价区间过滤。
+func WithPriceRange(minPrice, maxPrice *float64) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		if minPrice != nil {
+			db = db.Where(clause.Gte{Column: clause.Column{Table: "products", Name: "latest_price"}, Value: *minPrice})
+		}
+		if maxPrice != nil {
+			db = db.Where(clause.Lte{Column: clause.Column{Table: "products", Name: "latest_price"}, Value: *maxPrice})
+		}
+		return db
+	}
+}
+
+// WithSalesRange 按最新销量区间过滤。
+func WithSalesRange(minSales, maxSales *int) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		if minSales != nil {
+			db = db.Where(clause.Gte{Column: clause.Column{Table: "products", Name: "latest_sales"}, Value: *minSales})
+		}
+		if maxSales != nil {
+			db = db.Where(clause.Lte{Column: clause.Column{Table: "products", Name: "latest_sales"}, Value: *maxSales})
+		}
+		return db
+	}
+}
+
+// WithParentFold 控制父子体折叠视图或按指定父体 ASIN 展开子体。
+func WithParentFold(parentOnly bool, parentASIN string) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		if p := strings.TrimSpace(parentASIN); p != "" {
+			return db.Where(clause.Or(
+				clause.Eq{Column: clause.Column{Table: "products", Name: "parent_asin"}, Value: p},
+				clause.Eq{Column: clause.Column{Table: "products", Name: "asin"}, Value: p},
+			))
+		}
+		if parentOnly {
+			ranked := db.Session(&gorm.Session{}).Select("products.id, ROW_NUMBER() OVER (PARTITION BY CASE WHEN products.parent_asin='' THEN CONCAT('item:',products.id) ELSE CONCAT('parent:',products.parent_asin) END ORDER BY products.source_family_rank,products.id) AS family_rank")
+			sub := db.Session(&gorm.Session{NewDB: true}).Table("(?) AS ranked", ranked).Select("id").Where("family_rank = ?", 1)
+			return db.Where("products.id IN (?)", sub)
+		}
+		return db
+	}
+}
+
+// WithMonthlyMetricFilter 通过 GORM 子查询按指定月份（YYYY-MM）及当月售价/销量区间筛选商品，显式绑定 US 站点。
+func WithMonthlyMetricFilter(workspaceID uint64, statMonth string, minSales, maxSales *int, minPrice, maxPrice *float64) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		month := strings.TrimSpace(statMonth)
+		if month == "" {
+			return db
+		}
+		sub := db.Session(&gorm.Session{NewDB: true}).
+			Model(&model.ProductMonthlyMetric{}).
+			Select("item_id").
+			Scopes(WithWorkspace(workspaceID)).
+			Where("marketplace = ? AND stat_month = ?", "US", month)
+
+		if minSales != nil {
+			sub = sub.Where(clause.Gte{Column: clause.Column{Name: "monthly_sales"}, Value: *minSales})
+		}
+		if maxSales != nil {
+			sub = sub.Where(clause.Lte{Column: clause.Column{Name: "monthly_sales"}, Value: *maxSales})
+		}
+		if minPrice != nil {
+			sub = sub.Where(clause.Gte{Column: clause.Column{Name: "selling_price"}, Value: *minPrice})
+		}
+		if maxPrice != nil {
+			sub = sub.Where(clause.Lte{Column: clause.Column{Name: "selling_price"}, Value: *maxPrice})
+		}
+		return db.Where("products.id IN (?)", sub)
+	}
+}
+
+// WithPagination 统一分页 Scope。
+func WithPagination(page, pageSize int) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		p, n := normalizePagination(page, pageSize)
+		return db.Offset((p - 1) * n).Limit(n)
+	}
+}
+
+var allowedSortColumns = map[string]clause.Column{
+	"id":               {Table: "products", Name: "id"},
+	"asin":             {Table: "products", Name: "asin"},
+	"latest_price":     {Table: "products", Name: "latest_price"},
+	"latest_sales":     {Table: "products", Name: "latest_sales"},
+	"rating":           {Table: "products", Name: "rating"},
+	"review_count":     {Table: "products", Name: "review_count"},
+	"profit_margin":    {Table: "product_evaluations", Name: "profit_margin"},
+	"estimated_profit": {Table: "product_evaluations", Name: "estimated_profit"},
+	"created_at":       {Table: "products", Name: "created_at"},
+	"updated_at":       {Table: "products", Name: "updated_at"},
+}
+
+// WithSort 白名单排序 Scope，防止任意列名注入并消除联合查询列名歧义。
+func WithSort(sortBy string, desc bool) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		col, ok := allowedSortColumns[strings.ToLower(strings.TrimSpace(sortBy))]
+		if !ok {
+			col = clause.Column{Table: "products", Name: "id"}
+		}
+		return db.Clauses(clause.OrderBy{
+			Columns: []clause.OrderByColumn{
+				{Column: col, Desc: desc},
+				{Column: clause.Column{Table: "products", Name: "id"}, Desc: desc},
+			},
+		})
+	}
+}
+
+func normalizePagination(page, pageSize int) (int, int) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	if pageSize > 200 {
+		pageSize = 200
+	}
+	return page, pageSize
+}

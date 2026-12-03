@@ -3,6 +3,7 @@ package auth
 import (
 	"bytes"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"html/template"
@@ -11,8 +12,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 )
 
 type shortLoginConfig struct {
@@ -43,13 +42,13 @@ func (s *Service) storeShortLogin(w http.ResponseWriter, r *http.Request, parts 
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(r.Context(), "INSERT INTO auth_login_flows(token_hash,payload,expires_at) VALUES($1,$2,now()+interval '10 minutes')", HashToken(key), data)
+	_, err = s.db.ExecContext(r.Context(), "INSERT INTO auth_login_flows(token_hash,payload,expires_at) VALUES(?,?,DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 10 MINUTE))", HashToken(key), data)
 	if err != nil {
 		return err
 	}
 	// Opaque browser cookie: PKCE verifier, nonce and authorization URL remain on the server.
 	s.cookie(w, "__Host-seller_oidc", "short_"+key, 600)
-	_, _ = s.db.Exec(r.Context(), "DELETE FROM auth_login_flows WHERE expires_at<now()")
+	_, _ = s.db.ExecContext(r.Context(), "DELETE FROM auth_login_flows WHERE expires_at<UTC_TIMESTAMP(6)")
 	http.Redirect(w, r, "/login", http.StatusFound)
 	return nil
 }
@@ -59,17 +58,39 @@ func (s *Service) shortFlow(r *http.Request, consume, claim bool) (shortLoginFlo
 	var flow shortLoginFlow
 	key := strings.TrimPrefix(s.readCookie(r, "__Host-seller_oidc"), "short_")
 	if len(key) != 43 {
-		return flow, pgx.ErrNoRows
+		return flow, sql.ErrNoRows
 	}
-	query := "SELECT payload FROM auth_login_flows WHERE token_hash=$1 AND expires_at>now()"
-	if consume {
-		query = "DELETE FROM auth_login_flows WHERE token_hash=$1 AND expires_at>now() RETURNING payload"
+	hash := HashToken(key)
+	ctx := r.Context()
+	if !consume && !claim {
+		err := s.db.QueryRowContext(ctx, "SELECT payload FROM auth_login_flows WHERE token_hash=? AND expires_at>UTC_TIMESTAMP(6)", hash).Scan(&data)
+		if err != nil {
+			return flow, err
+		}
+		err = json.Unmarshal(data, &flow)
+		return flow, err
 	}
-	if claim {
-		query = "UPDATE auth_login_flows SET submitting=true WHERE token_hash=$1 AND expires_at>now() AND NOT submitting RETURNING payload"
-	}
-	err := s.db.QueryRow(r.Context(), query, HashToken(key)).Scan(&data)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
+		return flow, err
+	}
+	defer tx.Rollback()
+	if consume {
+		if err := tx.QueryRowContext(ctx, "SELECT payload FROM auth_login_flows WHERE token_hash=? AND expires_at>UTC_TIMESTAMP(6) FOR UPDATE", hash).Scan(&data); err != nil {
+			return flow, err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM auth_login_flows WHERE token_hash=?", hash); err != nil {
+			return flow, err
+		}
+	} else if claim {
+		if err := tx.QueryRowContext(ctx, "SELECT payload FROM auth_login_flows WHERE token_hash=? AND expires_at>UTC_TIMESTAMP(6) AND submitting=FALSE FOR UPDATE", hash).Scan(&data); err != nil {
+			return flow, err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE auth_login_flows SET submitting=TRUE WHERE token_hash=?", hash); err != nil {
+			return flow, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return flow, err
 	}
 	err = json.Unmarshal(data, &flow)
@@ -143,7 +164,7 @@ func (s *Service) submitShortLogin(w http.ResponseWriter, r *http.Request, flow 
 		flow.Error = "登录未完成，请检查账号和密码；需要额外验证时，请使用其他登录方式。"
 		data, _ := json.Marshal(flow)
 		key := strings.TrimPrefix(s.readCookie(r, "__Host-seller_oidc"), "short_")
-		_, _ = s.db.Exec(r.Context(), "UPDATE auth_login_flows SET payload=$2,submitting=false WHERE token_hash=$1", HashToken(key), data)
+		_, _ = s.db.ExecContext(r.Context(), "UPDATE auth_login_flows SET payload=?,submitting=FALSE WHERE token_hash=?", data, HashToken(key))
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 	}
 	authorize, err := url.Parse(flow.Authorize)

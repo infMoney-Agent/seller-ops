@@ -10,7 +10,7 @@ Next.js 前端、Go 登录服务和 Go 业务后端组成的亚马逊运营工�
 | 业务后端 | `apps/backend` | 8000 | 五个电商模块、产品初筛和所有后台任务 |
 | 前端 | `apps/web` | 3000 | 中文页面、会话验证和同域业务 API 代理 |
 
-三个应用可以使用不同内部端口。浏览器通过 Caddy 的统一 HTTPS 入口访问前端；Casdoor 使用独立认证域名。PostgreSQL、Redis、Casdoor 和 Caddy 是基础服务，不属于上述三个应用进程。抓取网页时 Chromium 按需启动。
+三个应用可以使用不同内部端口。浏览器通过 Caddy 的统一 HTTPS 入口访问前端；Casdoor 使用独立认证域名。MySQL（初筛业务库与认证/Casdoor 库相互隔离）、Redis、Casdoor 和 Caddy 是基础服务，不属于上述三个应用进程。抓取网页时 Chromium 按需启动。
 
 统一业务后端只监听一个端口。电商监控和初筛任务由同一 Go 进程中的 goroutine 执行，正常退出时会停止任务并释放连接。没有单独的 ecom-worker、screening-worker 或定时调度服务。
 
@@ -29,21 +29,24 @@ Next.js 前端、Go 登录服务和 Go 业务后端组成的亚马逊运营工�
 apps/auth/                         Go 登录及账号管理
 apps/backend/main.go               统一业务进程入口
 apps/backend/internal/ecom/        采集、模型与原五个业务模块
-apps/backend/internal/screening/   初筛逻辑、内嵌迁移与规则
-apps/backend/scripts/init-db.sh    独立初筛数据库初始化
+apps/backend/internal/screening/   初筛、商品深入调研与规则
+apps/backend/internal/db/          GORM MySQL 配置、迁移与结构校验
 apps/web/                          Next.js 前端
 compose.yaml                       当前部署配置
 ```
 
 ## Compose 启动
 
-将 [环境配置示例](apps/auth/casdoor/env.example) 复制到仓库外的私有文件，填写密码、两个内部签名密钥和 OIDC 配置。已有数据卷不会自动重新执行 PostgreSQL 初始化脚本；独立初筛库由 `screening-db-init` 显式创建。
+将 [环境配置示例](apps/auth/casdoor/env.example) 复制到仓库外的私有文件，填写密码（`MYSQL_ROOT_PASSWORD`、`APP_DB_PASSWORD`、`AUTH_DB_PASSWORD`）、两个内部签名密钥和 OIDC 配置。预先创建独立 MySQL 初筛数据库和最小权限账号，配置从应用容器可达的 `MYSQL_DSN`；Compose 中的 `db` 服务仅托管认证与 Casdoor 使用的 MySQL 8.4（`seller_ops` 与 `casdoor`），与初筛业务库保持隔离。迁移模式默认 `dry-run`，首次安装先显式执行表结构迁移：
 
 ```sh
 docker compose --env-file /path/to/seller.env --profile app config --quiet
+docker compose --env-file /path/to/seller.env --profile app run --rm --build -e MIGRATE_MODE=apply backend-migrate
 docker compose --env-file /path/to/seller.env --profile app up -d --build --remove-orphans
 docker compose --env-file /path/to/seller.env --profile app logs --tail=100 api backend web
 ```
+
+历史 PostgreSQL 初筛数据需单独迁入 MySQL 并核对，表结构迁移不会复制业务数据；切换与回滚要求见 [CI/CD 说明](docs/ci-cd.md)。
 
 `backend-migrate` 是部署时的一次性迁移步骤，成功后退出；`backend` 随后启动 API 和任务循环。保留原数据库、Redis 和文件卷，切换时移除旧的独立 Worker 容器。
 
@@ -51,12 +54,12 @@ docker compose --env-file /path/to/seller.env --profile app logs --tail=100 api 
 
 ## 原生进程启动
 
-业务后端的完整变量见 [配置示例](apps/backend/.env.example)。先配置独立 PostgreSQL、Redis、持久化文件目录和两个至少 32 字节的签名密钥。
+业务后端的完整变量见 [配置示例](apps/backend/.env.example)。先配置独立 MySQL 初筛库、Redis、持久化文件目录和两个至少 32 字节的签名密钥。认证服务同样使用独立的 MySQL 数据库（`DATABASE_URL`）。
 
 ```sh
 cd apps/backend
 go build -o seller-backend .
-./seller-backend migrate
+MIGRATE_MODE=apply ./seller-backend migrate
 BACKEND_ADDR=127.0.0.1:8000 ./seller-backend serve
 ```
 
@@ -79,7 +82,7 @@ SELLER_APP_ORIGIN=http://localhost:3000
 
 ```sh
 (cd apps/auth && go test ./...)
-(cd apps/backend && go test -race ./... && go vet ./...)
+(cd apps/backend && go test -race -p 1 ./... && go vet ./...)
 (cd apps/web && bun install --frozen-lockfile)
 npm run typecheck
 NEXT_PUBLIC_SENTRY_DISABLED=true npm run build
@@ -91,6 +94,6 @@ NEXT_PUBLIC_SENTRY_DISABLED=true npm run build
 
 ## 设计与许可证
 
-[产品初筛](docs/product-screening.md) · [九表数据库设计](docs/product-screening-database.md) · [SQL 快照](docs/product-screening-schema.sql) · [OpenAPI](docs/screening-openapi.json)
+[产品初筛](docs/product-screening.md) · [九表数据库设计](docs/product-screening-database.md) · [OpenAPI](docs/screening-openapi.json)
 
 历史验证记录保存在 `docs/archive`。仓库许可证见 [LICENSE](LICENSE)，引入的 EcomAgent MIT 许可证见 [后端](apps/backend/internal/ecom/LICENSE)和[前端](apps/web/src/features/ecom/LICENSE)。[上游项目](https://github.com/yoligehude14753/ecom-agent)的原始导入记录保留在 Git 历史中。

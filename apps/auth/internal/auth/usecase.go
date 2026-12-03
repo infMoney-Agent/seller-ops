@@ -3,9 +3,9 @@ package auth
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
-	"github.com/jackc/pgx/v5"
 	"net/http"
 )
 
@@ -41,8 +41,8 @@ func (s *Service) AuthenticateToken(ctx context.Context, token string) (Principa
 	if token == "" {
 		return a, APIError{Status: 401, Message: "sign in required"}
 	}
-	err := s.db.QueryRow(ctx, `SELECT s.user_id,coalesce(m.tenant_id,0),coalesce(m.role,'') FROM sessions s LEFT JOIN memberships m ON m.user_id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now()`, HashToken(token)).Scan(&a.UserID, &a.TenantID, &a.Role)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err := s.db.QueryRowContext(ctx, `SELECT s.user_id,COALESCE(m.tenant_id,0),COALESCE(m.role,'') FROM sessions s LEFT JOIN memberships m ON m.user_id=s.user_id WHERE s.token_hash=? AND s.expires_at>UTC_TIMESTAMP(6)`, HashToken(token)).Scan(&a.UserID, &a.TenantID, &a.Role)
+	if errors.Is(err, sql.ErrNoRows) {
 		return a, APIError{Status: 401, Message: "session expired"}
 	}
 	if err != nil {
@@ -50,12 +50,12 @@ func (s *Service) AuthenticateToken(ctx context.Context, token string) (Principa
 	}
 	if s.sharedVerifier != nil && a.TenantID != 0 {
 		var matches bool
-		err = s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users u JOIN tenants t ON t.id=$2 WHERE u.id=$1 AND u.casdoor_org<>'' AND u.casdoor_org=t.casdoor_org)`, a.UserID, a.TenantID).Scan(&matches)
+		err = s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM users u JOIN tenants t ON t.id=? WHERE u.id=? AND u.casdoor_org<>'' AND u.casdoor_org=t.casdoor_org)`, a.TenantID, a.UserID).Scan(&matches)
 		if err != nil {
 			return a, err
 		}
 		if !matches {
-			_, _ = s.db.Exec(ctx, "DELETE FROM sessions WHERE token_hash=$1", HashToken(token))
+			_, _ = s.db.ExecContext(ctx, "DELETE FROM sessions WHERE token_hash=?", HashToken(token))
 			return a, APIError{Status: 401, Message: "company identity changed; please sign in again", ClearSession: true}
 		}
 	}

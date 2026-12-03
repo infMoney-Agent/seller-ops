@@ -55,3 +55,60 @@ export async function download(path: string, filename: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export interface ScreeningAmazonFieldChange {
+  field: string;
+  label: string;
+  oldDisplay: string;
+  newDisplay: string;
+  rawText?: string;
+}
+
+export interface ScreeningAmazonFieldDiff {
+  field: string;
+  label: string;
+  currentDisplay: string;
+  incomingDisplay: string;
+  incomingRaw?: string;
+}
+
+export interface ScreeningAmazonFetchResult {
+  product?: Record<string, unknown>;
+  filledFields: ScreeningAmazonFieldChange[];
+  unchangedFields: string[];
+  pendingDiffs: ScreeningAmazonFieldDiff[];
+  unavailableFields: string[];
+  confirmToken: string;
+  warnings: string[];
+  source: string;
+  observedAt: string;
+}
+
+export interface ScreeningAmazonConfirmResult {
+  product?: Record<string, unknown>;
+  appliedFields: ScreeningAmazonFieldChange[];
+  skippedFields: string[];
+  staleDiffs: ScreeningAmazonFieldDiff[];
+  nextConfirmToken: string;
+  conflict: boolean;
+}
+
+export function fetchScreeningProductFromAmazon(productId: string) {
+  return request<ScreeningAmazonFetchResult>(
+    `/products/${encodeURIComponent(productId)}/amazon/fetch`,
+    'POST',
+    {}
+  );
+}
+
+export function confirmScreeningAmazonDiffs(
+  productId: string,
+  confirmToken: string,
+  selectedFields: string[]
+) {
+  return request<ScreeningAmazonConfirmResult>(
+    `/products/${encodeURIComponent(productId)}/amazon/confirm`,
+    'POST',
+    { confirmToken, selectedFields }
+  );
+}
