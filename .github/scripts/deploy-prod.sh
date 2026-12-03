@@ -88,8 +88,9 @@ fi
 docker info --format 'Deployment engine: {{.ServerVersion}}'
 
 latest_revision=""
-if [[ $action != deploy ]]; then
-  # Public GitHub ref lookup avoids fetching source objects for each image job.
+if [[ $action != deploy ]] || git -C "$REPO_DIR" cat-file -e "$revision^{commit}" 2>/dev/null; then
+  # Verify the live main ref through the API when the exact source is already local.
+  # Missing source objects and API failures still take the normal Git fetch path.
   remote=$(git -C "$REPO_DIR" remote get-url origin)
   repository=${remote#https://github.com/}
   repository=${repository#git@github.com:}
