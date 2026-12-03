@@ -47,24 +47,33 @@ export async function connectScreening(
   query.extra = extra;
   const body = ['POST', 'PUT', 'PATCH'].includes(request.method) ? await commandBody(request) : {};
   const bodySchema = method.input.fields.find((f) => f.name === 'body')?.message;
-  if (!bodySchema) throw new Error('RPC body descriptor missing');
-  const payload: JsonObject = {
-    query,
-    mutation: {
-      idempotencyKey: request.headers.get('idempotency-key') || '',
-      originalQuery: url.search
-    },
-    ...matched.args
-  };
   let input: Message;
-  try {
-    payload.body =
-      bodySchema.typeName === 'google.protobuf.Struct'
-        ? body
-        : toJson(bodySchema, fromLegacyRPCJSON(bodySchema, body));
-    input = fromJson(method.input, payload);
-  } catch {
-    throw new ConnectError('请求字段结构无效', Code.InvalidArgument);
+  if (!bodySchema) {
+    try {
+      input = fromJson(method.input, { ...body, ...matched.args } as JsonObject, {
+        ignoreUnknownFields: true
+      });
+    } catch {
+      throw new ConnectError('请求字段结构无效', Code.InvalidArgument);
+    }
+  } else {
+    const payload: JsonObject = {
+      query,
+      mutation: {
+        idempotencyKey: request.headers.get('idempotency-key') || '',
+        originalQuery: url.search
+      },
+      ...matched.args
+    };
+    try {
+      payload.body =
+        bodySchema.typeName === 'google.protobuf.Struct'
+          ? body
+          : toJson(bodySchema, fromLegacyRPCJSON(bodySchema, body));
+      input = fromJson(method.input, payload);
+    } catch {
+      throw new ConnectError('请求字段结构无效', Code.InvalidArgument);
+    }
   }
   const procedure = '/' + ScreeningService.typeName + '/' + method.name,
     stamp = String(Math.floor(Date.now() / 1000));
@@ -96,7 +105,12 @@ export async function connectScreening(
     }
   });
   const dataField = method.output.fields.find((f) => f.name === 'data');
-  if (!dataField?.message) throw new Error('RPC response descriptor missing');
+  if (!dataField?.message) {
+    return {
+      status: 200,
+      body: toJson(method.output, response, { alwaysEmitImplicit: true }) as Record<string, unknown>
+    };
+  }
   const data = (response as Message & { data?: Message }).data;
   if (!data) throw new Error('RPC response missing');
   const result = legacyRPCJSON(dataField.message, data);

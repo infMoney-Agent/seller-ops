@@ -62,7 +62,8 @@ func TestGORMFidelityMissingParent(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		gdb.Unscoped().Scopes(gormrepo.WithWorkspace(ws.ID)).Delete(&model.ScreeningItem{})
+		gdb.Unscoped().Scopes(gormrepo.WithWorkspace(ws.ID)).Delete(&model.ProductEvaluation{})
+		gdb.Unscoped().Scopes(gormrepo.WithWorkspace(ws.ID)).Delete(&model.Product{})
 		gdb.Unscoped().Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: ws.ID}).Delete(&model.Workspace{})
 	})
 	snapshot, _ := json.Marshal(Object{"seller_name": "原卖家", "listing_date": "2025-05-20", "price_usd": "24.99", "monthly_sales": nil, "sales_scope": "parent", "display_child_sales": 123})

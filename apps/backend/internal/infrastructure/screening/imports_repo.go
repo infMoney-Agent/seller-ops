@@ -146,6 +146,7 @@ func (s *service) gormUpload(ctx context.Context, a identity, in domain.UploadIm
 	err = s.gormStore.Transaction(ctx, func(txStore *gormrepo.Store) error {
 		task := &model.ImportTask{
 			WorkspaceID: wsID,
+			ImportKind:  "screening",
 			TaskNo:      fmt.Sprintf("IMP-%d-%s", wsID, strings.ReplaceAll(storageUID, "-", "")[:12]),
 			FileName:    name,
 			SourceType:  str(b["source_type"]),
@@ -278,6 +279,7 @@ func (s *service) gormExecuteParseJob(ctx context.Context, job model.ScreeningJo
 		records = append(records, model.ImportRecord{
 			WorkspaceID:  job.WorkspaceID,
 			TaskID:       taskID,
+			RecordKind:   "screening",
 			RowNo:        seq,
 			ASIN:         asin,
 			RawPayload:   datatypes.JSON(encoded(wrapped)),
@@ -296,6 +298,7 @@ func (s *service) gormExecuteParseJob(ctx context.Context, job model.ScreeningJo
 		if err := tx.Unscoped().
 			Scopes(gormrepo.WithWorkspace(job.WorkspaceID)).
 			Where(clause.Eq{Column: clause.Column{Name: "task_id"}, Value: taskID}).
+			Where(clause.Eq{Column: clause.Column{Name: "record_kind"}, Value: "screening"}).
 			Where(clause.Neq{Column: clause.Column{Name: "status"}, Value: "success"}).
 			Delete(&model.ImportRecord{}).Error; err != nil {
 			return err
@@ -370,6 +373,7 @@ func (s *service) gormEditImport(ctx context.Context, a identity, id string, b O
 		err = s.gormStore.Transaction(ctx, func(txStore *gormrepo.Store) error {
 			if err := txStore.DB().Model(&model.ImportTask{}).
 				Scopes(gormrepo.WithWorkspace(wsID)).
+				Where(clause.Eq{Column: clause.Column{Name: "import_kind"}, Value: "screening"}).
 				Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: taskID}).
 				Updates(map[string]any{"status": "importing"}).Error; err != nil {
 				return err
@@ -414,6 +418,7 @@ func (s *service) gormEditImport(ctx context.Context, a identity, id string, b O
 		Model(&model.ImportRecord{}).
 		Scopes(gormrepo.WithWorkspace(wsID)).
 		Where(clause.Eq{Column: clause.Column{Name: "task_id"}, Value: taskID}).
+		Where(clause.Eq{Column: clause.Column{Name: "record_kind"}, Value: "screening"}).
 		Where(clause.Eq{Column: clause.Column{Name: "status"}, Value: "success"}).
 		Count(&committedCount).Error; err != nil {
 		return nil, err
@@ -453,6 +458,7 @@ func (s *service) gormEditImport(ctx context.Context, a identity, id string, b O
 	err = s.gormStore.Transaction(ctx, func(txStore *gormrepo.Store) error {
 		if err := txStore.DB().Model(&model.ImportTask{}).
 			Scopes(gormrepo.WithWorkspace(wsID)).
+			Where(clause.Eq{Column: clause.Column{Name: "import_kind"}, Value: "screening"}).
 			Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: taskID}).
 			Updates(map[string]any{"status": "parsing"}).Error; err != nil {
 			return err
@@ -583,6 +589,7 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 	if err := s.gormStore.DB().WithContext(ctx).
 		Scopes(gormrepo.WithWorkspace(job.WorkspaceID)).
 		Where(clause.Eq{Column: clause.Column{Name: "task_id"}, Value: taskID}).
+		Where(clause.Eq{Column: clause.Column{Name: "record_kind"}, Value: "screening"}).
 		Where(clause.Eq{Column: clause.Column{Name: "status"}, Value: "valid"}).
 		Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{{Column: clause.Column{Name: "row_no"}}}}).
 		Find(&validRows).Error; err != nil {
@@ -599,6 +606,7 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 		if str(normalized["listing_role"]) == "parent" {
 			_ = s.gormStore.DB().WithContext(ctx).Model(&model.ImportRecord{}).
 				Scopes(gormrepo.WithWorkspace(job.WorkspaceID)).
+				Where(clause.Eq{Column: clause.Column{Name: "record_kind"}, Value: "screening"}).
 				Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: rec.ID}).
 				Updates(map[string]any{"status": "success"}).Error
 			continue
@@ -634,9 +642,10 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 		var itemID uint64
 		err := s.gormStore.Transaction(ctx, func(txStore *gormrepo.Store) error {
 			tx := txStore.DB()
-			var existing model.ScreeningItem
+			var existing model.Product
 			findErr := tx.Unscoped().
 				Scopes(gormrepo.WithWorkspace(job.WorkspaceID)).
+				Where(clause.Eq{Column: clause.Column{Name: "marketplace"}, Value: "US"}).
 				Where(clause.Eq{Column: clause.Column{Name: "asin"}, Value: asin}).
 				First(&existing).Error
 			isNew := errors.Is(findErr, gorm.ErrRecordNotFound)
@@ -651,7 +660,7 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 			prevLatestMonth := latestMonthInSource(source)
 
 			incomingMonthly := []Object{}
-			metricsToUpsert := []model.ScreeningItemMonthlyMetric{}
+			metricsToUpsert := []model.ProductMonthlyMetric{}
 
 			primaryHist := Object{
 				"id":                  fmt.Sprintf("imp-%d-row-%d", taskID, rec.ID),
@@ -720,8 +729,9 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 						hRow["price_usd"] = fmt.Sprintf("%.2f", mPrice)
 					}
 					incomingMonthly = append(incomingMonthly, hRow)
-					metricsToUpsert = append(metricsToUpsert, model.ScreeningItemMonthlyMetric{
+					metricsToUpsert = append(metricsToUpsert, model.ProductMonthlyMetric{
 						WorkspaceID:  job.WorkspaceID,
+						Marketplace:  "US",
 						ASIN:         asin,
 						ParentASIN:   parentASIN,
 						StatMonth:    ym,
@@ -770,8 +780,9 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 			}
 
 			if isNew {
-				newItem := &model.ScreeningItem{
+				newProd := &model.Product{
 					WorkspaceID:       job.WorkspaceID,
+					Marketplace:       "US",
 					ASIN:              asin,
 					ParentASIN:        parentASIN,
 					IsParent:          parentASIN == "" || parentASIN == asin,
@@ -793,21 +804,35 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 					PackageDimensions: str(normalized["package_dimensions"]),
 					NetWeightGrams:    parseFloatAny(normalized["weight_g"]),
 					GrossWeightGrams:  parseFloatAny(normalized["package_weight_g"]),
-					MachineResult:     "pending",
-					ManualStatus:      "pending",
-					ProfitCalcStatus:  "pending",
+					InScreening:       true,
 					LastImportTaskID:  &taskID,
 					SourceData:        datatypes.JSON(encoded(source)),
 				}
-				if err := tx.Create(newItem).Error; err != nil {
+				if err := tx.Create(newProd).Error; err != nil {
 					return err
 				}
-				itemID = newItem.ID
+				newEval := &model.ProductEvaluation{
+					WorkspaceID:      job.WorkspaceID,
+					Marketplace:      "US",
+					ProductID:        newProd.ID,
+					ASIN:             asin,
+					InScreening:      true,
+					MachineResult:    "pending",
+					ManualStatus:     "pending",
+					ProfitCalcStatus: "pending",
+					ResearchStatus:   "pending",
+					ResearchVersion:  1,
+				}
+				if err := tx.Create(newEval).Error; err != nil {
+					return err
+				}
+				itemID = newProd.ID
 			} else {
 				itemID = existing.ID
-				// 仅更新商品属性与 source_data，严禁触碰 manual_status/manual_note/reviewed_by/reviewed_at/profit_*
+				// 仅更新商品初筛属性与 source_data，严禁触碰调研字段及 manual_status/manual_note/reviewed_by/reviewed_at/profit_*
 				updates := map[string]any{
 					"deleted_at":          nil,
+					"in_screening":        true,
 					"last_import_task_id": &taskID,
 					"source_data":         datatypes.JSON(encoded(source)),
 				}
@@ -869,16 +894,39 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 					}
 				}
 				if err := tx.Unscoped().
-					Model(&model.ScreeningItem{}).
+					Model(&model.Product{}).
 					Scopes(gormrepo.WithWorkspace(job.WorkspaceID)).
 					Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: itemID}).
 					Updates(updates).Error; err != nil {
 					return err
 				}
+				// 确保评估行存在且处于初筛中，冲突时严禁覆盖已有审核/利润/机筛/调研字段
+				evalRow := model.ProductEvaluation{
+					WorkspaceID:      job.WorkspaceID,
+					Marketplace:      "US",
+					ProductID:        itemID,
+					ASIN:             asin,
+					InScreening:      true,
+					MachineResult:    "pending",
+					ManualStatus:     "pending",
+					ProfitCalcStatus: "pending",
+					ResearchStatus:   "pending",
+					ResearchVersion:  1,
+				}
+				if err := tx.Unscoped().Clauses(clause.OnConflict{
+					Columns: []clause.Column{{Name: "workspace_id"}, {Name: "marketplace"}, {Name: "product_id"}},
+					DoUpdates: clause.Assignments(map[string]any{
+						"in_screening": true,
+						"deleted_at":   nil,
+					}),
+				}).Create(&evalRow).Error; err != nil {
+					return err
+				}
 			}
 
-			primaryMetric := model.ScreeningItemMonthlyMetric{
+			primaryMetric := model.ProductMonthlyMetric{
 				WorkspaceID:  job.WorkspaceID,
+				Marketplace:  "US",
 				ItemID:       itemID,
 				ASIN:         asin,
 				ParentASIN:   parentASIN,
@@ -900,6 +948,7 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 
 			return tx.Model(&model.ImportRecord{}).
 				Scopes(gormrepo.WithWorkspace(job.WorkspaceID)).
+				Where(clause.Eq{Column: clause.Column{Name: "record_kind"}, Value: "screening"}).
 				Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: rec.ID}).
 				Updates(map[string]any{"status": "success"}).Error
 		})
@@ -934,6 +983,7 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 		Model(&model.ImportRecord{}).
 		Scopes(gormrepo.WithWorkspace(job.WorkspaceID)).
 		Where(clause.Eq{Column: clause.Column{Name: "task_id"}, Value: taskID}).
+		Where(clause.Eq{Column: clause.Column{Name: "record_kind"}, Value: "screening"}).
 		Where(clause.Eq{Column: clause.Column{Name: "status"}, Value: "failed"}).
 		Count(&failedCount).Error
 
@@ -1034,6 +1084,7 @@ func (s *service) gormImportDownload(ctx context.Context, a identity, id, kind s
 	if err := s.gormStore.DB().WithContext(ctx).
 		Scopes(gormrepo.WithWorkspace(wsID)).
 		Where(clause.Eq{Column: clause.Column{Name: "task_id"}, Value: taskID}).
+		Where(clause.Eq{Column: clause.Column{Name: "record_kind"}, Value: "screening"}).
 		Where(clause.Eq{Column: clause.Column{Name: "status"}, Value: "failed"}).
 		Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{{Column: clause.Column{Name: "row_no"}}}}).
 		Find(&failedRows).Error; err != nil {
@@ -1083,6 +1134,7 @@ func (s *service) gormGetProductObservationSourceUsecase(ctx context.Context, a 
 	var rec model.ImportRecord
 	if err := s.gormStore.DB().WithContext(ctx).
 		Scopes(gormrepo.WithWorkspace(wsID)).
+		Where(clause.Eq{Column: clause.Column{Name: "record_kind"}, Value: "screening"}).
 		Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: recID}).
 		Where(clause.Eq{Column: clause.Column{Name: "asin"}, Value: item.ASIN}).
 		First(&rec).Error; err != nil {

@@ -12,8 +12,8 @@ import (
 	"seller-ops/backend/internal/model"
 )
 
-// costPlanRowToDTO 在基础设施层处理成本方案明细行转换为dto。
-func costPlanRowToDTO(row model.ResearchCostPlan) (application.CostPlanDTO, error) {
+// costPlanRowToDTO 将统一 profit_calculations 中的调研成本方案行转换为应用层 DTO。
+func costPlanRowToDTO(row model.ProfitCalculation) (application.CostPlanDTO, error) {
 	var in domain.CostPlanInput
 	if len(row.InputJSON) > 0 {
 		if err := json.Unmarshal(row.InputJSON, &in); err != nil {
@@ -27,8 +27,12 @@ func costPlanRowToDTO(row model.ResearchCostPlan) (application.CostPlanDTO, erro
 			return application.CostPlanDTO{}, domain.Internal("成本方案结果反序列化失败", err)
 		}
 	}
+	pubID := uint64(0)
+	if row.CostPlanPublicID != nil {
+		pubID = *row.CostPlanPublicID
+	}
 	return application.CostPlanDTO{
-		ID:        row.ID,
+		ID:        pubID,
 		SortOrder: row.SortOrder,
 		Input:     in,
 		Computed:  comp,
@@ -39,10 +43,17 @@ func costPlanRowToDTO(row model.ResearchCostPlan) (application.CostPlanDTO, erro
 
 // ListCostPlans 查询列表：成本方案列表。
 func (r *gormResearchRepo) ListCostPlans(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]application.CostPlanDTO, error) {
-	var rows []model.ResearchCostPlan
+	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	if err != nil {
+		return nil, translateErr(err)
+	}
+	if !found {
+		return []application.CostPlanDTO{}, nil
+	}
+	var rows []model.ProfitCalculation
 	if err := r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND research_id = ?", wsID, marketplace, researchID).
-		Order("is_active DESC, sort_order ASC, id ASC").
+		Where("workspace_id = ? AND marketplace = ? AND calc_kind = ? AND evaluation_id = ? AND cost_plan_public_id IS NOT NULL", wsID, marketplace, model.CalcKindResearchCostPlan, eval.ID).
+		Order("is_active DESC, sort_order ASC, cost_plan_public_id ASC").
 		Find(&rows).Error; err != nil {
 		return nil, translateErr(err)
 	}
@@ -60,22 +71,30 @@ func (r *gormResearchRepo) ListCostPlans(ctx context.Context, wsID uint64, marke
 // ListActiveCostPlanSummaries 查询列表：当前启用成本方案summaries。
 func (r *gormResearchRepo) ListActiveCostPlanSummaries(ctx context.Context, wsID uint64, marketplace string, researchIDs []uint64) (map[uint64]application.CostPlanSummaryDTO, error) {
 	out := make(map[uint64]application.CostPlanSummaryDTO, len(researchIDs))
-	for _, chunk := range chunkUint64s(researchIDs, batchChunkSize) {
-		var rows []model.ResearchCostPlan
+	evalIDs, evalToPublic, err := resolveEvaluationMapByPublicIDs(ctx, r.db, wsID, marketplace, researchIDs)
+	if err != nil {
+		return nil, translateErr(err)
+	}
+	for _, chunk := range chunkUint64s(evalIDs, batchChunkSize) {
+		var rows []model.ProfitCalculation
 		if err := r.db.WithContext(ctx).
-			Select("id", "research_id", "name", "is_active", "sell_price_usd", "net_profit_usd", "net_margin_pct", "roi_pct", "fba_size_tier", "updated_at").
-			Where("workspace_id = ? AND marketplace = ? AND research_id IN ?", wsID, marketplace, chunk).
-			Order("is_active DESC, sort_order ASC, id ASC").
+			Select("cost_plan_public_id", "evaluation_id", "plan_name", "is_active", "sell_price_usd", "net_profit_usd", "net_margin_pct", "roi_pct", "fba_size_tier", "updated_at").
+			Where("workspace_id = ? AND marketplace = ? AND calc_kind = ? AND evaluation_id IN ? AND cost_plan_public_id IS NOT NULL", wsID, marketplace, model.CalcKindResearchCostPlan, chunk).
+			Order("is_active DESC, sort_order ASC, cost_plan_public_id ASC").
 			Find(&rows).Error; err != nil {
 			return nil, translateErr(err)
 		}
 		for _, row := range rows {
-			if _, exists := out[row.ResearchID]; exists {
+			pubResearchID := evalToPublic[row.EvaluationID]
+			if pubResearchID == 0 || row.CostPlanPublicID == nil {
 				continue
 			}
-			out[row.ResearchID] = application.CostPlanSummaryDTO{
-				ID:           row.ID,
-				Name:         row.Name,
+			if _, exists := out[pubResearchID]; exists {
+				continue
+			}
+			out[pubResearchID] = application.CostPlanSummaryDTO{
+				ID:           *row.CostPlanPublicID,
+				Name:         row.PlanName,
 				SellPriceUSD: row.SellPriceUSD,
 				NetProfitUSD: row.NetProfitUSD,
 				NetMarginPct: row.NetMarginPct,
@@ -90,9 +109,16 @@ func (r *gormResearchRepo) ListActiveCostPlanSummaries(ctx context.Context, wsID
 
 // GetCostPlan 获取成本方案。
 func (r *gormResearchRepo) GetCostPlan(ctx context.Context, wsID uint64, marketplace string, researchID uint64, planID uint64) (*application.CostPlanDTO, error) {
-	var row model.ResearchCostPlan
-	err := r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND id = ?", wsID, marketplace, researchID, planID).
+	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	if err != nil {
+		return nil, translateErr(err)
+	}
+	if !found {
+		return nil, nil
+	}
+	var row model.ProfitCalculation
+	err = r.db.WithContext(ctx).
+		Where("workspace_id = ? AND marketplace = ? AND calc_kind = ? AND evaluation_id = ? AND cost_plan_public_id = ?", wsID, marketplace, model.CalcKindResearchCostPlan, eval.ID, planID).
 		First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -109,6 +135,10 @@ func (r *gormResearchRepo) GetCostPlan(ctx context.Context, wsID uint64, marketp
 
 // SaveCostPlan 保存成本方案。
 func (r *gormResearchRepo) SaveCostPlan(ctx context.Context, wsID uint64, marketplace string, researchID uint64, plan *application.CostPlanDTO) error {
+	eval, err := resolveEvaluationByPublicID(ctx, r.db, wsID, marketplace, researchID, false)
+	if err != nil {
+		return translateErr(err)
+	}
 	inBytes, err := json.Marshal(plan.Input)
 	if err != nil {
 		return domain.Internal("成本方案输入序列化失败", err)
@@ -119,35 +149,43 @@ func (r *gormResearchRepo) SaveCostPlan(ctx context.Context, wsID uint64, market
 	}
 
 	if plan.ID == 0 {
-		row := model.ResearchCostPlan{
-			WorkspaceID:  wsID,
-			Marketplace:  marketplace,
-			ResearchID:   researchID,
-			SortOrder:    plan.SortOrder,
-			Name:         plan.Input.Name,
-			IsActive:     plan.Input.IsActive,
-			SellPriceUSD: plan.Input.SellPriceUSD,
-			NetProfitUSD: plan.Computed.NetProfitUSD,
-			NetMarginPct: plan.Computed.NetMarginPct,
-			RoiPct:       plan.Computed.ROIPct,
-			FbaSizeTier:  plan.Computed.FBASizeTier,
-			InputJSON:    datatypes.JSON(inBytes),
-			ComputedJSON: datatypes.JSON(compBytes),
-			CreatedAt:    plan.CreatedAt,
-			UpdatedAt:    plan.UpdatedAt,
-		}
-		if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
+		pubID, err := withPublicIDRetry(ctx, r.db, "profit_calculations", "cost_plan_public_id", "uk_profit_cost_plan_public_id", func(candidate uint64) error {
+			p := candidate
+			row := model.ProfitCalculation{
+				CalcKind:         model.CalcKindResearchCostPlan,
+				CostPlanPublicID: &p,
+				WorkspaceID:      wsID,
+				Marketplace:      marketplace,
+				ItemID:           eval.ProductID,
+				EvaluationID:     eval.ID,
+				ASIN:             eval.ASIN,
+				SortOrder:        plan.SortOrder,
+				PlanName:         plan.Input.Name,
+				IsActive:         plan.Input.IsActive,
+				SellPriceUSD:     plan.Input.SellPriceUSD,
+				NetProfitUSD:     plan.Computed.NetProfitUSD,
+				NetMarginPct:     plan.Computed.NetMarginPct,
+				RoiPct:           plan.Computed.ROIPct,
+				FbaSizeTier:      plan.Computed.FBASizeTier,
+				InputJSON:        datatypes.JSON(inBytes),
+				ComputedJSON:     datatypes.JSON(compBytes),
+				CreatedAt:        plan.CreatedAt,
+				UpdatedAt:        plan.UpdatedAt,
+			}
+			return r.db.WithContext(ctx).Create(&row).Error
+		})
+		if err != nil {
 			return translateErr(err)
 		}
-		plan.ID = row.ID
+		plan.ID = pubID
 		return nil
 	}
 
-	res := r.db.WithContext(ctx).Model(&model.ResearchCostPlan{}).
-		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND id = ?", wsID, marketplace, researchID, plan.ID).
+	res := r.db.WithContext(ctx).Model(&model.ProfitCalculation{}).
+		Where("workspace_id = ? AND marketplace = ? AND calc_kind = ? AND evaluation_id = ? AND cost_plan_public_id = ?", wsID, marketplace, model.CalcKindResearchCostPlan, eval.ID, plan.ID).
 		Updates(map[string]any{
 			"sort_order":     plan.SortOrder,
-			"name":           plan.Input.Name,
+			"plan_name":      plan.Input.Name,
 			"is_active":      plan.Input.IsActive,
 			"sell_price_usd": plan.Input.SellPriceUSD,
 			"net_profit_usd": plan.Computed.NetProfitUSD,
@@ -164,21 +202,35 @@ func (r *gormResearchRepo) SaveCostPlan(ctx context.Context, wsID uint64, market
 	return nil
 }
 
-// ClearActiveCostPlans 清理当前启用成本方案列表。
+// ClearActiveCostPlans 清理当前启用成本方案列表（按 calc_kind 隔离，不影响初筛利润测算）。
 func (r *gormResearchRepo) ClearActiveCostPlans(ctx context.Context, wsID uint64, marketplace string, researchID uint64, exceptID uint64) error {
-	q := r.db.WithContext(ctx).Model(&model.ResearchCostPlan{}).
-		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND is_active = ?", wsID, marketplace, researchID, true)
+	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	if err != nil {
+		return translateErr(err)
+	}
+	if !found {
+		return nil
+	}
+	q := r.db.WithContext(ctx).Model(&model.ProfitCalculation{}).
+		Where("workspace_id = ? AND marketplace = ? AND calc_kind = ? AND evaluation_id = ? AND is_active = ?", wsID, marketplace, model.CalcKindResearchCostPlan, eval.ID, true)
 	if exceptID > 0 {
-		q = q.Where("id <> ?", exceptID)
+		q = q.Where("cost_plan_public_id <> ?", exceptID)
 	}
 	return translateErr(q.Update("is_active", false).Error)
 }
 
-// DeleteCostPlan 删除成本方案。
+// DeleteCostPlan 删除成本方案（物理硬删除以与历史语义一致）。
 func (r *gormResearchRepo) DeleteCostPlan(ctx context.Context, wsID uint64, marketplace string, researchID uint64, planID uint64) (bool, error) {
-	res := r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND id = ?", wsID, marketplace, researchID, planID).
-		Delete(&model.ResearchCostPlan{})
+	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	if err != nil {
+		return false, translateErr(err)
+	}
+	if !found {
+		return false, nil
+	}
+	res := r.db.WithContext(ctx).Unscoped().
+		Where("workspace_id = ? AND marketplace = ? AND calc_kind = ? AND evaluation_id = ? AND cost_plan_public_id = ?", wsID, marketplace, model.CalcKindResearchCostPlan, eval.ID, planID).
+		Delete(&model.ProfitCalculation{})
 	if res.Error != nil {
 		return false, translateErr(res.Error)
 	}

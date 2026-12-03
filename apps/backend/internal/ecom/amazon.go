@@ -50,7 +50,11 @@ func browserHTML(ctx context.Context, target string) (string, error) {
 	var alloc context.Context
 	var cancel context.CancelFunc
 	if remote := osEnv("SCRAPER_BROWSER_URL"); remote != "" {
-		alloc, cancel = chromedp.NewRemoteAllocator(ctx, remote)
+		if strings.HasPrefix(remote, "ws://") || strings.HasPrefix(remote, "wss://") {
+			alloc, cancel = chromedp.NewRemoteAllocator(ctx, remote, chromedp.NoModifyURL)
+		} else {
+			alloc, cancel = chromedp.NewRemoteAllocator(ctx, remote)
+		}
 	} else {
 		alloc, cancel = chromedp.NewExecAllocator(ctx, options...)
 	}

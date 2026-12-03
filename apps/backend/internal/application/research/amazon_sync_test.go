@@ -1,0 +1,321 @@
+package application
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"seller-ops/backend/internal/domain/amazon"
+	"seller-ops/backend/internal/domain/research"
+)
+
+type memUnitOfWork struct {
+	research *memResearchRepo
+	facts    *memFactRepo
+}
+
+func (m *memUnitOfWork) Within(_ context.Context, fn func(Stores) error) error {
+	return fn(Stores{Research: m.research, Facts: m.facts})
+}
+
+func (m *memUnitOfWork) WithinReadOnly(_ context.Context, fn func(ReadStores) error) error {
+	return fn(ReadStores{Research: m.research, Facts: m.facts})
+}
+
+type memResearchRepo struct {
+	ResearchRepo
+	rec     *domain.ResearchAggregate
+	comps   []domain.CompetitorRel
+	reviews []ReviewInsightDTO
+	nextID  uint64
+}
+
+func (r *memResearchRepo) GetByID(_ context.Context, wsID uint64, marketplace string, id uint64) (*domain.ResearchAggregate, error) {
+	if r.rec != nil && r.rec.WorkspaceID == wsID && r.rec.Marketplace == marketplace && r.rec.ID == id {
+		return r.rec, nil
+	}
+	return nil, nil
+}
+
+func (r *memResearchRepo) ListCompetitors(_ context.Context, _ uint64, _ string, _ uint64) ([]domain.CompetitorRel, error) {
+	return r.comps, nil
+}
+
+func (r *memResearchRepo) ListReviewInsights(_ context.Context, _ uint64, _ string, _ uint64) ([]ReviewInsightDTO, error) {
+	out := make([]ReviewInsightDTO, len(r.reviews))
+	copy(out, r.reviews)
+	return out, nil
+}
+
+func (r *memResearchRepo) ListReviewInsightsByASINForUpdate(_ context.Context, _ uint64, _ string, _ uint64, asin string) ([]ReviewInsightDTO, error) {
+	out := []ReviewInsightDTO{}
+	for _, row := range r.reviews {
+		if row.CompetitorASIN == asin {
+			out = append(out, row)
+		}
+	}
+	return out, nil
+}
+
+func (r *memResearchRepo) SaveReviewInsight(_ context.Context, _ uint64, _ string, _ uint64, insight *ReviewInsightDTO) error {
+	if insight.ID == 0 {
+		r.nextID++
+		insight.ID = r.nextID
+		r.reviews = append(r.reviews, *insight)
+		return nil
+	}
+	for i := range r.reviews {
+		if r.reviews[i].ID == insight.ID {
+			r.reviews[i] = *insight
+			return nil
+		}
+	}
+	return nil
+}
+
+func (r *memResearchRepo) OverwriteReviewInsightFromScrape(_ context.Context, _ uint64, _ string, _ uint64, insight *ReviewInsightDTO) error {
+	for i := range r.reviews {
+		if r.reviews[i].ID == insight.ID {
+			r.reviews[i] = *insight
+			return nil
+		}
+	}
+	return nil
+}
+
+type memFactRepo struct {
+	FactRepo
+	products map[string]ProductFact
+}
+
+func (f *memFactRepo) GetProductsByASINs(_ context.Context, _ uint64, _ string, asins []string) (map[string]ProductFact, error) {
+	out := map[string]ProductFact{}
+	for _, a := range asins {
+		if p, ok := f.products[a]; ok {
+			out[a] = p
+		}
+	}
+	return out, nil
+}
+
+func (f *memFactRepo) LockProductsByASINs(_ context.Context, _ uint64, _ string, asins []string) (map[string]ProductFact, error) {
+	out := map[string]ProductFact{}
+	for _, a := range asins {
+		if p, ok := f.products[a]; ok {
+			out[a] = p
+		}
+	}
+	return out, nil
+}
+
+func (f *memFactRepo) SaveProductFact(_ context.Context, _ uint64, _ string, fact ProductFact, _ bool) error {
+	f.products[fact.ASIN] = fact
+	return nil
+}
+
+type stubAmazonSource struct {
+	prodObs   amazon.ProductObservation
+	reviewObs amazon.ReviewPageObservation
+}
+
+func (s *stubAmazonSource) FetchProduct(_ context.Context, _ amazon.ProductQuery) (amazon.ProductObservation, error) {
+	return s.prodObs, nil
+}
+
+func (s *stubAmazonSource) FetchReviewPage(_ context.Context, _ amazon.ReviewQuery) (amazon.ReviewPageObservation, error) {
+	return s.reviewObs, nil
+}
+
+func TestResearchProductAutoFillConfirmAndConcurrency(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	existingTitle := "Old Product Title"
+	existingPrice := int64(1999)
+	facts := &memFactRepo{
+		products: map[string]ProductFact{
+			"B0TEST1234": {
+				WorkspaceID: 1,
+				Marketplace: "US",
+				ASIN:        "B0TEST1234",
+				Title:       &existingTitle,
+				PriceMinor:  &existingPrice,
+				Currency:    "USD",
+				Revision:    1,
+			},
+		},
+	}
+	resRepo := &memResearchRepo{
+		rec: &domain.ResearchAggregate{ID: 10, WorkspaceID: 1, Marketplace: "US", TargetASIN: "B0TEST1234"},
+	}
+	uow := &memUnitOfWork{research: resRepo, facts: facts}
+	svc := NewService(uow, RealClock{})
+
+	newTitle := "New Product Title"
+	newPrice := 18.99
+	fba := "FBA"
+	rating := 4.7
+	reviews := 0 // 真实零评论
+	src := &stubAmazonSource{
+		prodObs: amazon.ProductObservation{
+			ASIN:        "B0TEST1234",
+			Marketplace: "US",
+			Source:      "fake_provider",
+			ObservedAt:  now,
+			Title:       &newTitle,
+			Price:       &newPrice,
+			Fulfillment: &fba,
+			Rating:      &rating,
+			ReviewCount: &reviews,
+		},
+	}
+	svc.SetAmazonSource(src, "test-secret-key-at-least-32-chars-long")
+	actor := Actor{WorkspaceID: 1, UserID: 1, Role: "owner"}
+
+	// 1. Fetch: empty fields (fulfillment, rating, review_count=0) auto-filled; title & price_minor returned as pending diffs
+	fetchRes, err := svc.FetchProductFromAmazon(context.Background(), actor, "US", 10, "B0TEST1234")
+	if err != nil {
+		t.Fatalf("FetchProductFromAmazon failed: %v", err)
+	}
+	if len(fetchRes.FilledFields) != 3 {
+		t.Fatalf("expected 3 auto-filled fields, got %d: %+v", len(fetchRes.FilledFields), fetchRes.FilledFields)
+	}
+	if len(fetchRes.PendingDiffs) != 2 || fetchRes.ConfirmToken == "" {
+		t.Fatalf("expected 2 pending diffs with token, got %+v", fetchRes.PendingDiffs)
+	}
+	if *facts.products["B0TEST1234"].PriceMinor != 1999 {
+		t.Fatalf("price should remain unchanged before confirm")
+	}
+
+	// 2. Confirm only price_minor (partial selection)
+	confRes, err := svc.ConfirmAmazonProductDiffs(context.Background(), actor, "US", 10, "B0TEST1234", fetchRes.ConfirmToken, []string{"price_minor"})
+	if err != nil {
+		t.Fatalf("ConfirmAmazonProductDiffs failed: %v", err)
+	}
+	if confRes.Conflict || len(confRes.AppliedFields) != 1 || *facts.products["B0TEST1234"].PriceMinor != 1899 {
+		t.Fatalf("expected price_minor updated to 1899, got %+v", confRes)
+	}
+	if *facts.products["B0TEST1234"].Title != "Old Product Title" {
+		t.Fatalf("unselected field title must remain old value")
+	}
+
+	// 3. Simulate concurrent edit on title before confirming title -> must detect conflict and NOT overwrite
+	concurrentTitle := "Edited By Colleague"
+	p := facts.products["B0TEST1234"]
+	p.Title = &concurrentTitle
+	facts.products["B0TEST1234"] = p
+
+	staleRes, err := svc.ConfirmAmazonProductDiffs(context.Background(), actor, "US", 10, "B0TEST1234", fetchRes.ConfirmToken, []string{"title"})
+	if err != nil {
+		t.Fatalf("expected stale conflict result, got err: %v", err)
+	}
+	if !staleRes.Conflict || len(staleRes.StaleDiffs) != 1 || staleRes.NextConfirmToken == "" {
+		t.Fatalf("expected conflict with stale diff and next token, got %+v", staleRes)
+	}
+	if *facts.products["B0TEST1234"].Title != "Edited By Colleague" {
+		t.Fatalf("concurrent edit must not be overwritten")
+	}
+}
+
+func TestUnifiedReviewExactOverwriteDiffConfirmAndDedup(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	r5 := int32(5)
+	resRepo := &memResearchRepo{
+		rec: &domain.ResearchAggregate{ID: 20, WorkspaceID: 1, Marketplace: "US", TargetASIN: "B0TEST1234"},
+		reviews: []ReviewInsightDTO{
+			{
+				ID:             1,
+				CompetitorASIN: "B0TEST1234",
+				InsightType:    domain.InsightTypePainPoint,
+				Tag:            "噪音大",
+				SampleQuote:    "Fan noise is loud\r\nat night.",
+				ActionAdvice:   "换静音扇叶",
+				Source:         "manual",
+			},
+			{
+				ID:               2,
+				CompetitorASIN:   "B0TEST1234",
+				InsightType:      domain.InsightTypeDelightPoint,
+				Tag:              "续航长",
+				ExternalReviewID: "R2DIFF",
+				ReviewTitle:      "Old Title",
+				Rating:           &r5,
+				SampleQuote:      "Old body text",
+				Source:           "manual",
+			},
+			{
+				ID:             3,
+				CompetitorASIN: "B0OTHER999", // 不同商品，绝不可被跨商品覆盖
+				InsightType:    domain.InsightTypePainPoint,
+				Tag:            "其他商品",
+				SampleQuote:    "Fan noise is loud\nat night.",
+				Source:         "manual",
+			},
+		},
+		nextID: 3,
+	}
+	uow := &memUnitOfWork{research: resRepo, facts: &memFactRepo{products: map[string]ProductFact{}}}
+	svc := NewService(uow, RealClock{})
+
+	r1 := 1
+	r4 := 4
+	vTrue := true
+	src := &stubAmazonSource{
+		reviewObs: amazon.ReviewPageObservation{
+			ASIN:        "B0TEST1234",
+			Marketplace: "US",
+			Page:        1,
+			Source:      "fake_provider",
+			ObservedAt:  now,
+			Reviews: []amazon.ReviewObservation{
+				// 1. 正文逐字一致（仅换行差异）-> 整体覆盖 ID=1 的人工记录，且不影响 B0OTHER999 的 ID=3
+				{ExternalID: "R1EXACT", Rating: &r1, Title: "Too loud", Body: "Fan noise is loud\nat night.", VerifiedPurchase: &vTrue, Source: "fake_provider", ObservedAt: now},
+				// 2. 外部 ID 相同但正文变化 -> 返回 PendingDiffs 等待用户确认
+				{ExternalID: "R2DIFF", Rating: &r4, Title: "Updated Title", Body: "Updated body text", VerifiedPurchase: &vTrue, Source: "fake_provider", ObservedAt: now},
+				// 3. 全新评论且星级未知 -> 直接新增，不进入 1-5 星分布分母
+				{ExternalID: "R3NEW", Rating: nil, Title: "Just arrived", Body: "Will test more.", Source: "fake_provider", ObservedAt: now},
+			},
+		},
+	}
+	svc.SetAmazonSource(src, "test-secret-key-at-least-32-chars-long")
+	actor := Actor{WorkspaceID: 1, UserID: 1, Role: "owner"}
+
+	res, err := svc.FetchReviewsFromAmazon(context.Background(), actor, "US", 20, "B0TEST1234", 1)
+	if err != nil {
+		t.Fatalf("FetchReviewsFromAmazon failed: %v", err)
+	}
+	if res.InsertedCount != 1 || res.OverwrittenManualCount != 1 || len(res.PendingDiffs) != 1 {
+		t.Fatalf("unexpected counts: ins=%d ovw=%d diffs=%d", res.InsertedCount, res.OverwrittenManualCount, len(res.PendingDiffs))
+	}
+	if resRepo.reviews[0].InsightType != domain.InsightTypeReview || resRepo.reviews[0].Tag != "" {
+		t.Fatalf("expected ID=1 overwritten as plain review with cleared manual fields, got %+v", resRepo.reviews[0])
+	}
+	if resRepo.reviews[2].InsightType != domain.InsightTypePainPoint || resRepo.reviews[2].Tag != "其他商品" {
+		t.Fatalf("cross-ASIN review ID=3 must never be overwritten")
+	}
+
+	// 确认覆盖 ID=2 的差异评论
+	confRes, err := svc.ConfirmAmazonReviewDiffs(context.Background(), actor, "US", 20, "B0TEST1234", res.ConfirmToken, []uint64{2})
+	if err != nil || confRes.Conflict || len(confRes.AppliedReviewIDs) != 1 {
+		t.Fatalf("ConfirmAmazonReviewDiffs failed: %+v err=%v", confRes, err)
+	}
+	if resRepo.reviews[1].SampleQuote != "Updated body text" || resRepo.reviews[1].InsightType != domain.InsightTypeReview {
+		t.Fatalf("expected ID=2 overwritten after confirm, got %+v", resRepo.reviews[1])
+	}
+
+	// 重取同一页：不再新增重复行，更新采集记录数应为 3
+	res2, err := svc.FetchReviewsFromAmazon(context.Background(), actor, "US", 20, "B0TEST1234", 1)
+	if err != nil {
+		t.Fatalf("second FetchReviewsFromAmazon failed: %v", err)
+	}
+	if res2.InsertedCount != 0 || res2.UpdatedScrapedCount != 3 || len(res2.PendingDiffs) != 0 {
+		t.Fatalf("expected idempotent re-fetch with 0 inserts & 3 scraped updates, got %+v", res2)
+	}
+
+	// ListReviews 统计：未知星级不进入 1-5 星分布分母
+	listed, err := svc.ListReviews(context.Background(), actor, "US", 20, "B0TEST1234", "", 0, "")
+	if err != nil {
+		t.Fatalf("ListReviews failed: %v", err)
+	}
+	if listed.Stats.TotalCount != 3 || listed.Stats.RatedCount != 2 {
+		t.Fatalf("expected total=3, rated=2 (unknown rating excluded from denominator), got %+v", listed.Stats)
+	}
+}

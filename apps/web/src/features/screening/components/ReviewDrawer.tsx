@@ -141,7 +141,6 @@ function ReviewDrawerBody({
   );
   const [reason, setReason] = useState(product.review_reason || '');
   const [note, setNote] = useState(product.review_note || '');
-  const [manualCategory, setManualCategory] = useState(product.manual_category || '');
   const [auditOpen, setAuditOpen] = useState(false);
 
   const history = useScreeningQuery<unknown>(auditOpen ? `/products/${product.id}/history` : null);
@@ -223,6 +222,9 @@ function ReviewDrawerBody({
           </div>
         </section>
 
+        {/* 简洁商品参数区（位于人工结论上方） */}
+        <ProductParameters product={product} act={act} busy={busy} close={onClose} />
+
         {/* 三态卡片式结论选择 */}
         <div className='space-y-2'>
           <span className='text-muted-foreground block text-xs font-medium'>人工结论</span>
@@ -271,44 +273,7 @@ function ReviewDrawerBody({
           保存人工结论后，重新执行机器初筛不会覆盖人工判断；选择「保留」可直接点击下方「保存并测算」建立利润方案。
         </div>
 
-        {/* 折叠进阶区：人工分类、商品参数维护、同父体与经营趋势、审计记录 */}
-        <details className='rounded-xl border p-3'>
-          <summary className='cursor-pointer text-xs font-semibold select-none'>
-            人工分类与参数维护
-          </summary>
-          <div className='mt-3 space-y-3 border-t pt-3'>
-            <div className='flex flex-wrap items-end gap-2'>
-              <div className='min-w-48 flex-1'>
-                <Field label='人工分类'>
-                  <Input
-                    value={manualCategory}
-                    disabled={busy}
-                    onChange={(e) => setManualCategory(e.target.value)}
-                  />
-                </Field>
-              </div>
-              <Button
-                size='sm'
-                variant='outline'
-                disabled={busy || !manualCategory.trim()}
-                onClick={() =>
-                  void act(async () => {
-                    await request(`/products/${product.id}/category`, 'PATCH', {
-                      expected_data_revision: product.data_revision,
-                      expected_review_revision: product.review_revision,
-                      category: manualCategory
-                    });
-                    onClose();
-                  }, '人工分类已保存')
-                }
-              >
-                保存人工分类
-              </Button>
-            </div>
-            <ProductParameters product={product} act={act} busy={busy} close={onClose} />
-          </div>
-        </details>
-
+        {/* 折叠进阶区：同父体与经营趋势、审计记录 */}
         <details className='rounded-xl border p-3'>
           <summary className='cursor-pointer text-xs font-semibold select-none'>
             同父体变体与分期经营历史

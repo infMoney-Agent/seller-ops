@@ -12,7 +12,7 @@ test('every exposed screening metadata route supports UUID and MySQL IDs with ge
   for(const key of ['GET imports','GET imports/'+resource,'GET imports/'+resource+'/preview','GET jobs/'+resource,'GET imports/'+resource+'/removal-preview','POST imports/'+resource+'/commit','PUT imports/'+resource+'/mapping','DELETE imports/'+resource,'POST jobs/'+resource+'/retry'])coverage.add(key);
   const files=new Set(['POST imports','GET imports/'+resource+'/source','GET imports/'+resource+'/errors','GET exports/'+resource+'/download']);let count=0;
   for(const [method,pattern]of rules){const replaced=pattern.replaceAll(resourceId,resource).replaceAll('[a-f0-9]{64}',hash);for(const path of expand(replaced)){expect(coverage.has(method+' '+path)||files.has(method+' '+path)).toBe(true);count++}}
-  expect(count).toBe(50);
+  expect(count).toBe(52);
  }
  const allowed=path=>rules.some(([method,pattern])=>method==='GET'&&new RegExp('^(?:'+pattern+')$').test(path));
  for(const suffix of ['','/monthly','/family','/history','/observations','/references','/profit-scenarios'])expect(allowed('products/5327'+suffix)).toBe(true);

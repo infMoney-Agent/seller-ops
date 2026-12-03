@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"seller-ops/backend/internal/domain/amazon"
 	"seller-ops/backend/internal/domain/research"
 )
 
@@ -16,9 +17,11 @@ const MaxImportFileBytes = 10 * 1024 * 1024 // 10 MiB
 type ImportTableParser func(fileName string, data []byte, mappingJSON string) (ParsedTable, error)
 
 type Service struct {
-	uow         UnitOfWork
-	clock       Clock
-	tableParser ImportTableParser
+	uow           UnitOfWork
+	clock         Clock
+	tableParser   ImportTableParser
+	amazonSource  amazon.SourcePort
+	confirmSecret string
 }
 
 // NewService 创建应用服务实例。
@@ -32,6 +35,12 @@ func NewService(uow UnitOfWork, clock Clock) *Service {
 // SetTableParser 注入外部表格解析器实现。
 func (s *Service) SetTableParser(parser ImportTableParser) {
 	s.tableParser = parser
+}
+
+// SetAmazonSource 注入亚马逊商品与评论采集防腐层端口及确认令牌签名密钥。
+func (s *Service) SetAmazonSource(source amazon.SourcePort, confirmSecret string) {
+	s.amazonSource = source
+	s.confirmSecret = confirmSecret
 }
 
 // ParseImportTable 调用已注入的解析器解析上传表格文件。

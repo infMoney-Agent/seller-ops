@@ -15,6 +15,7 @@ import (
 
 	"github.com/xuri/excelize/v2"
 	"gorm.io/datatypes"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"seller-ops/backend/internal/domain/screening"
 	"seller-ops/backend/internal/model"
@@ -43,9 +44,9 @@ func (s *service) gormSelection(ctx context.Context, wsID uint64, cmd ProductSel
 			}
 		}
 		var count int64
-		if err := gdb.Model(&model.ScreeningItem{}).
-			Scopes(gormrepo.WithWorkspace(wsID)).
-			Where(clause.IN{Column: clause.Column{Name: "id"}, Values: vals}).
+		if err := gdb.Model(&model.Product{}).
+			Scopes(gormrepo.ScreeningProductScope(wsID)).
+			Where("id IN ?", ids).
 			Count(&count).Error; err != nil {
 			return nil, err
 		}
@@ -58,10 +59,9 @@ func (s *service) gormSelection(ctx context.Context, wsID uint64, cmd ProductSel
 
 	f := buildGORMScreeningFilter(url.Values(cmd.Filters))
 	var rows []model.ScreeningItem
-	if err := gdb.Model(&model.ScreeningItem{}).
-		Select("id").
+	if err := gdb.
 		Scopes(
-			gormrepo.WithWorkspace(wsID),
+			gormrepo.ScreeningJoinedFrom(wsID),
 			gormrepo.WithKeyword(f.Keyword),
 			gormrepo.WithBrandCategory(f.BrandCategory),
 			gormrepo.WithTrademark(f.Trademark),
@@ -72,7 +72,8 @@ func (s *service) gormSelection(ctx context.Context, wsID uint64, cmd ProductSel
 			gormrepo.WithSalesRange(f.MinSales, f.MaxSales),
 			gormrepo.WithMonthlyMetricFilter(wsID, f.StatMonth, f.MinMonthlySales, f.MaxMonthlySales, f.MinMonthlyPrice, f.MaxMonthlyPrice),
 		).
-		Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{{Column: clause.Column{Name: "id"}}}}).
+		Select("products.id").
+		Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{{Column: clause.Column{Table: "products", Name: "id"}}}}).
 		Limit(100001).
 		Find(&rows).Error; err != nil {
 		return nil, err
@@ -338,13 +339,13 @@ func (s *service) gormImportRemovalPreview(ctx context.Context, a identity, id s
 	var sourceRows int64
 	if err := gdb.Model(&model.ImportRecord{}).
 		Scopes(gormrepo.WithWorkspace(wsID)).
-		Where(clause.Eq{Column: clause.Column{Name: "task_id"}, Value: taskID}).
+		Where("record_kind = ? AND task_id = ?", model.RecordKindScreening, taskID).
 		Count(&sourceRows).Error; err != nil {
 		return nil, err
 	}
 	var exclusiveProducts int64
-	if err := gdb.Model(&model.ScreeningItem{}).
-		Scopes(gormrepo.WithWorkspace(wsID)).
+	if err := gdb.Model(&model.Product{}).
+		Scopes(gormrepo.ScreeningProductScope(wsID)).
 		Where(clause.Eq{Column: clause.Column{Name: "last_import_task_id"}, Value: taskID}).
 		Count(&exclusiveProducts).Error; err != nil {
 		return nil, err
@@ -374,10 +375,10 @@ func (s *service) gormRemoveImportHistory(ctx context.Context, a identity, id st
 	var affectedItemIDs []uint64
 	err = s.gormStore.Transaction(ctx, func(txStore *gormrepo.Store) error {
 		tx := txStore.DB()
-		var metricItems []model.ScreeningItemMonthlyMetric
+		var metricItems []model.ProductMonthlyMetric
 		if err := tx.Select("DISTINCT item_id").
 			Scopes(gormrepo.WithWorkspace(wsID)).
-			Where(clause.Eq{Column: clause.Column{Name: "source_task_id"}, Value: taskID}).
+			Where("marketplace = ? AND source_task_id = ?", "US", taskID).
 			Find(&metricItems).Error; err != nil {
 			return err
 		}
@@ -388,31 +389,27 @@ func (s *service) gormRemoveImportHistory(ctx context.Context, a identity, id st
 		}
 
 		resM := tx.Scopes(gormrepo.WithWorkspace(wsID)).
-			Where(clause.Eq{Column: clause.Column{Name: "source_task_id"}, Value: taskID}).
-			Delete(&model.ScreeningItemMonthlyMetric{})
+			Where("marketplace = ? AND source_task_id = ?", "US", taskID).
+			Delete(&model.ProductMonthlyMetric{})
 		if resM.Error != nil {
 			return resM.Error
 		}
 		removedMonthly = resM.RowsAffected
 
 		if err := tx.Scopes(gormrepo.WithWorkspace(wsID)).
-			Where(clause.Eq{Column: clause.Column{Name: "task_id"}, Value: taskID}).
+			Where("record_kind = ? AND task_id = ?", model.RecordKindScreening, taskID).
 			Delete(&model.ImportRecord{}).Error; err != nil {
 			return err
 		}
 		if err := tx.Scopes(gormrepo.WithWorkspace(wsID)).
-			Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: taskID}).
+			Where("import_kind = ? AND id = ?", model.ImportKindScreening, taskID).
 			Delete(&model.ImportTask{}).Error; err != nil {
 			return err
 		}
 		if len(affectedItemIDs) > 0 {
-			vals := make([]any, len(affectedItemIDs))
-			for i, itemID := range affectedItemIDs {
-				vals[i] = itemID
-			}
-			var items []model.ScreeningItem
-			if err := tx.Scopes(gormrepo.WithWorkspace(wsID)).
-				Where(clause.IN{Column: clause.Column{Name: "id"}, Values: vals}).
+			var items []model.Product
+			if err := tx.Scopes(gormrepo.ScreeningProductScope(wsID)).
+				Where("id IN ?", affectedItemIDs).
 				Find(&items).Error; err != nil {
 				return err
 			}
@@ -422,29 +419,48 @@ func (s *service) gormRemoveImportHistory(ctx context.Context, a identity, id st
 				}
 				src := decodeObject(it.SourceData)
 				if removeImportFromSourceMonthlyHistory(src, id) {
-					if err := tx.Model(&model.ScreeningItem{}).
-						Scopes(gormrepo.WithWorkspace(wsID)).
-						Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: it.ID}).
+					if err := tx.Model(&model.Product{}).
+						Scopes(gormrepo.ScreeningProductScope(wsID)).
+						Where("id = ?", it.ID).
 						Updates(map[string]any{"source_data": datatypes.JSON(encoded(src))}).Error; err != nil {
 						return err
 					}
-					// Archive only when this removal exhausted all known sources.
-					// Soft deletion retains manual decisions, calculations and audit rows.
 					history, _ := src["source_monthly_history"].([]any)
 					if len(history) == 0 {
 						var sources, months int64
-						if err := tx.Model(&model.ImportRecord{}).Scopes(gormrepo.WithWorkspace(wsID)).Where(clause.Eq{Column: clause.Column{Name: "asin"}, Value: it.ASIN}).Where(clause.Eq{Column: clause.Column{Name: "status"}, Value: "success"}).Count(&sources).Error; err != nil {
+						if err := tx.Model(&model.ImportRecord{}).Scopes(gormrepo.WithWorkspace(wsID)).Where("record_kind = ? AND asin = ? AND status = ?", model.RecordKindScreening, it.ASIN, "success").Count(&sources).Error; err != nil {
 							return err
 						}
-						if err := tx.Model(&model.ScreeningItemMonthlyMetric{}).Scopes(gormrepo.WithWorkspace(wsID)).Where(clause.Eq{Column: clause.Column{Name: "item_id"}, Value: it.ID}).Count(&months).Error; err != nil {
+						if err := tx.Model(&model.ProductMonthlyMetric{}).Scopes(gormrepo.WithWorkspace(wsID)).Where("marketplace = ? AND item_id = ?", "US", it.ID).Count(&months).Error; err != nil {
 							return err
 						}
 						if sources == 0 && months == 0 {
-							result := tx.Scopes(gormrepo.WithWorkspace(wsID)).Delete(&it)
-							if result.Error != nil {
-								return result.Error
+							var researchEvalCount int64
+							if err := tx.Model(&model.ProductEvaluation{}).
+								Where("workspace_id = ? AND marketplace = ? AND product_id = ? AND has_research = ?", wsID, "US", it.ID, true).
+								Count(&researchEvalCount).Error; err != nil {
+								return err
 							}
-							removedProducts += result.RowsAffected
+							if it.HasResearchFact || researchEvalCount > 0 {
+								// 保留独立调研事实或调研主档，仅移出初筛范围
+								res := tx.Model(&model.Product{}).Scopes(gormrepo.ScreeningProductScope(wsID)).Where("id = ?", it.ID).Update("in_screening", false)
+								if res.Error != nil {
+									return res.Error
+								}
+								if err := tx.Model(&model.ProductEvaluation{}).Scopes(gormrepo.ScreeningEvalScope(wsID)).Where("product_id = ?", it.ID).Update("in_screening", false).Error; err != nil {
+									return err
+								}
+								removedProducts += res.RowsAffected
+							} else {
+								if err := tx.Scopes(gormrepo.ScreeningEvalScope(wsID)).Where("product_id = ?", it.ID).Delete(&model.ProductEvaluation{}).Error; err != nil {
+									return err
+								}
+								result := tx.Scopes(gormrepo.ScreeningProductScope(wsID)).Where("id = ?", it.ID).Delete(&model.Product{})
+								if result.Error != nil {
+									return result.Error
+								}
+								removedProducts += result.RowsAffected
+							}
 						}
 					}
 				}
@@ -606,11 +622,11 @@ func (s *service) gormExecuteExportJob(ctx context.Context, job model.ScreeningJ
 	}
 
 	var items []model.ScreeningItem
-	if len(vals) > 0 {
+	if len(ids) > 0 {
 		if err := s.gormStore.DB().WithContext(ctx).
-			Scopes(gormrepo.WithWorkspace(job.WorkspaceID)).
-			Where(clause.IN{Column: clause.Column{Name: "id"}, Values: vals}).
-			Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{{Column: clause.Column{Name: "id"}}}}).
+			Scopes(gormrepo.ScreeningJoined(job.WorkspaceID)).
+			Where("products.id IN ?", ids).
+			Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{{Column: clause.Column{Table: "products", Name: "id"}}}}).
 			Find(&items).Error; err != nil {
 			return nil, err
 		}
@@ -751,16 +767,15 @@ func (s *service) gormExecuteScreenJob(ctx context.Context, job model.ScreeningJ
 	rawIDs, _ := payload["product_ids"].([]any)
 
 	q := s.gormStore.DB().WithContext(ctx).
-		Model(&model.ScreeningItem{}).
-		Scopes(gormrepo.WithWorkspace(job.WorkspaceID))
+		Scopes(gormrepo.ScreeningJoined(job.WorkspaceID))
 	if len(rawIDs) > 0 {
-		vals := make([]any, 0, len(rawIDs))
+		ids := make([]uint64, 0, len(rawIDs))
 		for _, r := range rawIDs {
 			if uid, err := parseUintID(str(r)); err == nil {
-				vals = append(vals, uid)
+				ids = append(ids, uid)
 			}
 		}
-		q = q.Where(clause.IN{Column: clause.Column{Name: "id"}, Values: vals})
+		q = q.Where("products.id IN ?", ids)
 	}
 
 	var items []model.ScreeningItem
@@ -782,15 +797,23 @@ func (s *service) gormExecuteScreenJob(ctx context.Context, job model.ScreeningJ
 		if !json.Valid(reasonsJSON) {
 			reasonsJSON = datatypes.JSON("[]")
 		}
-		if err := s.gormStore.DB().WithContext(ctx).
-			Model(&model.ScreeningItem{}).
-			Scopes(gormrepo.WithWorkspace(job.WorkspaceID)).
-			Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: it.ID}).
-			Updates(map[string]any{
-				"machine_result":       mappedDecision,
-				"machine_rule_version": policyID,
-				"machine_reasons":      reasonsJSON,
-			}).Error; err != nil {
+		nowScreen := time.Now()
+		if err := s.gormStore.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := tx.Model(&model.ProductEvaluation{}).
+				Scopes(gormrepo.ScreeningEvalScope(job.WorkspaceID)).
+				Where("product_id = ?", it.ID).
+				Updates(map[string]any{
+					"machine_result":       mappedDecision,
+					"machine_rule_version": policyID,
+					"machine_reasons":      reasonsJSON,
+				}).Error; err != nil {
+				return err
+			}
+			return tx.Model(&model.Product{}).
+				Scopes(gormrepo.ScreeningProductScope(job.WorkspaceID)).
+				Where("id = ?", it.ID).
+				Update("updated_at", nowScreen).Error
+		}); err != nil {
 			return nil, err
 		}
 	}

@@ -72,18 +72,7 @@ func TestGORMConnectEndToEnd(t *testing.T) {
 		t.Fatalf("upsert ws: %v", err)
 	}
 	t.Cleanup(func() {
-		for _, m := range []any{
-			&model.ProfitCalculation{},
-			&model.ScreeningReviewLog{},
-			&model.ScreeningItemMonthlyMetric{},
-			&model.ScreeningItem{},
-			&model.ExportTask{},
-			&model.ImportRecord{},
-			&model.ImportTask{},
-			&model.WorkspaceMember{},
-		} {
-			_ = gdb.Unscoped().Scopes(gormrepo.WithWorkspace(ws.ID)).Delete(m).Error
-		}
+		cleanupWorkspaceV2(gdb, ws.ID)
 		_ = gdb.Unscoped().Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: ws.ID}).Delete(&model.Workspace{}).Error
 	})
 
@@ -316,20 +305,7 @@ func TestGORMFullRoutesValidationAndPermissions(t *testing.T) {
 		t.Fatalf("upsert ws: %v", err)
 	}
 	t.Cleanup(func() {
-		for _, m := range []any{
-			&model.ProfitCalculation{},
-			&model.ScreeningReviewLog{},
-			&model.ScreeningItemMonthlyMetric{},
-			&model.ScreeningItem{},
-			&model.ExportTask{},
-			&model.ImportRecord{},
-			&model.ImportTask{},
-			&model.WorkspaceMember{},
-			&model.ScreeningConfig{},
-			&model.ScreeningJob{},
-		} {
-			_ = gdb.Unscoped().Scopes(gormrepo.WithWorkspace(ws.ID)).Delete(m).Error
-		}
+		cleanupWorkspaceV2(gdb, ws.ID)
 		_ = gdb.Unscoped().Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: ws.ID}).Delete(&model.Workspace{}).Error
 	})
 

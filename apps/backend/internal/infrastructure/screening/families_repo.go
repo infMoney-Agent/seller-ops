@@ -2,7 +2,6 @@ package infrastructure
 
 import (
 	"context"
-	"gorm.io/gorm/clause"
 	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/storage/gormrepo"
 	"strconv"
@@ -22,7 +21,7 @@ func (s *service) gormAttachFamilies(ctx context.Context, ws uint64, items []Obj
 	byParent := map[string][]model.ScreeningItem{}
 	if len(parents) > 0 {
 		var members []model.ScreeningItem
-		if err := s.gormStore.DB().WithContext(ctx).Scopes(gormrepo.WithWorkspace(ws)).Where(clause.IN{Column: clause.Column{Name: "parent_asin"}, Values: stringsToAny(parents)}).Order("latest_sales DESC").Order("id").Find(&members).Error; err != nil {
+		if err := s.gormStore.DB().WithContext(ctx).Scopes(gormrepo.ScreeningJoined(ws)).Where("products.parent_asin IN ?", parents).Order("products.latest_sales DESC").Order("products.id").Find(&members).Error; err != nil {
 			return err
 		}
 		for _, m := range members {

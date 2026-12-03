@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"
@@ -44,9 +45,9 @@ func isMySQLDuplicate(err error) bool {
 	return false
 }
 
-// Within 在可读写数据库事务中执行回调并支持死锁重试。
+// Within 在可读写数据库事务中执行回调并支持死锁重试（含退避避免冷启动惊群）。
 func (u *GORMUnitOfWork) Within(ctx context.Context, fn func(application.Stores) error) error {
-	for attempt := 0; attempt < 3; attempt++ {
+	for attempt := 0; attempt < 16; attempt++ {
 		err := u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 			return fn(application.Stores{
 				Research: &gormResearchRepo{db: tx},
@@ -60,6 +61,11 @@ func (u *GORMUnitOfWork) Within(ctx context.Context, fn func(application.Stores)
 			return nil
 		}
 		if isMySQLDeadlock(err) {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration((attempt+1)*5) * time.Millisecond):
+			}
 			continue
 		}
 		return err

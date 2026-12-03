@@ -295,5 +295,21 @@ export const screeningRPCRoutes = [
     kind: 'command',
     body: 'SelectionInput',
     response: 'ScreenJob'
+  },
+  {
+    name: 'FetchProductFromAmazon',
+    method: 'POST',
+    path: 'products/{id}/amazon/fetch',
+    kind: 'command',
+    body: null,
+    response: 'FetchProductFromAmazonResponse'
+  },
+  {
+    name: 'ConfirmAmazonProductDiffs',
+    method: 'POST',
+    path: 'products/{id}/amazon/confirm',
+    kind: 'command',
+    body: 'ConfirmAmazonProductDiffsRequest',
+    response: 'ConfirmAmazonProductDiffsResponse'
   }
 ] as const;

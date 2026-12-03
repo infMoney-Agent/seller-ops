@@ -6,10 +6,13 @@ import (
 )
 
 const (
-	MaxReviewInsightsPerResearch = 100
+	MaxReviewInsightsPerResearch = 500
 
+	InsightTypeReview       = "review"
 	InsightTypePainPoint    = "pain_point"
 	InsightTypeDelightPoint = "delight_point"
+
+	ReviewSourceManual = "manual"
 )
 
 type ReviewInsightInput struct {
@@ -25,17 +28,17 @@ type ReviewInsightInput struct {
 // ValidateAndNormalizeReviewInsightInput 校验并归一化评论洞察输入。
 func ValidateAndNormalizeReviewInsightInput(in ReviewInsightInput) (ReviewInsightInput, error) {
 	in.InsightType = strings.TrimSpace(strings.ToLower(in.InsightType))
-	if in.InsightType != InsightTypePainPoint && in.InsightType != InsightTypeDelightPoint {
-		return in, InvalidArgument("无效的评论洞察类型", FieldViolation{
+	if in.InsightType != InsightTypeReview && in.InsightType != InsightTypePainPoint && in.InsightType != InsightTypeDelightPoint {
+		return in, InvalidArgument("无效的评论分类类型", FieldViolation{
 			Field:       "insight_type",
-			Description: "仅允许 pain_point 或 delight_point",
+			Description: "仅允许 review、pain_point 或 delight_point",
 		})
 	}
 	in.Tag = strings.TrimSpace(in.Tag)
-	if in.Tag == "" {
+	if in.InsightType != InsightTypeReview && in.Tag == "" {
 		return in, InvalidArgument("标签关键词不能为空", FieldViolation{
 			Field:       "tag",
-			Description: "必填",
+			Description: "痛点/爽点必填",
 		})
 	}
 	if len([]rune(in.Tag)) > 120 {
@@ -69,10 +72,16 @@ func ValidateAndNormalizeReviewInsightInput(in ReviewInsightInput) (ReviewInsigh
 	}
 	in.MentionRatioPct = roundTo(in.MentionRatioPct, 2)
 	in.SampleQuote = strings.TrimSpace(in.SampleQuote)
-	if len([]rune(in.SampleQuote)) > 2000 {
-		return in, InvalidArgument("原声摘录不能超过 2000 字", FieldViolation{
+	if in.InsightType == InsightTypeReview && in.SampleQuote == "" {
+		return in, InvalidArgument("普通评论正文不能为空", FieldViolation{
 			Field:       "sample_quote",
-			Description: "最多 2000 字",
+			Description: "必填",
+		})
+	}
+	if len([]rune(in.SampleQuote)) > 10000 {
+		return in, InvalidArgument("评论正文不能超过 10000 字", FieldViolation{
+			Field:       "sample_quote",
+			Description: "最多 10000 字",
 		})
 	}
 	in.ActionAdvice = strings.TrimSpace(in.ActionAdvice)

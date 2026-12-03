@@ -55,18 +55,18 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 	t.Cleanup(func() {
 		for _, wsID := range []uint64{ws1.ID, ws2.ID} {
 			for _, m := range []any{
-				&model.ResearchImportRow{},
-				&model.ResearchImportBatch{},
-				&model.ResearchLog{},
-				&model.ResearchKeywordLink{},
-				&model.ResearchCompetitor{},
-				&model.ResearchRecord{},
-				&model.ResearchKeywordMonthlyMetric{},
-				&model.ResearchKeyword{},
-				&model.ResearchProduct{},
-				&model.ScreeningItemMonthlyMetric{},
+				&model.ProductEvaluationLog{},
+				&model.ProductEvaluationReview{},
+				&model.ProductEvaluationKeyword{},
+				&model.ProductEvaluationCompetitor{},
 				&model.ProfitCalculation{},
-				&model.ScreeningItem{},
+				&model.ProductMonthlyMetric{},
+				&model.ProductEvaluation{},
+				&model.Product{},
+				&model.KeywordMonthlyMetric{},
+				&model.Keyword{},
+				&model.ImportRecord{},
+				&model.ImportTask{},
 			} {
 				_ = gdb.Unscoped().Where("workspace_id = ?", wsID).Delete(m).Error
 			}
@@ -82,15 +82,31 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 	// Seed upstream screening item & profit for B0RES00001 in ws1
 	margin := 0.3250
 	estProfit := 8.40
-	if err := gdb.Create(&model.ScreeningItem{
+	seedProd := model.Product{
+		WorkspaceID: ws1.ID,
+		Marketplace: "US",
+		ASIN:        "B0RES00001",
+		InScreening: true,
+		TitleEn:     "Upstream Product",
+		ImageURL:    "https://example.com/research-product.jpg",
+		Currency:    "USD",
+	}
+	if err := gdb.Create(&seedProd).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := gdb.Create(&model.ProductEvaluation{
 		WorkspaceID:      ws1.ID,
+		Marketplace:      "US",
+		ProductID:        seedProd.ID,
 		ASIN:             "B0RES00001",
-		TitleEn:          "Upstream Product",
-		ImageURL:         "https://example.com/research-product.jpg",
+		InScreening:      true,
+		MachineResult:    "pending",
 		ManualStatus:     "approved",
 		ProfitCalcStatus: "calculated",
 		ProfitMargin:     &margin,
 		EstimatedProfit:  &estProfit,
+		ResearchStatus:   "pending",
+		ResearchVersion:  1,
 	}).Error; err != nil {
 		t.Fatal(err)
 	}

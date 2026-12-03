@@ -43,19 +43,7 @@ func TestGORMIncrementalImportLossless(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		for _, m := range []any{
-			&model.ScreeningReviewLog{},
-			&model.ProfitCalculation{},
-			&model.ScreeningItemMonthlyMetric{},
-			&model.ScreeningItem{},
-			&model.ImportRecord{},
-			&model.ImportTask{},
-			&model.ExportTask{},
-			&model.ScreeningConfig{},
-			&model.ScreeningJob{},
-		} {
-			_ = gdb.Unscoped().Scopes(gormrepo.WithWorkspace(ws.ID)).Delete(m).Error
-		}
+		cleanupWorkspaceV2(gdb, ws.ID)
 		_ = gdb.Unscoped().Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: ws.ID}).Delete(&model.Workspace{}).Error
 	})
 
@@ -101,9 +89,9 @@ func TestGORMIncrementalImportLossless(t *testing.T) {
 		EstimatedProfit:  &estProfit,
 		SourceData:       datatypes.JSON(migratedSource),
 	}
-	if err := gdb.Create(&migratedItem).Error; err != nil {
-		t.Fatalf("seed migrated item: %v", err)
-	}
+	migratedItems := []model.ScreeningItem{migratedItem}
+	seedScreeningItems(t, gdb, migratedItems)
+	migratedItem = migratedItems[0]
 	if err := store.MonthlyMetrics().BatchUpsert(ctx, ws.ID, []model.ScreeningItemMonthlyMetric{
 		{
 			WorkspaceID:  ws.ID,
@@ -302,7 +290,7 @@ func TestGORMIncrementalImportLossless(t *testing.T) {
 	}
 
 	// Every newly imported month must retain the real MySQL row ID used by source cards.
-	var observed model.ScreeningItem
+	var observed model.Product
 	if err := gdb.First(&observed, migratedItem.ID).Error; err != nil {
 		t.Fatal(err)
 	}

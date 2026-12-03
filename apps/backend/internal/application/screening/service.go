@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 
+	"seller-ops/backend/internal/domain/amazon"
 	"seller-ops/backend/internal/domain/screening"
 )
 
@@ -10,12 +11,20 @@ import (
 // and repository ports. Use cases are split by bounded subdomain across
 // products.go, review.go, profit.go, policies.go, imports.go, and jobs.go.
 type Service struct {
-	repo Repository
+	repo          Repository
+	amazonSource  amazon.ProductSourcePort
+	confirmSecret string
 }
 
 // NewService 创建应用服务实例。
 func NewService(repo Repository) *Service {
 	return &Service{repo: repo}
+}
+
+// SetAmazonSource 注入亚马逊商品采集防腐层端口及确认令牌签名密钥。
+func (s *Service) SetAmazonSource(source amazon.ProductSourcePort, confirmSecret string) {
+	s.amazonSource = source
+	s.confirmSecret = confirmSecret
 }
 
 // Ping 检查数据库连接健康状态。

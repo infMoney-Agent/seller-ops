@@ -93,6 +93,21 @@ const (
 	// ResearchServiceDeleteReviewInsightProcedure is the fully-qualified name of the ResearchService's
 	// DeleteReviewInsight RPC.
 	ResearchServiceDeleteReviewInsightProcedure = "/sellerops.research.v1.ResearchService/DeleteReviewInsight"
+	// ResearchServiceFetchProductFromAmazonProcedure is the fully-qualified name of the
+	// ResearchService's FetchProductFromAmazon RPC.
+	ResearchServiceFetchProductFromAmazonProcedure = "/sellerops.research.v1.ResearchService/FetchProductFromAmazon"
+	// ResearchServiceConfirmAmazonProductDiffsProcedure is the fully-qualified name of the
+	// ResearchService's ConfirmAmazonProductDiffs RPC.
+	ResearchServiceConfirmAmazonProductDiffsProcedure = "/sellerops.research.v1.ResearchService/ConfirmAmazonProductDiffs"
+	// ResearchServiceFetchReviewsFromAmazonProcedure is the fully-qualified name of the
+	// ResearchService's FetchReviewsFromAmazon RPC.
+	ResearchServiceFetchReviewsFromAmazonProcedure = "/sellerops.research.v1.ResearchService/FetchReviewsFromAmazon"
+	// ResearchServiceConfirmAmazonReviewDiffsProcedure is the fully-qualified name of the
+	// ResearchService's ConfirmAmazonReviewDiffs RPC.
+	ResearchServiceConfirmAmazonReviewDiffsProcedure = "/sellerops.research.v1.ResearchService/ConfirmAmazonReviewDiffs"
+	// ResearchServiceListReviewsProcedure is the fully-qualified name of the ResearchService's
+	// ListReviews RPC.
+	ResearchServiceListReviewsProcedure = "/sellerops.research.v1.ResearchService/ListReviews"
 )
 
 // ResearchServiceClient is a client for the sellerops.research.v1.ResearchService service.
@@ -117,6 +132,11 @@ type ResearchServiceClient interface {
 	SetActiveCostPlan(context.Context, *connect.Request[v1.SetActiveCostPlanRequest]) (*connect.Response[v1.SetActiveCostPlanResponse], error)
 	SaveReviewInsight(context.Context, *connect.Request[v1.SaveReviewInsightRequest]) (*connect.Response[v1.SaveReviewInsightResponse], error)
 	DeleteReviewInsight(context.Context, *connect.Request[v1.DeleteReviewInsightRequest]) (*connect.Response[v1.DeleteReviewInsightResponse], error)
+	FetchProductFromAmazon(context.Context, *connect.Request[v1.FetchProductFromAmazonRequest]) (*connect.Response[v1.FetchProductFromAmazonResponse], error)
+	ConfirmAmazonProductDiffs(context.Context, *connect.Request[v1.ConfirmAmazonProductDiffsRequest]) (*connect.Response[v1.ConfirmAmazonProductDiffsResponse], error)
+	FetchReviewsFromAmazon(context.Context, *connect.Request[v1.FetchReviewsFromAmazonRequest]) (*connect.Response[v1.FetchReviewsFromAmazonResponse], error)
+	ConfirmAmazonReviewDiffs(context.Context, *connect.Request[v1.ConfirmAmazonReviewDiffsRequest]) (*connect.Response[v1.ConfirmAmazonReviewDiffsResponse], error)
+	ListReviews(context.Context, *connect.Request[v1.ListReviewsRequest]) (*connect.Response[v1.ListReviewsResponse], error)
 }
 
 // NewResearchServiceClient constructs a client for the sellerops.research.v1.ResearchService
@@ -250,31 +270,66 @@ func NewResearchServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(researchServiceMethods.ByName("DeleteReviewInsight")),
 			connect.WithClientOptions(opts...),
 		),
+		fetchProductFromAmazon: connect.NewClient[v1.FetchProductFromAmazonRequest, v1.FetchProductFromAmazonResponse](
+			httpClient,
+			baseURL+ResearchServiceFetchProductFromAmazonProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("FetchProductFromAmazon")),
+			connect.WithClientOptions(opts...),
+		),
+		confirmAmazonProductDiffs: connect.NewClient[v1.ConfirmAmazonProductDiffsRequest, v1.ConfirmAmazonProductDiffsResponse](
+			httpClient,
+			baseURL+ResearchServiceConfirmAmazonProductDiffsProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("ConfirmAmazonProductDiffs")),
+			connect.WithClientOptions(opts...),
+		),
+		fetchReviewsFromAmazon: connect.NewClient[v1.FetchReviewsFromAmazonRequest, v1.FetchReviewsFromAmazonResponse](
+			httpClient,
+			baseURL+ResearchServiceFetchReviewsFromAmazonProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("FetchReviewsFromAmazon")),
+			connect.WithClientOptions(opts...),
+		),
+		confirmAmazonReviewDiffs: connect.NewClient[v1.ConfirmAmazonReviewDiffsRequest, v1.ConfirmAmazonReviewDiffsResponse](
+			httpClient,
+			baseURL+ResearchServiceConfirmAmazonReviewDiffsProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("ConfirmAmazonReviewDiffs")),
+			connect.WithClientOptions(opts...),
+		),
+		listReviews: connect.NewClient[v1.ListReviewsRequest, v1.ListReviewsResponse](
+			httpClient,
+			baseURL+ResearchServiceListReviewsProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("ListReviews")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // researchServiceClient implements ResearchServiceClient.
 type researchServiceClient struct {
-	ensureResearch         *connect.Client[v1.EnsureResearchRequest, v1.EnsureResearchResponse]
-	listResearch           *connect.Client[v1.ListResearchRequest, v1.ListResearchResponse]
-	getResearch            *connect.Client[v1.GetResearchRequest, v1.GetResearchResponse]
-	searchKeywords         *connect.Client[v1.SearchKeywordsRequest, v1.SearchKeywordsResponse]
-	setCompetitor          *connect.Client[v1.SetCompetitorRequest, v1.SetCompetitorResponse]
-	removeCompetitor       *connect.Client[v1.RemoveCompetitorRequest, v1.RemoveCompetitorResponse]
-	attachKeyword          *connect.Client[v1.AttachKeywordRequest, v1.AttachKeywordResponse]
-	removeKeyword          *connect.Client[v1.RemoveKeywordRequest, v1.RemoveKeywordResponse]
-	setKeywordVisibility   *connect.Client[v1.SetKeywordVisibilityRequest, v1.SetKeywordVisibilityResponse]
-	reorderKeywords        *connect.Client[v1.ReorderKeywordsRequest, v1.ReorderKeywordsResponse]
-	saveConclusion         *connect.Client[v1.SaveConclusionRequest, v1.SaveConclusionResponse]
-	listLogs               *connect.Client[v1.ListLogsRequest, v1.ListLogsResponse]
-	getImportPreview       *connect.Client[v1.GetImportPreviewRequest, v1.GetImportPreviewResponse]
-	resolveImportConflicts *connect.Client[v1.ResolveImportConflictsRequest, v1.ResolveImportConflictsResponse]
-	commitImport           *connect.Client[v1.CommitImportRequest, v1.CommitImportResponse]
-	saveCostPlan           *connect.Client[v1.SaveCostPlanRequest, v1.SaveCostPlanResponse]
-	deleteCostPlan         *connect.Client[v1.DeleteCostPlanRequest, v1.DeleteCostPlanResponse]
-	setActiveCostPlan      *connect.Client[v1.SetActiveCostPlanRequest, v1.SetActiveCostPlanResponse]
-	saveReviewInsight      *connect.Client[v1.SaveReviewInsightRequest, v1.SaveReviewInsightResponse]
-	deleteReviewInsight    *connect.Client[v1.DeleteReviewInsightRequest, v1.DeleteReviewInsightResponse]
+	ensureResearch            *connect.Client[v1.EnsureResearchRequest, v1.EnsureResearchResponse]
+	listResearch              *connect.Client[v1.ListResearchRequest, v1.ListResearchResponse]
+	getResearch               *connect.Client[v1.GetResearchRequest, v1.GetResearchResponse]
+	searchKeywords            *connect.Client[v1.SearchKeywordsRequest, v1.SearchKeywordsResponse]
+	setCompetitor             *connect.Client[v1.SetCompetitorRequest, v1.SetCompetitorResponse]
+	removeCompetitor          *connect.Client[v1.RemoveCompetitorRequest, v1.RemoveCompetitorResponse]
+	attachKeyword             *connect.Client[v1.AttachKeywordRequest, v1.AttachKeywordResponse]
+	removeKeyword             *connect.Client[v1.RemoveKeywordRequest, v1.RemoveKeywordResponse]
+	setKeywordVisibility      *connect.Client[v1.SetKeywordVisibilityRequest, v1.SetKeywordVisibilityResponse]
+	reorderKeywords           *connect.Client[v1.ReorderKeywordsRequest, v1.ReorderKeywordsResponse]
+	saveConclusion            *connect.Client[v1.SaveConclusionRequest, v1.SaveConclusionResponse]
+	listLogs                  *connect.Client[v1.ListLogsRequest, v1.ListLogsResponse]
+	getImportPreview          *connect.Client[v1.GetImportPreviewRequest, v1.GetImportPreviewResponse]
+	resolveImportConflicts    *connect.Client[v1.ResolveImportConflictsRequest, v1.ResolveImportConflictsResponse]
+	commitImport              *connect.Client[v1.CommitImportRequest, v1.CommitImportResponse]
+	saveCostPlan              *connect.Client[v1.SaveCostPlanRequest, v1.SaveCostPlanResponse]
+	deleteCostPlan            *connect.Client[v1.DeleteCostPlanRequest, v1.DeleteCostPlanResponse]
+	setActiveCostPlan         *connect.Client[v1.SetActiveCostPlanRequest, v1.SetActiveCostPlanResponse]
+	saveReviewInsight         *connect.Client[v1.SaveReviewInsightRequest, v1.SaveReviewInsightResponse]
+	deleteReviewInsight       *connect.Client[v1.DeleteReviewInsightRequest, v1.DeleteReviewInsightResponse]
+	fetchProductFromAmazon    *connect.Client[v1.FetchProductFromAmazonRequest, v1.FetchProductFromAmazonResponse]
+	confirmAmazonProductDiffs *connect.Client[v1.ConfirmAmazonProductDiffsRequest, v1.ConfirmAmazonProductDiffsResponse]
+	fetchReviewsFromAmazon    *connect.Client[v1.FetchReviewsFromAmazonRequest, v1.FetchReviewsFromAmazonResponse]
+	confirmAmazonReviewDiffs  *connect.Client[v1.ConfirmAmazonReviewDiffsRequest, v1.ConfirmAmazonReviewDiffsResponse]
+	listReviews               *connect.Client[v1.ListReviewsRequest, v1.ListReviewsResponse]
 }
 
 // EnsureResearch calls sellerops.research.v1.ResearchService.EnsureResearch.
@@ -377,6 +432,31 @@ func (c *researchServiceClient) DeleteReviewInsight(ctx context.Context, req *co
 	return c.deleteReviewInsight.CallUnary(ctx, req)
 }
 
+// FetchProductFromAmazon calls sellerops.research.v1.ResearchService.FetchProductFromAmazon.
+func (c *researchServiceClient) FetchProductFromAmazon(ctx context.Context, req *connect.Request[v1.FetchProductFromAmazonRequest]) (*connect.Response[v1.FetchProductFromAmazonResponse], error) {
+	return c.fetchProductFromAmazon.CallUnary(ctx, req)
+}
+
+// ConfirmAmazonProductDiffs calls sellerops.research.v1.ResearchService.ConfirmAmazonProductDiffs.
+func (c *researchServiceClient) ConfirmAmazonProductDiffs(ctx context.Context, req *connect.Request[v1.ConfirmAmazonProductDiffsRequest]) (*connect.Response[v1.ConfirmAmazonProductDiffsResponse], error) {
+	return c.confirmAmazonProductDiffs.CallUnary(ctx, req)
+}
+
+// FetchReviewsFromAmazon calls sellerops.research.v1.ResearchService.FetchReviewsFromAmazon.
+func (c *researchServiceClient) FetchReviewsFromAmazon(ctx context.Context, req *connect.Request[v1.FetchReviewsFromAmazonRequest]) (*connect.Response[v1.FetchReviewsFromAmazonResponse], error) {
+	return c.fetchReviewsFromAmazon.CallUnary(ctx, req)
+}
+
+// ConfirmAmazonReviewDiffs calls sellerops.research.v1.ResearchService.ConfirmAmazonReviewDiffs.
+func (c *researchServiceClient) ConfirmAmazonReviewDiffs(ctx context.Context, req *connect.Request[v1.ConfirmAmazonReviewDiffsRequest]) (*connect.Response[v1.ConfirmAmazonReviewDiffsResponse], error) {
+	return c.confirmAmazonReviewDiffs.CallUnary(ctx, req)
+}
+
+// ListReviews calls sellerops.research.v1.ResearchService.ListReviews.
+func (c *researchServiceClient) ListReviews(ctx context.Context, req *connect.Request[v1.ListReviewsRequest]) (*connect.Response[v1.ListReviewsResponse], error) {
+	return c.listReviews.CallUnary(ctx, req)
+}
+
 // ResearchServiceHandler is an implementation of the sellerops.research.v1.ResearchService service.
 type ResearchServiceHandler interface {
 	EnsureResearch(context.Context, *connect.Request[v1.EnsureResearchRequest]) (*connect.Response[v1.EnsureResearchResponse], error)
@@ -399,6 +479,11 @@ type ResearchServiceHandler interface {
 	SetActiveCostPlan(context.Context, *connect.Request[v1.SetActiveCostPlanRequest]) (*connect.Response[v1.SetActiveCostPlanResponse], error)
 	SaveReviewInsight(context.Context, *connect.Request[v1.SaveReviewInsightRequest]) (*connect.Response[v1.SaveReviewInsightResponse], error)
 	DeleteReviewInsight(context.Context, *connect.Request[v1.DeleteReviewInsightRequest]) (*connect.Response[v1.DeleteReviewInsightResponse], error)
+	FetchProductFromAmazon(context.Context, *connect.Request[v1.FetchProductFromAmazonRequest]) (*connect.Response[v1.FetchProductFromAmazonResponse], error)
+	ConfirmAmazonProductDiffs(context.Context, *connect.Request[v1.ConfirmAmazonProductDiffsRequest]) (*connect.Response[v1.ConfirmAmazonProductDiffsResponse], error)
+	FetchReviewsFromAmazon(context.Context, *connect.Request[v1.FetchReviewsFromAmazonRequest]) (*connect.Response[v1.FetchReviewsFromAmazonResponse], error)
+	ConfirmAmazonReviewDiffs(context.Context, *connect.Request[v1.ConfirmAmazonReviewDiffsRequest]) (*connect.Response[v1.ConfirmAmazonReviewDiffsResponse], error)
+	ListReviews(context.Context, *connect.Request[v1.ListReviewsRequest]) (*connect.Response[v1.ListReviewsResponse], error)
 }
 
 // NewResearchServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -528,6 +613,36 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 		connect.WithSchema(researchServiceMethods.ByName("DeleteReviewInsight")),
 		connect.WithHandlerOptions(opts...),
 	)
+	researchServiceFetchProductFromAmazonHandler := connect.NewUnaryHandler(
+		ResearchServiceFetchProductFromAmazonProcedure,
+		svc.FetchProductFromAmazon,
+		connect.WithSchema(researchServiceMethods.ByName("FetchProductFromAmazon")),
+		connect.WithHandlerOptions(opts...),
+	)
+	researchServiceConfirmAmazonProductDiffsHandler := connect.NewUnaryHandler(
+		ResearchServiceConfirmAmazonProductDiffsProcedure,
+		svc.ConfirmAmazonProductDiffs,
+		connect.WithSchema(researchServiceMethods.ByName("ConfirmAmazonProductDiffs")),
+		connect.WithHandlerOptions(opts...),
+	)
+	researchServiceFetchReviewsFromAmazonHandler := connect.NewUnaryHandler(
+		ResearchServiceFetchReviewsFromAmazonProcedure,
+		svc.FetchReviewsFromAmazon,
+		connect.WithSchema(researchServiceMethods.ByName("FetchReviewsFromAmazon")),
+		connect.WithHandlerOptions(opts...),
+	)
+	researchServiceConfirmAmazonReviewDiffsHandler := connect.NewUnaryHandler(
+		ResearchServiceConfirmAmazonReviewDiffsProcedure,
+		svc.ConfirmAmazonReviewDiffs,
+		connect.WithSchema(researchServiceMethods.ByName("ConfirmAmazonReviewDiffs")),
+		connect.WithHandlerOptions(opts...),
+	)
+	researchServiceListReviewsHandler := connect.NewUnaryHandler(
+		ResearchServiceListReviewsProcedure,
+		svc.ListReviews,
+		connect.WithSchema(researchServiceMethods.ByName("ListReviews")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/sellerops.research.v1.ResearchService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ResearchServiceEnsureResearchProcedure:
@@ -570,6 +685,16 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 			researchServiceSaveReviewInsightHandler.ServeHTTP(w, r)
 		case ResearchServiceDeleteReviewInsightProcedure:
 			researchServiceDeleteReviewInsightHandler.ServeHTTP(w, r)
+		case ResearchServiceFetchProductFromAmazonProcedure:
+			researchServiceFetchProductFromAmazonHandler.ServeHTTP(w, r)
+		case ResearchServiceConfirmAmazonProductDiffsProcedure:
+			researchServiceConfirmAmazonProductDiffsHandler.ServeHTTP(w, r)
+		case ResearchServiceFetchReviewsFromAmazonProcedure:
+			researchServiceFetchReviewsFromAmazonHandler.ServeHTTP(w, r)
+		case ResearchServiceConfirmAmazonReviewDiffsProcedure:
+			researchServiceConfirmAmazonReviewDiffsHandler.ServeHTTP(w, r)
+		case ResearchServiceListReviewsProcedure:
+			researchServiceListReviewsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -657,4 +782,24 @@ func (UnimplementedResearchServiceHandler) SaveReviewInsight(context.Context, *c
 
 func (UnimplementedResearchServiceHandler) DeleteReviewInsight(context.Context, *connect.Request[v1.DeleteReviewInsightRequest]) (*connect.Response[v1.DeleteReviewInsightResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.DeleteReviewInsight is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) FetchProductFromAmazon(context.Context, *connect.Request[v1.FetchProductFromAmazonRequest]) (*connect.Response[v1.FetchProductFromAmazonResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.FetchProductFromAmazon is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) ConfirmAmazonProductDiffs(context.Context, *connect.Request[v1.ConfirmAmazonProductDiffsRequest]) (*connect.Response[v1.ConfirmAmazonProductDiffsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.ConfirmAmazonProductDiffs is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) FetchReviewsFromAmazon(context.Context, *connect.Request[v1.FetchReviewsFromAmazonRequest]) (*connect.Response[v1.FetchReviewsFromAmazonResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.FetchReviewsFromAmazon is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) ConfirmAmazonReviewDiffs(context.Context, *connect.Request[v1.ConfirmAmazonReviewDiffsRequest]) (*connect.Response[v1.ConfirmAmazonReviewDiffsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.ConfirmAmazonReviewDiffs is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) ListReviews(context.Context, *connect.Request[v1.ListReviewsRequest]) (*connect.Response[v1.ListReviewsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.ListReviews is not implemented"))
 }

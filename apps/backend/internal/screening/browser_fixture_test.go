@@ -59,11 +59,7 @@ func TestBrowserFixture(t *testing.T) {
 	t.Cleanup(func() {
 		cleanupCtx, stop := context.WithTimeout(context.Background(), 15*time.Second)
 		defer stop()
-		for _, m := range []any{&model.ScreeningReviewLog{}, &model.ProfitCalculation{}, &model.ScreeningItemMonthlyMetric{}, &model.ImportRecord{}, &model.ScreeningJob{}, &model.ScreeningItem{}, &model.ImportTask{}, &model.ExportTask{}, &model.ScreeningConfig{}, &model.WorkspaceMember{}} {
-			if e := gdb.WithContext(cleanupCtx).Unscoped().Scopes(gormrepo.WithWorkspace(ws.ID)).Delete(m).Error; e != nil {
-				t.Errorf("clean browser workspace: %v", e)
-			}
-		}
+		cleanupWorkspaceV2(gdb, ws.ID)
 		if e := gdb.WithContext(cleanupCtx).Unscoped().Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: ws.ID}).Delete(&model.Workspace{}).Error; e != nil {
 			t.Errorf("clean browser workspace: %v", e)
 		}

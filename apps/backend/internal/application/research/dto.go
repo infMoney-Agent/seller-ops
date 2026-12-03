@@ -278,17 +278,27 @@ type ResearchDetailDTO struct {
 }
 
 type ReviewInsightDTO struct {
-	ID              uint64
-	SortOrder       int32
-	CompetitorASIN  string
-	InsightType     string
-	Tag             string
-	MentionCount    int32
-	MentionRatioPct float64
-	SampleQuote     string
-	ActionAdvice    string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	ID               uint64
+	SortOrder        int32
+	CompetitorASIN   string
+	InsightType      string
+	Tag              string
+	MentionCount     int32
+	MentionRatioPct  float64
+	SampleQuote      string
+	ActionAdvice     string
+	ReviewTitle      string
+	Rating           *int32
+	AuthorName       string
+	ReviewDate       string
+	VerifiedPurchase *bool
+	HelpfulVotes     *int32
+	ExternalReviewID string
+	ReviewURL        string
+	Source           string
+	ObservedAt       *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 type SaveReviewInsightInput struct {

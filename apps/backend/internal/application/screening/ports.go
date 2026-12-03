@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 
+	"seller-ops/backend/internal/domain/amazon"
 	"seller-ops/backend/internal/domain/screening"
 )
 
@@ -78,6 +79,13 @@ type JobPort interface {
 	RunWorker(ctx context.Context) error
 }
 
+// AmazonSyncPort 定义初筛商品按亚马逊观察结果进行空值补齐与差异确认的持久化端口。
+type AmazonSyncPort interface {
+	GetProductASIN(ctx context.Context, a domain.Identity, id string) (uint64, uint64, string, error)
+	ApplyAmazonProductAutoFill(ctx context.Context, a domain.Identity, id string, obs amazon.ProductObservation, confirmSecret string) (*domain.FetchAmazonProductResult, error)
+	ConfirmAmazonProductDiffs(ctx context.Context, a domain.Identity, id, confirmToken string, selectedFields []string, confirmSecret string) (*domain.ConfirmAmazonProductResult, error)
+}
+
 // Repository is the composite persistence and runtime port implemented by infrastructure.
 type Repository interface {
 	ProductQueryPort
@@ -86,6 +94,7 @@ type Repository interface {
 	PolicyPort
 	ImportPort
 	JobPort
+	AmazonSyncPort
 
 	Ping(ctx context.Context) error
 	ResolveWorkspaceID(ctx context.Context, a domain.Identity) (uint64, error)

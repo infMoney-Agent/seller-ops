@@ -3,6 +3,7 @@ package screening
 import (
 	"context"
 	"fmt"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"net/url"
 	"seller-ops/backend/internal/db"
@@ -36,11 +37,52 @@ func reviewFixture(t *testing.T) (context.Context, *service, identity, uint64) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		g.Unscoped().Scopes(gormrepo.WithWorkspace(ws.ID)).Delete(&model.ScreeningItem{})
+		cleanupWorkspaceV2(g, ws.ID)
 		g.Unscoped().Where(clause.Eq{Column: clause.Column{Name: "id"}, Value: ws.ID}).Delete(&model.Workspace{})
 		db.CloseMySQL(g)
 	})
 	return ctx, &service{gormStore: store}, identity{Tenant: tenant, User: 19, Role: "owner"}, ws.ID
+}
+
+// cleanupWorkspaceV2 按 17 张目标表清理指定工作区测试数据。
+func cleanupWorkspaceV2(g *gorm.DB, wsID uint64) {
+	for _, m := range []any{
+		&model.ProductEvaluationLog{},
+		&model.ProductEvaluationReview{},
+		&model.ProductEvaluationKeyword{},
+		&model.ProductEvaluationCompetitor{},
+		&model.ProfitCalculation{},
+		&model.ProductMonthlyMetric{},
+		&model.ProductEvaluation{},
+		&model.Product{},
+		&model.KeywordMonthlyMetric{},
+		&model.Keyword{},
+		&model.ImportRecord{},
+		&model.ImportTask{},
+		&model.ExportTask{},
+		&model.ScreeningConfig{},
+		&model.ScreeningJob{},
+		&model.WorkspaceMember{},
+	} {
+		_ = g.Unscoped().Scopes(gormrepo.WithWorkspace(wsID)).Delete(m).Error
+	}
+}
+
+// seedScreeningItems 将测试投影 DTO 拆分写入物理 products 与 product_evaluations 表，并回填商品 ID。
+func seedScreeningItems(t *testing.T, g *gorm.DB, items []model.ScreeningItem) {
+	t.Helper()
+	for i := range items {
+		p, e := items[i].ToProductAndEvaluation()
+		if err := g.Create(&p).Error; err != nil {
+			t.Fatalf("seed product %s: %v", p.ASIN, err)
+		}
+		e.ID = 0
+		e.ProductID = p.ID
+		if err := g.Create(&e).Error; err != nil {
+			t.Fatalf("seed evaluation %s: %v", e.ASIN, err)
+		}
+		items[i].ID = p.ID
+	}
 }
 func reviewItem(ws uint64, index int, parent, status, path string, sales int) model.ScreeningItem {
 	when := time.Date(2026, 11, 27, 10, index, 0, 0, time.UTC)
@@ -54,9 +96,7 @@ func reviewItem(ws uint64, index int, parent, status, path string, sales int) mo
 func TestGORMReviewWorkspaceContractAndScope(t *testing.T) {
 	ctx, s, a, ws := reviewFixture(t)
 	rows := []model.ScreeningItem{reviewItem(ws, 1, "B0FAMILYA", "pending", "Root:Leaf", 100), reviewItem(ws, 2, "B0FAMILYA", "approved", "Root:Leaf", 20), reviewItem(ws, 3, "B0FAMILYA", "rejected", "Root:Leaf", 50), reviewItem(ws, 4, "B0FAMILYB", "pending", "Root:Other", 40), reviewItem(ws, 5, "B0FAMILYB", "unsure", "Root:Other", 10), reviewItem(ws, 6, "", "approved", "Root:Finished", 1), reviewItem(ws, 7, "", "pending", "", 2)}
-	if err := s.gormStore.DB().Create(&rows).Error; err != nil {
-		t.Fatal(err)
-	}
+	seedScreeningItems(t, s.gormStore.DB(), rows)
 	call := func(q url.Values) Object {
 		t.Helper()
 		v, err := s.gormReviewWorkspaceUsecase(ctx, a, q)
@@ -158,9 +198,7 @@ func TestGORMReviewFamilyPagination(t *testing.T) {
 	for i := 1; i <= 53; i++ {
 		rows = append(rows, reviewItem(ws, i, "B0LARGEFAM", "pending", "Root:Large", 100-i))
 	}
-	if err := s.gormStore.DB().Create(&rows).Error; err != nil {
-		t.Fatal(err)
-	}
+	seedScreeningItems(t, s.gormStore.DB(), rows)
 	value, err := s.gormReviewWorkspaceUsecase(ctx, a, url.Values{})
 	if err != nil {
 		t.Fatal(err)
