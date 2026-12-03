@@ -2,6 +2,8 @@ name: prod-cd
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - ".github/**"
   workflow_dispatch:
     inputs:
       benchmark_only:
