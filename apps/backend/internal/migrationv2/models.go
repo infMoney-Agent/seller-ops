@@ -14,8 +14,8 @@ const TargetTableCount = 17
 // ProductV2 目标商品客观档案主表（合并 screening_items 客观列与 research_products，保留原 screening_items.id）。
 type ProductV2 struct {
 	ID        uint64         `gorm:"primaryKey;autoIncrement;index:idx_prod_ws_updated,priority:3"`
-	CreatedAt time.Time      `gorm:"type:datetime(3);not null;autoCreateTime"`
-	UpdatedAt time.Time      `gorm:"type:datetime(3);not null;autoUpdateTime;index:idx_prod_ws_updated,priority:2"`
+	CreatedAt time.Time      `gorm:"type:datetime(3);not null;autoCreateTime:false"`
+	UpdatedAt time.Time      `gorm:"type:datetime(3);not null;autoUpdateTime:false;index:idx_prod_ws_updated,priority:2"`
 	DeletedAt gorm.DeletedAt `gorm:"type:datetime(3);index:idx_prod_deleted_at"`
 
 	WorkspaceID uint64 `gorm:"not null;uniqueIndex:uk_prod_ws_mkt_asin,priority:1;index:idx_prod_ws_parent,priority:1;index:idx_prod_ws_updated,priority:1;index:idx_prod_ws_in_screening,priority:1"`
@@ -26,7 +26,7 @@ type ProductV2 struct {
 	InScreening     bool `gorm:"not null;default:false;index:idx_prod_ws_in_screening,priority:3"`
 	HasResearchFact bool `gorm:"not null;default:false"`
 
-	// 调研侧独立原主键，永久兼容旧 research_products.id。
+	// 调研侧独立永久公开主键空间（兼容历史 research_products.id 与未来新增调研事实）。
 	LegacyResearchProductID *uint64 `gorm:"uniqueIndex:uk_prod_legacy_research_id"`
 
 	// 初筛客观商品属性（保持原精度与语义）
@@ -87,8 +87,8 @@ func (ProductV2) TableName() string { return "products" }
 // ProductMonthlyMetricV2 目标商品月度事实表（升级多站点唯一键，保留 item_id=0 兼容）。
 type ProductMonthlyMetricV2 struct {
 	ID                  uint64         `gorm:"primaryKey;autoIncrement"`
-	CreatedAt           time.Time      `gorm:"type:datetime(3);not null;autoCreateTime"`
-	UpdatedAt           time.Time      `gorm:"type:datetime(3);not null;autoUpdateTime"`
+	CreatedAt           time.Time      `gorm:"type:datetime(3);not null;autoCreateTime:false"`
+	UpdatedAt           time.Time      `gorm:"type:datetime(3);not null;autoUpdateTime:false"`
 	DeletedAt           gorm.DeletedAt `gorm:"type:datetime(3);index:idx_pm_deleted_at"`
 	WorkspaceID         uint64         `gorm:"not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:1;index:idx_pm_ws_mkt_month,priority:1"`
 	ItemID              uint64         `gorm:"not null;index:idx_pm_item"`
@@ -114,11 +114,11 @@ type ProductMonthlyMetricV2 struct {
 // TableName 返回目标物理表名 product_monthly_metrics。
 func (ProductMonthlyMetricV2) TableName() string { return "product_monthly_metrics" }
 
-// ProductEvaluationV2 目标选品评估与调研主档（与 products 1:1 锚定，保留三条独立状态轴与独立时间戳）。
+// ProductEvaluationV2 目标选品评估与调研主档（与 products 1:1 锚定，保留三条独立状态轴与永久公开调研 ID 空间）。
 type ProductEvaluationV2 struct {
 	ID        uint64         `gorm:"primaryKey;autoIncrement;index:idx_eval_ws_mkt_res_status,priority:5"`
-	CreatedAt time.Time      `gorm:"type:datetime(3);not null;autoCreateTime"`
-	UpdatedAt time.Time      `gorm:"type:datetime(3);not null;autoUpdateTime"`
+	CreatedAt time.Time      `gorm:"type:datetime(3);not null;autoCreateTime:false"`
+	UpdatedAt time.Time      `gorm:"type:datetime(3);not null;autoUpdateTime:false"`
 	DeletedAt gorm.DeletedAt `gorm:"type:datetime(3);index:idx_eval_deleted_at"`
 
 	WorkspaceID uint64 `gorm:"not null;uniqueIndex:uk_eval_ws_mkt_prod,priority:1;uniqueIndex:uk_eval_ws_mkt_asin,priority:1;index:idx_eval_ws_status,priority:1;index:idx_eval_ws_mkt_res_status,priority:1"`
@@ -126,9 +126,11 @@ type ProductEvaluationV2 struct {
 	ProductID   uint64 `gorm:"not null;uniqueIndex:uk_eval_ws_mkt_prod,priority:3"`
 	ASIN        string `gorm:"type:varchar(32);not null;uniqueIndex:uk_eval_ws_mkt_asin,priority:3"`
 
-	InScreening      bool    `gorm:"not null;default:false"`
-	HasResearch      bool    `gorm:"not null;default:false;index:idx_eval_ws_mkt_res_status,priority:3"`
-	LegacyResearchID *uint64 `gorm:"uniqueIndex:uk_eval_legacy_research_id"`
+	InScreening bool `gorm:"not null;default:false"`
+	HasResearch bool `gorm:"not null;default:false;index:idx_eval_ws_mkt_res_status,priority:3"`
+
+	// 调研侧永久公开 ID 空间：历史调研记录沿用原 research_records.id，未来新增调研记录从 MAX+1 顺序分配；研究 API 唯一使用该键，无模糊回退。
+	ResearchPublicID *uint64 `gorm:"uniqueIndex:uk_eval_research_public_id"`
 
 	// 轴 1：机筛权威状态
 	MachineResult      string         `gorm:"type:varchar(32);not null;default:'pending';index:idx_eval_ws_status,priority:2"`
@@ -162,15 +164,18 @@ type ProductEvaluationV2 struct {
 // TableName 返回目标物理表名 product_evaluations。
 func (ProductEvaluationV2) TableName() string { return "product_evaluations" }
 
-// ProductEvaluationLogV2 统一审计与命令幂等表（合并 screening_review_logs 与 research_logs）。
+// ProductEvaluationLogV2 统一审计与命令幂等表（合并 screening_review_logs 与 research_logs，独立公开调研日志 ID 空间）。
 type ProductEvaluationLogV2 struct {
 	ID        uint64         `gorm:"primaryKey;autoIncrement;index:idx_eval_log_ws_mkt_eval_id,priority:4"`
-	CreatedAt time.Time      `gorm:"type:datetime(6);not null;autoCreateTime"`
-	UpdatedAt time.Time      `gorm:"type:datetime(6);not null;autoUpdateTime"`
+	CreatedAt time.Time      `gorm:"type:datetime(6);not null;autoCreateTime:false"`
+	UpdatedAt time.Time      `gorm:"type:datetime(6);not null;autoUpdateTime:false"`
 	DeletedAt gorm.DeletedAt `gorm:"type:datetime(3);index:idx_eval_log_deleted_at"`
 
 	LegacySource *string `gorm:"type:varchar(32);uniqueIndex:uk_eval_log_legacy,priority:1"`
 	LegacyID     *uint64 `gorm:"uniqueIndex:uk_eval_log_legacy,priority:2"`
+
+	// 调研命令日志永久公开 ID 空间（历史沿用 research_logs.id，未来新增从 MAX+1 分配，保障 logCursorPayload 游标永久连续）。
+	ResearchLogPublicID *uint64 `gorm:"uniqueIndex:uk_eval_log_research_public_id"`
 
 	LogScope     string `gorm:"type:varchar(32);not null;index:idx_eval_log_scope"` // screening_review / research_command
 	WorkspaceID  uint64 `gorm:"not null;uniqueIndex:uk_eval_log_ws_mkt_eval_op,priority:1;index:idx_eval_log_ws_mkt_eval_id,priority:1;index:idx_eval_log_ws_prod,priority:1"`
@@ -211,8 +216,8 @@ type ProductEvaluationCompetitorV2 struct {
 	Role           string    `gorm:"type:varchar(32);not null"`
 	IsSelected     bool      `gorm:"not null"`
 	SortOrder      int32     `gorm:"not null;index:idx_eval_comp_ws_mkt_eval_sort,priority:4"`
-	CreatedAt      time.Time `gorm:"type:datetime(6);not null;autoCreateTime"`
-	UpdatedAt      time.Time `gorm:"type:datetime(6);not null;autoUpdateTime"`
+	CreatedAt      time.Time `gorm:"type:datetime(6);not null;autoCreateTime:false"`
+	UpdatedAt      time.Time `gorm:"type:datetime(6);not null;autoUpdateTime:false"`
 }
 
 // TableName 返回目标物理表名 product_evaluation_competitors。
@@ -242,8 +247,8 @@ type ProductEvaluationReviewV2 struct {
 	ReviewURL        string     `gorm:"type:varchar(1024);not null;default:''"`
 	Source           string     `gorm:"type:varchar(32);not null;default:'manual'"`
 	ObservedAt       *time.Time `gorm:"type:datetime(6)"`
-	CreatedAt        time.Time  `gorm:"type:datetime(6);not null;autoCreateTime"`
-	UpdatedAt        time.Time  `gorm:"type:datetime(6);not null;autoUpdateTime"`
+	CreatedAt        time.Time  `gorm:"type:datetime(6);not null;autoCreateTime:false"`
+	UpdatedAt        time.Time  `gorm:"type:datetime(6);not null;autoUpdateTime:false"`
 }
 
 // TableName 返回目标物理表名 product_evaluation_reviews。
@@ -260,8 +265,8 @@ type ProductEvaluationKeywordV2 struct {
 	TrafficShareBP *int32     `gorm:""`
 	TrafficAsOf    *time.Time `gorm:"type:date"`
 	IsVisible      bool       `gorm:"not null"`
-	CreatedAt      time.Time  `gorm:"type:datetime(6);not null;autoCreateTime"`
-	UpdatedAt      time.Time  `gorm:"type:datetime(6);not null;autoUpdateTime"`
+	CreatedAt      time.Time  `gorm:"type:datetime(6);not null;autoCreateTime:false"`
+	UpdatedAt      time.Time  `gorm:"type:datetime(6);not null;autoUpdateTime:false"`
 }
 
 // TableName 返回目标物理表名 product_evaluation_keywords。
@@ -279,8 +284,8 @@ type KeywordV2 struct {
 	ImportBatchID     *uint64        `gorm:""`
 	Revision          uint64         `gorm:"not null;default:1"`
 	FieldProvenance   datatypes.JSON `gorm:"type:json;not null"`
-	CreatedAt         time.Time      `gorm:"type:datetime(6);not null;autoCreateTime"`
-	UpdatedAt         time.Time      `gorm:"type:datetime(6);not null;autoUpdateTime"`
+	CreatedAt         time.Time      `gorm:"type:datetime(6);not null;autoCreateTime:false"`
+	UpdatedAt         time.Time      `gorm:"type:datetime(6);not null;autoUpdateTime:false"`
 }
 
 // TableName 返回目标物理表名 keywords。
@@ -302,22 +307,25 @@ type KeywordMonthlyMetricV2 struct {
 	ImportBatchID   *uint64        `gorm:""`
 	Revision        uint64         `gorm:"not null;default:1"`
 	FieldProvenance datatypes.JSON `gorm:"type:json;not null"`
-	CreatedAt       time.Time      `gorm:"type:datetime(6);not null;autoCreateTime"`
-	UpdatedAt       time.Time      `gorm:"type:datetime(6);not null;autoUpdateTime"`
+	CreatedAt       time.Time      `gorm:"type:datetime(6);not null;autoCreateTime:false"`
+	UpdatedAt       time.Time      `gorm:"type:datetime(6);not null;autoUpdateTime:false"`
 }
 
 // TableName 返回目标物理表名 keyword_monthly_metrics。
 func (KeywordMonthlyMetricV2) TableName() string { return "keyword_monthly_metrics" }
 
-// ImportTaskV2 统一导入任务表（合并初筛 import_tasks 与调研 research_import_batches）。
+// ImportTaskV2 统一导入任务表（合并初筛 import_tasks 与调研 research_import_batches，独立调研批次公开 ID 空间）。
 type ImportTaskV2 struct {
 	ID        uint64         `gorm:"primaryKey;autoIncrement;index:idx_imp_ws_mkt_created,priority:4"`
-	CreatedAt time.Time      `gorm:"type:datetime(6);not null;autoCreateTime;index:idx_imp_ws_mkt_created,priority:3"`
-	UpdatedAt time.Time      `gorm:"type:datetime(6);not null;autoUpdateTime"`
+	CreatedAt time.Time      `gorm:"type:datetime(6);not null;autoCreateTime:false;index:idx_imp_ws_mkt_created,priority:3"`
+	UpdatedAt time.Time      `gorm:"type:datetime(6);not null;autoUpdateTime:false"`
 	DeletedAt gorm.DeletedAt `gorm:"type:datetime(3);index:idx_imp_deleted_at"`
 
 	LegacySource *string `gorm:"type:varchar(32);uniqueIndex:uk_imp_task_legacy,priority:1"`
 	LegacyID     *uint64 `gorm:"uniqueIndex:uk_imp_task_legacy,priority:2"`
+
+	// 调研导入批次永久公开 ID 空间（历史沿用 research_import_batches.id，未来新增从 MAX+1 分配）。
+	ResearchBatchPublicID *uint64 `gorm:"uniqueIndex:uk_imp_task_research_public_id"`
 
 	WorkspaceID uint64 `gorm:"not null;index:idx_import_task_ws_status,priority:1;index:idx_imp_ws_mkt_created,priority:1"`
 	Marketplace string `gorm:"type:varchar(16);not null;default:'US';index:idx_imp_ws_mkt_created,priority:2"`
@@ -354,8 +362,8 @@ func (ImportTaskV2) TableName() string { return "import_tasks" }
 // ImportRecordV2 统一导入行明细表（合并初筛 import_records 与调研 research_import_rows）。
 type ImportRecordV2 struct {
 	ID        uint64         `gorm:"primaryKey;autoIncrement;index:idx_impr_ws_mkt_task_id,priority:4"`
-	CreatedAt time.Time      `gorm:"type:datetime(3);not null;autoCreateTime"`
-	UpdatedAt time.Time      `gorm:"type:datetime(3);not null;autoUpdateTime"`
+	CreatedAt time.Time      `gorm:"type:datetime(3);not null;autoCreateTime:false"`
+	UpdatedAt time.Time      `gorm:"type:datetime(3);not null;autoUpdateTime:false"`
 	DeletedAt gorm.DeletedAt `gorm:"type:datetime(3);index:idx_impr_deleted_at"`
 
 	LegacySource *string `gorm:"type:varchar(32);uniqueIndex:uk_imp_rec_legacy,priority:1"`
@@ -385,15 +393,18 @@ type ImportRecordV2 struct {
 // TableName 返回目标物理表名 import_records。
 func (ImportRecordV2) TableName() string { return "import_records" }
 
-// ProfitCalculationV2 统一利润与成本测算表（合并初筛 profit_calculations 与调研 research_cost_plans，公式与单位分型隔离）。
+// ProfitCalculationV2 统一利润与成本测算表（合并初筛 profit_calculations 与调研 research_cost_plans，公式/单位/公开 ID 空间严格隔离）。
 type ProfitCalculationV2 struct {
 	ID        uint64         `gorm:"primaryKey;autoIncrement"`
-	CreatedAt time.Time      `gorm:"type:datetime(6);not null;autoCreateTime"`
-	UpdatedAt time.Time      `gorm:"type:datetime(6);not null;autoUpdateTime"`
+	CreatedAt time.Time      `gorm:"type:datetime(6);not null;autoCreateTime:false"`
+	UpdatedAt time.Time      `gorm:"type:datetime(6);not null;autoUpdateTime:false"`
 	DeletedAt gorm.DeletedAt `gorm:"type:datetime(3);index:idx_profit_deleted_at"`
 
 	LegacySource *string `gorm:"type:varchar(32);uniqueIndex:uk_profit_legacy,priority:1"`
 	LegacyID     *uint64 `gorm:"uniqueIndex:uk_profit_legacy,priority:2"`
+
+	// 调研多方案成本永久公开 ID 空间（历史沿用 research_cost_plans.id，未来新增从 MAX+1 分配）。
+	CostPlanPublicID *uint64 `gorm:"uniqueIndex:uk_profit_cost_plan_public_id"`
 
 	CalcKind     string `gorm:"type:varchar(32);not null;default:'screening';index:idx_profit_ws_kind_item,priority:2"` // screening / research_cost_plan
 	WorkspaceID  uint64 `gorm:"not null;index:idx_profit_ws_kind_item,priority:1;index:idx_profit_ws_mkt_eval,priority:1"`

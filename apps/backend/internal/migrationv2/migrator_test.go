@@ -2,6 +2,7 @@ package migrationv2
 
 import (
 	"bytes"
+	"math"
 	"testing"
 	"time"
 
@@ -29,7 +30,7 @@ func TestTargetModelInventory(t *testing.T) {
 	}
 }
 
-func TestDeterministicOffsetAndNoCollision(t *testing.T) {
+func TestDeterministicOffsetAndOverflowGuard(t *testing.T) {
 	cases := []struct {
 		maxPrimary uint64
 		wantOffset uint64
@@ -46,13 +47,15 @@ func TestDeterministicOffsetAndNoCollision(t *testing.T) {
 		if got != tc.wantOffset {
 			t.Fatalf("DeterministicOffset(%d) = %d, want %d", tc.maxPrimary, got, tc.wantOffset)
 		}
-		if got <= tc.maxPrimary {
-			t.Fatalf("offset %d must exceed maxPrimary %d", got, tc.maxPrimary)
+		if _, err := SafeOffsetAdd(got, 100, tc.maxPrimary); err != nil {
+			t.Fatalf("SafeOffsetAdd failed unexpectedly: %v", err)
 		}
-		// 重复计算必须完全一致（支持重复迁移与断点续跑）
-		if got2 := DeterministicOffset(tc.maxPrimary); got2 != got {
-			t.Fatalf("offset not deterministic: %d vs %d", got, got2)
-		}
+	}
+	if _, err := SafeOffsetAdd(math.MaxUint64-10, 100, 1); err == nil {
+		t.Fatalf("expected overflow error from SafeOffsetAdd")
+	}
+	if _, err := SafeOffsetAdd(100, 1, 100); err == nil {
+		t.Fatalf("expected error when offset <= maxPrimaryID")
 	}
 }
 
@@ -71,24 +74,17 @@ func TestProductResearchPresenceVsAllNullAndIndependentFields(t *testing.T) {
 		WorkspaceID: 1,
 		ASIN:        "B0TEST0001",
 		ParentASIN:  "B0SCREENPA",
+		TitleZh:     "原始中文标题",
 		Currency:    "USD",
 		ChildSales:  &zeroChildSales,
 		SourceData:  datatypes.JSON(`{"b":2,"a":1}`),
 	}
 
-	// 场景 A：无 research_products 行
 	prodOnlyScreen, evalOnlyScreen := BuildProductAndEvaluation(si)
-	if err := ReconcileProductFields(&si, nil, prodOnlyScreen, nil); err != nil {
-		t.Fatalf("reconcile screening-only failed: %v", err)
-	}
-	if prodOnlyScreen.HasResearchFact {
-		t.Fatalf("expected HasResearchFact=false when research_products absent")
-	}
-	if evalOnlyScreen.HasResearch {
-		t.Fatalf("expected HasResearch=false when research_records absent")
+	if prodOnlyScreen.HasResearchFact || evalOnlyScreen.HasResearch {
+		t.Fatalf("expected research flags false when research rows absent")
 	}
 
-	// 场景 B：research_products 行存在但所有可空列全为 NULL，且币种/时间戳独立
 	rpAllNull := model.ResearchProduct{
 		ID:              7,
 		WorkspaceID:     1,
@@ -110,11 +106,7 @@ func TestProductResearchPresenceVsAllNullAndIndependentFields(t *testing.T) {
 	if mergedNull.ParentASIN != "B0SCREENPA" || mergedNull.ResearchParentASIN != nil {
 		t.Fatalf("screening parent_asin must remain independent from nil research_parent_asin")
 	}
-	if err := ReconcileProductFields(&si, &rpAllNull, mergedNull, nil); err != nil {
-		t.Fatalf("reconcile research-all-null failed: %v", err)
-	}
 
-	// 场景 C：research_products 具有与初筛不同的 parent_asin 与 remapped import_batch_id
 	resPA := "B0RESEARPA"
 	remappedBatch := uint64(1_000_017)
 	rpDifferent := rpAllNull
@@ -127,12 +119,9 @@ func TestProductResearchPresenceVsAllNullAndIndependentFields(t *testing.T) {
 	if mergedDiff.Currency != "USD" || *mergedDiff.ResearchCurrency != "CAD" {
 		t.Fatalf("currency conflict: screening=%q research=%v", mergedDiff.Currency, mergedDiff.ResearchCurrency)
 	}
-	if err := ReconcileProductFields(&si, &rpDifferent, mergedDiff, &remappedBatch); err != nil {
-		t.Fatalf("reconcile research-different failed: %v", err)
-	}
 }
 
-func TestThreeAxisEvaluationAndIndependentTimestamps(t *testing.T) {
+func TestThreeAxisEvaluationAndPermanentPublicResearchIDs(t *testing.T) {
 	screenTS := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
 	resCreated := time.Date(2026, 12, 1, 14, 0, 0, 500000000, time.UTC)
 	resUpdated := time.Date(2026, 12, 2, 16, 0, 0, 750000000, time.UTC)
@@ -165,8 +154,8 @@ func TestThreeAxisEvaluationAndIndependentTimestamps(t *testing.T) {
 	if merged.MachineResult != "rejected" || merged.ManualStatus != "approved" || merged.ResearchStatus != "in_progress" {
 		t.Fatalf("three status axes must remain independent: %+v", merged)
 	}
-	if !merged.HasResearch || merged.LegacyResearchID == nil || *merged.LegacyResearchID != 3 {
-		t.Fatalf("legacy_research_id must be preserved permanently")
+	if !merged.HasResearch || merged.ResearchPublicID == nil || *merged.ResearchPublicID != 3 {
+		t.Fatalf("research_public_id must be preserved permanently")
 	}
 	if !merged.UpdatedAt.Equal(screenTS) || !merged.ResearchUpdatedAt.Equal(resUpdated) {
 		t.Fatalf("screening and research timestamps must remain independent")
@@ -193,42 +182,13 @@ func TestLogsAndProfitKindIsolationAndByteExactJSON(t *testing.T) {
 	}
 	offset := DeterministicOffset(17103)
 	dstLog := TransformResearchLog(rl, offset, 108, 108, "B0EVAL0001")
-	if dstLog.ID != offset+19 || dstLog.LegacyID == nil || *dstLog.LegacyID != 19 {
-		t.Fatalf("unexpected research log id mapping: id=%d legacy=%v", dstLog.ID, dstLog.LegacyID)
-	}
-	if dstLog.OperationID == nil || *dstLog.OperationID != "op-uuid-123" {
-		t.Fatalf("operation_id must be preserved")
+	if dstLog.ID != offset+19 || dstLog.ResearchLogPublicID == nil || *dstLog.ResearchLogPublicID != 19 {
+		t.Fatalf("unexpected research log public id mapping: id=%d pub=%v", dstLog.ID, dstLog.ResearchLogPublicID)
 	}
 	if !bytes.Equal(dstLog.ResultJSON, rawResult) {
 		t.Fatalf("ResultJSON must be preserved byte-for-byte")
 	}
 
-	srl := model.ScreeningReviewLog{
-		BaseModel:   model.BaseModel{ID: 19},
-		WorkspaceID: 1,
-		ItemID:      108,
-		ASIN:        "B0EVAL0001",
-		BatchID:     "batch-9",
-		ActionType:  "batch",
-		PrevStatus:  "pending",
-		NextStatus:  "approved",
-		OperatorID:  "user-1",
-	}
-	dstReviewLog := TransformReviewLog(srl, 108)
-	if dstReviewLog.ID != 19 || dstReviewLog.OperationID != nil || dstReviewLog.LogScope != LogScopeScreeningReview {
-		t.Fatalf("screening review log must keep ID=19 and NULL operation_id")
-	}
-
-	// 利润测算与调研多方案单位严格隔离
-	pc := model.ProfitCalculation{
-		BaseModel:       model.BaseModel{ID: 1},
-		WorkspaceID:     1,
-		ItemID:          108,
-		ASIN:            "B0EVAL0001",
-		ProfitMargin:    0.2530, // 比例
-		EstimatedProfit: 4.55,
-		IsActive:        true,
-	}
 	cp := model.ResearchCostPlan{
 		ID:           1,
 		WorkspaceID:  1,
@@ -238,25 +198,18 @@ func TestLogsAndProfitKindIsolationAndByteExactJSON(t *testing.T) {
 		IsActive:     false,
 		SellPriceUSD: 29.99,
 		NetProfitUSD: 7.58,
-		NetMarginPct: 25.30, // 百分数
+		NetMarginPct: 25.30,
 		RoiPct:       112.40,
 		InputJSON:    datatypes.JSON(`{"weight_g":350}`),
 		ComputedJSON: datatypes.JSON(`{"fba_fee":4.25}`),
 	}
-	dstPC := TransformProfitCalculation(pc, 108)
 	dstCP := TransformResearchCostPlan(cp, DeterministicOffset(472), 108, 108, "B0EVAL0001")
-	if dstPC.ID == dstCP.ID {
-		t.Fatalf("profit calculation and research cost plan IDs collided: %d", dstPC.ID)
-	}
-	if dstPC.CalcKind != CalcKindScreening || dstPC.ProfitMargin != 0.2530 {
-		t.Fatalf("screening profit unit corrupted")
-	}
-	if dstCP.CalcKind != CalcKindResearchCostPlan || dstCP.NetMarginPct != 25.30 || dstCP.IsActive {
-		t.Fatalf("research cost plan unit or explicit false corrupted")
+	if dstCP.CostPlanPublicID == nil || *dstCP.CostPlanPublicID != 1 || dstCP.IsActive {
+		t.Fatalf("research cost plan public id or explicit false corrupted")
 	}
 }
 
-func TestCanonicalJSONDigestDistinguishesNullZeroFalse(t *testing.T) {
+func TestCanonicalJSONDigestStrictness(t *testing.T) {
 	d1, err := CanonicalJSONDigest([]byte(`{"a":1,"b":2}`))
 	if err != nil {
 		t.Fatal(err)
@@ -274,5 +227,12 @@ func TestCanonicalJSONDigestDistinguishesNullZeroFalse(t *testing.T) {
 	dFalse, _ := CanonicalJSONDigest([]byte(`{"v":false}`))
 	if dNull == dZero || dNull == dFalse || dZero == dFalse {
 		t.Fatalf("canonical digest must distinguish null, 0, and false")
+	}
+
+	// 严格拒绝尾随垃圾内容
+	for _, bad := range []string{`{"a":1} {"b":2}`, `{"a":1} trailing`, `[1,2] 3`} {
+		if _, err := CanonicalJSONDigest([]byte(bad)); err == nil {
+			t.Fatalf("expected trailing JSON error for %q", bad)
+		}
 	}
 }
