@@ -33,7 +33,7 @@ async function researchFetch<T>(path: string, init: RequestInit = {}): Promise<T
       ...(init.body && !(init.body instanceof FormData)
         ? { 'Content-Type': 'application/json' }
         : {}),
-      ...(init.headers || {})
+      ...init.headers
     }
   });
   const text = await res.text();

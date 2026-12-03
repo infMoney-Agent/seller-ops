@@ -79,10 +79,15 @@ export default function CompanyRequiredActions() {
               .finally(() => setBusy(false));
           }}
         >
-          <label htmlFor='join-company-target' className='block text-sm'>
+          <label
+            id='join-company-target-label'
+            htmlFor='join-company-target'
+            className='block text-sm'
+          >
             申请加入公司
           </label>
           <input
+            aria-labelledby='join-company-target-label'
             id='join-company-target'
             className='min-h-11 w-full rounded border p-2'
             value={target}

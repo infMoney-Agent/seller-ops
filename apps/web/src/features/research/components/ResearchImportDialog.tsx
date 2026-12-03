@@ -191,6 +191,7 @@ export default function ResearchImportDialog({
     !hasUnsavedChoices;
 
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- Native modal handles Escape via onCancel; backdrop clicks use the same guarded close.
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
@@ -296,6 +297,7 @@ export default function ResearchImportDialog({
             </div>
             <div className='flex flex-wrap items-center gap-3 pt-1'>
               <input
+                aria-label='选择调研导入文件'
                 type='file'
                 accept='.csv,.xlsx'
                 onChange={(e) => {
@@ -411,6 +413,7 @@ export default function ResearchImportDialog({
               ) : null}
 
               <div
+                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Named overflow region keeps keyboard scrolling reachable.
                 tabIndex={0}
                 role='region'
                 aria-label='导入预览数据表'
