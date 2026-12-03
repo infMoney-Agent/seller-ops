@@ -1583,9 +1583,32 @@ export default function ResearchDetailDrawer({
                 <span className='text-[11px] text-muted-foreground'>v{detail.record.version}</span>
               ) : null}
             </div>
-            <p className='mt-1 line-clamp-1 text-xs text-muted-foreground'>
-              {detail?.product.title || '暂无商品标题'}
-            </p>
+            {(() => {
+              const primaryTitle =
+                detail?.product.titleZh ||
+                detail?.product.title ||
+                detail?.product.titleEn ||
+                '暂无商品标题';
+              const secondaryEn =
+                detail?.product.titleEn && detail.product.titleEn.trim() !== primaryTitle.trim()
+                  ? detail.product.titleEn
+                  : '';
+              return (
+                <>
+                  <p className='mt-1 line-clamp-1 text-xs text-foreground/90' title={primaryTitle}>
+                    {primaryTitle}
+                  </p>
+                  {secondaryEn ? (
+                    <p
+                      className='mt-0.5 line-clamp-1 text-[11px] text-muted-foreground'
+                      title={secondaryEn}
+                    >
+                      {secondaryEn}
+                    </p>
+                  ) : null}
+                </>
+              );
+            })()}
           </div>
           <div className='flex items-center gap-2'>
             {detail ? (
@@ -2318,9 +2341,36 @@ export default function ResearchDetailDrawer({
                                         </span>
                                       ) : null}
                                     </div>
-                                    <div className='max-w-[200px] truncate text-[11px] text-muted-foreground'>
-                                      {comp.product.title || '暂无标题'}
-                                    </div>
+                                    {(() => {
+                                      const primaryTitle =
+                                        comp.product.titleZh ||
+                                        comp.product.title ||
+                                        comp.product.titleEn ||
+                                        '暂无标题';
+                                      const secondaryEn =
+                                        comp.product.titleEn &&
+                                        comp.product.titleEn.trim() !== primaryTitle.trim()
+                                          ? comp.product.titleEn
+                                          : '';
+                                      return (
+                                        <>
+                                          <div
+                                            className='max-w-[200px] truncate text-[11px] text-muted-foreground'
+                                            title={primaryTitle}
+                                          >
+                                            {primaryTitle}
+                                          </div>
+                                          {secondaryEn ? (
+                                            <div
+                                              className='max-w-[200px] truncate text-[10px] text-muted-foreground/80'
+                                              title={secondaryEn}
+                                            >
+                                              {secondaryEn}
+                                            </div>
+                                          ) : null}
+                                        </>
+                                      );
+                                    })()}
                                   </td>
                                   <td className='px-2.5 py-2'>
                                     <select

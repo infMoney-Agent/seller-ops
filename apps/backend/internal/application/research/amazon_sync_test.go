@@ -128,6 +128,7 @@ func (s *stubAmazonSource) FetchReviewPage(_ context.Context, _ amazon.ReviewQue
 
 func TestResearchProductAutoFillConfirmAndConcurrency(t *testing.T) {
 	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	existingTitleZh := "洗衣袋网状洗衣袋（中文标题）"
 	existingTitle := "Old Product Title"
 	existingPrice := int64(1999)
 	facts := &memFactRepo{
@@ -136,7 +137,9 @@ func TestResearchProductAutoFillConfirmAndConcurrency(t *testing.T) {
 				WorkspaceID: 1,
 				Marketplace: "US",
 				ASIN:        "B0TEST1234",
-				Title:       &existingTitle,
+				Title:       &existingTitleZh,
+				TitleZh:     &existingTitleZh,
+				TitleEn:     &existingTitle,
 				PriceMinor:  &existingPrice,
 				Currency:    "USD",
 				Revision:    1,
@@ -193,25 +196,25 @@ func TestResearchProductAutoFillConfirmAndConcurrency(t *testing.T) {
 	if confRes.Conflict || len(confRes.AppliedFields) != 1 || *facts.products["B0TEST1234"].PriceMinor != 1899 {
 		t.Fatalf("expected price_minor updated to 1899, got %+v", confRes)
 	}
-	if *facts.products["B0TEST1234"].Title != "Old Product Title" {
-		t.Fatalf("unselected field title must remain old value")
+	if *facts.products["B0TEST1234"].TitleEn != "Old Product Title" || *facts.products["B0TEST1234"].TitleZh != existingTitleZh {
+		t.Fatalf("unselected field title_en or title_zh must remain old value")
 	}
 
-	// 3. Simulate concurrent edit on title before confirming title -> must detect conflict and NOT overwrite
+	// 3. Simulate concurrent edit on title_en before confirming title_en -> must detect conflict and NOT overwrite
 	concurrentTitle := "Edited By Colleague"
 	p := facts.products["B0TEST1234"]
-	p.Title = &concurrentTitle
+	p.TitleEn = &concurrentTitle
 	facts.products["B0TEST1234"] = p
 
-	staleRes, err := svc.ConfirmAmazonProductDiffs(context.Background(), actor, "US", 10, "B0TEST1234", fetchRes.ConfirmToken, []string{"title"})
+	staleRes, err := svc.ConfirmAmazonProductDiffs(context.Background(), actor, "US", 10, "B0TEST1234", fetchRes.ConfirmToken, []string{"title_en"})
 	if err != nil {
 		t.Fatalf("expected stale conflict result, got err: %v", err)
 	}
 	if !staleRes.Conflict || len(staleRes.StaleDiffs) != 1 || staleRes.NextConfirmToken == "" {
 		t.Fatalf("expected conflict with stale diff and next token, got %+v", staleRes)
 	}
-	if *facts.products["B0TEST1234"].Title != "Edited By Colleague" {
-		t.Fatalf("concurrent edit must not be overwritten")
+	if *facts.products["B0TEST1234"].TitleEn != "Edited By Colleague" || *facts.products["B0TEST1234"].TitleZh != existingTitleZh {
+		t.Fatalf("concurrent edit must not be overwritten and title_zh must stay intact")
 	}
 }
 

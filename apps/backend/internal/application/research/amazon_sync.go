@@ -198,10 +198,10 @@ func (s *Service) FetchProductFromAmazon(ctx context.Context, actor Actor, marke
 		}
 		changed := false
 
-		// 比较时优先取 research_products 自身值，若为空则取页面兜底展示值（screening_items）
-		effTitle := fact.Title
-		if effTitle == nil || strings.TrimSpace(*effTitle) == "" {
-			effTitle = displayFact.Title
+		// 比较时优先取英文标题（title_en），严禁拿中文标题（title_zh）与亚马逊英文标题直接对比覆盖
+		effTitleEn := fact.TitleEn
+		if effTitleEn == nil || strings.TrimSpace(*effTitleEn) == "" {
+			effTitleEn = displayFact.TitleEn
 		}
 		effPrice := fact.PriceMinor
 		if effPrice == nil || *effPrice <= 0 {
@@ -264,20 +264,20 @@ func (s *Service) FetchProductFromAmazon(ctx context.Context, actor Actor, marke
 			})
 		}
 
-		// 1. 标题
+		// 1. 英文标题（仅对比并写入 title_en，保留中文标题 title_zh 不被覆盖）
 		{
 			cur := ""
-			if effTitle != nil {
-				cur = strings.TrimSpace(*effTitle)
+			if effTitleEn != nil {
+				cur = strings.TrimSpace(*effTitleEn)
 			}
 			hasNew := obs.Title != nil && strings.TrimSpace(*obs.Title) != ""
 			newVal := ""
 			if hasNew {
 				newVal = strings.TrimSpace(*obs.Title)
 			}
-			evalField("title", "商品标题", cur == "", cur, cur, hasNew, newVal, newVal, "", "页面未提供标题", func() {
+			evalField("title_en", "英文标题", cur == "", cur, cur, hasNew, newVal, newVal, "", "页面未提供标题", func() {
 				v := newVal
-				fact.Title = &v
+				fact.TitleEn = &v
 			})
 		}
 
@@ -1103,6 +1103,12 @@ func mergeDisplayFallback(fact, display ProductFact) ProductFact {
 	if out.Title == nil || strings.TrimSpace(*out.Title) == "" {
 		out.Title = display.Title
 	}
+	if out.TitleZh == nil || strings.TrimSpace(*out.TitleZh) == "" {
+		out.TitleZh = display.TitleZh
+	}
+	if out.TitleEn == nil || strings.TrimSpace(*out.TitleEn) == "" {
+		out.TitleEn = display.TitleEn
+	}
 	if out.PriceMinor == nil || *out.PriceMinor <= 0 {
 		out.PriceMinor = display.PriceMinor
 	}
@@ -1124,6 +1130,12 @@ func mergeDisplayFallback(fact, display ProductFact) ProductFact {
 // currentResearchFactField 读取调研商品指定字段的当前规范化值与展示文本。
 func currentResearchFactField(f ProductFact, field string) (string, string) {
 	switch field {
+	case "title_en":
+		if f.TitleEn == nil {
+			return "", "空"
+		}
+		v := strings.TrimSpace(*f.TitleEn)
+		return v, v
 	case "title":
 		if f.Title == nil {
 			return "", "空"
@@ -1166,6 +1178,9 @@ func currentResearchFactField(f ProductFact, field string) (string, string) {
 // applyResearchFactField 将用户确认的差异字段写入调研商品事实对象。
 func applyResearchFactField(f *ProductFact, diff amazon.ConfirmFieldDiff, obsTime time.Time) {
 	switch diff.Field {
+	case "title_en":
+		v := diff.IncomingValue
+		f.TitleEn = &v
 	case "title":
 		v := diff.IncomingValue
 		f.Title = &v

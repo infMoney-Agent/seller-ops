@@ -718,9 +718,36 @@ export default function ResearchWorkspace({
                           item={item}
                         />
                         <div className='min-w-0'>
-                          <div className='line-clamp-2 text-sm leading-6 font-semibold'>
-                            {item.product.title || '暂无商品标题'}
-                          </div>
+                          {(() => {
+                            const primaryTitle =
+                              item.product.titleZh ||
+                              item.product.title ||
+                              item.product.titleEn ||
+                              '暂无商品标题';
+                            const secondaryEn =
+                              item.product.titleEn &&
+                              item.product.titleEn.trim() !== primaryTitle.trim()
+                                ? item.product.titleEn
+                                : '';
+                            return (
+                              <>
+                                <div
+                                  className='line-clamp-2 text-sm leading-6 font-semibold'
+                                  title={primaryTitle}
+                                >
+                                  {primaryTitle}
+                                </div>
+                                {secondaryEn ? (
+                                  <div
+                                    className='mt-0.5 line-clamp-1 text-xs text-muted-foreground'
+                                    title={secondaryEn}
+                                  >
+                                    {secondaryEn}
+                                  </div>
+                                ) : null}
+                              </>
+                            );
+                          })()}
                           <div className='mt-2 flex flex-wrap items-center gap-1.5 text-[11px]'>
                             <span className='rounded-md bg-muted px-2 py-1 font-mono font-medium'>
                               {item.record.targetAsin}

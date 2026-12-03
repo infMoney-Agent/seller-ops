@@ -22,6 +22,8 @@ type ProductFact struct {
 	ASIN             string
 	ParentASIN       *string
 	Title            *string
+	TitleZh          *string
+	TitleEn          *string
 	Currency         string
 	PriceMinor       *int64
 	PriceAsOf        *time.Time
