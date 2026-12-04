@@ -161,7 +161,7 @@ async function httpStatus(url, options = {}) {
 
 export async function healthy(urls) {
   try {
-    return await httpStatus(urls.backend) === 200 && await httpStatus(urls.auth, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Connect-Protocol-Version': '1' }, body: '{}' }) === 401 && [200, 302, 307].includes(await httpStatus(urls.web));
+    return await httpStatus(urls.backend) === 200 && await httpStatus(urls.auth, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Connect-Protocol-Version': '1', Origin: urls.origin || new URL(urls.web).origin }, body: '{}' }) === 401 && [200, 302, 307].includes(await httpStatus(urls.web));
   } catch { return false; }
 }
 
@@ -273,7 +273,7 @@ async function main() {
     run('tar', ['xzf', archive, '--no-same-owner', '--no-same-permissions', '-C', stage]);
     const manifest = validateManifest(stage, revision);
     await verifyHead(revision);
-    const urls = { backend: `http://${runtime.backend.BACKEND_ADDR}/health`, auth: 'http://127.0.0.1:8080/sellerops.auth.v1.AuthService/GetSession', web: 'http://127.0.0.1:18443/auth/sign-in' };
+    const urls = { backend: `http://${runtime.backend.BACKEND_ADDR}/health`, auth: 'http://127.0.0.1:8080/sellerops.auth.v1.AuthService/GetSession', web: 'http://127.0.0.1:18443/auth/sign-in', origin: runtime.auth.APP_ORIGIN.split(',')[0].trim() };
     const current = path.join(state, 'current');
     const previous = fs.existsSync(current) ? readJSON(path.join(current, 'receipt.json')) : legacyReceipt(runtime);
     if (previous.revision === revision && await healthy(urls)) { console.log(`Already deployed healthy native revision ${revision}`); return; }
