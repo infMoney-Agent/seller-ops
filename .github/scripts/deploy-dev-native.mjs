@@ -243,7 +243,7 @@ async function receiveBundle(destination) {
 }
 
 async function verifyHead(revision) {
-  const result = await fetch('https://api.github.com/repos/infMoney-Agent/seller-ops/git/ref/heads/dev', { headers: { 'User-Agent': 'seller-ops-native-cd' }, signal: AbortSignal.timeout(20000) });
+  const result = await fetch(`https://api.github.com/repos/infMoney-Agent/seller-ops/git/ref/heads/dev?revision=${revision}&_=${Date.now()}`, { headers: { 'User-Agent': 'seller-ops-native-cd', 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(20000) });
   requireValue(result.ok, 'Could not verify the live GitHub dev ref');
   requireValue((await result.json()).object?.sha === revision, 'Refusing a superseded dev release');
 }

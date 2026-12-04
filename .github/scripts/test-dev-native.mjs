@@ -69,7 +69,7 @@ async function scenario(fail) {
   const directory = temp(); const state = path.join(directory, 'state'); fs.mkdirSync(state);
   const oldDir = path.join(directory, 'old'); const newDir = path.join(directory, 'next'); fs.mkdirSync(oldDir); fs.mkdirSync(newDir);
   const fixture = path.join(directory, 'fixture.mjs');
-  fs.writeFileSync(fixture, `import http from 'node:http';const s=http.createServer((q,r)=>{r.statusCode=process.env.ROLE==='auth'?401:200;r.end(process.env.MARKER)});s.listen(Number(process.env.PORT),'127.0.0.1');process.on('SIGTERM',()=>s.close(()=>process.exit(0)));`);
+  fs.writeFileSync(fixture, `import http from 'node:http';const s=http.createServer((q,r)=>{r.statusCode=process.env.ROLE==='auth'?(q.method==='POST'&&q.headers.origin&&q.headers['content-type']==='application/json'?401:403):200;r.end(process.env.MARKER)});s.listen(Number(process.env.PORT),'127.0.0.1');process.on('SIGTERM',()=>s.close(()=>process.exit(0)));`);
   const ports = { auth: await port(), backend: await port(), web: await port() };
   const commands = marker => ['auth', 'backend', 'web'].map(name => ({ name, command: process.execPath, args: [fixture], cwd: directory, env: { ...process.env, ROLE: name, PORT: String(ports[name]), MARKER: marker } }));
   const urls = { auth: `http://127.0.0.1:${ports.auth}/api/auth/session`, backend: `http://127.0.0.1:${ports.backend}/health`, web: `http://127.0.0.1:${ports.web}/auth/sign-in` };
