@@ -21,6 +21,7 @@ jobs:
       - name: Check production deployment safety
         run: |
           bash -n .github/scripts/deploy-prod.sh
+          bash -n .github/scripts/deploy-dev.sh
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .github/scripts -p test_verify_prod_config.py -v
       - uses: actions/setup-node@v4
         with:
@@ -75,6 +76,9 @@ jobs:
       - name: Check shared web guidance
         working-directory: .
         run: npm run guidance:check
+      - name: Native CD lock and rollback regression tests
+        working-directory: .
+        run: node --test .github/scripts/test-dev-native.mjs
       - name: Profit form boundary checks
         working-directory: .
         run: npm run test:web-guidance
