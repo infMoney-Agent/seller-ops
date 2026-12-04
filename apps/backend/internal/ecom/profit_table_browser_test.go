@@ -16,7 +16,7 @@ func TestBrowserProfitTable(t *testing.T) {
 		t.Skip("isolated browser fixture required")
 	}
 	options := append([]chromedp.ExecAllocatorOption{}, chromedp.DefaultExecAllocatorOptions[:]...)
-	options = append(options, chromedp.Flag("no-sandbox", true), chromedp.Flag("disable-dev-shm-usage", true), chromedp.WindowSize(1920, 1080))
+	options = append(options, chromedp.WSURLReadTimeout(time.Minute), chromedp.Flag("no-sandbox", true), chromedp.Flag("disable-dev-shm-usage", true), chromedp.WindowSize(1920, 1080))
 	if binary := os.Getenv("CHROME_BIN"); binary != "" {
 		options = append(options, chromedp.ExecPath(binary))
 	}

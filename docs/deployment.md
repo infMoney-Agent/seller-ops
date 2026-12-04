@@ -51,6 +51,26 @@ On small hosts use NEXT_BUILD_CPUS=1 and NODE_OPTIONS=--max-old-space-size=2048 
 
 Casdoor SQLite schema synchronization cannot read expression indexes such as user(lower(trim(name))). Global normalized username uniqueness is already enforced by seller_ops_user_name_insert and seller_ops_user_name_update triggers. Retain both triggers; do not add the redundant expression index. Back up the database before repairing an existing incompatible index. Verify Casdoor startup and authentication after a restart.
 
+## 原生开发环境 CD
+
+`dev-cd` 在 GitHub 完成完整 CI 后，分别构建 Linux amd64 的 auth/backend 和 Web standalone 产物；三个产物必须具有相同提交 SHA，再通过受限 SSH 命令传输带 SHA-256 校验的发布包。开发服务不再更新旧 Docker 试运行栈，也不依赖服务器现场编译。生产继续使用独立 `prod-cd`。
+
+服务器已有 Actions key 的 forced command 保持为私有 `bin/deploy`。运维安装 `.github/scripts/deploy-dev.sh` 和 `deploy-dev-native.mjs`，并在权限 600 的 `~/.config/seller-ops-cd/dev.env` 配置：
+
+```sh
+STATE_DIR=/home/yijiangli/.local/share/seller-ops-dev-native-cd
+NATIVE_RUNTIME_FILE=/home/yijiangli/.local/state/seller-ops-native/runtime.json
+NATIVE_DEPLOY_SCRIPT=/home/yijiangli/.local/share/seller-ops-dev-cd/bin/deploy-native.mjs
+EXPECTED_BUSINESS_DATABASE=seller_ops_gorm_v2
+NODE_BIN=/usr/bin/node
+```
+
+首次切换前备份原入口、私有配置、runtime 与进程元数据；运行账号应独占管理三个原生应用进程。入口使用独立 `native-deploy.lock` 和 `flock --close`，锁只由等待发布的父进程持有，后台服务不能继承它。旧 Docker 锁和运行数据库的 Docker daemon 保留，不通过删除锁文件或终止 daemon 解锁。
+
+发布前检查远端 dev HEAD、传输摘要、归档路径、三服务版本/摘要、独立开发业务库及数据库迁移 dry-run；检查通过后才切换进程。数据库、采集浏览器、认证提供方、网关和持久文件不由该流程创建或清理。新三服务健康检查全部通过后才更新 `current`，失败恢复上一套命令、环境与进程；不做数据库回退。私有 release receipt 包含环境变量，必须保持目录 700、文件 600，禁止上传到日志或 Actions artifacts。
+
+需要恢复当前已发布服务时，在同一原生锁下调用 worker 的 `--resume` 模式，保持相同四个参数（首个 SHA 替换为 `--resume`）。不要通过旧源码目录启动旧构建覆盖当前 release。`.github/scripts/test-dev-native.mjs` 使用临时假服务检查并发锁、子进程不持锁、三服务切换和部分启动失败回滚，不接触业务数据库。
+
 ## 亚马逊采集浏览器伴生容器（scraper-browser）
 
 `compose.yaml` 已内置 `scraper-browser` 服务（默认镜像 `ghcr.io/browserless/chromium:latest`，`shm_size: 1gb`），`backend` 默认通过 `SCRAPER_BROWSER_URL=ws://scraper-browser:3000` 连接该容器。
