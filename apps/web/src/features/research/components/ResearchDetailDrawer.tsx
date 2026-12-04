@@ -14,6 +14,13 @@ import {
   type PointerEvent as ReactPointerEvent
 } from 'react';
 import { Icons } from '@/components/icons';
+import {
+  detectExtension,
+  ExtensionBridgeError,
+  fetchAmazonProductViaExtension,
+  fetchAmazonReviewsViaExtension,
+  openLoginTabViaExtension
+} from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
 import { listLogs, useKeywordSearch, useResearchDetail, useResearchMutations } from '../queries';
 import { AmazonFieldSyncCard } from '@/features/screening/components/AmazonFieldSyncCard';
@@ -1496,24 +1503,78 @@ export default function ResearchDetailDrawer({
     return Array.from(set);
   }, [detail]);
 
+  const [extActionUrl, setExtActionUrl] = useState('');
+
   async function handleFetchAmazonProduct(asin: string) {
     if (!detail) return;
     setActionError('');
     setActionNotice('');
+    setExtActionUrl('');
     setAmazonFetchingAsin(asin);
     try {
+      let snapshot: { pageHtml: string; pageUrl: string; clientSource: string } | undefined;
+      const extStatus = await detectExtension(400);
+      if (extStatus.installed) {
+        const captured = await fetchAmazonProductViaExtension(asin, marketplace);
+        snapshot = {
+          pageHtml: captured.pageHtml,
+          pageUrl: captured.pageUrl,
+          clientSource: captured.clientSource
+        };
+      }
       const res = await mutations.fetchProductFromAmazon.mutateAsync({
         marketplace,
         researchId: detail.record.id,
-        asin
+        asin,
+        ...snapshot
       });
       setAmazonSyncAsin(asin);
       setAmazonSyncResult(res);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : '从亚马逊获取商品资料失败。');
+      if (err instanceof ExtensionBridgeError) {
+        setActionError(err.message);
+        if (err.actionUrl) setExtActionUrl(err.actionUrl);
+      } else {
+        setActionError(err instanceof Error ? err.message : '从亚马逊获取商品资料失败。');
+      }
     } finally {
       setAmazonFetchingAsin('');
     }
+  }
+
+  async function handleFetchAmazonReviews(params: {
+    marketplace: string;
+    researchId: string;
+    asin: string;
+    page?: number;
+  }) {
+    setExtActionUrl('');
+    let snapshot: { pageHtml: string; pageUrl: string; clientSource: string } | undefined;
+    try {
+      const extStatus = await detectExtension(400);
+      if (extStatus.installed) {
+        const captured = await fetchAmazonReviewsViaExtension(
+          params.asin,
+          params.marketplace,
+          params.page ?? 1
+        );
+        snapshot = {
+          pageHtml: captured.pageHtml,
+          pageUrl: captured.pageUrl,
+          clientSource: captured.clientSource
+        };
+      }
+    } catch (err) {
+      if (err instanceof ExtensionBridgeError && err.actionUrl) {
+        setExtActionUrl(err.actionUrl);
+        setActionError(err.message);
+      }
+      throw err;
+    }
+    return mutations.fetchReviewsFromAmazon.mutateAsync({
+      ...params,
+      ...snapshot
+    });
   }
 
   const isPointerOutsideDialog = (e: ReactPointerEvent<HTMLDialogElement>) => {
@@ -1724,9 +1785,20 @@ export default function ResearchDetailDrawer({
               {actionError || actionNotice || allWarnings.length > 0 ? (
                 <div className='mb-5 space-y-3'>
                   {actionError ? (
-                    <div className='flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive'>
-                      <Icons.alertCircle className='mt-0.5 size-4 shrink-0' />
-                      <span>{actionError}</span>
+                    <div className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive'>
+                      <div className='flex items-start gap-2'>
+                        <Icons.alertCircle className='mt-0.5 size-4 shrink-0' />
+                        <span>{actionError}</span>
+                      </div>
+                      {extActionUrl ? (
+                        <button
+                          type='button'
+                          onClick={() => void openLoginTabViaExtension(extActionUrl)}
+                          className='rounded-md border border-destructive/40 bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted'
+                        >
+                          前往登录 / 验证
+                        </button>
+                      ) : null}
                     </div>
                   ) : null}
                   {actionNotice ? (
@@ -2472,9 +2544,7 @@ export default function ResearchDetailDrawer({
                     ]}
                     onSaveInsight={(params) => mutations.saveReviewInsight.mutateAsync(params)}
                     onDeleteInsight={(params) => mutations.deleteReviewInsight.mutateAsync(params)}
-                    onFetchReviews={(params) =>
-                      mutations.fetchReviewsFromAmazon.mutateAsync(params)
-                    }
+                    onFetchReviews={(params) => handleFetchAmazonReviews(params)}
                     onConfirmReviewDiffs={(params) =>
                       mutations.confirmAmazonReviewDiffs.mutateAsync(params)
                     }

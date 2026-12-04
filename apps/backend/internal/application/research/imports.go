@@ -274,6 +274,10 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 				c.fields[field] = parsed
 			}
 			parseMetric("monthly_sales", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
+			parseMetric("child_sales", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
+			parseMetric("child_revenue", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
+			parseMetric("child_sales_lower_bound", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
+			parseMetric("child_revenue_lower_bound", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
 			parseMetric("monthly_revenue", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
 			parseMetric("avg_price", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
 			parseMetric("bsr_rank", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
@@ -644,6 +648,10 @@ func classifyProductMonthlyDiff(cur ProductMonthlyFact, fields map[string]any, s
 		}
 	}
 	checkField("monthly_sales", derefInt64Ptr(cur.MonthlySales), cur.MonthlySales != nil)
+	checkField("child_sales", derefInt64Ptr(cur.ChildSales), cur.ChildSales != nil)
+	checkField("child_revenue", derefInt64Ptr(cur.ChildRevenueMinor), cur.ChildRevenueMinor != nil)
+	checkField("child_sales_lower_bound", derefInt64Ptr(cur.ChildSalesLowerBound), cur.ChildSalesLowerBound != nil)
+	checkField("child_revenue_lower_bound", derefInt64Ptr(cur.ChildRevenueLowerBoundMinor), cur.ChildRevenueLowerBoundMinor != nil)
 	checkField("monthly_revenue", derefInt64Ptr(cur.MonthlyRevenueMinor), cur.MonthlyRevenueMinor != nil)
 	checkField("avg_price", derefInt64Ptr(cur.AvgPriceMinor), cur.AvgPriceMinor != nil)
 	checkField("bsr_rank", derefInt64Ptr(cur.BSRRank), cur.BSRRank != nil)
@@ -1276,6 +1284,34 @@ func applyProductMonthlyPatch(fact *ProductMonthlyFact, p parsedRowPayload, batc
 	for field, val := range p.Fields {
 		fact.FieldProvenance[field] = prov
 		switch field {
+		case "child_sales":
+			if val == nil {
+				fact.ChildSales = nil
+			} else {
+				v := jsonInt(val)
+				fact.ChildSales = &v
+			}
+		case "child_revenue":
+			if val == nil {
+				fact.ChildRevenueMinor = nil
+			} else {
+				v := jsonInt(val)
+				fact.ChildRevenueMinor = &v
+			}
+		case "child_sales_lower_bound":
+			if val == nil {
+				fact.ChildSalesLowerBound = nil
+			} else {
+				v := jsonInt(val)
+				fact.ChildSalesLowerBound = &v
+			}
+		case "child_revenue_lower_bound":
+			if val == nil {
+				fact.ChildRevenueLowerBoundMinor = nil
+			} else {
+				v := jsonInt(val)
+				fact.ChildRevenueLowerBoundMinor = &v
+			}
 		case "monthly_sales":
 			if val == nil {
 				fact.MonthlySales = nil

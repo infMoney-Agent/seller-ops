@@ -6,7 +6,7 @@ import {
   type CompanyInfo,
   type JoinRequest
 } from '@/features/auth/members-panel';
-import { backendFetch, requireSession } from '@/lib/backend';
+import { backendFetch, backendFetchOptional, requireSession } from '@/lib/backend';
 
 export default async function MembersPage() {
   const session = await requireSession();
@@ -14,9 +14,10 @@ export default async function MembersPage() {
   const [members, invitations, company, joinRequests] = await Promise.all([
     backendFetch<Member[]>('/api/users'),
     owner ? backendFetch<Invitation[]>('/api/invitations') : [],
-    backendFetch<CompanyInfo>('/api/auth/company'),
-    owner ? backendFetch<JoinRequest[]>('/api/auth/join-requests') : []
+    backendFetchOptional<CompanyInfo>('/api/auth/company'),
+    owner ? backendFetchOptional<JoinRequest[]>('/api/auth/join-requests') : null
   ]);
+  const registrationEnabled = company !== null;
   return (
     <PageContainer pageTitle='公司成员'>
       <MembersPanel
@@ -24,7 +25,8 @@ export default async function MembersPage() {
         invitations={invitations}
         owner={owner}
         company={company}
-        joinRequests={joinRequests}
+        joinRequests={joinRequests ?? []}
+        registrationEnabled={registrationEnabled}
       />
     </PageContainer>
   );

@@ -2,13 +2,20 @@
 
 /* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- Named scroll region must support keyboard scrolling. */
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import DataDialogContent from '@/features/screening/components/DataDialogContent';
+import ExtensionInstallDialog from '@/components/ExtensionInstallDialog';
 import { Icons } from '@/components/icons';
+import {
+  consumePendingExtensionPush,
+  subscribeExtensionPushes,
+  type ExtensionPendingPush
+} from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
 import { useEnsureResearch, useResearchList } from '../queries';
+import { fetchResearchProductFromAmazon } from '../service';
 import {
   STATUS_LABELS,
   TREND_LABELS,
@@ -23,6 +30,7 @@ import {
 } from '../types';
 import ResearchDetailDrawer from './ResearchDetailDrawer';
 import ResearchImportDialog from './ResearchImportDialog';
+import ResearchBundleImportDialog from './ResearchBundleImportDialog';
 
 const ALL_STATUSES: ResearchStatus[] = [
   'STATUS_PENDING',
@@ -284,7 +292,64 @@ export default function ResearchWorkspace({
   const [quickAsin, setQuickAsin] = useState('');
   const [quickError, setQuickError] = useState('');
   const [importOpen, setImportOpen] = useState(false);
+  const [importBundle, setImportBundle] = useState<ExtensionPendingPush | null>(null);
+  const [importInitialFile, setImportInitialFile] = useState<File | null>(null);
+  const [importInitialKind, setImportInitialKind] = useState<
+    'product_profile' | 'product_monthly' | 'keyword_monthly' | undefined
+  >(undefined);
+  const [extDialogOpen, setExtDialogOpen] = useState(false);
   const [activeRecordId, setActiveRecordId] = useState<string | null>(null);
+
+  const pushHandlerRef = useRef<(item: ExtensionPendingPush) => Promise<void>>(async () => {});
+  pushHandlerRef.current = async (item: ExtensionPendingPush) => {
+    if (item.type === 'sellersprite_bundle' && item.files?.length && item.asin) {
+      setImportBundle(item);
+      return;
+    }
+    if (item.type === 'sellersprite_csv' && item.csvText && item.fileName) {
+      const file = new File([item.csvText], item.fileName, { type: 'text/csv;charset=utf-8' });
+      setImportInitialKind(item.csvKind || 'product_monthly');
+      setImportInitialFile(file);
+      setImportOpen(true);
+      return;
+    }
+    if (item.type === 'amazon_product' && item.asin && item.pageHtml) {
+      setQuickError('');
+      try {
+        const rec = await ensureMutation.mutateAsync({
+          marketplace: item.marketplace || marketplace,
+          asin: item.asin
+        });
+        await fetchResearchProductFromAmazon({
+          marketplace: item.marketplace || marketplace,
+          researchId: rec.id,
+          asin: item.asin,
+          pageHtml: item.pageHtml,
+          pageUrl: item.pageUrl,
+          clientSource: 'amazon_extension'
+        });
+        setActiveRecordId(rec.id);
+      } catch (err) {
+        setQuickError(err instanceof Error ? err.message : '导入扩展推送的亚马逊商品失败。');
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const pushId = params.get('ext_push');
+    if (pushId) {
+      void consumePendingExtensionPush(pushId).then((item) => {
+        if (item) {
+          void pushHandlerRef.current(item);
+        }
+      });
+    }
+    return subscribeExtensionPushes((item) => {
+      void pushHandlerRef.current(item);
+    });
+  }, []);
 
   useEffect(() => {
     if (initialRecordId) {
@@ -437,7 +502,19 @@ export default function ResearchWorkspace({
           </div>
           <button
             type='button'
-            onClick={() => setImportOpen(true)}
+            onClick={() => setExtDialogOpen(true)}
+            className='inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted'
+          >
+            <Icons.download className='size-3.5' />
+            浏览器扩展
+          </button>
+          <button
+            type='button'
+            onClick={() => {
+              setImportInitialFile(null);
+              setImportInitialKind(undefined);
+              setImportOpen(true);
+            }}
             className='inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90'
           >
             <Icons.ecomFileText className='size-3.5' />
@@ -909,8 +986,27 @@ export default function ResearchWorkspace({
       <ResearchImportDialog
         open={importOpen}
         marketplace={marketplace}
-        onClose={() => setImportOpen(false)}
+        initialFile={importInitialFile}
+        initialKind={importInitialKind}
+        onOpenExtensionInstall={() => {
+          setImportOpen(false);
+          setExtDialogOpen(true);
+        }}
+        onClose={() => {
+          setImportOpen(false);
+          setImportInitialFile(null);
+          setImportInitialKind(undefined);
+        }}
       />
+
+      <ExtensionInstallDialog open={extDialogOpen} onClose={() => setExtDialogOpen(false)} />
+      {importBundle ? (
+        <ResearchBundleImportDialog
+          key={importBundle.id}
+          item={importBundle}
+          onClose={() => setImportBundle(null)}
+        />
+      ) : null}
     </div>
   );
 }

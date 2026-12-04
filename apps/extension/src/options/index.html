@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Seller Ops 扩展设置</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #ffffff;
+        --fg: #111827;
+        --muted: #6b7280;
+        --card: #f9fafb;
+        --border: #e5e7eb;
+        --primary: #2563eb;
+        --primary-fg: #ffffff;
+        --danger: #dc2626;
+        --ok: #15803d;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #111827;
+          --fg: #f9fafb;
+          --muted: #9ca3af;
+          --card: #1f2937;
+          --border: #374151;
+          --primary: #3b82f6;
+          --primary-fg: #ffffff;
+          --danger: #f87171;
+          --ok: #4ade80;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+        background: var(--bg);
+        color: var(--fg);
+        font-size: 14px;
+        line-height: 1.6;
+      }
+      main { max-width: 640px; margin: 32px auto; padding: 0 20px; }
+      h1 { font-size: 20px; margin: 0 0 8px; }
+      .desc { color: var(--muted); margin: 0 0 20px; }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 16px;
+        margin-bottom: 16px;
+      }
+      form { display: flex; gap: 8px; margin-bottom: 14px; }
+      input[type="url"] {
+        flex: 1;
+        padding: 8px 10px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--fg);
+        font-size: 14px;
+      }
+      button {
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--fg);
+        border-radius: 6px;
+        padding: 8px 14px;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      button.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+      button.danger { color: var(--danger); }
+      ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+      li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 10px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+      }
+      .tag { font-size: 11px; color: var(--muted); margin-left: 6px; }
+      .msg { font-size: 13px; min-height: 20px; margin-top: 8px; }
+      .msg.ok { color: var(--ok); }
+      .msg.err { color: var(--danger); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Seller Ops 浏览器扩展设置</h1>
+      <p class="desc">配置允许与本扩展通信的 Seller Ops 站点地址。默认已放行本地开发地址，生产环境请在此添加并授权。</p>
+
+      <section class="card">
+        <form id="add-form">
+          <input
+            id="origin-input"
+            type="url"
+            placeholder="例如：https://ops.yourcompany.com"
+            required
+          />
+          <button class="primary" type="submit">添加并授权</button>
+        </form>
+        <ul id="origin-list"></ul>
+        <div id="status-msg" class="msg" role="status" aria-live="polite"></div>
+      </section>
+    </main>
+    <script type="module" src="./options.js"></script>
+  </body>
+</html>

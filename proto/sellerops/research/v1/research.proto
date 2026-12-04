@@ -681,6 +681,9 @@ message ResearchAmazonFieldDiff {
 message FetchProductFromAmazonRequest {
   RecordKey key = 1;
   string asin = 2;
+  optional string page_html = 3;
+  optional string page_url = 4;
+  optional string client_source = 5;
 }
 
 message FetchProductFromAmazonResponse {
@@ -739,6 +742,9 @@ message FetchReviewsFromAmazonRequest {
   RecordKey key = 1;
   string asin = 2;
   int32 page = 3;
+  optional string page_html = 4;
+  optional string page_url = 5;
+  optional string client_source = 6;
 }
 
 message FetchReviewsFromAmazonResponse {

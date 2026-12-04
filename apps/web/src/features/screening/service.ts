@@ -93,11 +93,26 @@ export interface ScreeningAmazonConfirmResult {
   conflict: boolean;
 }
 
-export function fetchScreeningProductFromAmazon(productId: string) {
+export interface AmazonSnapshotPayload {
+  pageHtml?: string;
+  pageUrl?: string;
+  clientSource?: string;
+}
+
+export function fetchScreeningProductFromAmazon(
+  productId: string,
+  snapshot?: AmazonSnapshotPayload
+) {
   return request<ScreeningAmazonFetchResult>(
     `/products/${encodeURIComponent(productId)}/amazon/fetch`,
     'POST',
-    {}
+    snapshot?.pageHtml
+      ? {
+          pageHtml: snapshot.pageHtml,
+          pageUrl: snapshot.pageUrl,
+          clientSource: snapshot.clientSource || 'amazon_extension'
+        }
+      : {}
   );
 }
 

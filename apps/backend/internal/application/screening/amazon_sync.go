@@ -8,8 +8,13 @@ import (
 	"seller-ops/backend/internal/domain/screening"
 )
 
-// FetchProductFromAmazon 按初筛商品 ASIN 从亚马逊采集资料，空值直接补齐并返回待确认差异。
+// FetchProductFromAmazon 按初筛商品 ID 从亚马逊采集资料，空值直接补齐并返回待确认差异。
 func (s *Service) FetchProductFromAmazon(ctx context.Context, a domain.Identity, id string) (*domain.FetchAmazonProductResult, error) {
+	return s.FetchProductFromAmazonWithSnapshot(ctx, a, id, nil)
+}
+
+// FetchProductFromAmazonWithSnapshot 支持优先解析浏览器扩展提交的页面 HTML 快照，未提供时回退服务端采集。
+func (s *Service) FetchProductFromAmazonWithSnapshot(ctx context.Context, a domain.Identity, id string, snapshot *amazon.HTMLSnapshot) (*domain.FetchAmazonProductResult, error) {
 	if s.amazonSource == nil {
 		return nil, domain.Invalid("亚马逊采集服务尚未配置")
 	}
@@ -23,12 +28,22 @@ func (s *Service) FetchProductFromAmazon(ctx context.Context, a domain.Identity,
 	if strings.TrimSpace(asin) == "" {
 		return nil, domain.Invalid("该商品缺少有效 ASIN，无法采集")
 	}
-	// 所有网络与浏览器采集都在数据库事务之外执行
-	obs, err := s.amazonSource.FetchProduct(ctx, amazon.ProductQuery{
+	query := amazon.ProductQuery{
 		WorkspaceID: wsID,
 		Marketplace: "US",
 		ASIN:        asin,
-	})
+	}
+	// 所有网络与浏览器采集或快照解析都在数据库事务之外执行
+	var obs amazon.ProductObservation
+	if snapshot != nil && strings.TrimSpace(snapshot.HTML) != "" {
+		parser, ok := s.amazonSource.(amazon.SnapshotParserPort)
+		if !ok {
+			return nil, domain.Invalid("当前采集服务不支持扩展快照解析")
+		}
+		obs, err = parser.ParseProductSnapshot(ctx, query, *snapshot)
+	} else {
+		obs, err = s.amazonSource.FetchProduct(ctx, query)
+	}
 	if err != nil {
 		return nil, mapAmazonSourceError(err)
 	}
@@ -54,6 +69,8 @@ func mapAmazonSourceError(err error) error {
 	switch amazon.CodeOf(err) {
 	case amazon.ErrCodeUnsupportedMarketplace, amazon.ErrCodeIdentityMismatch:
 		return domain.Invalid(err.Error())
+	case amazon.ErrCodePayloadTooLarge:
+		return domain.PayloadTooLarge(err.Error())
 	case amazon.ErrCodeNotFound:
 		return domain.NotFound(err.Error())
 	case amazon.ErrCodeRateLimited:

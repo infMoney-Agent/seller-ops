@@ -1076,6 +1076,9 @@ message AmazonFieldDiff {
 }
 message FetchProductFromAmazonRequest {
   string id = 1;
+  optional string page_html = 2;
+  optional string page_url = 3;
+  optional string client_source = 4;
 }
 message FetchProductFromAmazonResponse {
   Product product = 1;

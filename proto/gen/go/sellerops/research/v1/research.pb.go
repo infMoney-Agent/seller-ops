@@ -5915,6 +5915,9 @@ type FetchProductFromAmazonRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Key           *RecordKey             `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
 	Asin          string                 `protobuf:"bytes,2,opt,name=asin,proto3" json:"asin,omitempty"`
+	PageHtml      *string                `protobuf:"bytes,3,opt,name=page_html,json=pageHtml,proto3,oneof" json:"page_html,omitempty"`
+	PageUrl       *string                `protobuf:"bytes,4,opt,name=page_url,json=pageUrl,proto3,oneof" json:"page_url,omitempty"`
+	ClientSource  *string                `protobuf:"bytes,5,opt,name=client_source,json=clientSource,proto3,oneof" json:"client_source,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5959,6 +5962,27 @@ func (x *FetchProductFromAmazonRequest) GetKey() *RecordKey {
 func (x *FetchProductFromAmazonRequest) GetAsin() string {
 	if x != nil {
 		return x.Asin
+	}
+	return ""
+}
+
+func (x *FetchProductFromAmazonRequest) GetPageHtml() string {
+	if x != nil && x.PageHtml != nil {
+		return *x.PageHtml
+	}
+	return ""
+}
+
+func (x *FetchProductFromAmazonRequest) GetPageUrl() string {
+	if x != nil && x.PageUrl != nil {
+		return *x.PageUrl
+	}
+	return ""
+}
+
+func (x *FetchProductFromAmazonRequest) GetClientSource() string {
+	if x != nil && x.ClientSource != nil {
+		return *x.ClientSource
 	}
 	return ""
 }
@@ -6444,6 +6468,9 @@ type FetchReviewsFromAmazonRequest struct {
 	Key           *RecordKey             `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
 	Asin          string                 `protobuf:"bytes,2,opt,name=asin,proto3" json:"asin,omitempty"`
 	Page          int32                  `protobuf:"varint,3,opt,name=page,proto3" json:"page,omitempty"`
+	PageHtml      *string                `protobuf:"bytes,4,opt,name=page_html,json=pageHtml,proto3,oneof" json:"page_html,omitempty"`
+	PageUrl       *string                `protobuf:"bytes,5,opt,name=page_url,json=pageUrl,proto3,oneof" json:"page_url,omitempty"`
+	ClientSource  *string                `protobuf:"bytes,6,opt,name=client_source,json=clientSource,proto3,oneof" json:"client_source,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6497,6 +6524,27 @@ func (x *FetchReviewsFromAmazonRequest) GetPage() int32 {
 		return x.Page
 	}
 	return 0
+}
+
+func (x *FetchReviewsFromAmazonRequest) GetPageHtml() string {
+	if x != nil && x.PageHtml != nil {
+		return *x.PageHtml
+	}
+	return ""
+}
+
+func (x *FetchReviewsFromAmazonRequest) GetPageUrl() string {
+	if x != nil && x.PageUrl != nil {
+		return *x.PageUrl
+	}
+	return ""
+}
+
+func (x *FetchReviewsFromAmazonRequest) GetClientSource() string {
+	if x != nil && x.ClientSource != nil {
+		return *x.ClientSource
+	}
+	return ""
 }
 
 type FetchReviewsFromAmazonResponse struct {
@@ -7590,10 +7638,17 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12'\n" +
 	"\x0fcurrent_display\x18\x03 \x01(\tR\x0ecurrentDisplay\x12)\n" +
 	"\x10incoming_display\x18\x04 \x01(\tR\x0fincomingDisplay\x12!\n" +
-	"\fincoming_raw\x18\x05 \x01(\tR\vincomingRaw\"g\n" +
+	"\fincoming_raw\x18\x05 \x01(\tR\vincomingRaw\"\x80\x02\n" +
 	"\x1dFetchProductFromAmazonRequest\x122\n" +
 	"\x03key\x18\x01 \x01(\v2 .sellerops.research.v1.RecordKeyR\x03key\x12\x12\n" +
-	"\x04asin\x18\x02 \x01(\tR\x04asin\"\xf6\x03\n" +
+	"\x04asin\x18\x02 \x01(\tR\x04asin\x12 \n" +
+	"\tpage_html\x18\x03 \x01(\tH\x00R\bpageHtml\x88\x01\x01\x12\x1e\n" +
+	"\bpage_url\x18\x04 \x01(\tH\x01R\apageUrl\x88\x01\x01\x12(\n" +
+	"\rclient_source\x18\x05 \x01(\tH\x02R\fclientSource\x88\x01\x01B\f\n" +
+	"\n" +
+	"_page_htmlB\v\n" +
+	"\t_page_urlB\x10\n" +
+	"\x0e_client_source\"\xf6\x03\n" +
 	"\x1eFetchProductFromAmazonResponse\x128\n" +
 	"\aproduct\x18\x01 \x01(\v2\x1e.sellerops.research.v1.ProductR\aproduct\x12U\n" +
 	"\rfilled_fields\x18\x02 \x03(\v20.sellerops.research.v1.ResearchAmazonFieldChangeR\ffilledFields\x12)\n" +
@@ -7642,11 +7697,18 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\x0f_current_ratingB\x12\n" +
 	"\x10_incoming_ratingB\x14\n" +
 	"\x12_incoming_verifiedB\x19\n" +
-	"\x17_incoming_helpful_votes\"{\n" +
+	"\x17_incoming_helpful_votes\"\x94\x02\n" +
 	"\x1dFetchReviewsFromAmazonRequest\x122\n" +
 	"\x03key\x18\x01 \x01(\v2 .sellerops.research.v1.RecordKeyR\x03key\x12\x12\n" +
 	"\x04asin\x18\x02 \x01(\tR\x04asin\x12\x12\n" +
-	"\x04page\x18\x03 \x01(\x05R\x04page\"\x8e\x05\n" +
+	"\x04page\x18\x03 \x01(\x05R\x04page\x12 \n" +
+	"\tpage_html\x18\x04 \x01(\tH\x00R\bpageHtml\x88\x01\x01\x12\x1e\n" +
+	"\bpage_url\x18\x05 \x01(\tH\x01R\apageUrl\x88\x01\x01\x12(\n" +
+	"\rclient_source\x18\x06 \x01(\tH\x02R\fclientSource\x88\x01\x01B\f\n" +
+	"\n" +
+	"_page_htmlB\v\n" +
+	"\t_page_urlB\x10\n" +
+	"\x0e_client_source\"\x8e\x05\n" +
 	"\x1eFetchReviewsFromAmazonResponse\x12\x12\n" +
 	"\x04page\x18\x01 \x01(\x05R\x04page\x12\"\n" +
 	"\rhas_next_page\x18\x02 \x01(\bR\vhasNextPage\x12\x1b\n" +
@@ -8059,7 +8121,9 @@ func file_sellerops_research_v1_research_proto_init() {
 	file_sellerops_research_v1_research_proto_msgTypes[58].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[65].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[66].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[72].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[77].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[78].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

@@ -599,7 +599,12 @@ export async function dispatchResearchRPC(
       FetchProductFromAmazonRequestSchema,
       {
         key: { marketplace: String(body.marketplace || mp).toUpperCase(), researchId: m[1] },
-        asin: m[2].toUpperCase()
+        asin: m[2].toUpperCase(),
+        ...(typeof body.pageHtml === 'string' && body.pageHtml ? { pageHtml: body.pageHtml } : {}),
+        ...(typeof body.pageUrl === 'string' && body.pageUrl ? { pageUrl: body.pageUrl } : {}),
+        ...(typeof body.clientSource === 'string' && body.clientSource
+          ? { clientSource: body.clientSource }
+          : {})
       },
       { ignoreUnknownFields: true }
     );
@@ -646,7 +651,12 @@ export async function dispatchResearchRPC(
       {
         key: { marketplace: String(body.marketplace || mp).toUpperCase(), researchId: m[1] },
         asin: String(body.asin || '').toUpperCase(),
-        page: Number(body.page || 1)
+        page: Number(body.page || 1),
+        ...(typeof body.pageHtml === 'string' && body.pageHtml ? { pageHtml: body.pageHtml } : {}),
+        ...(typeof body.pageUrl === 'string' && body.pageUrl ? { pageUrl: body.pageUrl } : {}),
+        ...(typeof body.clientSource === 'string' && body.clientSource
+          ? { clientSource: body.clientSource }
+          : {})
       },
       { ignoreUnknownFields: true }
     );

@@ -11168,6 +11168,9 @@ func (x *AmazonFieldDiff) GetIncomingRaw() string {
 type FetchProductFromAmazonRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	PageHtml      *string                `protobuf:"bytes,2,opt,name=page_html,json=pageHtml,proto3,oneof" json:"page_html,omitempty"`
+	PageUrl       *string                `protobuf:"bytes,3,opt,name=page_url,json=pageUrl,proto3,oneof" json:"page_url,omitempty"`
+	ClientSource  *string                `protobuf:"bytes,4,opt,name=client_source,json=clientSource,proto3,oneof" json:"client_source,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11205,6 +11208,27 @@ func (*FetchProductFromAmazonRequest) Descriptor() ([]byte, []int) {
 func (x *FetchProductFromAmazonRequest) GetId() string {
 	if x != nil {
 		return x.Id
+	}
+	return ""
+}
+
+func (x *FetchProductFromAmazonRequest) GetPageHtml() string {
+	if x != nil && x.PageHtml != nil {
+		return *x.PageHtml
+	}
+	return ""
+}
+
+func (x *FetchProductFromAmazonRequest) GetPageUrl() string {
+	if x != nil && x.PageUrl != nil {
+		return *x.PageUrl
+	}
+	return ""
+}
+
+func (x *FetchProductFromAmazonRequest) GetClientSource() string {
+	if x != nil && x.ClientSource != nil {
+		return *x.ClientSource
 	}
 	return ""
 }
@@ -12969,9 +12993,16 @@ const file_sellerops_screening_v1_screening_proto_rawDesc = "" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12'\n" +
 	"\x0fcurrent_display\x18\x03 \x01(\tR\x0ecurrentDisplay\x12)\n" +
 	"\x10incoming_display\x18\x04 \x01(\tR\x0fincomingDisplay\x12!\n" +
-	"\fincoming_raw\x18\x05 \x01(\tR\vincomingRaw\"/\n" +
+	"\fincoming_raw\x18\x05 \x01(\tR\vincomingRaw\"\xc8\x01\n" +
 	"\x1dFetchProductFromAmazonRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\xcd\x03\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12 \n" +
+	"\tpage_html\x18\x02 \x01(\tH\x00R\bpageHtml\x88\x01\x01\x12\x1e\n" +
+	"\bpage_url\x18\x03 \x01(\tH\x01R\apageUrl\x88\x01\x01\x12(\n" +
+	"\rclient_source\x18\x04 \x01(\tH\x02R\fclientSource\x88\x01\x01B\f\n" +
+	"\n" +
+	"_page_htmlB\v\n" +
+	"\t_page_urlB\x10\n" +
+	"\x0e_client_source\"\xcd\x03\n" +
 	"\x1eFetchProductFromAmazonResponse\x129\n" +
 	"\aproduct\x18\x01 \x01(\v2\x1f.sellerops.screening.v1.ProductR\aproduct\x12N\n" +
 	"\rfilled_fields\x18\x02 \x03(\v2).sellerops.screening.v1.AmazonFieldChangeR\ffilledFields\x12)\n" +
@@ -13675,6 +13706,7 @@ func file_sellerops_screening_v1_screening_proto_init() {
 	file_sellerops_screening_v1_screening_proto_msgTypes[122].OneofWrappers = []any{}
 	file_sellerops_screening_v1_screening_proto_msgTypes[124].OneofWrappers = []any{}
 	file_sellerops_screening_v1_screening_proto_msgTypes[126].OneofWrappers = []any{}
+	file_sellerops_screening_v1_screening_proto_msgTypes[130].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

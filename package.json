@@ -20,7 +20,12 @@
     "proto:gen": "node scripts/proto.mjs generate",
     "proto:check": "node scripts/proto.mjs check",
     "proto:lint": "node scripts/proto.mjs lint",
-    "proto:breaking": "node scripts/proto.mjs breaking"
+    "proto:breaking": "node scripts/proto.mjs breaking",
+    "ext:dev": "npm --prefix apps/extension run dev",
+    "ext:build": "npm --prefix apps/extension run build",
+    "ext:pack": "node scripts/pack-extension.mjs",
+    "ext:typecheck": "npm --prefix apps/extension run typecheck",
+    "ext:test": "npm --prefix apps/extension run test"
   },
   "devDependencies": {
     "husky": "^9.1.7",

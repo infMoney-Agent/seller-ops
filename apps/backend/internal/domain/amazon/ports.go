@@ -20,7 +20,20 @@ const (
 	ErrCodePartialParse           ErrorCode = "AMAZON_PARTIAL_PARSE"
 	ErrCodeUnsupportedMarketplace ErrorCode = "AMAZON_UNSUPPORTED_MARKETPLACE"
 	ErrCodeProviderUnavailable    ErrorCode = "AMAZON_PROVIDER_UNAVAILABLE"
+	ErrCodePayloadTooLarge        ErrorCode = "AMAZON_PAYLOAD_TOO_LARGE"
 )
+
+const (
+	SourceNameExtension   = "amazon_extension"
+	MaxExtensionHTMLBytes = 2 * 1024 * 1024 // 2 MiB
+)
+
+// HTMLSnapshot 描述客户端（如浏览器扩展）在本地采集并提交的亚马逊页面 HTML 快照。
+type HTMLSnapshot struct {
+	HTML         string
+	PageURL      string
+	ClientSource string
+}
 
 // SourceError 表示采集防腐层返回的标准化错误。
 type SourceError struct {
@@ -169,6 +182,12 @@ type ReviewSourcePort interface {
 type SourcePort interface {
 	ProductSourcePort
 	ReviewSourcePort
+}
+
+// SnapshotParserPort 定义客户端直传 HTML 快照的防腐层解析端口。
+type SnapshotParserPort interface {
+	ParseProductSnapshot(ctx context.Context, query ProductQuery, snapshot HTMLSnapshot) (ProductObservation, error)
+	ParseReviewPageSnapshot(ctx context.Context, query ReviewQuery, snapshot HTMLSnapshot) (ReviewPageObservation, error)
 }
 
 // FormatPriceUSD 将美元浮点售价格式化为两位小数展示文本。

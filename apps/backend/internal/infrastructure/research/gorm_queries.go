@@ -430,6 +430,20 @@ func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketp
 	return nil
 }
 
+// Listing and child observations must stay separate when importing. A parent
+// observation must never overwrite a separately observed child quantity.
+func listingMonthlyToSalesPtr(m model.ProductMonthlyMetric) *int64 {
+	v := int64(m.MonthlySales)
+	return &v
+}
+func childMonthlyToSalesPtr(m model.ProductMonthlyMetric) *int64 {
+	if m.ChildSales == nil {
+		return nil
+	}
+	v := int64(*m.ChildSales)
+	return &v
+}
+
 // screeningMonthlyToSalesPtr 在基础设施层处理初筛月度时序转换为销量ptr。
 func screeningMonthlyToSalesPtr(m model.ProductMonthlyMetric) *int64 {
 	if m.ChildSales != nil {
@@ -547,23 +561,27 @@ func (r *gormFactRepo) LockProductMonthly(ctx context.Context, wsID uint64, mark
 				src = "screening"
 			}
 			out[k] = application.ProductMonthlyFact{
-				ID:                  m.ID,
-				WorkspaceID:         m.WorkspaceID,
-				Marketplace:         m.Marketplace,
-				ASIN:                m.ASIN,
-				StatMonth:           monthTime,
-				Currency:            m.Currency,
-				MonthlySales:        screeningMonthlyToSalesPtr(m),
-				MonthlyRevenueMinor: m.MonthlyRevenueMinor,
-				AvgPriceMinor:       screeningMonthlyToPricePtr(m),
-				BSRRank:             screeningMonthlyToBSRPtr(m),
-				BSRCategory:         m.BSRCategory,
-				Source:              src,
-				SourceAsOf:          m.SourceAsOf,
-				ImportBatchID:       m.ImportBatchID,
-				Revision:            rev,
-				FieldProvenance:     decodeProvenance(m.FieldProvenance),
-				UpdatedAt:           m.UpdatedAt,
+				ID:                          m.ID,
+				WorkspaceID:                 m.WorkspaceID,
+				Marketplace:                 m.Marketplace,
+				ASIN:                        m.ASIN,
+				StatMonth:                   monthTime,
+				Currency:                    m.Currency,
+				MonthlySales:                listingMonthlyToSalesPtr(m),
+				ChildSales:                  childMonthlyToSalesPtr(m),
+				ChildRevenueMinor:           m.ChildRevenueMinor,
+				ChildSalesLowerBound:        m.ChildSalesLowerBound,
+				ChildRevenueLowerBoundMinor: m.ChildRevenueLowerBoundMinor,
+				MonthlyRevenueMinor:         m.MonthlyRevenueMinor,
+				AvgPriceMinor:               screeningMonthlyToPricePtr(m),
+				BSRRank:                     screeningMonthlyToBSRPtr(m),
+				BSRCategory:                 m.BSRCategory,
+				Source:                      src,
+				SourceAsOf:                  m.SourceAsOf,
+				ImportBatchID:               m.ImportBatchID,
+				Revision:                    rev,
+				FieldProvenance:             decodeProvenance(m.FieldProvenance),
+				UpdatedAt:                   m.UpdatedAt,
 			}
 		}
 	}
@@ -582,6 +600,9 @@ func (r *gormFactRepo) SaveProductMonthlyFact(ctx context.Context, wsID uint64, 
 	if fact.MonthlySales != nil {
 		v := int(*fact.MonthlySales)
 		monthlySales = v
+	}
+	if fact.ChildSales != nil {
+		v := int(*fact.ChildSales)
 		childSales = &v
 	}
 	var bsrRank *int
@@ -615,24 +636,27 @@ func (r *gormFactRepo) SaveProductMonthlyFact(ctx context.Context, wsID uint64, 
 				CreatedAt: fact.UpdatedAt,
 				UpdatedAt: fact.UpdatedAt,
 			},
-			WorkspaceID:         wsID,
-			ItemID:              itemID,
-			Marketplace:         marketplace,
-			ASIN:                fact.ASIN,
-			ParentASIN:          parentASIN,
-			StatMonth:           statMonth,
-			SellingPrice:        sellingPrice,
-			Currency:            fact.Currency,
-			MonthlySales:        monthlySales,
-			ChildSales:          childSales,
-			MonthlyRevenueMinor: fact.MonthlyRevenueMinor,
-			BSRRank:             bsrRank,
-			BSRCategory:         fact.BSRCategory,
-			Source:              fact.Source,
-			SourceAsOf:          fact.SourceAsOf,
-			ImportBatchID:       fact.ImportBatchID,
-			Revision:            1,
-			FieldProvenance:     encodeProvenance(fact.FieldProvenance),
+			WorkspaceID:                 wsID,
+			ItemID:                      itemID,
+			Marketplace:                 marketplace,
+			ASIN:                        fact.ASIN,
+			ParentASIN:                  parentASIN,
+			StatMonth:                   statMonth,
+			SellingPrice:                sellingPrice,
+			Currency:                    fact.Currency,
+			MonthlySales:                monthlySales,
+			ChildSales:                  childSales,
+			ChildRevenueMinor:           fact.ChildRevenueMinor,
+			ChildSalesLowerBound:        fact.ChildSalesLowerBound,
+			ChildRevenueLowerBoundMinor: fact.ChildRevenueLowerBoundMinor,
+			MonthlyRevenueMinor:         fact.MonthlyRevenueMinor,
+			BSRRank:                     bsrRank,
+			BSRCategory:                 fact.BSRCategory,
+			Source:                      fact.Source,
+			SourceAsOf:                  fact.SourceAsOf,
+			ImportBatchID:               fact.ImportBatchID,
+			Revision:                    1,
+			FieldProvenance:             encodeProvenance(fact.FieldProvenance),
 		}
 		return translateErr(r.db.WithContext(ctx).Create(&row).Error)
 	}
@@ -641,19 +665,22 @@ func (r *gormFactRepo) SaveProductMonthlyFact(ctx context.Context, wsID uint64, 
 		Model(&model.ProductMonthlyMetric{}).
 		Where("workspace_id = ? AND marketplace = ? AND asin = ? AND stat_month = ? AND revision = ? AND deleted_at IS NULL", wsID, marketplace, fact.ASIN, statMonth, fact.Revision-1).
 		Updates(map[string]any{
-			"selling_price":         sellingPrice,
-			"currency":              fact.Currency,
-			"monthly_sales":         monthlySales,
-			"child_sales":           childSales,
-			"monthly_revenue_minor": fact.MonthlyRevenueMinor,
-			"bsr_rank":              bsrRank,
-			"bsr_category":          fact.BSRCategory,
-			"source":                fact.Source,
-			"source_as_of":          fact.SourceAsOf,
-			"import_batch_id":       fact.ImportBatchID,
-			"revision":              fact.Revision,
-			"field_provenance":      encodeProvenance(fact.FieldProvenance),
-			"updated_at":            fact.UpdatedAt,
+			"selling_price":                   sellingPrice,
+			"currency":                        fact.Currency,
+			"monthly_sales":                   monthlySales,
+			"child_sales":                     childSales,
+			"child_revenue_minor":             fact.ChildRevenueMinor,
+			"child_sales_lower_bound":         fact.ChildSalesLowerBound,
+			"child_revenue_lower_bound_minor": fact.ChildRevenueLowerBoundMinor,
+			"monthly_revenue_minor":           fact.MonthlyRevenueMinor,
+			"bsr_rank":                        bsrRank,
+			"bsr_category":                    fact.BSRCategory,
+			"source":                          fact.Source,
+			"source_as_of":                    fact.SourceAsOf,
+			"import_batch_id":                 fact.ImportBatchID,
+			"revision":                        fact.Revision,
+			"field_provenance":                encodeProvenance(fact.FieldProvenance),
+			"updated_at":                      fact.UpdatedAt,
 		})
 	if res.Error != nil {
 		return translateErr(res.Error)

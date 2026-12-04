@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Seller Ops 数据采集助手</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #ffffff;
+        --fg: #111827;
+        --muted: #6b7280;
+        --card: #f9fafb;
+        --border: #e5e7eb;
+        --primary: #2563eb;
+        --primary-fg: #ffffff;
+        --ok: #15803d;
+        --warn: #b45309;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #111827;
+          --fg: #f9fafb;
+          --muted: #9ca3af;
+          --card: #1f2937;
+          --border: #374151;
+          --primary: #3b82f6;
+          --primary-fg: #ffffff;
+          --ok: #4ade80;
+          --warn: #fbbf24;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        width: 340px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+        background: var(--bg);
+        color: var(--fg);
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .wrap { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+      header { display: flex; align-items: center; justify-content: space-between; }
+      h1 { margin: 0; font-size: 15px; font-weight: 600; }
+      .ver { font-size: 11px; color: var(--muted); }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .badge { font-size: 12px; font-weight: 500; }
+      .badge.ok { color: var(--ok); }
+      .badge.warn { color: var(--warn); }
+      button {
+        appearance: none;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--fg);
+        border-radius: 6px;
+        padding: 6px 10px;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      button.primary {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: var(--primary-fg);
+      }
+      button:disabled { opacity: 0.55; cursor: not-allowed; }
+      .hint { font-size: 12px; color: var(--muted); margin: 0; }
+      .status-msg { font-size: 12px; min-height: 18px; color: var(--muted); }
+      .status-msg.ok { color: var(--ok); }
+      .status-msg.warn { color: var(--warn); }
+      footer { display: flex; justify-content: space-between; align-items: center; }
+      .link-btn { background: transparent; border: none; color: var(--primary); padding: 2px 4px; }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <header>
+        <h1>Seller Ops 数据采集助手</h1>
+        <span id="ext-version" class="ver">v0.1.0</span>
+      </header>
+
+      <section class="card" aria-label="站点登录状态">
+        <div class="row">
+          <span>亚马逊 (US)</span>
+          <div>
+            <span id="amazon-status" class="badge">检测中...</span>
+            <button id="amazon-login-btn" type="button" hidden>去登录</button>
+          </div>
+        </div>
+        <div class="row">
+          <span>卖家精灵</span>
+          <div>
+            <span id="ss-status" class="badge">检测中...</span>
+            <button id="ss-login-btn" type="button" hidden>去登录</button>
+          </div>
+        </div>
+        <p class="hint">所有请求仅在您本地浏览器执行，不上传第三方 Cookie。</p>
+      </section>
+
+      <section class="card" aria-label="当前页面主动推送">
+        <div class="row">
+          <strong id="page-title">当前页面检测中...</strong>
+        </div>
+        <p id="page-desc" class="hint">打开亚马逊商品页或卖家精灵数据页可一键推送至 Seller Ops。</p>
+        <button id="push-btn" class="primary" type="button" disabled>一键推送到 Seller Ops</button>
+        <div id="action-msg" class="status-msg" role="status" aria-live="polite"></div>
+      </section>
+
+      <footer>
+        <button id="refresh-btn" class="link-btn" type="button">刷新登录态</button>
+        <button id="options-btn" class="link-btn" type="button">配置 Seller Ops 域名</button>
+      </footer>
+    </main>
+    <script type="module" src="./popup.js"></script>
+  </body>
+</html>

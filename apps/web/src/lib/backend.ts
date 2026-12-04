@@ -7,7 +7,7 @@ export function backendURL(path: string) {
   return (process.env.SELLER_API_URL || 'http://127.0.0.1:8080') + path;
 }
 
-export async function backendFetch<T>(path: string): Promise<T> {
+async function fetchAuthBackend(path: string): Promise<Response> {
   const response = await authBackendResponse(path, {
     headers: {
       cookie: (await cookies()).toString()
@@ -15,7 +15,19 @@ export async function backendFetch<T>(path: string): Promise<T> {
     cache: 'no-store'
   });
   if (response.status === 401) redirect('/auth/sign-in');
+  return response;
+}
+
+export async function backendFetch<T>(path: string): Promise<T> {
+  const response = await fetchAuthBackend(path);
   if (response.status === 404) notFound();
+  if (!response.ok) throw new Error(`Backend request failed (${response.status})`);
+  return response.json();
+}
+
+export async function backendFetchOptional<T>(path: string): Promise<T | null> {
+  const response = await fetchAuthBackend(path);
+  if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Backend request failed (${response.status})`);
   return response.json();
 }

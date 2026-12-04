@@ -1,0 +1,17 @@
+{
+  "name": "seller-ops-extension",
+  "version": "0.1.5",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/run-tests.mjs"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.291",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.2"
+  }
+}

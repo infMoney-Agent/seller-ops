@@ -170,7 +170,7 @@ const tabs = [
   { id: 4, title: '规则与历史' },
   { id: 5, title: '父体数据' }
 ];
-export default function ScreeningPage() {
+export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 } = {}) {
   const session = useSellerSession();
   const [today, setToday] = useState('');
   useEffect(() => {
@@ -180,7 +180,7 @@ export default function ScreeningPage() {
     return () => clearInterval(timer);
   }, []);
   const client = useQueryClient();
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState<number>(initialTab);
   const [importOpen, setImportOpen] = useState(false);
   const [batchReviewOpen, setBatchReviewOpen] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
