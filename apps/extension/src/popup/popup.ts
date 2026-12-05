@@ -24,6 +24,7 @@ const ssLoginBtn = document.getElementById('ss-login-btn') as HTMLButtonElement;
 const pageTitleEl = document.getElementById('page-title')!;
 const pageDescEl = document.getElementById('page-desc')!;
 const pushBtn = document.getElementById('push-btn') as HTMLButtonElement;
+const reviewsBtn = document.getElementById('reviews-btn') as HTMLButtonElement;
 const actionMsgEl = document.getElementById('action-msg')!;
 const refreshBtn = document.getElementById('refresh-btn') as HTMLButtonElement;
 const optionsBtn = document.getElementById('options-btn') as HTMLButtonElement;
@@ -85,15 +86,17 @@ async function inspectCurrentTab() {
   activeTab = tab || null;
   const url = tab?.url || '';
 
-  if (url.includes('amazon.com')) {
+  let hostname='';try{hostname=new URL(url).hostname;}catch{/* unsupported page */}
+  if (hostname === 'www.amazon.com') {
     const asin = extractAsinFromAmazonUrl(url);
     if (asin) {
+      reviewsBtn.hidden=false;
       detectedMode = 'amazon';
       detectedAsin = asin;
       pageTitleEl.textContent = `亚马逊商品：${asin}`;
       pageDescEl.textContent = '可直接读取当前页面 HTML 并推送至 Seller Ops 调研补齐商品资料。';
-      pushBtn.disabled = false;
-      pushBtn.textContent = `推送 ${asin} 到 Seller Ops`;
+      pushBtn.disabled = new URL(url).pathname.includes('/product-reviews/');
+      pushBtn.textContent = pushBtn.disabled ? '请使用下方评论导入按钮' : `推送 ${asin} 到 Seller Ops`;
       return;
     }
   }
@@ -149,6 +152,13 @@ pushBtn.addEventListener('click', async () => {
 
     if (detectedMode === 'sellersprite') {
       const pageUrl = new URL(activeTab.url || 'https://www.sellersprite.com');
+      if (pageUrl.pathname.toLowerCase().includes('review')) {
+        await chrome.scripting.executeScript({target:{tabId:activeTab.id},files:['content/sellersprite-chart.js']});
+        const response=await chrome.tabs.sendMessage(activeTab.id,{type:'SELLEROPS_OPEN_RAW_REVIEWS'});
+        if(!response?.ok)throw new Error(response?.error?.message||'请在经典评论列表页面读取原始评论。');
+        window.close();
+        return;
+      }
       if (!pageUrl.pathname.includes('keyword')) {
         await chrome.scripting.executeScript({
           target: { tabId: activeTab.id }, files: ['content/sellersprite-chart.js']
@@ -252,6 +262,17 @@ pushBtn.addEventListener('click', async () => {
     setMsg(err instanceof Error ? err.message : '推送失败', 'warn');
     pushBtn.disabled = false;
   }
+});
+
+reviewsBtn.addEventListener('click', async () => {
+  if (!detectedAsin) return;
+  reviewsBtn.disabled = true;
+  setMsg('正在打开亚马逊评论预览…');
+  try {
+    const response = await sendPopupRequest({action:'OPEN_AMAZON_REVIEW_PREVIEW',payload:{asin:detectedAsin}});
+    if(!response?.ok) throw new Error(response?.error?.message || '无法打开评论预览。');
+    window.close();
+  } catch(err) { setMsg(err instanceof Error ? err.message : '打开评论失败','warn');reviewsBtn.disabled=false; }
 });
 
 refreshBtn.addEventListener('click', () => {

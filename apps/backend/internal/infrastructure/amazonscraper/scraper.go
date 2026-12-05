@@ -262,6 +262,8 @@ func (s *BrowserScraper) FetchReviewPage(ctx context.Context, query amazon.Revie
 // resolveSnapshotSource 规范化扩展快照的来源标识。
 func resolveSnapshotSource(raw string) string {
 	switch strings.TrimSpace(strings.ToLower(raw)) {
+	case amazon.SourceNameSellerSpriteExtension:
+		return amazon.SourceNameSellerSpriteExtension
 	case "", amazon.SourceNameExtension:
 		return amazon.SourceNameExtension
 	default:
@@ -269,9 +271,19 @@ func resolveSnapshotSource(raw string) string {
 	}
 }
 
-// validateSnapshotURL 校验扩展上报的页面 URL 属于对应站点的亚马逊域名。
-func validateSnapshotURL(rawURL, expectedBase string) error {
+// validateSnapshotURL 校验扩展上报的页面 URL 属于允许的站点域名（亚马逊或卖家精灵）。
+func validateSnapshotURL(rawURL, expectedBase, clientSource string) error {
 	trimmed := strings.TrimSpace(rawURL)
+	if resolveSnapshotSource(clientSource) == amazon.SourceNameSellerSpriteExtension {
+		u, err := url.Parse(trimmed)
+		if err == nil && u.Scheme == "https" && u.User == nil && (u.Port() == "" || u.Port() == "443") {
+			host := strings.ToLower(u.Hostname())
+			if host == "sellersprite.com" || strings.HasSuffix(host, ".sellersprite.com") {
+				return nil
+			}
+		}
+		return amazon.NewSourceError(amazon.ErrCodeIdentityMismatch, "卖家精灵原始评论快照必须来自 HTTPS sellersprite.com 域名", err)
+	}
 	if trimmed == "" {
 		return nil
 	}
@@ -279,11 +291,11 @@ func validateSnapshotURL(rawURL, expectedBase string) error {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
 		return amazon.NewSourceError(amazon.ErrCodeIdentityMismatch, "扩展上报的页面地址格式无效", err)
 	}
+	host := strings.ToLower(u.Hostname())
 	exp, err := url.Parse(expectedBase)
 	if err != nil {
 		return nil
 	}
-	host := strings.ToLower(u.Hostname())
 	expHost := strings.ToLower(exp.Hostname())
 	baseDomain := strings.TrimPrefix(expHost, "www.")
 	if host != expHost && host != baseDomain && !strings.HasSuffix(host, "."+baseDomain) {
@@ -312,7 +324,7 @@ func (s *BrowserScraper) ParseProductSnapshot(_ context.Context, query amazon.Pr
 	if len(snapshot.HTML) > amazon.MaxExtensionHTMLBytes {
 		return amazon.ProductObservation{}, amazon.NewSourceError(amazon.ErrCodePayloadTooLarge, "扩展提交的页面快照超过 2 MiB 上限", nil)
 	}
-	if err := validateSnapshotURL(snapshot.PageURL, base); err != nil {
+	if err := validateSnapshotURL(snapshot.PageURL, base, amazon.SourceNameExtension); err != nil {
 		return amazon.ProductObservation{}, err
 	}
 	obs, err := ParseProductHTML(snapshot.HTML, asin, market, base, s.now())
@@ -354,7 +366,7 @@ func (s *BrowserScraper) ParseReviewPageSnapshot(_ context.Context, query amazon
 	if len(snapshot.HTML) > amazon.MaxExtensionHTMLBytes {
 		return amazon.ReviewPageObservation{}, amazon.NewSourceError(amazon.ErrCodePayloadTooLarge, "扩展提交的评论页面快照超过 2 MiB 上限", nil)
 	}
-	if err := validateSnapshotURL(snapshot.PageURL, base); err != nil {
+	if err := validateSnapshotURL(snapshot.PageURL, base, snapshot.ClientSource); err != nil {
 		return amazon.ReviewPageObservation{}, err
 	}
 	obs, err := ParseReviewPageHTML(snapshot.HTML, asin, market, base, page, s.now())

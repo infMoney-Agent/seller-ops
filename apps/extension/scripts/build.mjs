@@ -123,6 +123,8 @@ async function main() {
   };
 
   const builds = [
+    { ...common, format: 'iife', entryPoints: [join(rootDir, 'src/content/amazon-review-launcher.ts')], outfile: join(distDir, 'content/amazon-review-launcher.js') },
+    { ...common, format: 'iife', entryPoints: [join(rootDir, 'src/content/amazon-reviews.ts')], outfile: join(distDir, 'content/amazon-reviews.js') },
     {
       ...common,
       format: 'esm',

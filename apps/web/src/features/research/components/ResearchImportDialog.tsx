@@ -20,6 +20,7 @@ import {
   type ResearchImportKind,
   type ResearchImportPreview
 } from '../types';
+import ImportRowDetail from './ImportRowDetail';
 
 const KIND_OPTIONS: Array<{
   value: ResearchImportKind;
@@ -87,6 +88,7 @@ export default function ResearchImportDialog({
   const [extSyncInput, setExtSyncInput] = useState('');
   const [extSyncing, setExtSyncing] = useState(false);
   const [extActionUrl, setExtActionUrl] = useState('');
+  const [rowFilter, setRowFilter] = useState<'all' | 'changed' | 'conflict' | 'error'>('all');
   const autoPreviewedRef = useRef<File | null>(null);
 
   const resolveMutation = useResolveImportConflicts();
@@ -255,6 +257,12 @@ export default function ResearchImportDialog({
 
   const currentKind = KIND_OPTIONS.find((k) => k.value === kind) || KIND_OPTIONS[0];
   const conflictRows = (preview?.rows || []).filter((r) => r.action === 'conflict');
+  const visibleRows = (preview?.rows || []).filter((r) => {
+    if (rowFilter === 'conflict') return r.action === 'conflict';
+    if (rowFilter === 'error') return r.action === 'error';
+    if (rowFilter === 'changed') return r.action !== 'noop';
+    return true;
+  });
   const unresolvedCount = conflictRows.filter((r) => !r.resolution).length;
   const hasUnsavedChoices = conflictRows.some((r) => {
     const selected = choices[r.rowNumber];
@@ -550,35 +558,76 @@ export default function ResearchImportDialog({
                 </div>
               ) : null}
 
+              <div className='flex flex-wrap items-center justify-between gap-2 text-xs'>
+                <div className='flex flex-wrap items-center gap-1.5'>
+                  {(
+                    [
+                      ['all', `全部 (${preview.rows.length})`],
+                      [
+                        'changed',
+                        `仅看变化 (${preview.rows.filter((r) => r.action !== 'noop').length})`
+                      ],
+                      ['conflict', `仅看冲突 (${conflictRows.length})`],
+                      ['error', `仅看错误 (${preview.errorCount})`]
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type='button'
+                      onClick={() => setRowFilter(key)}
+                      className={cn(
+                        'rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
+                        rowFilter === key
+                          ? 'border-primary bg-primary/10 text-primary'
+                          : 'border-border bg-background text-muted-foreground hover:bg-muted'
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <span className='text-[11px] text-muted-foreground'>
+                  冲突行高亮展示「现有值 → 本次值」
+                </span>
+              </div>
+
               <div
                 // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Named overflow region keeps keyboard scrolling reachable.
                 tabIndex={0}
                 role='region'
                 aria-label='导入预览数据表'
-                className='max-h-72 overflow-auto rounded-md border'
+                className='max-h-80 overflow-auto rounded-md border'
               >
-                <table className='w-full min-w-[680px] border-collapse text-left text-xs'>
+                <table className='w-full min-w-[720px] border-collapse text-left text-xs'>
                   <thead className='sticky top-0 z-10 bg-muted text-muted-foreground'>
                     <tr>
                       <th className='px-3 py-2 font-medium'>行号</th>
                       <th className='px-3 py-2 font-medium'>对象键</th>
                       <th className='px-3 py-2 font-medium'>动作</th>
-                      <th className='px-3 py-2 font-medium'>详情 / 问题</th>
+                      <th className='px-3 py-2 font-medium'>详情 / 差异对比</th>
                       <th className='px-3 py-2 font-medium'>冲突处理</th>
                     </tr>
                   </thead>
                   <tbody className='divide-y'>
-                    {preview.rows.map((row) => {
+                    {visibleRows.map((row) => {
                       const badge = ACTION_BADGES[row.action] || {
                         label: row.action,
                         className: 'bg-muted text-muted-foreground'
                       };
                       const chosen = choices[row.rowNumber];
                       return (
-                        <tr key={row.rowNumber} className='hover:bg-muted/30'>
+                        <tr
+                          key={row.rowNumber}
+                          className={cn(
+                            'align-top hover:bg-muted/30',
+                            row.action === 'conflict' && 'bg-amber-500/5'
+                          )}
+                        >
                           <td className='px-3 py-2 font-mono'>{row.rowNumber}</td>
-                          <td className='px-3 py-2 font-mono'>{row.entityKey || '-'}</td>
-                          <td className='px-3 py-2'>
+                          <td className='px-3 py-2 font-mono whitespace-nowrap'>
+                            {row.entityKey || '-'}
+                          </td>
+                          <td className='px-3 py-2 whitespace-nowrap'>
                             <span
                               className={cn(
                                 'inline-flex rounded px-1.5 py-0.5 text-[11px] font-medium',
@@ -588,14 +637,12 @@ export default function ResearchImportDialog({
                               {badge.label}
                             </span>
                           </td>
-                          <td className='max-w-[300px] px-3 py-2 text-[11px]'>
-                            {row.issues.length > 0 ? (
-                              <div className='text-destructive'>{row.issues.join('；')}</div>
-                            ) : (
-                              <div className='truncate font-mono text-muted-foreground'>
-                                {row.normalizedJson}
-                              </div>
-                            )}
+                          <td className='min-w-[300px] max-w-[420px] px-3 py-2'>
+                            <ImportRowDetail
+                              action={row.action}
+                              issues={row.issues}
+                              normalizedJson={row.normalizedJson}
+                            />
                           </td>
                           <td className='px-3 py-2'>
                             {row.action === 'conflict' ? (

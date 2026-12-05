@@ -1,3 +1,4 @@
+import './sellersprite-reviews.js';
 import { captureBundle, buildBundleFiles, type BundleMonthlyRow } from '../adapters/sellersprite/bundle.js';
 import type { PendingPushItem } from '../protocol/messages.js';
 import { loadSettings } from '../storage/settings.js';
@@ -183,6 +184,9 @@ function mount() {
   if(exportLink)exportLink.insertAdjacentElement('afterend',button);else toolbar!.append(button);
 }
 
+// Automatic chart capture is owned by the background-injected chart-tab driver.
+// This content script only mounts the manual preview button.
+
 // Both the manifest and Popup can start this bundle. Register only once per page.
 if (!document.getElementById(SCRIPT_ID)) {
   const marker = document.createElement('meta');
@@ -192,7 +196,10 @@ if (!document.getElementById(SCRIPT_ID)) {
   const observer = new MutationObserver(() => {
     if (scheduled) return;
     scheduled = true;
-    requestAnimationFrame(() => { scheduled = false; mount(); });
+    requestAnimationFrame(() => {
+      scheduled = false;
+      mount();
+    });
   });
   observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'aria-hidden'] });
   chrome.runtime.onMessage.addListener((message, _sender, respond) => {

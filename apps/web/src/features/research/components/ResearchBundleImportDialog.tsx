@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ExtensionPendingPush } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
+import ImportRowDetail from './ImportRowDetail';
 import {
   attachKeyword,
   commitImport,
@@ -316,8 +317,12 @@ export default function ResearchBundleImportDialog({
                   <tr key={row.rowNumber} className='border-t'>
                     <td className='p-2 font-mono'>{row.entityKey}</td>
                     <td className='p-2'>{row.action}</td>
-                    <td className='max-w-[500px] break-all p-2'>
-                      {row.issues.length ? row.issues.join('；') : row.normalizedJson}
+                    <td className='min-w-[280px] max-w-[500px] p-2'>
+                      <ImportRowDetail
+                        action={row.action}
+                        issues={row.issues}
+                        normalizedJson={row.normalizedJson}
+                      />
                     </td>
                     <td className='p-2'>
                       {row.action === 'conflict' ? (

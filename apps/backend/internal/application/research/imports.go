@@ -452,6 +452,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 		for _, c := range deduped {
 			action := "insert"
 			var baseRev *uint64
+			var existingFields map[string]any
 			issues := append([]string{}, c.issues...)
 
 			if c.isError {
@@ -463,6 +464,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 					if cur, ok := existingProds[c.asin]; ok {
 						rev := cur.Revision
 						baseRev = &rev
+						existingFields = snapshotProductExistingFields(cur)
 						act, confIssues := classifyProductDiff(cur, c.fields, in.Table.Source, c.sourceAsOf)
 						action = act
 						issues = append(issues, confIssues...)
@@ -471,6 +473,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 					if cur, ok := existingPM[ProductMonthlyKey{ASIN: c.asin, StatMonth: c.statMonth}]; ok {
 						rev := cur.Revision
 						baseRev = &rev
+						existingFields = snapshotProductMonthlyExistingFields(cur)
 						act, confIssues := classifyProductMonthlyDiff(cur, c.fields, in.Table.Source, c.sourceAsOf)
 						action = act
 						issues = append(issues, confIssues...)
@@ -480,6 +483,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 						if cur, ok2 := existingKM[KeywordMonthlyKey{KeywordID: kw.ID, StatMonth: c.statMonth}]; ok2 {
 							rev := cur.Revision
 							baseRev = &rev
+							existingFields = snapshotKeywordMonthlyExistingFields(cur)
 							act, confIssues := classifyKeywordMonthlyDiff(cur, c.fields, in.Table.Source, c.sourceAsOf)
 							action = act
 							issues = append(issues, confIssues...)
@@ -509,6 +513,9 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 				"source_as_of": c.sourceAsOf,
 				"fields":       c.fields,
 				"cleared":      c.cleared,
+			}
+			if len(existingFields) > 0 {
+				normPayload["existing"] = existingFields
 			}
 			rows = append(rows, ImportRowRecord{
 				WorkspaceID:    actor.WorkspaceID,
@@ -624,6 +631,78 @@ func classifyProductDiff(cur ProductFact, fields map[string]any, source string, 
 		return "conflict", issues
 	}
 	return "update", nil
+}
+
+func snapshotProductExistingFields(cur ProductFact) map[string]any {
+	out := map[string]any{}
+	if cur.ParentASIN != nil {
+		out["parent_asin"] = *cur.ParentASIN
+	}
+	if cur.Title != nil {
+		out["title"] = *cur.Title
+	}
+	if cur.PriceMinor != nil {
+		out["price"] = *cur.PriceMinor
+	}
+	if cur.Fulfillment != nil {
+		out["fulfillment"] = *cur.Fulfillment
+	}
+	if cur.RatingHundredths != nil {
+		out["rating"] = *cur.RatingHundredths
+	}
+	if cur.ReviewCount != nil {
+		out["review_count"] = *cur.ReviewCount
+	}
+	return out
+}
+
+func snapshotProductMonthlyExistingFields(cur ProductMonthlyFact) map[string]any {
+	out := map[string]any{}
+	if cur.MonthlySales != nil {
+		out["monthly_sales"] = *cur.MonthlySales
+	}
+	if cur.MonthlyRevenueMinor != nil {
+		out["monthly_revenue"] = *cur.MonthlyRevenueMinor
+	}
+	if cur.AvgPriceMinor != nil {
+		out["avg_price"] = *cur.AvgPriceMinor
+	}
+	if cur.ChildSales != nil {
+		out["child_sales"] = *cur.ChildSales
+	}
+	if cur.ChildRevenueMinor != nil {
+		out["child_revenue"] = *cur.ChildRevenueMinor
+	}
+	if cur.ChildSalesLowerBound != nil {
+		out["child_sales_lower_bound"] = *cur.ChildSalesLowerBound
+	}
+	if cur.ChildRevenueLowerBoundMinor != nil {
+		out["child_revenue_lower_bound"] = *cur.ChildRevenueLowerBoundMinor
+	}
+	if cur.BSRRank != nil {
+		out["bsr_rank"] = *cur.BSRRank
+	}
+	if cur.BSRCategory != nil {
+		out["bsr_category"] = *cur.BSRCategory
+	}
+	return out
+}
+
+func snapshotKeywordMonthlyExistingFields(cur KeywordMonthlyFact) map[string]any {
+	out := map[string]any{}
+	if cur.SearchVolume != nil {
+		out["search_volume"] = *cur.SearchVolume
+	}
+	if cur.PurchaseVolume != nil {
+		out["purchase_volume"] = *cur.PurchaseVolume
+	}
+	if cur.PurchaseRateBP != nil {
+		out["purchase_rate"] = *cur.PurchaseRateBP
+	}
+	if cur.ABARank != nil {
+		out["aba_rank"] = *cur.ABARank
+	}
+	return out
 }
 
 // classifyProductMonthlyDiff 分类判断商品月度时序差异。

@@ -1091,12 +1091,16 @@ func findMatchingReviewRow(existing []ReviewInsightDTO, externalID, normalizedBo
 			}
 		}
 	}
-	// 无外部 ID 匹配时，仅当正文非空且逐字一致时匹配（优先匹配已有外部 ID 的历史记录，否则固定首条）
+	// 不同的原始评论 ID 表示独立评论，正文相同也不能合并。
+	// 正文回退仅用于至少一方缺少外部 ID 的历史或人工记录。
 	if strings.TrimSpace(normalizedBody) == "" {
 		return -1
 	}
 	fallbackIdx := -1
 	for i, row := range existing {
+		if extID != "" && strings.TrimSpace(row.ExternalReviewID) != "" {
+			continue
+		}
 		curBody := amazon.NormalizeReviewBodyExact(row.SampleQuote)
 		if strings.TrimSpace(curBody) == "" || curBody != normalizedBody {
 			continue

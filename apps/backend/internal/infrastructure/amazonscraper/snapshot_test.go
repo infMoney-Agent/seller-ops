@@ -8,6 +8,34 @@ import (
 	"seller-ops/backend/internal/domain/amazon"
 )
 
+func TestSnapshotURLMatchesDeclaredProvider(t *testing.T) {
+	for _, tc := range []struct {
+		name, pageURL, source string
+		valid                 bool
+	}{
+		{"saved raw comments", "https://www.sellersprite.com/v3/review-analysis?asin=B0TEST1234", amazon.SourceNameSellerSpriteExtension, true},
+		{"Amazon reviews", "https://www.amazon.com/product-reviews/B0TEST1234", amazon.SourceNameExtension, true},
+		{"Amazon cannot claim SellerSprite", "https://www.amazon.com/product-reviews/B0TEST1234", amazon.SourceNameSellerSpriteExtension, false},
+		{"SellerSprite cannot claim Amazon", "https://www.sellersprite.com/v3/review-analysis", amazon.SourceNameExtension, false},
+		{"unknown source", "https://www.sellersprite.com/v3/review-analysis", "unknown", false},
+		{"suffix spoof", "https://www.sellersprite.com.evil.example/reviews", amazon.SourceNameSellerSpriteExtension, false},
+		{"prefix spoof", "https://fakesellersprite.com/reviews", amazon.SourceNameSellerSpriteExtension, false},
+		{"plaintext", "http://www.sellersprite.com/reviews", amazon.SourceNameSellerSpriteExtension, false},
+		{"missing URL", "", amazon.SourceNameSellerSpriteExtension, false},
+		{"userinfo", "https://user@www.sellersprite.com/reviews", amazon.SourceNameSellerSpriteExtension, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateSnapshotURL(tc.pageURL, "https://www.amazon.com", tc.source)
+			if tc.valid && err != nil {
+				t.Fatal(err)
+			}
+			if !tc.valid && amazon.CodeOf(err) != amazon.ErrCodeIdentityMismatch {
+				t.Fatalf("expected identity mismatch, got %v", err)
+			}
+		})
+	}
+}
+
 func TestParseProductSnapshot_SuccessAndNoBrowserInvocation(t *testing.T) {
 	calledLoader := false
 	scraper := NewBrowserScraperWithLoader(Config{}, func(_ context.Context, _ string) (string, error) {
@@ -121,5 +149,25 @@ func TestParseReviewPageSnapshot_SuccessAndLoginDetection(t *testing.T) {
 	}, amazon.HTMLSnapshot{HTML: loginHTML})
 	if amazon.CodeOf(err) != amazon.ErrCodeLoginRequired {
 		t.Fatalf("expected ErrCodeLoginRequired, got %v", err)
+	}
+
+	ssObs, err := scraper.ParseReviewPageSnapshot(context.Background(), amazon.ReviewQuery{
+		WorkspaceID: 1,
+		Marketplace: "US",
+		ASIN:        "B0TEST1234",
+		Page:        1,
+	}, amazon.HTMLSnapshot{
+		HTML:         reviewHTML,
+		PageURL:      "https://www.sellersprite.com/v3/review-analysis?market=US&asin=B0TEST1234",
+		ClientSource: amazon.SourceNameSellerSpriteExtension,
+	})
+	if err != nil {
+		t.Fatalf("expected nil error for sellersprite review snapshot, got %v", err)
+	}
+	if ssObs.Source != amazon.SourceNameSellerSpriteExtension {
+		t.Fatalf("expected source %q, got %q", amazon.SourceNameSellerSpriteExtension, ssObs.Source)
+	}
+	if len(ssObs.Reviews) != 1 || ssObs.Reviews[0].Source != amazon.SourceNameSellerSpriteExtension {
+		t.Fatalf("unexpected sellersprite reviews: %+v", ssObs.Reviews)
 	}
 }

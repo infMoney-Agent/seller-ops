@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Seller Ops 数据采集助手",
   "short_name": "Seller Ops 助手",
-  "version": "0.1.5",
+  "version": "0.1.16",
   "description": "复用您本地浏览器的亚马逊与卖家精灵登录态，一键同步商品资料、评论与月度趋势至 Seller Ops（不上传第三方 Cookie）。",
   "icons": {
     "16": "icons/icon-16.png",

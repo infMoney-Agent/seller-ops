@@ -67,6 +67,20 @@ export interface ExtensionAmazonReviewSnapshot extends ExtensionAmazonSnapshot {
   page: number;
 }
 
+export interface ExtensionSellerSpriteReviewSnapshot {
+  asin: string;
+  marketplace: string;
+  page: number;
+  pageHtml: string;
+  pageUrl: string;
+  clientSource: 'sellersprite_extension';
+  reviewCount: number;
+  hasNextPage: boolean;
+  strategy: 'fetch' | 'tab';
+  byteLength: number;
+  capturedAt: string;
+}
+
 export interface ExtensionSellerSpriteCsv {
   kind: 'product_monthly' | 'keyword_monthly';
   marketplace: string;
@@ -79,8 +93,16 @@ export interface ExtensionSellerSpriteCsv {
 }
 
 export interface ExtensionPendingPush {
+  page?: number;
+  reviewCount?: number;
+  warnings?: string[];
   id: string;
-  type: 'amazon_product' | 'sellersprite_csv' | 'sellersprite_bundle';
+  type:
+    | 'amazon_product'
+    | 'amazon_reviews'
+    | 'sellersprite_reviews'
+    | 'sellersprite_csv'
+    | 'sellersprite_bundle';
   createdAt: string;
   marketplace: string;
   asin?: string;
@@ -215,6 +237,28 @@ export function fetchSellerSpriteKeywordMonthlyViaExtension(keyword: string, mar
     action: 'FETCH_SELLERSPRITE_KEYWORD_MONTHLY',
     payload: { keyword, marketplace }
   });
+}
+
+export async function fetchSellerSpriteReviewsViaExtension(
+  asin: string,
+  marketplace = 'US',
+  page = 1
+) {
+  const status = await detectExtension(1500);
+  const [major, minor, patch] = (status.version || '').split('.').map(Number);
+  const supportsRawReviews =
+    major > 0 || (major === 0 && (minor > 1 || (minor === 1 && patch >= 16)));
+  if (!status.installed || !supportsRawReviews) {
+    throw new ExtensionBridgeError({
+      code: 'NOT_INSTALLED',
+      message: `原始评论采集需要扩展 0.1.16 及以上版本（当前：${status.version || '未检测到'}）。请下载并重新加载扩展，再刷新页面。`,
+      provider: 'sellersprite'
+    });
+  }
+  return sendBridgeRequest<ExtensionSellerSpriteReviewSnapshot>(
+    { action: 'FETCH_SELLERSPRITE_REVIEWS', payload: { asin, marketplace, page } },
+    600_000
+  );
 }
 
 export function openLoginTabViaExtension(url: string) {

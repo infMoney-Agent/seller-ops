@@ -1,3 +1,4 @@
+import { readAmazonReviewPage } from './reviews.js';
 import type {
   ExtensionErrorPayload,
   FetchAmazonProductResult,
@@ -117,6 +118,15 @@ export function waitForTabComplete(tabId: number, timeoutMs: number): Promise<vo
       }
     };
     chrome.tabs.onUpdated.addListener(listener);
+    // A fast tab can finish before the listener is registered. Register first,
+    // then inspect its current state so neither completion path can be missed.
+    void chrome.tabs.get(tabId).then((tab) => {
+      if (tab.status === 'complete') listener(tabId, { status: 'complete' });
+    }, (err: unknown) => {
+      clearTimeout(timer);
+      chrome.tabs.onUpdated.removeListener(listener);
+      reject(err);
+    });
   });
 }
 
@@ -256,47 +266,30 @@ export async function fetchAmazonReviews(
   const page = Math.max(1, Math.min(5, Math.floor(Number(rawPage) || 1)));
   const targetUrl = `${AMAZON_US_BASE}/product-reviews/${asin}?pageNumber=${page}&sortBy=recent`;
 
-  let strategy: 'fetch' | 'tab' = 'fetch';
-  let rawHtml = '';
-  let finalUrl = targetUrl;
-
+  const existing = await chrome.tabs.query({url:'https://www.amazon.com/product-reviews/*'});
+  let tab = existing.find(t => {
+    if(!t.url)return false;const u=new URL(t.url);
+    return u.pathname.match(/\/product-reviews\/([A-Z0-9]{10})(?:\/|$)/i)?.[1]?.toUpperCase()===asin && (Number(u.searchParams.get('pageNumber'))||1)===page;
+  });
+  const created=!tab?.id;
+  if(created)tab=await chrome.tabs.create({url:targetUrl,active:false});
+  const tabId=tab?.id;if(!tabId)throw new AdapterError({code:'INTERNAL_ERROR',provider:'amazon',message:'无法打开评论页。'});
   try {
-    const fetched = await fetchHtmlViaCredentials(targetUrl);
-    rawHtml = fetched.html;
-    finalUrl = fetched.finalUrl;
-    throwIfBlocked(rawHtml, finalUrl, targetUrl);
-    if (!hasReviewMarker(rawHtml)) {
-      strategy = 'tab';
-      const tabResult = await captureHtmlViaBackgroundTab(targetUrl);
-      rawHtml = tabResult.html;
-      finalUrl = tabResult.finalUrl;
-      throwIfBlocked(rawHtml, finalUrl, targetUrl);
+    await waitForTabComplete(tabId,30_000);
+    for(let attempt=0;attempt<30;attempt++){
+      const results=await chrome.scripting.executeScript({target:{tabId},func:readAmazonReviewPage});
+      const data=results[0]?.result;
+      if(data?.isLoginPage)throw new AdapterError({code:'LOGIN_REQUIRED',provider:'amazon',message:'请先在浏览器登录亚马逊后重试。',actionUrl:targetUrl});
+      if(data?.isCaptcha)throw new AdapterError({code:'CAPTCHA_REQUIRED',provider:'amazon',message:'亚马逊要求完成页面验证，请完成后重试。',actionUrl:targetUrl});
+      if(data?.reviews.length){
+        if(data.asin!==asin)throw new AdapterError({code:'PARSE_FAILED',provider:'amazon',message:'评论页商品与请求不一致，请重新打开正确商品。'});
+        const sanitized=sanitizeAmazonHtml(data.pageHtml);
+        return {asin,marketplace:market,page,pageHtml:sanitized,pageUrl:data.pageUrl,clientSource:'amazon_extension',strategy:'tab',byteLength:new TextEncoder().encode(sanitized).byteLength,capturedAt:new Date().toISOString()};
+      }
+      await new Promise(resolve=>setTimeout(resolve,300));
     }
-  } catch (err) {
-    if (err instanceof AdapterError && (err.payload.code === 'LOGIN_REQUIRED' || err.payload.code === 'CAPTCHA_REQUIRED' || err.payload.code === 'NOT_FOUND')) {
-      throw err;
-    }
-    strategy = 'tab';
-    const tabResult = await captureHtmlViaBackgroundTab(targetUrl);
-    rawHtml = tabResult.html;
-    finalUrl = tabResult.finalUrl;
-    throwIfBlocked(rawHtml, finalUrl, targetUrl);
-  }
-
-  const sanitized = sanitizeAmazonHtml(rawHtml);
-  const byteLength = new TextEncoder().encode(sanitized).byteLength;
-
-  return {
-    asin,
-    marketplace: market,
-    page,
-    pageHtml: sanitized,
-    pageUrl: finalUrl,
-    clientSource: 'amazon_extension',
-    strategy,
-    byteLength,
-    capturedAt: new Date().toISOString()
-  };
+    throw new AdapterError({code:'PARSE_FAILED',provider:'amazon',message:'当前亚马逊页面未读到评论，可能尚未加载或访问受限。',actionUrl:targetUrl});
+  } finally {if(created)await chrome.tabs.remove(tabId).catch(()=>{});}
 }
 
 export async function checkAmazonLoginStatus(): Promise<{

@@ -2,13 +2,15 @@ import {
   AdapterError,
   checkAmazonLoginStatus,
   fetchAmazonProduct,
-  fetchAmazonReviews
+  fetchAmazonReviews,
+  waitForTabComplete
 } from '../adapters/amazon/client.js';
 import {
   checkSellerSpriteLoginStatus,
   fetchSellerSpriteKeywordMonthly,
   fetchSellerSpriteProductMonthly
 } from '../adapters/sellersprite/client.js';
+import { fetchSellerSpriteReviews } from '../adapters/sellersprite/reviews.js';
 import type {
   AuthStatusResult,
   ExtensionRequest,
@@ -20,6 +22,7 @@ import { EXTENSION_PROTOCOL_VERSION } from '../protocol/messages.js';
 import { isOriginAllowed, isSafeExternalLoginUrl } from '../protocol/validators.js';
 import { loadSettings, syncDynamicContentScripts } from '../storage/settings.js';
 import { captureKeywordTraffic } from '../adapters/sellersprite/traffic.js';
+import { readAmazonReviewPage } from '../adapters/amazon/reviews.js';
 
 const PENDING_PUSH_STORAGE_KEY = 'sellerops_pending_push_queue_v1';
 
@@ -118,6 +121,24 @@ async function consumePendingPush(pushId?: string): Promise<PendingPushItem | nu
 async function handleExtensionRequest(request: ExtensionRequest): Promise<ExtensionResponse> {
   try {
     switch (request.action) {
+      case 'OPEN_AMAZON_REVIEW_PREVIEW': {
+        const asin = String(request.payload.asin || '').trim().toUpperCase();
+        if (!/^[A-Z0-9]{10}$/.test(asin)) throw new Error('无效的 ASIN。');
+        const tabs = await chrome.tabs.query({url:'https://www.amazon.com/product-reviews/*'});
+        let tab = tabs.find(t => t.url && new URL(t.url).pathname.match(/\/product-reviews\/([A-Z0-9]{10})(?:\/|$)/i)?.[1]?.toUpperCase() === asin);
+        if (!tab?.id) tab=await chrome.tabs.create({url:'https://www.amazon.com/product-reviews/'+asin+'?pageNumber=1&sortBy=recent',active:true});
+        if (!tab.id) throw new Error('无法打开评论页。');
+        await chrome.tabs.update(tab.id,{active:true});
+        await waitForTabComplete(tab.id,30_000);
+        for(let attempt=0;attempt<30;attempt++) {
+          const results=await chrome.scripting.executeScript({target:{tabId:tab.id},func:readAmazonReviewPage});
+          const data=results[0]?.result;
+          if(data?.reviews.length || data?.isLoginPage || data?.isCaptcha) break;
+          await new Promise(resolve=>setTimeout(resolve,300));
+        }
+        await chrome.scripting.executeScript({target:{tabId:tab.id},files:['content/amazon-reviews.js']});
+        return {ok:true,data:{opened:true}};
+      }
       case 'PING': {
         const manifest = chrome.runtime.getManifest();
         const data: PingResult = {
@@ -127,7 +148,8 @@ async function handleExtensionRequest(request: ExtensionRequest): Promise<Extens
             amazonProduct: true,
             amazonReviews: true,
             sellerSpriteProductMonthly: true,
-            sellerSpriteKeywordMonthly: true
+            sellerSpriteKeywordMonthly: true,
+            sellerSpriteReviews: true
           }
         };
         return { ok: true, data };
@@ -175,6 +197,17 @@ async function handleExtensionRequest(request: ExtensionRequest): Promise<Extens
       case 'FETCH_SELLERSPRITE_KEYWORD_MONTHLY': {
         const data = await sellerSpriteQueue.enqueue(() =>
           fetchSellerSpriteKeywordMonthly(request.payload.keyword, request.payload.marketplace)
+        );
+        return { ok: true, data };
+      }
+
+      case 'FETCH_SELLERSPRITE_REVIEWS': {
+        const data = await sellerSpriteQueue.enqueue(() =>
+          fetchSellerSpriteReviews(
+            request.payload.asin,
+            request.payload.marketplace,
+            request.payload.page
+          )
         );
         return { ok: true, data };
       }
@@ -233,6 +266,39 @@ chrome.runtime.onStartup.addListener(() => {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || typeof message !== 'object') return false;
+
+  if (message.type === 'SELLEROPS_OPEN_AMAZON_REVIEWS') {
+    let source: URL | null = null;
+    try { source = new URL(sender.url || ''); } catch { /* invalid sender */ }
+    const asin = String(message.asin || '');
+    const expected = '/product-reviews/' + asin;
+    if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || source?.origin !== 'https://www.amazon.com' ||
+      !/^[A-Z0-9]{10}$/.test(asin) || !(source.pathname === expected || source.pathname.startsWith(expected + '/'))) {
+      sendResponse({ok:false,error:{message:'评论页来源无效。'}}); return false;
+    }
+    void handleExtensionRequest({action:'OPEN_AMAZON_REVIEW_PREVIEW',payload:{asin}}).then(sendResponse);
+    return true;
+  }
+
+  if (message.type === 'SELLEROPS_AMAZON_REVIEWS_PUSH') {
+    const item=message.payload as Partial<PendingPushItem> | undefined;
+    const source=sender.url ? new URL(sender.url) : null;
+    let pageURL:URL|null=null;try{pageURL=new URL(item?.pageUrl||'');}catch{/* invalid URL */}
+    const expected=item?.asin ? '/product-reviews/'+item.asin : '';
+    if(sender.id!==chrome.runtime.id || sender.frameId!==0 || source?.origin!=='https://www.amazon.com' ||
+      !(source.pathname===expected||source.pathname.startsWith(expected+'/')) || item?.type!=='amazon_reviews' || item.marketplace!=='US' ||
+      typeof item.asin!=='string' || !/^[A-Z0-9]{10}$/.test(item.asin) ||
+      typeof item.id!=='string' || !/^amz_reviews_[a-f0-9-]{36}$/.test(item.id) ||
+      pageURL?.origin!=='https://www.amazon.com' || !(pageURL.pathname===expected||pageURL.pathname.startsWith(expected+'/')) ||
+      typeof item.pageHtml!=='string' || !item.pageHtml.includes('data-hook="review"') || new TextEncoder().encode(item.pageHtml).byteLength>1_800_000 ||
+      !Number.isInteger(item.reviewCount) || !item.reviewCount || item.reviewCount>500 ||
+      !Number.isInteger(item.page) || !item.page || item.page<1 || item.page>5 ||
+      !Array.isArray(item.warnings) || item.warnings.length>10 || !item.warnings.every(w=>typeof w==='string'&&w.length<=1000)) {
+      sendResponse({ok:false,error:{message:'评论来源或数据无效，请重新读取。'}});return false;
+    }
+    void enqueuePendingPush(item as PendingPushItem,true).then(()=>sendResponse({ok:true})).catch(()=>sendResponse({ok:false,error:{message:'打开评论导入预览失败。'}}));
+    return true;
+  }
 
   if (message.type === 'SELLEROPS_CAPTURE_KEYWORD_TRAFFIC') {
     const url=sender.url ? new URL(sender.url) : null;

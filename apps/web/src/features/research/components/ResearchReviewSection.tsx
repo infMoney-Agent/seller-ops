@@ -45,6 +45,7 @@ interface Props {
     researchId: string;
     asin: string;
     page?: number;
+    source?: 'amazon' | 'sellersprite';
   }) => Promise<FetchResearchReviewsFromAmazonResult>;
   onConfirmReviewDiffs?: (params: {
     marketplace: string;
@@ -95,6 +96,9 @@ export function ResearchReviewSection({
   const [ratingFilter, setRatingFilter] = useState<number>(0);
   const [keywordFilter, setKeywordFilter] = useState('');
   const [fetchAsin, setFetchAsin] = useState(() => competitorOptions[0]?.asin || '');
+  const [reviewSource, setReviewSource] = useState<'amazon' | 'sellersprite'>('sellersprite');
+  const [collectingSource, setCollectingSource] = useState<'amazon' | 'sellersprite' | null>(null);
+  const fetchingReviews = isFetchingReviews || collectingSource !== null;
   const [fetchResult, setFetchResult] = useState<FetchResearchReviewsFromAmazonResult | null>(null);
   const [pendingReviewDiffs, setPendingReviewDiffs] = useState<ResearchAmazonReviewDiff[]>([]);
   const [reviewConfirmToken, setReviewConfirmToken] = useState('');
@@ -203,16 +207,22 @@ export function ResearchReviewSection({
     setFormOpen(true);
   };
 
-  async function handleFetchReviews(page: number) {
-    if (!onFetchReviews || !effectiveFetchAsin) return;
+  async function handleFetchReviews(page: number, source = reviewSource) {
+    if (!onFetchReviews || !effectiveFetchAsin || fetchingReviews) return;
     if (!confirmDiscardDraft()) return;
     setStatusMessage(null);
+    setReviewSource(source);
+    setCollectingSource(source);
+    setFetchResult(null);
+    setPendingReviewDiffs([]);
+    setReviewConfirmToken('');
     try {
       const res = await onFetchReviews({
         marketplace,
         researchId,
         asin: effectiveFetchAsin,
-        page
+        page,
+        source
       });
       setFetchResult(res);
       setPendingReviewDiffs(res.pendingDiffs || []);
@@ -224,8 +234,10 @@ export function ResearchReviewSection({
     } catch (err) {
       setStatusMessage({
         type: 'err',
-        text: err instanceof Error ? err.message : '获取亚马逊评论失败。'
+        text: err instanceof Error ? err.message : '获取评论失败。'
       });
+    } finally {
+      setCollectingSource(null);
     }
   }
 
@@ -426,8 +438,23 @@ export function ResearchReviewSection({
         </div>
       </div>
 
-      {/* Amazon Review Fetch + Filter Toolbar */}
-      <div className='space-y-2.5 rounded-xl border border-border/60 bg-muted/20 p-3 text-xs'>
+      {/* Original review collection sources and filters */}
+      <div
+        className='space-y-2.5 rounded-xl border border-border/60 bg-muted/20 p-3 text-xs'
+        aria-busy={fetchingReviews}
+      >
+        <p id={`${uid}-raw-review-help`} className='text-muted-foreground'>
+          卖家精灵：自动分页读取已保存的原始评论并按评论 ID 去重，不调用 AI 分析。 需要扩展 0.1.16
+          及以上版本。{' '}
+          <a
+            href='/api/ecom/extension/seller-ops-extension.zip'
+            download
+            className='text-primary underline underline-offset-2'
+          >
+            下载扩展
+          </a>
+        </p>
+        {fetchingReviews ? <progress aria-label='原始评论采集进度' className='h-1 w-full' /> : null}
         <div className='flex flex-wrap items-center justify-between gap-2'>
           {onFetchReviews ? (
             <div className='flex flex-wrap items-center gap-2'>
@@ -445,17 +472,39 @@ export function ResearchReviewSection({
               </select>
               <button
                 type='button'
-                disabled={isFetchingReviews || !effectiveFetchAsin}
-                onClick={() => void handleFetchReviews(1)}
-                className='inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15 disabled:opacity-50'
+                disabled={fetchingReviews || !effectiveFetchAsin}
+                aria-describedby={`${uid}-raw-review-help`}
+                onClick={() => void handleFetchReviews(1, 'sellersprite')}
+                className='inline-flex min-h-7 items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15 disabled:opacity-50'
               >
-                {isFetchingReviews ? <Icons.spinner className='size-3 animate-spin' /> : null}
-                从亚马逊获取评论
+                {collectingSource === 'sellersprite' ? (
+                  <Icons.spinner
+                    aria-hidden='true'
+                    className='size-3 animate-spin motion-reduce:animate-none'
+                  />
+                ) : null}
+                {collectingSource === 'sellersprite'
+                  ? '正在读取卖家精灵原始评论…'
+                  : '从卖家精灵获取原始评论'}
+              </button>
+              <button
+                type='button'
+                disabled={fetchingReviews || !effectiveFetchAsin}
+                onClick={() => void handleFetchReviews(1, 'amazon')}
+                className='inline-flex min-h-7 items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50'
+              >
+                {collectingSource === 'amazon' ? (
+                  <Icons.spinner
+                    aria-hidden='true'
+                    className='size-3 animate-spin motion-reduce:animate-none'
+                  />
+                ) : null}
+                {collectingSource === 'amazon' ? '正在读取亚马逊评论…' : '从亚马逊获取评论'}
               </button>
               {fetchResult?.hasNextPage && fetchResult.nextPage > 0 ? (
                 <button
                   type='button'
-                  disabled={isFetchingReviews}
+                  disabled={fetchingReviews}
                   onClick={() => void handleFetchReviews(fetchResult.nextPage)}
                   className='rounded-md border px-2.5 py-1 text-xs hover:bg-muted disabled:opacity-50'
                 >

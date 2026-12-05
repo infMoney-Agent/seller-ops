@@ -1,3 +1,4 @@
+import { captureMonthlyChartInPage } from './chart-tab.js';
 import type { SellerSpriteCsvResult } from '../../protocol/messages.js';
 import { normalizeASIN, normalizeMarketplace } from '../../protocol/validators.js';
 import { AdapterError, waitForTabComplete } from '../amazon/client.js';
@@ -27,6 +28,95 @@ export function extractProductMonthlyRowsFromJson(
   asin: string,
   payload: unknown
 ): ProductMonthlyRow[] {
+  const rows: ProductMonthlyRow[] = [];
+
+  // 1. Support columnar chart-monthly.json format:
+  //    { data: { months/dates/xAxis: [...], sales/units: [...], revenue/amt: [...], price/avgPrice: [...] } }
+  const tryColumnar = (node: unknown) => {
+    if (!node || typeof node !== 'object' || Array.isArray(node)) return;
+    const obj = node as Record<string, unknown>;
+    const rawMonths =
+      (Array.isArray(obj.months) && obj.months) ||
+      (Array.isArray(obj.dates) && obj.dates) ||
+      (Array.isArray(obj.times) && obj.times) ||
+      (Array.isArray(obj.xAxis) && obj.xAxis) ||
+      (Array.isArray(obj.labels) && obj.labels) ||
+      null;
+    if (rawMonths && rawMonths.length > 0) {
+      const salesArr = (obj.sales ?? obj.units ?? obj.monthlySales ?? obj.sold ?? obj.unitList) as
+        | unknown[]
+        | undefined;
+      const revArr = (obj.revenue ??
+        obj.revenues ??
+        obj.amt ??
+        obj.monthlyRevenue ??
+        obj.salesAmount ??
+        obj.amtList) as unknown[] | undefined;
+      const priceArr = (obj.price ?? obj.prices ?? obj.avgPrice ?? obj.priceList) as
+        | unknown[]
+        | undefined;
+      const bsrArr = (obj.bsr ?? obj.bsrs ?? obj.ranks ?? obj.bsrRank) as unknown[] | undefined;
+      if (
+        Array.isArray(salesArr) ||
+        Array.isArray(revArr) ||
+        Array.isArray(priceArr) ||
+        Array.isArray(bsrArr)
+      ) {
+        rawMonths.forEach((mVal, i) => {
+          const statMonth = normalizeStatMonth(String(mVal ?? ''));
+          if (!statMonth) return;
+          rows.push({
+            asin,
+            statMonth,
+            currency: String(obj.currency || 'USD'),
+            monthlySales: Array.isArray(salesArr) ? parseNumeric(salesArr[i]) : null,
+            monthlyRevenue: Array.isArray(revArr) ? parseNumeric(revArr[i]) : null,
+            avgPrice: Array.isArray(priceArr) ? parseNumeric(priceArr[i]) : null,
+            bsrRank: Array.isArray(bsrArr) ? parseNumeric(bsrArr[i]) : null
+          });
+        });
+        if (rows.length > 0) return;
+      }
+    }
+    if (obj.data && typeof obj.data === 'object') {
+      tryColumnar(obj.data);
+    }
+  };
+  tryColumnar(payload);
+  if (rows.length > 0) return rows;
+
+  // 2. Support map-by-month object format: { data: { "2025-01": { sales, revenue, price }, ... } }
+  const tryMonthMap = (node: unknown) => {
+    if (!node || typeof node !== 'object' || Array.isArray(node)) return;
+    const obj = node as Record<string, unknown>;
+    let matched = 0;
+    for (const [k, v] of Object.entries(obj)) {
+      const statMonth = normalizeStatMonth(k);
+      if (!statMonth || !v || typeof v !== 'object' || Array.isArray(v)) continue;
+      const item = v as Record<string, unknown>;
+      matched += 1;
+      rows.push({
+        asin,
+        statMonth,
+        currency: String(item.currency || 'USD'),
+        monthlySales: parseNumeric(
+          item.monthly_sales ?? item.monthlySales ?? item.sales ?? item.units ?? item.sold ?? item.unit
+        ),
+        monthlyRevenue: parseNumeric(
+          item.monthly_revenue ?? item.monthlyRevenue ?? item.revenue ?? item.amt ?? item.salesAmount
+        ),
+        avgPrice: parseNumeric(item.avg_price ?? item.avgPrice ?? item.price),
+        bsrRank: parseNumeric(item.bsr_rank ?? item.bsrRank ?? item.bsr ?? item.rank)
+      });
+    }
+    if (matched === 0 && obj.data && typeof obj.data === 'object') {
+      tryMonthMap(obj.data);
+    }
+  };
+  tryMonthMap(payload);
+  if (rows.length > 0) return rows;
+
+  // 3. Support row-oriented array formats
   const candidates: Array<Record<string, unknown>> = [];
 
   const collect = (node: unknown) => {
@@ -46,7 +136,6 @@ export function extractProductMonthlyRowsFromJson(
   };
   collect(payload);
 
-  const rows: ProductMonthlyRow[] = [];
   for (const item of candidates) {
     const rawMonth = String(
       item.stat_month ??
@@ -351,6 +440,7 @@ async function extractChartMonthlyFromCompetitorLookupTab(
   metrics: ChartCell[][];
   fallbackHeaders: string[];
   fallbackRows: string[][];
+  tabDiag: string[];
 }> {
   const tab = await chrome.tabs.create({ url: targetUrl, active: false });
   const tabId = tab.id;
@@ -368,138 +458,7 @@ async function extractChartMonthlyFromCompetitorLookupTab(
     const results = await chrome.scripting.executeScript({
       target: { tabId },
       args: [asin],
-      func: async (targetAsin: string) => {
-        const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-        const checkLogin = () => {
-          const finalUrl = window.location.href.toLowerCase();
-          const bodyText = (document.body?.innerText || '').slice(0, 2000);
-          return (
-            finalUrl.includes('/user/login') ||
-            Boolean(document.querySelector('input[type="password"]')) ||
-            bodyText.includes('扫码登录')
-          );
-        };
-
-        const readPaneTable = () => {
-          const pane =
-            document.querySelector<HTMLElement>('#pane-sell') ||
-            document.querySelector<HTMLElement>('#pane-amzunit');
-          if (!pane) return null;
-          const table = pane.querySelector('.el-table');
-          const headerRow = table?.querySelector('.el-table__header-wrapper thead tr');
-          const bodyRows = table?.querySelectorAll<HTMLTableRowElement>(
-            '.el-table__body-wrapper tbody > tr'
-          );
-          if (!headerRow || !bodyRows?.length) return null;
-          const headers = Array.from(headerRow.querySelectorAll('th')).map(
-            (th) => th.textContent || ''
-          );
-          const hasMonth = headers.some((h) => /^\d{4}-(0[1-9]|1[0-2])$/.test(h.trim()));
-          if (!hasMonth) return null;
-          const metrics = Array.from(bodyRows, (row) =>
-            Array.from(row.cells, (cell) => ({
-              text: cell.textContent || '',
-              warning: Boolean(
-                cell.querySelector('[class*="warning"], [class*="warn"], [class*="exclamation"]')
-              )
-            }))
-          );
-          return { headers, metrics };
-        };
-
-        const findAndClickChartButton = () => {
-          const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('tbody tr'));
-          const targetRow =
-            rows.find((r) => (r.textContent || '').toUpperCase().includes(targetAsin)) || rows[0];
-          if (!targetRow) return false;
-
-          const clickables = Array.from(
-            targetRow.querySelectorAll<HTMLElement>(
-              'a, button, span[role="button"], i, svg, .el-tooltip'
-            )
-          );
-          const matchByLabel = clickables.find((el) => {
-            const label = [
-              el.getAttribute('title'),
-              el.getAttribute('aria-label'),
-              el.textContent,
-              el.className?.toString?.()
-            ]
-              .filter(Boolean)
-              .join(' ');
-            return /查看图表|销量趋势|趋势图|chart|trend|icon-chart|icon-trend/i.test(label);
-          });
-          if (matchByLabel) {
-            matchByLabel.click();
-            return true;
-          }
-
-          // Fallback: click the first action icon in the rightmost operation cell (orange bar-chart icon)
-          const cells = Array.from(targetRow.querySelectorAll<HTMLTableCellElement>('td'));
-          const opCell = cells[cells.length - 1];
-          const firstOpAction = opCell?.querySelector<HTMLElement>(
-            'a, button, span.el-tooltip, i, svg'
-          );
-          if (firstOpAction) {
-            firstOpAction.click();
-            return true;
-          }
-          return false;
-        };
-
-        // Wait for product row to render, then click "查看图表"
-        let clicked = false;
-        const waitStart = Date.now();
-        while (Date.now() - waitStart < 15_000) {
-          if (checkLogin()) {
-            return {
-              isLoginPage: true,
-              headers: [],
-              metrics: [],
-              fallbackHeaders: [],
-              fallbackRows: []
-            };
-          }
-          const existing = readPaneTable();
-          if (existing) {
-            return {
-              isLoginPage: false,
-              headers: existing.headers,
-              metrics: existing.metrics,
-              fallbackHeaders: [],
-              fallbackRows: []
-            };
-          }
-          if (!clicked) {
-            clicked = findAndClickChartButton();
-          }
-          await sleep(400);
-        }
-
-        // Fallback: return any generic table on page
-        const tables = Array.from(document.querySelectorAll('table'));
-        let fallbackHeaders: string[] = [];
-        let fallbackRows: string[][] = [];
-        for (const table of tables) {
-          const headers = Array.from(table.querySelectorAll('thead th, tr:first-child th')).map(
-            (th) => (th.textContent || '').trim()
-          );
-          const bodyRows = Array.from(table.querySelectorAll('tbody tr')).map((tr) =>
-            Array.from(tr.querySelectorAll('td')).map((td) => (td.textContent || '').trim())
-          );
-          if (bodyRows.length > fallbackRows.length) {
-            fallbackHeaders = headers;
-            fallbackRows = bodyRows;
-          }
-        }
-        return {
-          isLoginPage: checkLogin(),
-          headers: [],
-          metrics: [],
-          fallbackHeaders,
-          fallbackRows
-        };
-      }
+      func: captureMonthlyChartInPage
     });
 
     const data = results?.[0]?.result as
@@ -509,6 +468,7 @@ async function extractChartMonthlyFromCompetitorLookupTab(
           metrics: ChartCell[][];
           fallbackHeaders: string[];
           fallbackRows: string[][];
+          tabDiag: string[];
         }
       | undefined;
 
@@ -527,6 +487,90 @@ async function extractChartMonthlyFromCompetitorLookupTab(
       // Ignore already closed tab
     }
   }
+}
+
+function summarizeJsonForLog(rawText: string): string {
+  const compact = rawText.replace(/\s+/g, ' ').trim();
+  return compact.length > 260 ? `${compact.slice(0, 260)}...` : compact;
+}
+
+async function tryFetchSellerSpriteJsonWithDiag(
+  endpoints: string[],
+  diag: string[]
+): Promise<unknown | null> {
+  for (const endpoint of endpoints) {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'GET',
+        credentials: 'include',
+        redirect: 'follow',
+        headers: { Accept: 'application/json, text/plain, */*' }
+      });
+      const text = await res.text();
+      diag.push(`GET ${new URL(endpoint).pathname} => HTTP ${res.status} body=${summarizeJsonForLog(text)}`);
+      console.info('[SellerOps:ss]', diag[diag.length - 1]);
+      if (isSellerSpriteAuthFailure(res.status, text, res.url)) {
+        throw new AdapterError({
+          code: 'LOGIN_REQUIRED',
+          message: '当前浏览器尚未登录卖家精灵或登录已过期，请登录后重试',
+          actionUrl: SELLERSPRITE_LOGIN_URL,
+          provider: 'sellersprite'
+        });
+      }
+      if (!res.ok) continue;
+      const json = JSON.parse(text) as unknown;
+      if (json && typeof json === 'object') {
+        return json;
+      }
+    } catch (err) {
+      if (err instanceof AdapterError) throw err;
+      diag.push(`GET ${endpoint} => ERR ${err instanceof Error ? err.message : String(err)}`);
+      console.warn('[SellerOps:ss]', diag[diag.length - 1]);
+    }
+  }
+  return null;
+}
+
+async function tryPostSellerSpriteFormJsonWithDiag(
+  url: string,
+  bodies: string[],
+  diag: string[]
+): Promise<unknown | null> {
+  for (const body of bodies) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        credentials: 'include',
+        redirect: 'follow',
+        headers: {
+          Accept: 'application/json, text/plain, */*',
+          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
+        },
+        body
+      });
+      const text = await res.text();
+      diag.push(`POST ${new URL(url).pathname} (${body}) => HTTP ${res.status} body=${summarizeJsonForLog(text)}`);
+      console.info('[SellerOps:ss]', diag[diag.length - 1]);
+      if (isSellerSpriteAuthFailure(res.status, text, res.url)) {
+        throw new AdapterError({
+          code: 'LOGIN_REQUIRED',
+          message: '当前浏览器尚未登录卖家精灵或登录已过期，请登录后重试',
+          actionUrl: SELLERSPRITE_LOGIN_URL,
+          provider: 'sellersprite'
+        });
+      }
+      if (!res.ok) continue;
+      const json = JSON.parse(text) as unknown;
+      if (json && typeof json === 'object') {
+        return json;
+      }
+    } catch (err) {
+      if (err instanceof AdapterError) throw err;
+      diag.push(`POST ${url} (${body}) => ERR ${err instanceof Error ? err.message : String(err)}`);
+      console.warn('[SellerOps:ss]', diag[diag.length - 1]);
+    }
+  }
+  return null;
 }
 
 export async function fetchSellerSpriteProductMonthly(
@@ -550,46 +594,70 @@ export async function fetchSellerSpriteProductMonthly(
     });
   }
 
-  let strategy: 'fetch' | 'tab' = 'tab';
+  let strategy: 'fetch' | 'tab' = 'fetch';
   let rows: ProductMonthlyRow[] = [];
+  const diag: string[] = [];
 
-  // 1. Auto-open competitor-lookup and click "查看图表" to capture full parent monthly table
-  const pageUrl = `${SELLERSPRITE_BASE}/v3/competitor-lookup?market=${market}&monthName=bsr_sales_nearly&asin=${encodeURIComponent(asin)}`;
-  const dom = await extractChartMonthlyFromCompetitorLookupTab(asin, pageUrl);
-  if (dom.isLoginPage) {
-    throw new AdapterError({
-      code: 'LOGIN_REQUIRED',
-      message: '请先在浏览器中登录卖家精灵后再同步商品月度数据',
-      actionUrl: SELLERSPRITE_LOGIN_URL,
-      provider: 'sellersprite'
-    });
-  }
-  if (dom.headers.length > 0 && dom.metrics.length > 0) {
-    try {
-      rows = parseChartMonthly(asin, dom.headers, dom.metrics, true);
-    } catch {
-      // Fall through to generic table or direct trend API
-    }
-  }
-  if (rows.length === 0 && dom.fallbackRows.length > 0) {
-    rows = mapDomTableToProductMonthlyRows(asin, dom.fallbackHeaders, dom.fallbackRows);
+  // 1. Fast path: directly POST SellerSprite's chart-monthly.json endpoint (no tab needed)
+  const chartJson = await tryPostSellerSpriteFormJsonWithDiag(
+    `${SELLERSPRITE_BASE}/v2/competitor-lookup/chart-monthly.json`,
+    [
+      `marketId=1&asin=${encodeURIComponent(asin)}`,
+      `station=${market}&asin=${encodeURIComponent(asin)}`,
+      `market=${market}&asin=${encodeURIComponent(asin)}`
+    ],
+    diag
+  );
+  if (chartJson) {
+    rows = extractProductMonthlyRowsFromJson(asin, chartJson);
+    diag.push(`chart-monthly parsed rows=${rows.length}`);
   }
 
-  // 2. Fallback to real same-origin unit trend API (/v3/api/trends/amz-unit-trend/1/{ASIN})
+  // 2. Secondary direct API: unit trend endpoint (/v3/api/trends/amz-unit-trend/1/{ASIN})
   if (rows.length === 0) {
-    strategy = 'fetch';
-    const json = await tryFetchSellerSpriteJson([
-      `${SELLERSPRITE_BASE}/v3/api/trends/amz-unit-trend/1/${encodeURIComponent(asin)}`
-    ]);
-    if (json) {
-      rows = extractProductMonthlyRowsFromJson(asin, json);
+    const unitJson = await tryFetchSellerSpriteJsonWithDiag(
+      [`${SELLERSPRITE_BASE}/v3/api/trends/amz-unit-trend/1/${encodeURIComponent(asin)}`],
+      diag
+    );
+    if (unitJson) {
+      rows = extractProductMonthlyRowsFromJson(asin, unitJson);
+      diag.push(`amz-unit-trend parsed rows=${rows.length}`);
     }
   }
 
+  // 3. Fallback: auto-open competitor-lookup and click "查看图表" in background tab
+  const pageUrl = `${SELLERSPRITE_BASE}/v3/competitor-lookup?market=${market}&monthName=bsr_sales_nearly&asin=${encodeURIComponent(asin)}&sellerops_auto_chart=1`;
   if (rows.length === 0) {
+    strategy = 'tab';
+    const dom = await extractChartMonthlyFromCompetitorLookupTab(asin, pageUrl);
+    diag.push(...dom.tabDiag);
+    console.info('[SellerOps:ss] tabDiag:', dom.tabDiag);
+    if (dom.isLoginPage) {
+      throw new AdapterError({
+        code: 'LOGIN_REQUIRED',
+        message: '请先在浏览器中登录卖家精灵后再同步商品月度数据',
+        actionUrl: SELLERSPRITE_LOGIN_URL,
+        provider: 'sellersprite'
+      });
+    }
+    if (dom.headers.length > 0 && dom.metrics.length > 0) {
+      try {
+        rows = parseChartMonthly(asin, dom.headers, dom.metrics, true);
+      } catch (err) {
+        diag.push(`parseChartMonthly err=${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    if (rows.length === 0 && dom.fallbackRows.length > 0) {
+      rows = mapDomTableToProductMonthlyRows(asin, dom.fallbackHeaders, dom.fallbackRows);
+    }
+  }
+
+  if (rows.length === 0) {
+    const diagSummary = diag.join(' | ');
+    console.warn('[SellerOps:ss] product monthly capture failed:', diagSummary);
     throw new AdapterError({
       code: 'PARSE_FAILED',
-      message: `未在卖家精灵读取到 ${asin} 的月度历史数据，建议在卖家精灵打开该商品的「查看图表 → 销量趋势」后点击「推送到 Seller Ops」`,
+      message: `未在卖家精灵读取到 ${asin} 的月度历史数据。[诊断日志: ${diagSummary}]`,
       actionUrl: pageUrl,
       provider: 'sellersprite'
     });

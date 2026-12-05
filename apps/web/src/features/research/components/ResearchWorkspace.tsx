@@ -31,6 +31,7 @@ import {
 import ResearchDetailDrawer from './ResearchDetailDrawer';
 import ResearchImportDialog from './ResearchImportDialog';
 import ResearchBundleImportDialog from './ResearchBundleImportDialog';
+import ResearchAmazonReviewImportDialog from './ResearchAmazonReviewImportDialog';
 
 const ALL_STATUSES: ResearchStatus[] = [
   'STATUS_PENDING',
@@ -292,6 +293,7 @@ export default function ResearchWorkspace({
   const [quickAsin, setQuickAsin] = useState('');
   const [quickError, setQuickError] = useState('');
   const [importOpen, setImportOpen] = useState(false);
+  const [reviewImport, setReviewImport] = useState<ExtensionPendingPush | null>(null);
   const [importBundle, setImportBundle] = useState<ExtensionPendingPush | null>(null);
   const [importInitialFile, setImportInitialFile] = useState<File | null>(null);
   const [importInitialKind, setImportInitialKind] = useState<
@@ -302,6 +304,14 @@ export default function ResearchWorkspace({
 
   const pushHandlerRef = useRef<(item: ExtensionPendingPush) => Promise<void>>(async () => {});
   pushHandlerRef.current = async (item: ExtensionPendingPush) => {
+    if (
+      (item.type === 'sellersprite_reviews' || item.type === 'amazon_reviews') &&
+      item.asin &&
+      item.pageHtml
+    ) {
+      setReviewImport(item);
+      return;
+    }
     if (item.type === 'sellersprite_bundle' && item.files?.length && item.asin) {
       setImportBundle(item);
       return;
@@ -1000,6 +1010,13 @@ export default function ResearchWorkspace({
       />
 
       <ExtensionInstallDialog open={extDialogOpen} onClose={() => setExtDialogOpen(false)} />
+      {reviewImport ? (
+        <ResearchAmazonReviewImportDialog
+          key={reviewImport.id}
+          item={reviewImport}
+          onClose={() => setReviewImport(null)}
+        />
+      ) : null}
       {importBundle ? (
         <ResearchBundleImportDialog
           key={importBundle.id}

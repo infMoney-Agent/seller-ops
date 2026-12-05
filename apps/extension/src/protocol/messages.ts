@@ -27,6 +27,7 @@ export interface ExtensionCapabilities {
   amazonReviews: boolean;
   sellerSpriteProductMonthly: boolean;
   sellerSpriteKeywordMonthly: boolean;
+  sellerSpriteReviews: boolean;
 }
 
 export interface PingResult {
@@ -103,6 +104,30 @@ export interface SellerSpriteCsvResult {
   capturedAt: string;
 }
 
+export interface FetchSellerSpriteReviewsPayload {
+  asin: string;
+  marketplace: string;
+  page: number;
+}
+
+export interface FetchSellerSpriteReviewsResult {
+  totalCount?: number;
+  collectedPages?: number;
+  diagnostics?: string[];
+  warnings?: string[];
+  asin: string;
+  marketplace: string;
+  page: number;
+  pageHtml: string;
+  pageUrl: string;
+  clientSource: 'sellersprite_extension';
+  reviewCount: number;
+  hasNextPage: boolean;
+  strategy: 'fetch' | 'tab';
+  byteLength: number;
+  capturedAt: string;
+}
+
 export interface OpenLoginTabPayload {
   url: string;
 }
@@ -122,8 +147,16 @@ export interface CoreKeywordCapture {
 }
 
 export interface PendingPushItem {
+  page?: number;
+  reviewCount?: number;
+  warnings?: string[];
   id: string;
-  type: 'amazon_product' | 'sellersprite_csv' | 'sellersprite_bundle';
+  type:
+    | 'amazon_product'
+    | 'amazon_reviews'
+    | 'sellersprite_reviews'
+    | 'sellersprite_csv'
+    | 'sellersprite_bundle';
   createdAt: string;
   marketplace: string;
   asin?: string;
@@ -139,11 +172,13 @@ export interface PendingPushItem {
 
 export type ExtensionRequest =
   | { action: 'PING' }
+  | { action: 'OPEN_AMAZON_REVIEW_PREVIEW'; payload: { asin: string } }
   | { action: 'GET_AUTH_STATUS'; payload?: { force?: boolean } }
   | { action: 'FETCH_AMAZON_PRODUCT'; payload: FetchAmazonProductPayload }
   | { action: 'FETCH_AMAZON_REVIEWS'; payload: FetchAmazonReviewsPayload }
   | { action: 'FETCH_SELLERSPRITE_PRODUCT_MONTHLY'; payload: FetchSellerSpriteProductMonthlyPayload }
   | { action: 'FETCH_SELLERSPRITE_KEYWORD_MONTHLY'; payload: FetchSellerSpriteKeywordMonthlyPayload }
+  | { action: 'FETCH_SELLERSPRITE_REVIEWS'; payload: FetchSellerSpriteReviewsPayload }
   | { action: 'OPEN_LOGIN_TAB'; payload: OpenLoginTabPayload }
   | { action: 'CONSUME_PENDING_PUSH'; payload?: { pushId?: string } };
 

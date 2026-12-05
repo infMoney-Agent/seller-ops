@@ -19,6 +19,7 @@ import {
   ExtensionBridgeError,
   fetchAmazonProductViaExtension,
   fetchAmazonReviewsViaExtension,
+  fetchSellerSpriteReviewsViaExtension,
   openLoginTabViaExtension
 } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
@@ -1542,22 +1543,29 @@ export default function ResearchDetailDrawer({
     }
   }
 
-  async function handleFetchAmazonReviews(params: {
+  async function handleFetchReviews(params: {
     marketplace: string;
     researchId: string;
     asin: string;
     page?: number;
+    source?: 'amazon' | 'sellersprite';
   }) {
+    const { source = 'sellersprite', ...request } = params;
     setExtActionUrl('');
     let snapshot: { pageHtml: string; pageUrl: string; clientSource: string } | undefined;
     try {
       const extStatus = await detectExtension(400);
-      if (extStatus.installed) {
-        const captured = await fetchAmazonReviewsViaExtension(
-          params.asin,
-          params.marketplace,
-          params.page ?? 1
+      if (!extStatus.installed && source === 'sellersprite') {
+        throw new Error(
+          '请先安装或重新加载 Seller Ops 扩展 0.1.16 及以上版本，再刷新当前页面，并登录卖家精灵后重试。'
         );
+      }
+      if (extStatus.installed) {
+        const capture =
+          source === 'sellersprite'
+            ? fetchSellerSpriteReviewsViaExtension
+            : fetchAmazonReviewsViaExtension;
+        const captured = await capture(params.asin, params.marketplace, params.page ?? 1);
         snapshot = {
           pageHtml: captured.pageHtml,
           pageUrl: captured.pageUrl,
@@ -1572,7 +1580,7 @@ export default function ResearchDetailDrawer({
       throw err;
     }
     return mutations.fetchReviewsFromAmazon.mutateAsync({
-      ...params,
+      ...request,
       ...snapshot
     });
   }
@@ -2544,7 +2552,7 @@ export default function ResearchDetailDrawer({
                     ]}
                     onSaveInsight={(params) => mutations.saveReviewInsight.mutateAsync(params)}
                     onDeleteInsight={(params) => mutations.deleteReviewInsight.mutateAsync(params)}
-                    onFetchReviews={(params) => handleFetchAmazonReviews(params)}
+                    onFetchReviews={(params) => handleFetchReviews(params)}
                     onConfirmReviewDiffs={(params) =>
                       mutations.confirmAmazonReviewDiffs.mutateAsync(params)
                     }

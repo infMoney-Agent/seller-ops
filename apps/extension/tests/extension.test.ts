@@ -21,6 +21,54 @@ import {
   mapDomTableToProductMonthlyRows
 } from '../src/adapters/sellersprite/client.js';
 import {
+  buildSellerSpriteReviewSnapshotHtml,
+  collectSellerSpriteRawReviews,
+  collectReviewIdsFromTaskDetail,
+  extractSellerSpriteReviewsFromJson,
+  mapDomTableToSellerSpriteReviews
+} from '../src/adapters/sellersprite/reviews.js';
+
+test('raw SellerSprite comments paginate and deduplicate Amazon IDs without AI endpoints', async()=>{
+  const calls:Array<{url:string;body:Record<string,unknown>}>=[];
+  const row=(id:string)=>({id,asin:'B0CQMF3X1X',content:'Original &amp; body<br>line 2',title:'Original title',star:4,date:1793443200000,verified:true,likes:3,skus:['Size: 3']});
+  const pages=[[row('USRONE'),row('USRTWO')],[row('RTWO'),row('USRTHREE')]];
+  const request=(async(url:RequestInfo|URL,init?:RequestInit)=>{
+    const body=JSON.parse(String(init?.body));calls.push({url:String(url),body});
+    assert.equal(String(url),'https://www.sellersprite.com/v3/api/review-analysis/comment');
+    assert.equal(init?.credentials,'include');assert.deepEqual(body.starList,[]);
+    return new Response(JSON.stringify({code:'OK',data:{total:4,items:pages[body.pageNum-1]}}),{status:200});
+  }) as typeof fetch;
+  const result=await collectSellerSpriteRawReviews('B0HK4R2P9P','US',{request,pageSize:2,delayMs:0});
+  assert.deepEqual(calls.map(c=>c.body.pageNum),[1,2]);assert.equal(result.pages,2);assert.equal(result.total,4);
+  assert.deepEqual(result.reviews.map(r=>r.id),['RONE','RTWO','RTHREE']);
+  assert.equal(result.reviews[0].body,'Original & body\nline 2');assert.equal(result.reviews[0].helpfulVotes,3);
+  const html=buildSellerSpriteReviewSnapshotHtml(result.reviews);
+  assert.match(html,/format-strip/);assert.match(html,/B0CQMF3X1X/);assert.match(html,/Size: 3/);
+});
+
+test('raw comments stop on repeated/empty pages, changed totals and authentication errors',async()=>{
+  for(const scenario of ['repeat','empty','changed','auth','rate','invalid']){
+    let count=0;
+    const request=(async()=>{
+      count++;
+      if(scenario==='auth')return new Response(JSON.stringify({code:'ERR_GLOBAL_SESSION_EXPIRED'}));
+      if(scenario==='rate')return new Response('',{status:429});
+      if(scenario==='invalid')return new Response('<html>unexpected</html>');
+      const rows=scenario==='empty'&&count>1?[]:[{id:'USRONE',content:'Original body',star:5}];
+      return new Response(JSON.stringify({code:'OK',data:{items:rows,total:scenario==='changed'&&count>1?9:5}}));
+    }) as typeof fetch;
+    await assert.rejects(()=>collectSellerSpriteRawReviews('B0HK4R2P9P','US',{request,pageSize:1,delayMs:0}));
+    assert.equal(count,['auth','rate','invalid'].includes(scenario)?1:2);
+  }
+});
+
+test('missing saved raw comments return NOT_FOUND without creating AI task',async()=>{
+  let calls=0;
+  const request=(async(url:RequestInfo|URL)=>{calls++;assert.equal(new URL(String(url)).pathname,'/v3/api/review-analysis/comment');return new Response(JSON.stringify({code:'OK',data:{items:[],total:0}}));}) as typeof fetch;
+  await assert.rejects(()=>collectSellerSpriteRawReviews('B0HK4R2P9P','US',{request}),/没有创建或调用 AI/);
+  assert.equal(calls,1);
+});
+import {
   isOriginAllowed,
   isSafeExternalLoginUrl,
   normalizeASIN,
@@ -165,6 +213,56 @@ test('sellersprite JSON & DOM table mappers extract monthly rows', () => {
   );
   assert.equal(domKw.length, 1);
   assert.equal(domKw[0].abaRank, 510);
+});
+
+test('sellersprite review adapter parses review-voc payloads and builds safe snapshot HTML', () => {
+  const ids = collectReviewIdsFromTaskDetail({
+    data: {
+      evidenceSlices: {
+        positive: { slices: [{ items: [{ review_id: 'R1SS001' }, { review_id: 'R2SS002' }] }] }
+      }
+    }
+  });
+  assert.deepEqual(ids, ['R1SS001', 'R2SS002']);
+
+  const fromJson = extractSellerSpriteReviewsFromJson('B0TEST1234', {
+    code: 'OK',
+    data: {
+      hasNext: true,
+      items: [
+        {
+          review_id: 'R1SS001',
+          title: 'Great <script>alert(1)</script> towel',
+          raw_review: 'Absorbs water quickly & dries fast.',
+          rating: 5,
+          author: 'Jane',
+          parsedDate: '2026-02-18',
+          verified: true,
+          helpful: 4
+        }
+      ]
+    }
+  });
+  assert.equal(fromJson.hasNextPage, true);
+  assert.equal(fromJson.reviews.length, 1);
+  assert.equal(fromJson.reviews[0].id, 'R1SS001');
+  assert.equal(fromJson.reviews[0].verified, true);
+
+  const html = buildSellerSpriteReviewSnapshotHtml(fromJson.reviews, true, 2);
+  assert.equal(html.includes('<script>alert(1)</script>'), false);
+  assert.equal(html.includes('data-hook="review"'), true);
+  assert.equal(html.includes('id="R1SS001"'), true);
+  assert.equal(html.includes('5.0 out of 5 stars'), true);
+  assert.equal(html.includes('?pageNumber=2'), true);
+
+  const fromDom = mapDomTableToSellerSpriteReviews(
+    'B0TEST1234',
+    ['评论ID', '星级', '评论标题', '评论内容', '评论时间', 'VP', '有用数'],
+    [['R2SS002', '4.0', 'Solid', 'Good value for money.', '2026-02-20', '是', '2']]
+  );
+  assert.equal(fromDom.length, 1);
+  assert.equal(fromDom[0].rating, 4);
+  assert.equal(fromDom[0].helpfulVotes, 2);
 });
 
 test('chart transpose includes all 28 offscreen months and preserves blanks, zero and warnings', () => {

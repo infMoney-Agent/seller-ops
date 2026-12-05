@@ -24,8 +24,9 @@ const (
 )
 
 const (
-	SourceNameExtension   = "amazon_extension"
-	MaxExtensionHTMLBytes = 2 * 1024 * 1024 // 2 MiB
+	SourceNameExtension             = "amazon_extension"
+	SourceNameSellerSpriteExtension = "sellersprite_extension"
+	MaxExtensionHTMLBytes           = 2 * 1024 * 1024 // 2 MiB
 )
 
 // HTMLSnapshot 描述客户端（如浏览器扩展）在本地采集并提交的亚马逊页面 HTML 快照。
