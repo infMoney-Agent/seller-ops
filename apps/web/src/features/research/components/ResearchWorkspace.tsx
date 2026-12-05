@@ -31,7 +31,7 @@ import {
 import ResearchDetailDrawer from './ResearchDetailDrawer';
 import ResearchImportDialog from './ResearchImportDialog';
 import ResearchBundleImportDialog from './ResearchBundleImportDialog';
-import ResearchAmazonReviewImportDialog from './ResearchAmazonReviewImportDialog';
+import ResearchSellerSpriteReviewImportDialog from './ResearchSellerSpriteReviewImportDialog';
 
 const ALL_STATUSES: ResearchStatus[] = [
   'STATUS_PENDING',
@@ -304,11 +304,12 @@ export default function ResearchWorkspace({
 
   const pushHandlerRef = useRef<(item: ExtensionPendingPush) => Promise<void>>(async () => {});
   pushHandlerRef.current = async (item: ExtensionPendingPush) => {
-    if (
-      (item.type === 'sellersprite_reviews' || item.type === 'amazon_reviews') &&
-      item.asin &&
-      item.pageHtml
-    ) {
+    // Old extensions may still deliver archived Amazon review payloads.
+    if ((item as { type: string }).type === 'amazon_reviews') {
+      setQuickError('亚马逊评论采集已停用，请使用卖家精灵扩展读取原始评论。');
+      return;
+    }
+    if (item.type === 'sellersprite_reviews' && item.asin && item.pageHtml) {
       setReviewImport(item);
       return;
     }
@@ -1011,7 +1012,7 @@ export default function ResearchWorkspace({
 
       <ExtensionInstallDialog open={extDialogOpen} onClose={() => setExtDialogOpen(false)} />
       {reviewImport ? (
-        <ResearchAmazonReviewImportDialog
+        <ResearchSellerSpriteReviewImportDialog
           key={reviewImport.id}
           item={reviewImport}
           onClose={() => setReviewImport(null)}

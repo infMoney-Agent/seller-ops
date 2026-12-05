@@ -95,26 +95,14 @@ func RunSourcePortContractTests(t *testing.T, port amazon.SourcePort) {
 		if obs.LaunchDate == nil || *obs.LaunchDate != "2026-08-11" {
 			t.Fatalf("unexpected launch date: %v", obs.LaunchDate)
 		}
+		if len(obs.DetailPageReviews) != 0 {
+			t.Fatal("product synchronization must not collect detail-page review samples")
+		}
 		if obs.Fulfillment == nil || *obs.Fulfillment != "FBA" {
 			t.Fatalf("unexpected fulfillment: %v", obs.Fulfillment)
 		}
 	})
 
-	t.Run("fetch review page returns pagination and review fields", func(t *testing.T) {
-		page, err := port.FetchReviewPage(ctx, amazon.ReviewQuery{WorkspaceID: 1, Marketplace: "US", ASIN: "B0TEST1234", Page: 1})
-		if err != nil {
-			t.Fatalf("FetchReviewPage failed: %v", err)
-		}
-		if len(page.Reviews) != 1 || page.Reviews[0].ExternalID != "R1PAGE001" {
-			t.Fatalf("unexpected reviews: %+v", page.Reviews)
-		}
-		if page.Reviews[0].Rating == nil || *page.Reviews[0].Rating != 2 {
-			t.Fatalf("unexpected rating: %+v", page.Reviews[0].Rating)
-		}
-		if !page.HasNextPage || page.NextPage != 2 {
-			t.Fatalf("expected next page 2, got hasNext=%v next=%d", page.HasNextPage, page.NextPage)
-		}
-	})
 }
 
 func TestBrowserScraperContract(t *testing.T) {
@@ -169,22 +157,6 @@ func TestFakeSourcePortContract(t *testing.T) {
 	RunSourcePortContractTests(t, fakeSourcePort{})
 }
 
-func TestReviewPageLoginFallbackToDetailSample(t *testing.T) {
-	scraper := NewBrowserScraperWithLoader(Config{MaxConcurrency: 2, Timeout: 5 * time.Second, Cooldown: 0}, func(_ context.Context, targetURL string) (string, error) {
-		if strings.Contains(targetURL, "/product-reviews/") {
-			return `<html><body><form name="signIn"><input id="ap_email" /></form></body></html>`, nil
-		}
-		return sampleProductHTML, nil
-	})
-	page, err := scraper.FetchReviewPage(context.Background(), amazon.ReviewQuery{WorkspaceID: 1, Marketplace: "US", ASIN: "B0TEST1234", Page: 1})
-	if err != nil {
-		t.Fatalf("expected fallback to succeed, got err: %v", err)
-	}
-	if !page.IsDetailSample || len(page.Reviews) != 1 || page.Reviews[0].ExternalID != "R1SAMPLE001" {
-		t.Fatalf("unexpected fallback page: %+v", page)
-	}
-}
-
 func TestCaptchaAndIdentityMismatchErrors(t *testing.T) {
 	captchaScraper := NewBrowserScraperWithLoader(Config{Cooldown: 0}, func(_ context.Context, _ string) (string, error) {
 		return `<html><body><form action="/errors/validateCaptcha"></form></body></html>`, nil
@@ -200,5 +172,14 @@ func TestCaptchaAndIdentityMismatchErrors(t *testing.T) {
 	_, err = mismatchScraper.FetchProduct(context.Background(), amazon.ProductQuery{WorkspaceID: 1, Marketplace: "US", ASIN: "B0TEST1234"})
 	if amazon.CodeOf(err) != amazon.ErrCodeIdentityMismatch {
 		t.Fatalf("expected identity mismatch error, got %v", err)
+	}
+}
+
+func TestAmazonReviewCollectionDisabledWithoutBrowserInvocation(t *testing.T) {
+	called := false
+	scraper := NewBrowserScraperWithLoader(Config{}, func(_ context.Context, _ string) (string, error) { called = true; return sampleReviewPageHTML, nil })
+	_, err := scraper.FetchReviewPage(context.Background(), amazon.ReviewQuery{WorkspaceID: 1, Marketplace: "US", ASIN: "B0TEST1234", Page: 1})
+	if amazon.CodeOf(err) != amazon.ErrCodePartialParse || called {
+		t.Fatalf("disabled collection must not invoke browser: called=%v err=%v", called, err)
 	}
 }

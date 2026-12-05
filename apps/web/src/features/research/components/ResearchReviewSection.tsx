@@ -6,9 +6,6 @@ import { cn } from '@/lib/utils';
 import {
   ResearchApiError,
   newOperationId,
-  type ConfirmResearchAmazonReviewDiffsResult,
-  type FetchResearchReviewsFromAmazonResult,
-  type ResearchAmazonReviewDiff,
   type ReviewInsight,
   type ReviewInsightInput,
   type ReviewInsightType
@@ -40,24 +37,8 @@ interface Props {
     operationId: string;
     insightId: string;
   }) => Promise<unknown>;
-  onFetchReviews?: (params: {
-    marketplace: string;
-    researchId: string;
-    asin: string;
-    page?: number;
-    source?: 'amazon' | 'sellersprite';
-  }) => Promise<FetchResearchReviewsFromAmazonResult>;
-  onConfirmReviewDiffs?: (params: {
-    marketplace: string;
-    researchId: string;
-    asin: string;
-    confirmToken: string;
-    selectedReviewIds: string[];
-  }) => Promise<ConfirmResearchAmazonReviewDiffsResult>;
   isSaving: boolean;
   isDeleting: boolean;
-  isFetchingReviews?: boolean;
-  isConfirmingReviewDiffs?: boolean;
   onConflict?: (err: ResearchApiError) => void;
 }
 
@@ -79,12 +60,8 @@ export function ResearchReviewSection({
   competitorOptions,
   onSaveInsight,
   onDeleteInsight,
-  onFetchReviews,
-  onConfirmReviewDiffs,
   isSaving,
   isDeleting,
-  isFetchingReviews = false,
-  isConfirmingReviewDiffs = false,
   onConflict
 }: Props) {
   const uid = useId();
@@ -95,16 +72,6 @@ export function ResearchReviewSection({
   const [asinFilter, setAsinFilter] = useState('');
   const [ratingFilter, setRatingFilter] = useState<number>(0);
   const [keywordFilter, setKeywordFilter] = useState('');
-  const [fetchAsin, setFetchAsin] = useState(() => competitorOptions[0]?.asin || '');
-  const [reviewSource, setReviewSource] = useState<'amazon' | 'sellersprite'>('sellersprite');
-  const [collectingSource, setCollectingSource] = useState<'amazon' | 'sellersprite' | null>(null);
-  const fetchingReviews = isFetchingReviews || collectingSource !== null;
-  const [fetchResult, setFetchResult] = useState<FetchResearchReviewsFromAmazonResult | null>(null);
-  const [pendingReviewDiffs, setPendingReviewDiffs] = useState<ResearchAmazonReviewDiff[]>([]);
-  const [reviewConfirmToken, setReviewConfirmToken] = useState('');
-  const [selectedDiffIds, setSelectedDiffIds] = useState<Record<string, boolean>>({});
-  const [showOverwrittenManuals, setShowOverwrittenManuals] = useState(false);
-
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [form, setForm] = useState<ReviewInsightInput>(EMPTY_FORM);
@@ -113,7 +80,6 @@ export function ResearchReviewSection({
     null
   );
 
-  const effectiveFetchAsin = fetchAsin || competitorOptions[0]?.asin || '';
   const hasUnsavedDraft =
     formOpen &&
     (form.tag.trim() !== '' || form.sampleQuote.trim() !== '' || form.actionAdvice.trim() !== '');
@@ -206,81 +172,6 @@ export function ResearchReviewSection({
     setStatusMessage(null);
     setFormOpen(true);
   };
-
-  async function handleFetchReviews(page: number, source = reviewSource) {
-    if (!onFetchReviews || !effectiveFetchAsin || fetchingReviews) return;
-    if (!confirmDiscardDraft()) return;
-    setStatusMessage(null);
-    setReviewSource(source);
-    setCollectingSource(source);
-    setFetchResult(null);
-    setPendingReviewDiffs([]);
-    setReviewConfirmToken('');
-    try {
-      const res = await onFetchReviews({
-        marketplace,
-        researchId,
-        asin: effectiveFetchAsin,
-        page,
-        source
-      });
-      setFetchResult(res);
-      setPendingReviewDiffs(res.pendingDiffs || []);
-      setReviewConfirmToken(res.confirmToken || '');
-      const sel: Record<string, boolean> = {};
-      for (const d of res.pendingDiffs || []) sel[d.reviewId] = true;
-      setSelectedDiffIds(sel);
-      setShowOverwrittenManuals(false);
-    } catch (err) {
-      setStatusMessage({
-        type: 'err',
-        text: err instanceof Error ? err.message : '获取评论失败。'
-      });
-    } finally {
-      setCollectingSource(null);
-    }
-  }
-
-  async function handleConfirmReviewDiffs() {
-    if (!onConfirmReviewDiffs || !reviewConfirmToken || !effectiveFetchAsin) return;
-    const ids = pendingReviewDiffs
-      .filter((d) => selectedDiffIds[d.reviewId])
-      .map((d) => d.reviewId);
-    if (ids.length === 0) return;
-    setStatusMessage(null);
-    try {
-      const res = await onConfirmReviewDiffs({
-        marketplace,
-        researchId,
-        asin: effectiveFetchAsin,
-        confirmToken: reviewConfirmToken,
-        selectedReviewIds: ids
-      });
-      if (res.conflict && res.staleDiffs.length > 0) {
-        setPendingReviewDiffs(res.staleDiffs);
-        setReviewConfirmToken(res.nextConfirmToken);
-        const sel: Record<string, boolean> = {};
-        for (const d of res.staleDiffs) sel[d.reviewId] = true;
-        setSelectedDiffIds(sel);
-        setStatusMessage({
-          type: 'err',
-          text: '部分评论在确认前已被修改，已刷新最新差异，请重新核对。'
-        });
-        return;
-      }
-      setPendingReviewDiffs([]);
-      setReviewConfirmToken('');
-      setStatusMessage({
-        type: 'ok',
-        text: `已覆盖 ${res.appliedReviewIds.length} 条差异评论。`
-      });
-    } catch (err) {
-      setStatusMessage({
-        type: 'err',
-        text: err instanceof Error ? err.message : '确认覆盖评论失败。'
-      });
-    }
-  }
 
   const closeForm = () => {
     setFormOpen(false);
@@ -439,13 +330,9 @@ export function ResearchReviewSection({
       </div>
 
       {/* Original review collection sources and filters */}
-      <div
-        className='space-y-2.5 rounded-xl border border-border/60 bg-muted/20 p-3 text-xs'
-        aria-busy={fetchingReviews}
-      >
+      <div className='space-y-2.5 rounded-xl border border-border/60 bg-muted/20 p-3 text-xs'>
         <p id={`${uid}-raw-review-help`} className='text-muted-foreground'>
-          卖家精灵：自动分页读取已保存的原始评论并按评论 ID 去重，不调用 AI 分析。 需要扩展 0.1.16
-          及以上版本。{' '}
+          请在卖家精灵页面使用扩展读取原始评论，再送入本页预览确认。需要扩展 0.1.17 及以上版本。{' '}
           <a
             href='/api/ecom/extension/seller-ops-extension.zip'
             download
@@ -454,66 +341,7 @@ export function ResearchReviewSection({
             下载扩展
           </a>
         </p>
-        {fetchingReviews ? <progress aria-label='原始评论采集进度' className='h-1 w-full' /> : null}
         <div className='flex flex-wrap items-center justify-between gap-2'>
-          {onFetchReviews ? (
-            <div className='flex flex-wrap items-center gap-2'>
-              <select
-                aria-label='选择要采集评论的商品 ASIN'
-                value={effectiveFetchAsin}
-                onChange={(e) => setFetchAsin(e.target.value)}
-                className='h-7 rounded-md border bg-background px-2 text-xs'
-              >
-                {competitorOptions.map((opt) => (
-                  <option key={opt.asin} value={opt.asin}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              <button
-                type='button'
-                disabled={fetchingReviews || !effectiveFetchAsin}
-                aria-describedby={`${uid}-raw-review-help`}
-                onClick={() => void handleFetchReviews(1, 'sellersprite')}
-                className='inline-flex min-h-7 items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15 disabled:opacity-50'
-              >
-                {collectingSource === 'sellersprite' ? (
-                  <Icons.spinner
-                    aria-hidden='true'
-                    className='size-3 animate-spin motion-reduce:animate-none'
-                  />
-                ) : null}
-                {collectingSource === 'sellersprite'
-                  ? '正在读取卖家精灵原始评论…'
-                  : '从卖家精灵获取原始评论'}
-              </button>
-              <button
-                type='button'
-                disabled={fetchingReviews || !effectiveFetchAsin}
-                onClick={() => void handleFetchReviews(1, 'amazon')}
-                className='inline-flex min-h-7 items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50'
-              >
-                {collectingSource === 'amazon' ? (
-                  <Icons.spinner
-                    aria-hidden='true'
-                    className='size-3 animate-spin motion-reduce:animate-none'
-                  />
-                ) : null}
-                {collectingSource === 'amazon' ? '正在读取亚马逊评论…' : '从亚马逊获取评论'}
-              </button>
-              {fetchResult?.hasNextPage && fetchResult.nextPage > 0 ? (
-                <button
-                  type='button'
-                  disabled={fetchingReviews}
-                  onClick={() => void handleFetchReviews(fetchResult.nextPage)}
-                  className='rounded-md border px-2.5 py-1 text-xs hover:bg-muted disabled:opacity-50'
-                >
-                  继续获取第 {fetchResult.nextPage} 页
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-
           <div className='flex flex-wrap items-center gap-1.5'>
             <select
               aria-label='按商品 ASIN 筛选评论'
@@ -565,103 +393,6 @@ export function ResearchReviewSection({
                 · VP 占比 {((sampleStats.vpTrue / sampleStats.vpKnown) * 100).toFixed(0)}%（
                 {sampleStats.vpTrue}/{sampleStats.vpKnown}）
               </span>
-            ) : null}
-          </div>
-        ) : null}
-
-        {fetchResult ? (
-          <div className='space-y-2 rounded-lg border border-blue-500/30 bg-blue-500/[0.04] p-2.5 text-[11px]'>
-            <div className='flex flex-wrap items-center justify-between gap-2'>
-              <span>
-                第 {fetchResult.page} 页获取完成
-                {fetchResult.isDetailSample ? '（详情页展示样本）' : ''}：新增{' '}
-                <strong>{fetchResult.insertedCount}</strong> 条，覆盖{' '}
-                <strong>{fetchResult.overwrittenManualCount}</strong> 条人工记录，更新{' '}
-                <strong>{fetchResult.updatedScrapedCount}</strong> 条采集记录，
-                <strong>{pendingReviewDiffs.length}</strong> 条差异待确认。
-              </span>
-              {fetchResult.overwrittenManualReviews.length > 0 ? (
-                <button
-                  type='button'
-                  onClick={() => setShowOverwrittenManuals((v) => !v)}
-                  className='text-primary hover:underline'
-                >
-                  {showOverwrittenManuals ? '收起被覆盖的人工记录' : '查看被覆盖的人工记录'}
-                </button>
-              ) : null}
-            </div>
-            {fetchResult.warnings.length > 0 ? (
-              <div className='text-amber-800 dark:text-amber-300'>
-                提示：{fetchResult.warnings.join('；')}
-              </div>
-            ) : null}
-            {showOverwrittenManuals && fetchResult.overwrittenManualReviews.length > 0 ? (
-              <ul className='list-disc space-y-1 pl-4 text-muted-foreground'>
-                {fetchResult.overwrittenManualReviews.map((om) => (
-                  <li key={om.reviewId}>
-                    原分类 {om.previousInsightType}
-                    {om.previousTag ? `（${om.previousTag}）` : ''}：{om.sampleQuote.slice(0, 100)}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {pendingReviewDiffs.length > 0 ? (
-              <div className='space-y-2 pt-1'>
-                {pendingReviewDiffs.map((d) => (
-                  <label
-                    key={d.reviewId}
-                    htmlFor={`${uid}-review-diff-${d.reviewId}`}
-                    aria-labelledby={`${uid}-review-diff-${d.reviewId}-label`}
-                    className='flex items-start gap-2 rounded-md border bg-card p-2'
-                  >
-                    <input
-                      id={`${uid}-review-diff-${d.reviewId}`}
-                      type='checkbox'
-                      aria-labelledby={`${uid}-review-diff-${d.reviewId}-label`}
-                      checked={Boolean(selectedDiffIds[d.reviewId])}
-                      onChange={(e) =>
-                        setSelectedDiffIds((prev) => ({ ...prev, [d.reviewId]: e.target.checked }))
-                      }
-                    />
-                    <div className='min-w-0 flex-1 space-y-1'>
-                      <div id={`${uid}-review-diff-${d.reviewId}-label`} className='font-medium'>
-                        评论 #{d.reviewId}
-                        {d.externalReviewId ? ` (${d.externalReviewId})` : ''}
-                      </div>
-                      <div className='text-muted-foreground'>
-                        当前：{d.currentRating ? `${d.currentRating}★ ` : ''}
-                        {d.currentTitle ? `【${d.currentTitle}】` : ''}
-                        {d.currentBody}
-                      </div>
-                      <div className='text-foreground'>
-                        最新：{d.incomingRating ? `${d.incomingRating}★ ` : ''}
-                        {d.incomingTitle ? `【${d.incomingTitle}】` : ''}
-                        {d.incomingBody}
-                      </div>
-                    </div>
-                  </label>
-                ))}
-                <div className='flex justify-end gap-2'>
-                  <button
-                    type='button'
-                    onClick={() => {
-                      setPendingReviewDiffs([]);
-                      setReviewConfirmToken('');
-                    }}
-                    className='rounded border px-2 py-1 text-muted-foreground hover:bg-muted'
-                  >
-                    忽略差异
-                  </button>
-                  <button
-                    type='button'
-                    disabled={isConfirmingReviewDiffs}
-                    onClick={() => void handleConfirmReviewDiffs()}
-                    className='rounded bg-primary px-2.5 py-1 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
-                  >
-                    {isConfirmingReviewDiffs ? '覆盖中...' : '确认覆盖选中评论'}
-                  </button>
-                </div>
-              </div>
             ) : null}
           </div>
         ) : null}
@@ -1009,7 +740,11 @@ export function ResearchReviewSection({
                       ) : null}
                       {item.source ? (
                         <span className='text-[10px] text-muted-foreground'>
-                          {item.source === 'manual' ? '人工' : '亚马逊采集'}
+                          {item.source === 'manual'
+                            ? '人工'
+                            : item.source === 'sellersprite_extension'
+                              ? '卖家精灵采集'
+                              : '历史采集'}
                         </span>
                       ) : null}
                     </div>

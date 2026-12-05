@@ -23,9 +23,7 @@ import {
 import {
   buildSellerSpriteReviewSnapshotHtml,
   collectSellerSpriteRawReviews,
-  collectReviewIdsFromTaskDetail,
-  extractSellerSpriteReviewsFromJson,
-  mapDomTableToSellerSpriteReviews
+  extractSellerSpriteReviewsFromJson
 } from '../src/adapters/sellersprite/reviews.js';
 
 test('raw SellerSprite comments paginate and deduplicate Amazon IDs without AI endpoints', async()=>{
@@ -216,15 +214,6 @@ test('sellersprite JSON & DOM table mappers extract monthly rows', () => {
 });
 
 test('sellersprite review adapter parses review-voc payloads and builds safe snapshot HTML', () => {
-  const ids = collectReviewIdsFromTaskDetail({
-    data: {
-      evidenceSlices: {
-        positive: { slices: [{ items: [{ review_id: 'R1SS001' }, { review_id: 'R2SS002' }] }] }
-      }
-    }
-  });
-  assert.deepEqual(ids, ['R1SS001', 'R2SS002']);
-
   const fromJson = extractSellerSpriteReviewsFromJson('B0TEST1234', {
     code: 'OK',
     data: {
@@ -255,14 +244,6 @@ test('sellersprite review adapter parses review-voc payloads and builds safe sna
   assert.equal(html.includes('5.0 out of 5 stars'), true);
   assert.equal(html.includes('?pageNumber=2'), true);
 
-  const fromDom = mapDomTableToSellerSpriteReviews(
-    'B0TEST1234',
-    ['评论ID', '星级', '评论标题', '评论内容', '评论时间', 'VP', '有用数'],
-    [['R2SS002', '4.0', 'Solid', 'Good value for money.', '2026-02-20', '是', '2']]
-  );
-  assert.equal(fromDom.length, 1);
-  assert.equal(fromDom[0].rating, 4);
-  assert.equal(fromDom[0].helpfulVotes, 2);
 });
 
 test('chart transpose includes all 28 offscreen months and preserves blanks, zero and warnings', () => {
@@ -329,4 +310,43 @@ test('joint bundle preserves child lower bounds and omits weekly ABA', () => {
  assert.ok(files[1].csvText.includes('B07XT288Y5,2026-10,USD,26647,253945.9,9.53,,,10000,95300,'));
  assert.ok(files[2].csvText.includes('paper towels,2026-10,4473968,,,,'));
  assert.throws(()=>parseCoreKeywordHistory({code:'OK',data:[{keyword:'x',months:['2026-10'],searches:[]}]}),/未完整加载/);
+});
+
+test('active worker refuses archived commands and pushes while retaining SellerSprite pending imports', async () => {
+  const key = 'sellerops_pending_push_queue_v1';
+  const originalChrome = globalThis.chrome;
+  const originalFetch = globalThis.fetch;
+  let listener: (...args: any[]) => unknown = () => false;
+  let persisted: unknown;
+  let networkCalls = 0;
+  const saved = [{id:'old',type:'amazon_reviews'}, {id:'saved',type:'sellersprite_reviews',asin:'B0TEST1234'}];
+  globalThis.chrome = {
+    runtime: {
+      id:'test', getManifest:()=>({version:'0.1.17'}),
+      onInstalled:{addListener(){}}, onStartup:{addListener(){}},
+      onMessage:{addListener(fn: typeof listener){listener=fn;}}
+    },
+    storage:{session:{get:async()=>({[key]:saved}),set:async(value:unknown)=>{persisted=value;}}}
+  } as unknown as typeof chrome;
+  globalThis.fetch = (async()=>{networkCalls++;throw new Error('network must not be called');}) as typeof fetch;
+  const request = (message:unknown) => new Promise<any>((resolve,reject)=> {
+    const pending=listener(message,{},resolve);if(pending!==true)reject(new Error('worker did not accept test envelope'));
+  });
+  try {
+    await import('../src/background/service-worker.js');
+    const ping=await request({type:'SELLEROPS_POPUP_REQUEST',request:{action:'PING'}});
+    assert.equal(ping.data.capabilities.amazonProduct,true);
+    assert.equal(ping.data.capabilities.amazonReviews,false);
+    assert.equal(ping.data.capabilities.sellerSpriteReviews,true);
+    for(const action of ['FETCH_AMAZON_REVIEWS','OPEN_AMAZON_REVIEW_PREVIEW']) {
+      const response=await request({type:'SELLEROPS_POPUP_REQUEST',request:{action,payload:{asin:'B0TEST1234'}}});
+      assert.equal(response.ok,false);assert.equal(response.error.code,'INVALID_ARGUMENT');
+    }
+    const push=await request({type:'SELLEROPS_POPUP_PUSH',payload:{id:'old',type:'amazon_reviews'}});
+    assert.equal(push.ok,false);assert.equal(persisted,undefined);
+    const consumed=await request({type:'SELLEROPS_POPUP_REQUEST',request:{action:'CONSUME_PENDING_PUSH'}});
+    assert.equal(consumed.data.item.id,'saved');
+    assert.deepEqual((persisted as Record<string,unknown[]>)[key],[]);
+    assert.equal(networkCalls,0);
+  } finally {globalThis.chrome=originalChrome;globalThis.fetch=originalFetch;}
 });

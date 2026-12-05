@@ -18,8 +18,6 @@ import {
   detectExtension,
   ExtensionBridgeError,
   fetchAmazonProductViaExtension,
-  fetchAmazonReviewsViaExtension,
-  fetchSellerSpriteReviewsViaExtension,
   openLoginTabViaExtension
 } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
@@ -1543,48 +1541,6 @@ export default function ResearchDetailDrawer({
     }
   }
 
-  async function handleFetchReviews(params: {
-    marketplace: string;
-    researchId: string;
-    asin: string;
-    page?: number;
-    source?: 'amazon' | 'sellersprite';
-  }) {
-    const { source = 'sellersprite', ...request } = params;
-    setExtActionUrl('');
-    let snapshot: { pageHtml: string; pageUrl: string; clientSource: string } | undefined;
-    try {
-      const extStatus = await detectExtension(400);
-      if (!extStatus.installed && source === 'sellersprite') {
-        throw new Error(
-          '请先安装或重新加载 Seller Ops 扩展 0.1.16 及以上版本，再刷新当前页面，并登录卖家精灵后重试。'
-        );
-      }
-      if (extStatus.installed) {
-        const capture =
-          source === 'sellersprite'
-            ? fetchSellerSpriteReviewsViaExtension
-            : fetchAmazonReviewsViaExtension;
-        const captured = await capture(params.asin, params.marketplace, params.page ?? 1);
-        snapshot = {
-          pageHtml: captured.pageHtml,
-          pageUrl: captured.pageUrl,
-          clientSource: captured.clientSource
-        };
-      }
-    } catch (err) {
-      if (err instanceof ExtensionBridgeError && err.actionUrl) {
-        setExtActionUrl(err.actionUrl);
-        setActionError(err.message);
-      }
-      throw err;
-    }
-    return mutations.fetchReviewsFromAmazon.mutateAsync({
-      ...request,
-      ...snapshot
-    });
-  }
-
   const isPointerOutsideDialog = (e: ReactPointerEvent<HTMLDialogElement>) => {
     const el = dialogRef.current;
     if (!el) return false;
@@ -2552,14 +2508,8 @@ export default function ResearchDetailDrawer({
                     ]}
                     onSaveInsight={(params) => mutations.saveReviewInsight.mutateAsync(params)}
                     onDeleteInsight={(params) => mutations.deleteReviewInsight.mutateAsync(params)}
-                    onFetchReviews={(params) => handleFetchReviews(params)}
-                    onConfirmReviewDiffs={(params) =>
-                      mutations.confirmAmazonReviewDiffs.mutateAsync(params)
-                    }
                     isSaving={mutations.saveReviewInsight.isPending}
                     isDeleting={mutations.deleteReviewInsight.isPending}
-                    isFetchingReviews={mutations.fetchReviewsFromAmazon.isPending}
-                    isConfirmingReviewDiffs={mutations.confirmAmazonReviewDiffs.isPending}
                     onConflict={(err) =>
                       setConflictBanner({
                         message: err.message,

@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -123,6 +124,14 @@ func (s *stubAmazonSource) FetchProduct(_ context.Context, _ amazon.ProductQuery
 }
 
 func (s *stubAmazonSource) FetchReviewPage(_ context.Context, _ amazon.ReviewQuery) (amazon.ReviewPageObservation, error) {
+	panic("server review scraping must not be called")
+}
+
+func (s *stubAmazonSource) ParseProductSnapshot(_ context.Context, _ amazon.ProductQuery, _ amazon.HTMLSnapshot) (amazon.ProductObservation, error) {
+	return s.prodObs, nil
+}
+
+func (s *stubAmazonSource) ParseReviewPageSnapshot(_ context.Context, _ amazon.ReviewQuery, _ amazon.HTMLSnapshot) (amazon.ReviewPageObservation, error) {
 	return s.reviewObs, nil
 }
 
@@ -281,7 +290,7 @@ func TestUnifiedReviewExactOverwriteDiffConfirmAndDedup(t *testing.T) {
 	svc.SetAmazonSource(src, "test-secret-key-at-least-32-chars-long")
 	actor := Actor{WorkspaceID: 1, UserID: 1, Role: "owner"}
 
-	res, err := svc.FetchReviewsFromAmazon(context.Background(), actor, "US", 20, "B0TEST1234", 1)
+	res, err := svc.FetchReviewsFromAmazonWithSnapshot(context.Background(), actor, "US", 20, "B0TEST1234", 1, &amazon.HTMLSnapshot{HTML: "saved-raw-reviews", ClientSource: amazon.SourceNameSellerSpriteExtension})
 	if err != nil {
 		t.Fatalf("FetchReviewsFromAmazon failed: %v", err)
 	}
@@ -305,7 +314,7 @@ func TestUnifiedReviewExactOverwriteDiffConfirmAndDedup(t *testing.T) {
 	}
 
 	// 重取同一页：不再新增重复行，更新采集记录数应为 3
-	res2, err := svc.FetchReviewsFromAmazon(context.Background(), actor, "US", 20, "B0TEST1234", 1)
+	res2, err := svc.FetchReviewsFromAmazonWithSnapshot(context.Background(), actor, "US", 20, "B0TEST1234", 1, &amazon.HTMLSnapshot{HTML: "saved-raw-reviews", ClientSource: amazon.SourceNameSellerSpriteExtension})
 	if err != nil {
 		t.Fatalf("second FetchReviewsFromAmazon failed: %v", err)
 	}
@@ -334,18 +343,29 @@ func TestDistinctReviewIDsWithIdenticalBodiesRemainSeparate(t *testing.T) {
 	}}}
 	svc.SetAmazonSource(src, "test-secret-key-at-least-32-chars-long")
 	actor := Actor{WorkspaceID: 1, UserID: 1, Role: "owner"}
-	result, err := svc.FetchReviewsFromAmazon(context.Background(), actor, "US", 20, "B0TEST1234", 1)
+	result, err := svc.FetchReviewsFromAmazonWithSnapshot(context.Background(), actor, "US", 20, "B0TEST1234", 1, &amazon.HTMLSnapshot{HTML: "saved-raw-reviews", ClientSource: amazon.SourceNameSellerSpriteExtension})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if result.InsertedCount != 3 || result.UpdatedScrapedCount != 0 || len(result.PendingDiffs) != 0 || len(repo.reviews) != 3 {
 		t.Fatalf("independent IDs were merged: %+v", result)
 	}
-	result, err = svc.FetchReviewsFromAmazon(context.Background(), actor, "US", 20, "B0TEST1234", 1)
+	result, err = svc.FetchReviewsFromAmazonWithSnapshot(context.Background(), actor, "US", 20, "B0TEST1234", 1, &amazon.HTMLSnapshot{HTML: "saved-raw-reviews", ClientSource: amazon.SourceNameSellerSpriteExtension})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if result.InsertedCount != 0 || result.UpdatedScrapedCount != 3 || len(result.PendingDiffs) != 0 || len(repo.reviews) != 3 {
 		t.Fatalf("repeat import is not idempotent: %+v", result)
+	}
+}
+
+func TestReviewImportRejectsServerFallbackAndAmazonSnapshots(t *testing.T) {
+	svc := NewService(&memUnitOfWork{}, RealClock{})
+	actor := Actor{WorkspaceID: 1, UserID: 1, Role: "owner"}
+	for _, snapshot := range []*amazon.HTMLSnapshot{nil, {}, {HTML: "amazon reviews", ClientSource: amazon.SourceNameExtension}, {HTML: "raw reviews", ClientSource: "unknown"}} {
+		_, err := svc.FetchReviewsFromAmazonWithSnapshot(context.Background(), actor, "US", 20, "B0TEST1234", 1, snapshot)
+		if err == nil || !strings.Contains(err.Error(), "亚马逊评论采集已停用") {
+			t.Fatalf("expected disabled error before any provider or database access, got %v", err)
+		}
 	}
 }
