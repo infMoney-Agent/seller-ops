@@ -94,6 +94,29 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			forbidden: []string{
 				"net/http",
 				"connectrpc.com/",
+				"github.com/chromedp/",
+				"seller-ops/contracts/",
+				"seller-ops/backend/internal/interfaces/",
+			},
+		},
+		{
+			relDir: filepath.Join("infrastructure", "acl", "amazon"),
+			forbidden: []string{
+				"net/http",
+				"gorm.io/",
+				"connectrpc.com/",
+				"github.com/chromedp/",
+				"seller-ops/contracts/",
+				"seller-ops/backend/internal/interfaces/",
+			},
+		},
+		{
+			relDir: filepath.Join("infrastructure", "acl", "sellersprite"),
+			forbidden: []string{
+				"net/http",
+				"gorm.io/",
+				"connectrpc.com/",
+				"github.com/chromedp/",
 				"seller-ops/contracts/",
 				"seller-ops/backend/internal/interfaces/",
 			},
@@ -200,5 +223,38 @@ func TestFuncChineseDocComments(t *testing.T) {
 		if err != nil {
 			t.Fatalf("walk %s: %v", root, err)
 		}
+	}
+}
+
+// TestNoServerSideChromedp 确保后端非测试代码不再引入 chromedp 无头浏览器爬虫依赖。
+func TestNoServerSideChromedp(t *testing.T) {
+	backendRoot := filepath.Join("..", "..")
+	fset := token.NewFileSet()
+	err := filepath.WalkDir(backendRoot, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		name := d.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			return nil
+		}
+		file, perr := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if perr != nil {
+			t.Errorf("parse %s: %v", path, perr)
+			return nil
+		}
+		for _, imp := range file.Imports {
+			impPath := strings.Trim(imp.Path.Value, `"`)
+			if strings.HasPrefix(impPath, "github.com/chromedp/") {
+				t.Errorf("server-side chromedp import forbidden in %s: %s", path, impPath)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk backend root: %v", err)
 	}
 }

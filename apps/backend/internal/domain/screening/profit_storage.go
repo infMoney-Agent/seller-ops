@@ -3,7 +3,6 @@ package domain
 import (
 	"fmt"
 	"math/big"
-	"seller-ops/backend/internal/legacyprojection"
 	"sort"
 	"strings"
 	"time"
@@ -174,5 +173,3 @@ func resolveStorageFromFacts(in *ProfitInputs, facts ProductProfitFacts) Storage
 	res.RateVersion = stringPtr(storageRateVersion)
 	return res
 }
-
-const profitSourceProjection = legacyprojection.ProfitSourceProjection

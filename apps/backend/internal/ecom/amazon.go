@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/PuerkitoBio/goquery"
-	"github.com/chromedp/chromedp"
 	"io"
 	"net/http"
 	"net/url"
@@ -35,47 +34,11 @@ func newAmazon() *Amazon {
 		domain = "amazon.com"
 	}
 	a := &Amazon{marketplace: market, base: "https://www." + domain, client: &http.Client{Timeout: 30 * time.Second}}
-	a.load = browserHTML
+	a.load = disabledServerScraper
 	return a
 }
-func browserHTML(ctx context.Context, target string) (string, error) {
-	options := append([]chromedp.ExecAllocatorOption{}, chromedp.DefaultExecAllocatorOptions[:]...)
-	options = append(options, chromedp.Flag("no-sandbox", true), chromedp.Flag("disable-dev-shm-usage", true), chromedp.Flag("lang", "en-US"))
-	if proxy := osEnv("SCRAPER_PROXY_URL"); proxy != "" {
-		options = append(options, chromedp.ProxyServer(proxy))
-	}
-	if binary := osEnv("CHROME_BIN"); binary != "" {
-		options = append(options, chromedp.ExecPath(binary))
-	}
-	var alloc context.Context
-	var cancel context.CancelFunc
-	if remote := osEnv("SCRAPER_BROWSER_URL"); remote != "" {
-		if strings.HasPrefix(remote, "ws://") || strings.HasPrefix(remote, "wss://") {
-			alloc, cancel = chromedp.NewRemoteAllocator(ctx, remote, chromedp.NoModifyURL)
-		} else {
-			alloc, cancel = chromedp.NewRemoteAllocator(ctx, remote)
-		}
-	} else {
-		alloc, cancel = chromedp.NewExecAllocator(ctx, options...)
-	}
-	defer cancel()
-	tab, closeTab := chromedp.NewContext(alloc)
-	defer closeTab()
-	tab, timeout := context.WithTimeout(tab, 40*time.Second)
-	defer timeout()
-	var html string
-	e := chromedp.Run(tab, chromedp.Navigate(target), chromedp.WaitReady("body", chromedp.ByQuery), chromedp.OuterHTML("html", &html, chromedp.ByQuery))
-	if e != nil {
-		return "", e
-	}
-	if len(html) > 20*1024*1024 {
-		return "", fmt.Errorf("scraped page too large")
-	}
-	lower := strings.ToLower(html)
-	if strings.Contains(lower, "validatecaptcha") || strings.Contains(lower, "robot check") {
-		return "", httpError{502, "Amazon要求验证，暂时无法采集"}
-	}
-	return html, nil
+func disabledServerScraper(context.Context, string) (string, error) {
+	return "", httpError{503, "服务端已禁用无头浏览器采集，请使用浏览器扩展采集数据"}
 }
 func doc(raw string) (*goquery.Document, error) {
 	return goquery.NewDocumentFromReader(strings.NewReader(raw))

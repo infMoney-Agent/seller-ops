@@ -9,6 +9,7 @@ import (
 	researchapp "seller-ops/backend/internal/application/research"
 	"seller-ops/backend/internal/application/screening"
 	"seller-ops/backend/internal/domain/screening"
+	sellerspriteacl "seller-ops/backend/internal/infrastructure/acl/sellersprite"
 	researchinfra "seller-ops/backend/internal/infrastructure/research"
 	"seller-ops/backend/internal/infrastructure/screening"
 	"seller-ops/backend/internal/interfaces/screening"
@@ -117,7 +118,7 @@ func (s *service) wired() (*infrastructure.GORMRepository, *application.Service,
 	if s.gormStore != nil && s.gormStore.DB() != nil {
 		uow := researchinfra.NewGORMUnitOfWork(s.gormStore.DB())
 		researchSvc = researchapp.NewService(uow, researchapp.RealClock{})
-		researchSvc.SetTableParser(researchinfra.ParseImportTable)
+		researchSvc.SetTableParser(sellerspriteacl.ParseImportTable)
 	}
 	h := interfaces.NewHandler(app, s.cfg, researchSvc)
 	return repo, app, h

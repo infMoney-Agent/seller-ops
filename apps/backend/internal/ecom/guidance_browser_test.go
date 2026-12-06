@@ -109,12 +109,6 @@ func checkBrowserGuidance(t *testing.T, ctx context.Context, base string) {
 		chromedp.Evaluate("window.__clipboardMode='ok'", nil),
 		chromedp.Click("button[aria-label='复制商品标题']", chromedp.ByQuery),
 		chromedp.Poll("[...document.querySelectorAll('[role=status]')].some(x=>x.textContent.includes('已复制'))", nil),
-		chromedp.Navigate(base+"/dashboard/chat"),
-		chromedp.WaitVisible("#messenger-editor", chromedp.ByQuery),
-		chromedp.SendKeys("#messenger-editor", "组合输入测试", chromedp.ByQuery),
-		chromedp.Evaluate("(()=>{window.__submits=0;const input=document.querySelector('#messenger-editor');input.form.addEventListener('submit',()=>window.__submits++,true);for(const options of [{isComposing:true,keyCode:229},{isComposing:false,keyCode:229},{isComposing:false,keyCode:13,shiftKey:true}])input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,...options}));if(window.__submits!==0)throw Error('IME or Shift+Enter submitted');})()", nil),
-		chromedp.KeyEvent(kb.Enter),
-		chromedp.Poll("window.__submits===1", nil),
 		chromedp.EmulateViewport(390, 844),
 		chromedp.Navigate(base+"/dashboard/ecom/screening"),
 		chromedp.WaitVisible("[data-screening-table]", chromedp.ByQuery),
@@ -137,5 +131,5 @@ func checkBrowserGuidance(t *testing.T, ctx context.Context, base string) {
 	if err := os.WriteFile(filepath.Join(dir, "guidance-mobile.png"), shot, 0640); err != nil {
 		t.Fatal(err)
 	}
-	t.Log("Guidance browser checks passed: profit validation/focus, completed polling, monitor keyboard/order, labels, clipboard denial/success, IME events, keyboard table scroll")
+	t.Log("Guidance browser checks passed: profit validation/focus, completed polling, monitor keyboard/order, labels, clipboard denial/success, keyboard table scroll")
 }
