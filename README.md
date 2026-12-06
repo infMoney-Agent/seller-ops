@@ -72,7 +72,7 @@ SCREENING_API_URL=http://127.0.0.1:8000
 SELLER_APP_ORIGIN=http://localhost:3000
 ```
 
-前端的两个签名密钥分别与业务后端一致。登录服务的 `APP_ORIGIN` 和 Casdoor 的回调地址使用相同前端入口。网页采集需要 Chromium，可通过 `CHROME_BIN` 指定路径。
+前端的两个签名密钥分别与业务后端一致。登录服务的 `APP_ORIGIN` 和 Casdoor 的回调地址使用相同前端入口。亚马逊与卖家精灵采集统一由浏览器扩展（`apps/extension`）在客户端完成，服务端不再运行无头浏览器。
 
 ## 团队开发约定
 
