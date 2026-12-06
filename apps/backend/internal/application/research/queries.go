@@ -115,9 +115,11 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 		firstKWIDs := make([]uint64, 0, len(records))
 		kwSeen := map[uint64]bool{}
 		for _, links := range kwLinksByRec {
-			if len(links) > 0 && !kwSeen[links[0].KeywordID] {
-				kwSeen[links[0].KeywordID] = true
-				firstKWIDs = append(firstKWIDs, links[0].KeywordID)
+			for _, link := range links {
+				if link.IsVisible && !kwSeen[link.KeywordID] {
+					kwSeen[link.KeywordID] = true
+					firstKWIDs = append(firstKWIDs, link.KeywordID)
+				}
 			}
 		}
 		kwByID, err := rs.Keywords.GetByIDs(ctx, actor.WorkspaceID, spec.Code, firstKWIDs)
@@ -196,16 +198,23 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 			}, compSnaps, now)
 
 			var firstKW *KeywordSummaryDTO
-			if links := kwLinksByRec[rec.ID]; len(links) > 0 {
-				if kw, ok := kwByID[links[0].KeywordID]; ok {
-					dto := &KeywordSummaryDTO{ID: kw.ID, Text: kw.Keyword}
+			keywords := make([]KeywordSummaryDTO, 0, 5)
+			for _, link := range kwLinksByRec[rec.ID] {
+				if !link.IsVisible || len(keywords) >= 5 {
+					continue
+				}
+				if kw, ok := kwByID[link.KeywordID]; ok {
+					dto := KeywordSummaryDTO{ID: kw.ID, Text: kw.Keyword}
 					if km, ok := latestKWMonthly[kw.ID]; ok && km.SearchVolume != nil {
 						dto.LatestSearchVolume = km.SearchVolume
 						ms := km.StatMonth.Format("2006-01")
 						dto.LatestMonth = &ms
 					}
-					firstKW = dto
+					keywords = append(keywords, dto)
 				}
+			}
+			if len(keywords) > 0 {
+				firstKW = &keywords[0]
 			}
 
 			var activePlan *CostPlanSummaryDTO
@@ -221,6 +230,7 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 				Stats:           stats,
 				Sparkline:       sparkline,
 				FirstKeyword:    firstKW,
+				Keywords:        keywords,
 				CompetitorCount: int32(len(comps)),
 				Comparison:      comparison,
 				ActiveCostPlan:  activePlan,
@@ -237,6 +247,7 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 			if item.Stats.AvgMonthlySales != nil {
 				salesSum.Add(salesSum, big.NewInt(*item.Stats.AvgMonthlySales))
 				kpis.ValidProductCount++
+				kpis.AvgMonthlySalesLowerBound = kpis.AvgMonthlySalesLowerBound || item.Stats.AvgMonthlySalesLowerBound
 			}
 			kpis.CompetitorLinkCount += int64(item.CompetitorCount)
 		}
@@ -244,7 +255,9 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 			avgRat := new(big.Rat).SetFrac(salesSum, big.NewInt(kpis.ValidProductCount))
 			// round half away from zero
 			half := big.NewRat(1, 2)
-			avgRat.Add(avgRat, half)
+			if !kpis.AvgMonthlySalesLowerBound {
+				avgRat.Add(avgRat, half)
+			}
 			q := new(big.Int).Quo(avgRat.Num(), avgRat.Denom())
 			if q.IsInt64() {
 				v := q.Int64()

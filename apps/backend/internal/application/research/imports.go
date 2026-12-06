@@ -274,6 +274,10 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 				c.fields[field] = parsed
 			}
 			parseMetric("monthly_sales", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
+			parseMetric("child_sales", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
+			parseMetric("child_revenue", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
+			parseMetric("child_sales_lower_bound", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
+			parseMetric("child_revenue_lower_bound", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
 			parseMetric("monthly_revenue", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
 			parseMetric("avg_price", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
 			parseMetric("bsr_rank", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
@@ -448,6 +452,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 		for _, c := range deduped {
 			action := "insert"
 			var baseRev *uint64
+			var existingFields map[string]any
 			issues := append([]string{}, c.issues...)
 
 			if c.isError {
@@ -459,6 +464,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 					if cur, ok := existingProds[c.asin]; ok {
 						rev := cur.Revision
 						baseRev = &rev
+						existingFields = snapshotProductExistingFields(cur)
 						act, confIssues := classifyProductDiff(cur, c.fields, in.Table.Source, c.sourceAsOf)
 						action = act
 						issues = append(issues, confIssues...)
@@ -467,6 +473,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 					if cur, ok := existingPM[ProductMonthlyKey{ASIN: c.asin, StatMonth: c.statMonth}]; ok {
 						rev := cur.Revision
 						baseRev = &rev
+						existingFields = snapshotProductMonthlyExistingFields(cur)
 						act, confIssues := classifyProductMonthlyDiff(cur, c.fields, in.Table.Source, c.sourceAsOf)
 						action = act
 						issues = append(issues, confIssues...)
@@ -476,6 +483,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 						if cur, ok2 := existingKM[KeywordMonthlyKey{KeywordID: kw.ID, StatMonth: c.statMonth}]; ok2 {
 							rev := cur.Revision
 							baseRev = &rev
+							existingFields = snapshotKeywordMonthlyExistingFields(cur)
 							act, confIssues := classifyKeywordMonthlyDiff(cur, c.fields, in.Table.Source, c.sourceAsOf)
 							action = act
 							issues = append(issues, confIssues...)
@@ -505,6 +513,9 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 				"source_as_of": c.sourceAsOf,
 				"fields":       c.fields,
 				"cleared":      c.cleared,
+			}
+			if len(existingFields) > 0 {
+				normPayload["existing"] = existingFields
 			}
 			rows = append(rows, ImportRowRecord{
 				WorkspaceID:    actor.WorkspaceID,
@@ -622,6 +633,81 @@ func classifyProductDiff(cur ProductFact, fields map[string]any, source string, 
 	return "update", nil
 }
 
+// snapshotProductExistingFields 保存商品现有字段快照供导入差异预览使用。
+func snapshotProductExistingFields(cur ProductFact) map[string]any {
+	out := map[string]any{}
+	if cur.ParentASIN != nil {
+		out["parent_asin"] = *cur.ParentASIN
+	}
+	if cur.Title != nil {
+		out["title"] = *cur.Title
+	}
+	if cur.PriceMinor != nil {
+		out["price"] = *cur.PriceMinor
+	}
+	if cur.Fulfillment != nil {
+		out["fulfillment"] = *cur.Fulfillment
+	}
+	if cur.RatingHundredths != nil {
+		out["rating"] = *cur.RatingHundredths
+	}
+	if cur.ReviewCount != nil {
+		out["review_count"] = *cur.ReviewCount
+	}
+	return out
+}
+
+// snapshotProductMonthlyExistingFields 保存月度指标现有字段快照，保持父体与子体口径独立。
+func snapshotProductMonthlyExistingFields(cur ProductMonthlyFact) map[string]any {
+	out := map[string]any{}
+	if cur.MonthlySales != nil {
+		out["monthly_sales"] = *cur.MonthlySales
+	}
+	if cur.MonthlyRevenueMinor != nil {
+		out["monthly_revenue"] = *cur.MonthlyRevenueMinor
+	}
+	if cur.AvgPriceMinor != nil {
+		out["avg_price"] = *cur.AvgPriceMinor
+	}
+	if cur.ChildSales != nil {
+		out["child_sales"] = *cur.ChildSales
+	}
+	if cur.ChildRevenueMinor != nil {
+		out["child_revenue"] = *cur.ChildRevenueMinor
+	}
+	if cur.ChildSalesLowerBound != nil {
+		out["child_sales_lower_bound"] = *cur.ChildSalesLowerBound
+	}
+	if cur.ChildRevenueLowerBoundMinor != nil {
+		out["child_revenue_lower_bound"] = *cur.ChildRevenueLowerBoundMinor
+	}
+	if cur.BSRRank != nil {
+		out["bsr_rank"] = *cur.BSRRank
+	}
+	if cur.BSRCategory != nil {
+		out["bsr_category"] = *cur.BSRCategory
+	}
+	return out
+}
+
+// snapshotKeywordMonthlyExistingFields 保存关键词月度现有字段快照供冲突检查使用。
+func snapshotKeywordMonthlyExistingFields(cur KeywordMonthlyFact) map[string]any {
+	out := map[string]any{}
+	if cur.SearchVolume != nil {
+		out["search_volume"] = *cur.SearchVolume
+	}
+	if cur.PurchaseVolume != nil {
+		out["purchase_volume"] = *cur.PurchaseVolume
+	}
+	if cur.PurchaseRateBP != nil {
+		out["purchase_rate"] = *cur.PurchaseRateBP
+	}
+	if cur.ABARank != nil {
+		out["aba_rank"] = *cur.ABARank
+	}
+	return out
+}
+
 // classifyProductMonthlyDiff 分类判断商品月度时序差异。
 func classifyProductMonthlyDiff(cur ProductMonthlyFact, fields map[string]any, source string, asOf *time.Time) (string, []string) {
 	changed := false
@@ -644,6 +730,10 @@ func classifyProductMonthlyDiff(cur ProductMonthlyFact, fields map[string]any, s
 		}
 	}
 	checkField("monthly_sales", derefInt64Ptr(cur.MonthlySales), cur.MonthlySales != nil)
+	checkField("child_sales", derefInt64Ptr(cur.ChildSales), cur.ChildSales != nil)
+	checkField("child_revenue", derefInt64Ptr(cur.ChildRevenueMinor), cur.ChildRevenueMinor != nil)
+	checkField("child_sales_lower_bound", derefInt64Ptr(cur.ChildSalesLowerBound), cur.ChildSalesLowerBound != nil)
+	checkField("child_revenue_lower_bound", derefInt64Ptr(cur.ChildRevenueLowerBoundMinor), cur.ChildRevenueLowerBoundMinor != nil)
 	checkField("monthly_revenue", derefInt64Ptr(cur.MonthlyRevenueMinor), cur.MonthlyRevenueMinor != nil)
 	checkField("avg_price", derefInt64Ptr(cur.AvgPriceMinor), cur.AvgPriceMinor != nil)
 	checkField("bsr_rank", derefInt64Ptr(cur.BSRRank), cur.BSRRank != nil)
@@ -1276,6 +1366,34 @@ func applyProductMonthlyPatch(fact *ProductMonthlyFact, p parsedRowPayload, batc
 	for field, val := range p.Fields {
 		fact.FieldProvenance[field] = prov
 		switch field {
+		case "child_sales":
+			if val == nil {
+				fact.ChildSales = nil
+			} else {
+				v := jsonInt(val)
+				fact.ChildSales = &v
+			}
+		case "child_revenue":
+			if val == nil {
+				fact.ChildRevenueMinor = nil
+			} else {
+				v := jsonInt(val)
+				fact.ChildRevenueMinor = &v
+			}
+		case "child_sales_lower_bound":
+			if val == nil {
+				fact.ChildSalesLowerBound = nil
+			} else {
+				v := jsonInt(val)
+				fact.ChildSalesLowerBound = &v
+			}
+		case "child_revenue_lower_bound":
+			if val == nil {
+				fact.ChildRevenueLowerBoundMinor = nil
+			} else {
+				v := jsonInt(val)
+				fact.ChildRevenueLowerBoundMinor = &v
+			}
 		case "monthly_sales":
 			if val == nil {
 				fact.MonthlySales = nil

@@ -45,23 +45,27 @@ type ProductMonthlyKey struct {
 }
 
 type ProductMonthlyFact struct {
-	ID                  uint64
-	WorkspaceID         uint64
-	Marketplace         string
-	ASIN                string
-	StatMonth           time.Time
-	Currency            string
-	MonthlySales        *int64
-	MonthlyRevenueMinor *int64
-	AvgPriceMinor       *int64
-	BSRRank             *int64
-	BSRCategory         *string
-	Source              string
-	SourceAsOf          *time.Time
-	ImportBatchID       *uint64
-	Revision            uint64
-	FieldProvenance     FieldProvenanceMap
-	UpdatedAt           time.Time
+	ID                          uint64
+	WorkspaceID                 uint64
+	Marketplace                 string
+	ASIN                        string
+	StatMonth                   time.Time
+	Currency                    string
+	MonthlySales                *int64
+	ChildSales                  *int64
+	ChildRevenueMinor           *int64
+	ChildSalesLowerBound        *int64
+	ChildRevenueLowerBoundMinor *int64
+	MonthlyRevenueMinor         *int64
+	AvgPriceMinor               *int64
+	BSRRank                     *int64
+	BSRCategory                 *string
+	Source                      string
+	SourceAsOf                  *time.Time
+	ImportBatchID               *uint64
+	Revision                    uint64
+	FieldProvenance             FieldProvenanceMap
+	UpdatedAt                   time.Time
 }
 
 type KeywordFact struct {
@@ -208,6 +212,7 @@ type KeywordSummaryDTO struct {
 }
 
 type ListResearchItemDTO struct {
+	Keywords        []KeywordSummaryDTO
 	Record          domain.ResearchAggregate
 	Product         ProductFact
 	Upstream        UpstreamSummary
@@ -220,11 +225,12 @@ type ListResearchItemDTO struct {
 }
 
 type KpisDTO struct {
-	ResearchCount       int64
-	ApprovedCount       int64
-	AvgMonthlySales     *int64
-	ValidProductCount   int64
-	CompetitorLinkCount int64
+	AvgMonthlySalesLowerBound bool
+	ResearchCount             int64
+	ApprovedCount             int64
+	AvgMonthlySales           *int64
+	ValidProductCount         int64
+	CompetitorLinkCount       int64
 }
 
 type ListResearchOutput struct {

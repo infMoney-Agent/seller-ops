@@ -322,3 +322,30 @@ func TestUnifiedReviewExactOverwriteDiffConfirmAndDedup(t *testing.T) {
 		t.Fatalf("expected total=3, rated=2 (unknown rating excluded from denominator), got %+v", listed.Stats)
 	}
 }
+
+func TestDistinctReviewIDsWithIdenticalBodiesRemainSeparate(t *testing.T) {
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	repo := &memResearchRepo{rec: &domain.ResearchAggregate{ID: 20, WorkspaceID: 1, Marketplace: "US", TargetASIN: "B0TEST1234"}}
+	svc := NewService(&memUnitOfWork{research: repo, facts: &memFactRepo{products: map[string]ProductFact{}}}, RealClock{})
+	src := &stubAmazonSource{reviewObs: amazon.ReviewPageObservation{ASIN: "B0TEST1234", Marketplace: "US", Page: 1, Source: amazon.SourceNameSellerSpriteExtension, ObservedAt: now, Reviews: []amazon.ReviewObservation{
+		{ExternalID: "R1DISTINCT", Title: "Great", Body: "Good quality", Author: "Alice", ObservedAt: now},
+		{ExternalID: "R2DISTINCT", Title: "Great", Body: "Good quality", Author: "Bob", ObservedAt: now},
+		{ExternalID: "R3DISTINCT", Title: "Different title", Body: "Good quality", Author: "Carol", ObservedAt: now},
+	}}}
+	svc.SetAmazonSource(src, "test-secret-key-at-least-32-chars-long")
+	actor := Actor{WorkspaceID: 1, UserID: 1, Role: "owner"}
+	result, err := svc.FetchReviewsFromAmazon(context.Background(), actor, "US", 20, "B0TEST1234", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.InsertedCount != 3 || result.UpdatedScrapedCount != 0 || len(result.PendingDiffs) != 0 || len(repo.reviews) != 3 {
+		t.Fatalf("independent IDs were merged: %+v", result)
+	}
+	result, err = svc.FetchReviewsFromAmazon(context.Background(), actor, "US", 20, "B0TEST1234", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.InsertedCount != 0 || result.UpdatedScrapedCount != 3 || len(result.PendingDiffs) != 0 || len(repo.reviews) != 3 {
+		t.Fatalf("repeat import is not idempotent: %+v", result)
+	}
+}

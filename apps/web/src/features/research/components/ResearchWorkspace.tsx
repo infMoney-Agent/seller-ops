@@ -2,13 +2,19 @@
 
 /* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- Named scroll region must support keyboard scrolling. */
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import DataDialogContent from '@/features/screening/components/DataDialogContent';
 import { Icons } from '@/components/icons';
+import {
+  consumePendingExtensionPush,
+  subscribeExtensionPushes,
+  type ExtensionPendingPush
+} from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
 import { useEnsureResearch, useResearchList } from '../queries';
+import { fetchResearchProductFromAmazon } from '../service';
 import {
   STATUS_LABELS,
   TREND_LABELS,
@@ -23,6 +29,8 @@ import {
 } from '../types';
 import ResearchDetailDrawer from './ResearchDetailDrawer';
 import ResearchImportDialog from './ResearchImportDialog';
+import ResearchBundleImportDialog from './ResearchBundleImportDialog';
+import ResearchAmazonReviewImportDialog from './ResearchAmazonReviewImportDialog';
 
 const ALL_STATUSES: ResearchStatus[] = [
   'STATUS_PENDING',
@@ -63,8 +71,9 @@ function MiniSalesTrend({ points, trend }: { points: MonthlyPoint[]; trend: stri
       viewBox='0 0 120 40'
       className='h-10 w-[120px] shrink-0'
       role='img'
-      aria-label={'销量趋势，' + TREND_LABELS[trend as keyof typeof TREND_LABELS]}
+      aria-label={'子体销量趋势，' + (valid.some(p => p.salesLowerBound) ? '含下限观测，非精确销量' : TREND_LABELS[trend as keyof typeof TREND_LABELS])}
     >
+      <title>{valid.map(p => `${p.month}：${p.salesLowerBound ? '≥' : ''}${formatInteger(p.sales)} 件`).join('；')}</title>
       <defs>
         <linearGradient id={gradientId} x1='0' y1='0' x2='0' y2='1'>
           <stop offset='0%' stopColor={color} stopOpacity='.18' />
@@ -84,6 +93,7 @@ function MiniSalesTrend({ points, trend }: { points: MonthlyPoint[]; trend: stri
               fill='none'
               stroke={color}
               strokeWidth='2'
+              strokeDasharray={valid.some(p => p.salesLowerBound) ? '4 3' : undefined}
               strokeLinecap='round'
               strokeLinejoin='round'
             />
@@ -284,7 +294,72 @@ export default function ResearchWorkspace({
   const [quickAsin, setQuickAsin] = useState('');
   const [quickError, setQuickError] = useState('');
   const [importOpen, setImportOpen] = useState(false);
+  const [reviewImport, setReviewImport] = useState<ExtensionPendingPush | null>(null);
+  const [importBundle, setImportBundle] = useState<ExtensionPendingPush | null>(null);
+  const [importInitialFile, setImportInitialFile] = useState<File | null>(null);
+  const [importInitialKind, setImportInitialKind] = useState<
+    'product_profile' | 'product_monthly' | 'keyword_monthly' | undefined
+  >(undefined);
   const [activeRecordId, setActiveRecordId] = useState<string | null>(null);
+
+  const pushHandlerRef = useRef<(item: ExtensionPendingPush) => Promise<void>>(async () => {});
+  pushHandlerRef.current = async (item: ExtensionPendingPush) => {
+    if (
+      (item.type === 'sellersprite_reviews' || item.type === 'amazon_reviews') &&
+      item.asin &&
+      item.pageHtml
+    ) {
+      setReviewImport(item);
+      return;
+    }
+    if (item.type === 'sellersprite_bundle' && item.files?.length && item.asin) {
+      setImportBundle(item);
+      return;
+    }
+    if (item.type === 'sellersprite_csv' && item.csvText && item.fileName) {
+      const file = new File([item.csvText], item.fileName, { type: 'text/csv;charset=utf-8' });
+      setImportInitialKind(item.csvKind || 'product_monthly');
+      setImportInitialFile(file);
+      setImportOpen(true);
+      return;
+    }
+    if (item.type === 'amazon_product' && item.asin && item.pageHtml) {
+      setQuickError('');
+      try {
+        const rec = await ensureMutation.mutateAsync({
+          marketplace: item.marketplace || marketplace,
+          asin: item.asin
+        });
+        await fetchResearchProductFromAmazon({
+          marketplace: item.marketplace || marketplace,
+          researchId: rec.id,
+          asin: item.asin,
+          pageHtml: item.pageHtml,
+          pageUrl: item.pageUrl,
+          clientSource: 'amazon_extension'
+        });
+        setActiveRecordId(rec.id);
+      } catch (err) {
+        setQuickError(err instanceof Error ? err.message : '导入扩展推送的亚马逊商品失败。');
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const pushId = params.get('ext_push');
+    if (pushId) {
+      void consumePendingExtensionPush(pushId).then((item) => {
+        if (item) {
+          void pushHandlerRef.current(item);
+        }
+      });
+    }
+    return subscribeExtensionPushes((item) => {
+      void pushHandlerRef.current(item);
+    });
+  }, []);
 
   useEffect(() => {
     if (initialRecordId) {
@@ -437,7 +512,11 @@ export default function ResearchWorkspace({
           </div>
           <button
             type='button'
-            onClick={() => setImportOpen(true)}
+            onClick={() => {
+              setImportInitialFile(null);
+              setImportInitialKind(undefined);
+              setImportOpen(true);
+            }}
             className='inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90'
           >
             <Icons.ecomFileText className='size-3.5' />
@@ -646,28 +725,31 @@ export default function ResearchWorkspace({
           aria-label='商品调研工作台列表'
           className='max-h-[70vh] overflow-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
         >
-          <table className='w-full min-w-[1320px] border-separate border-spacing-0 text-left text-xs'>
+          <table className='w-full min-w-[1560px] border-separate border-spacing-0 text-left text-xs'>
             <caption className='sr-only'>
-              商品调研候选列表：初筛利润、销量趋势、竞品价格和调研结论
+              商品调研候选列表：初筛利润、销量趋势、核心词、竞品价格和调研结论
             </caption>
             <thead className='sticky top-0 z-10 bg-muted text-muted-foreground'>
               <tr>
-                <th scope='col' className='w-[28%] border-b px-5 py-3.5 font-medium'>
+                <th scope='col' className='w-[25%] border-b px-5 py-3.5 font-medium'>
                   商品信息
                 </th>
-                <th scope='col' className='w-[17%] border-b px-4 py-3.5 font-medium'>
+                <th scope='col' className='w-[13%] border-b px-4 py-3.5 font-medium'>
                   初筛与利润
                 </th>
-                <th scope='col' className='w-[23%] border-b px-4 py-3.5 font-medium'>
+                <th scope='col' className='w-[20%] border-b px-4 py-3.5 font-medium'>
                   近 1～2 年销量表现
                 </th>
                 <th scope='col' className='w-[17%] border-b px-4 py-3.5 font-medium'>
+                  核心词
+                </th>
+                <th scope='col' className='w-[12%] border-b px-4 py-3.5 font-medium'>
                   竞品格局摘要
                 </th>
-                <th scope='col' className='w-[11%] border-b px-4 py-3.5 font-medium'>
+                <th scope='col' className='w-[10%] border-b px-4 py-3.5 font-medium'>
                   调研结论与备注
                 </th>
-                <th scope='col' className='w-[6%] border-b px-5 py-3.5 text-right font-medium'>
+                <th scope='col' className='w-[3%] border-b px-5 py-3.5 text-right font-medium'>
                   操作
                 </th>
               </tr>
@@ -675,20 +757,20 @@ export default function ResearchWorkspace({
             <tbody className='divide-y'>
               {listQuery.isLoading ? (
                 <tr>
-                  <td colSpan={6} className='px-4 py-12 text-center text-muted-foreground'>
+                  <td colSpan={7} className='px-4 py-12 text-center text-muted-foreground'>
                     <Icons.spinner className='mr-2 inline size-4 animate-spin' />
                     正在加载商品调研列表...
                   </td>
                 </tr>
               ) : listQuery.isError ? (
                 <tr>
-                  <td colSpan={6} className='px-4 py-10 text-center text-destructive'>
+                  <td colSpan={7} className='px-4 py-10 text-center text-destructive'>
                     {(listQuery.error as Error)?.message || '加载失败'}
                   </td>
                 </tr>
               ) : !data || data.items.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className='px-4 py-12 text-center text-muted-foreground'>
+                  <td colSpan={7} className='px-4 py-12 text-center text-muted-foreground'>
                     暂无调研记录。可在上方输入 ASIN
                     开始调研，或在「商品库」「利润表」中点击「调研」快速进入。
                   </td>
@@ -776,6 +858,7 @@ export default function ResearchWorkspace({
                           0
                         );
                         const hasSales = item.sparkline.some((p) => p.sales !== undefined);
+                        const hasLowerBound = item.sparkline.some(p => p.sales !== undefined && p.salesLowerBound);
                         const latestBsr = item.sparkline
                           .toReversed()
                           .find((p) => p.bsrRank !== undefined)?.bsrRank;
@@ -784,11 +867,11 @@ export default function ResearchWorkspace({
                             <div className='flex items-end justify-between gap-3'>
                               <div>
                                 <div className='text-[11px] text-muted-foreground'>
-                                  近{months}月月均
+                                  近{months}月子体月均
                                 </div>
                                 <div className='mt-0.5 flex items-baseline gap-1'>
                                   <span className='text-lg font-bold tracking-tight text-foreground tabular-nums'>
-                                    {formatInteger(item.stats.avgMonthlySales)}
+                                    {item.stats.avgMonthlySalesLowerBound ? '≥ ' : ''}{formatInteger(item.stats.avgMonthlySales)}
                                   </span>
                                   {item.stats.avgMonthlySales !== undefined ? (
                                     <span className='text-[11px] text-muted-foreground'>件/月</span>
@@ -804,31 +887,42 @@ export default function ResearchWorkspace({
                                   trendBadgeClass(item.stats.trend)
                                 )}
                               >
-                                {TREND_LABELS[item.stats.trend]}
+                                {item.stats.warnings.includes('lower_bound_sales') ? '含下限，暂不判断涨跌' : TREND_LABELS[item.stats.trend]}
                                 {item.stats.yoyBp !== undefined
                                   ? ` ${formatBpPercent(item.stats.yoyBp, true)}`
                                   : ''}
                               </span>
                               <span className='text-muted-foreground'>
-                                {hasSales ? `累计 ${formatInteger(totalSales)}` : '暂无销量'}
+                                {hasSales ? `累计 ${hasLowerBound ? '≥ ' : ''}${formatInteger(totalSales)}` : '暂无销量'}
                                 {latestBsr ? ` · BSR #${formatInteger(latestBsr)}` : ''}
                               </span>
                             </div>
-                            {item.firstKeyword ? (
-                              <div className='flex min-w-0 items-center gap-1.5 border-t pt-2 text-[11px] text-muted-foreground'>
-                                <span className='shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-700 dark:text-amber-300'>
-                                  核心词
-                                </span>
-                                <span className='max-w-[130px] truncate font-medium text-foreground'>
-                                  {item.firstKeyword.text}
-                                </span>
-                                <span className='shrink-0'>
-                                  月搜 {formatInteger(item.firstKeyword.latestSearchVolume)}
-                                </span>
-                              </div>
-                            ) : null}
+                            <div className='text-[11px] text-muted-foreground'>
+                              有效观测 {item.stats.validSalesMonths}/{months} 个月{hasLowerBound ? ' · ≥ 表示销量下限；月均按有效月份计算' : ''}
+                            </div>
+
                           </div>
                         );
+                      })()}
+                    </td>
+                    <td className='min-w-[240px] border-b px-4 py-5 align-top'>
+                      {(() => {
+                        const keywords = item.keywords ?? (item.firstKeyword ? [item.firstKeyword] : []);
+                        return keywords.length ? (
+                          <div className='text-[11px]'>
+                            <div className='mb-2 text-muted-foreground'>核心词（{keywords.length}）</div>
+                            <ol className='list-decimal space-y-1.5 pl-4'>
+                              {keywords.map(keyword => (
+                                <li key={keyword.id}>
+                                  <div className='flex flex-wrap items-baseline justify-between gap-x-2'>
+                                    <span className='break-words font-medium text-foreground'>{keyword.text}</span>
+                                    <span className='whitespace-nowrap text-muted-foreground'>月搜 {formatInteger(keyword.latestSearchVolume)}</span>
+                                  </div>
+                                </li>
+                              ))}
+                            </ol>
+                          </div>
+                        ) : <span className='text-muted-foreground'>暂无核心词</span>;
                       })()}
                     </td>
                     <td className='min-w-[190px] border-b px-4 py-5 align-top'>
@@ -903,14 +997,40 @@ export default function ResearchWorkspace({
         researchId={activeRecordId}
         months={months}
         endMonth={endMonth || undefined}
+        onImportCsvFile={(kind, file) => {
+          setImportInitialKind(kind);
+          setImportInitialFile(file);
+          setImportOpen(true);
+        }}
         onClose={() => setActiveRecordId(null)}
       />
 
       <ResearchImportDialog
         open={importOpen}
         marketplace={marketplace}
-        onClose={() => setImportOpen(false)}
+        initialFile={importInitialFile}
+        initialKind={importInitialKind}
+        onClose={() => {
+          setImportOpen(false);
+          setImportInitialFile(null);
+          setImportInitialKind(undefined);
+        }}
       />
+
+      {reviewImport ? (
+        <ResearchAmazonReviewImportDialog
+          key={reviewImport.id}
+          item={reviewImport}
+          onClose={() => setReviewImport(null)}
+        />
+      ) : null}
+      {importBundle ? (
+        <ResearchBundleImportDialog
+          key={importBundle.id}
+          item={importBundle}
+          onClose={() => setImportBundle(null)}
+        />
+      ) : null}
     </div>
   );
 }

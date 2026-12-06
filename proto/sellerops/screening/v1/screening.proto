@@ -79,6 +79,8 @@ message Product {
   ProfitScenario scenario = 100;
   google.protobuf.Struct imported_fees = 101;
   optional bool scenario_stale = 102;
+  optional bool has_research = 103;
+  optional string research_status = 104;
 }
 message ImportRow {
   optional string id = 1;
@@ -1076,6 +1078,9 @@ message AmazonFieldDiff {
 }
 message FetchProductFromAmazonRequest {
   string id = 1;
+  optional string page_html = 2;
+  optional string page_url = 3;
+  optional string client_source = 4;
 }
 message FetchProductFromAmazonResponse {
   Product product = 1;

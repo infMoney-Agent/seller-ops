@@ -166,12 +166,12 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 	}
 
 	// 导入月度销量（包含 2025-08..10 与 2026-08..10 触发 uptrend）
-	monthlyLines := []string{"asin,stat_month,currency,monthly_sales,monthly_revenue,avg_price,bsr_rank,bsr_category,source_as_of"}
+	monthlyLines := []string{"asin,stat_month,currency,monthly_sales,monthly_revenue,avg_price,bsr_rank,bsr_category,source_as_of,child_sales"}
 	for _, m := range []string{"2025-08", "2025-09", "2025-10"} {
-		monthlyLines = append(monthlyLines, fmt.Sprintf("B0RES00001,%s,USD,100,2999.00,29.99,500,Sports,%s", m, nowStr))
+		monthlyLines = append(monthlyLines, fmt.Sprintf("B0RES00001,%s,USD,1000,2999.00,29.99,500,Sports,%s,100", m, nowStr))
 	}
 	for _, m := range []string{"2026-08", "2026-09", "2026-10"} {
-		monthlyLines = append(monthlyLines, fmt.Sprintf("B0RES00001,%s,USD,180,5398.20,29.99,220,Sports,%s", m, nowStr))
+		monthlyLines = append(monthlyLines, fmt.Sprintf("B0RES00001,%s,USD,1800,5398.20,29.99,220,Sports,%s,180", m, nowStr))
 	}
 	_, commMon := importCSV(actor1, application.ImportKindProductMonthly, "monthly.csv", strings.Join(monthlyLines, "\n"))
 	if commMon.Inserted != 6 {

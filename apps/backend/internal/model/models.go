@@ -230,25 +230,28 @@ func (Product) TableName() string { return "products" }
 // ProductMonthlyMetric 商品多月份售价与销量事实表（初筛与调研共用，唯一键含 marketplace）。
 type ProductMonthlyMetric struct {
 	BaseModel
-	WorkspaceID         uint64         `gorm:"not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:1;index:idx_pm_ws_mkt_month,priority:1"`
-	ItemID              uint64         `gorm:"not null;index:idx_pm_item"`
-	Marketplace         string         `gorm:"type:varchar(16);not null;default:'US';uniqueIndex:uk_pm_ws_mkt_asin_month,priority:2;index:idx_pm_ws_mkt_month,priority:2"`
-	ASIN                string         `gorm:"type:varchar(32);not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:3"`
-	ParentASIN          string         `gorm:"type:varchar(32);not null;default:'';index:idx_pm_parent_asin"`
-	StatMonth           string         `gorm:"type:char(7);not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:4;index:idx_pm_ws_mkt_month,priority:3"`
-	SellingPrice        float64        `gorm:"type:decimal(12,2);not null;default:0"`
-	Currency            string         `gorm:"type:varchar(16);not null;default:'USD'"`
-	MonthlySales        int            `gorm:"not null;default:0"`
-	ChildSales          *int           `gorm:""`
-	MonthlyRevenueMinor *int64         `gorm:""`
-	BSRRank             *int           `gorm:""`
-	BSRCategory         *string        `gorm:"type:varchar(512)"`
-	SourceTaskID        *uint64        `gorm:"index:idx_pm_source_task_id"`
-	Source              string         `gorm:"type:varchar(32);not null;default:'screening'"`
-	SourceAsOf          *time.Time     `gorm:"type:datetime(6)"`
-	ImportBatchID       *uint64        `gorm:""`
-	Revision            uint64         `gorm:"not null;default:1"`
-	FieldProvenance     datatypes.JSON `gorm:"type:json"`
+	WorkspaceID                 uint64         `gorm:"not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:1;index:idx_pm_ws_mkt_month,priority:1"`
+	ItemID                      uint64         `gorm:"not null;index:idx_pm_item"`
+	Marketplace                 string         `gorm:"type:varchar(16);not null;default:'US';uniqueIndex:uk_pm_ws_mkt_asin_month,priority:2;index:idx_pm_ws_mkt_month,priority:2"`
+	ASIN                        string         `gorm:"type:varchar(32);not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:3"`
+	ParentASIN                  string         `gorm:"type:varchar(32);not null;default:'';index:idx_pm_parent_asin"`
+	StatMonth                   string         `gorm:"type:char(7);not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:4;index:idx_pm_ws_mkt_month,priority:3"`
+	SellingPrice                float64        `gorm:"type:decimal(12,2);not null;default:0"`
+	Currency                    string         `gorm:"type:varchar(16);not null;default:'USD'"`
+	MonthlySales                int            `gorm:"not null;default:0"`
+	ChildSales                  *int           `gorm:""`
+	ChildRevenueMinor           *int64         `gorm:""`
+	ChildSalesLowerBound        *int64         `gorm:""`
+	ChildRevenueLowerBoundMinor *int64         `gorm:""`
+	MonthlyRevenueMinor         *int64         `gorm:""`
+	BSRRank                     *int           `gorm:""`
+	BSRCategory                 *string        `gorm:"type:varchar(512)"`
+	SourceTaskID                *uint64        `gorm:"index:idx_pm_source_task_id"`
+	Source                      string         `gorm:"type:varchar(32);not null;default:'screening'"`
+	SourceAsOf                  *time.Time     `gorm:"type:datetime(6)"`
+	ImportBatchID               *uint64        `gorm:""`
+	Revision                    uint64         `gorm:"not null;default:1"`
+	FieldProvenance             datatypes.JSON `gorm:"type:json"`
 }
 
 // TableName 返回物理表名 product_monthly_metrics。
@@ -259,9 +262,11 @@ type ScreeningItemMonthlyMetric = ProductMonthlyMetric
 
 // ScreeningItem 初筛只读投影 DTO（由 products INNER JOIN product_evaluations 组装，不注册为独立物理表）。
 type ScreeningItem struct {
-	ProfitSourceData   datatypes.JSON `gorm:"column:profit_source_data"`
-	SourceData         datatypes.JSON `gorm:"column:source_data"`
-	SourceFamilyRank   int            `gorm:"column:source_family_rank"`
+	HasResearch      bool           `gorm:"column:has_research"`
+	ResearchStatus   string         `gorm:"column:research_status"`
+	ProfitSourceData datatypes.JSON `gorm:"column:profit_source_data"`
+	SourceData       datatypes.JSON `gorm:"column:source_data"`
+	SourceFamilyRank int            `gorm:"column:source_family_rank"`
 	BaseModel
 	WorkspaceID        uint64         `gorm:"column:workspace_id"`
 	ASIN               string         `gorm:"column:asin"`

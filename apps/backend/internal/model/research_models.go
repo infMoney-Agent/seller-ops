@@ -132,7 +132,7 @@ type ProductEvaluationReview struct {
 	SortOrder        int32      `gorm:"not null"`
 	ReviewTitle      string     `gorm:"type:varchar(512);not null;default:''"`
 	Rating           *int16     `gorm:""`
-	AuthorName       string     `gorm:"type:varchar(128);not null;default:''"`
+	AuthorName       string     `gorm:"type:text;not null"`
 	ReviewDate       string     `gorm:"type:varchar(64);not null;default:''"`
 	VerifiedPurchase *bool      `gorm:""`
 	HelpfulVotes     *int32     `gorm:""`

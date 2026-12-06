@@ -1,0 +1,65 @@
+{
+  "manifest_version": 3,
+  "name": "Seller Ops 数据采集助手",
+  "short_name": "Seller Ops 助手",
+  "version": "0.1.21",
+  "description": "复用您本地浏览器的亚马逊与卖家精灵登录态，一键同步商品资料、评论与月度趋势至 Seller Ops（不上传第三方 Cookie）。",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Seller Ops 数据采集助手",
+    "default_popup": "popup/index.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png"
+    }
+  },
+  "options_ui": {
+    "page": "options/index.html",
+    "open_in_tab": true
+  },
+  "background": {
+    "service_worker": "background/service-worker.js",
+    "type": "module"
+  },
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://www.amazon.com/*",
+    "https://www.sellersprite.com/*",
+    "https://*.sellersprite.com/*",
+    "http://159.75.9.75/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://159.75.9.75/*"
+      ],
+      "js": [
+        "content/sellerops-bridge.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.sellersprite.com/*",
+        "https://*.sellersprite.com/*"
+      ],
+      "js": [
+        "content/sellersprite-chart.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -1,0 +1,232 @@
+{
+  "data": {
+    "chartData": {
+      "2026-03": {
+        "bsrRank": 25992,
+        "totalUnits": 978,
+        "totalAmount": 29330.22,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 29.99,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2024-12": {
+        "bsrRank": 7979,
+        "totalUnits": 8607,
+        "totalAmount": 249516.92,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 28.99,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2025-04": {
+        "bsrRank": 20767,
+        "totalUnits": 1554,
+        "totalAmount": 43620.78,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 28.07,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2026-07": {
+        "bsrRank": 22447,
+        "totalUnits": 1205,
+        "totalAmount": 33860.5,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 28.1,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2025-05": {
+        "bsrRank": 17097,
+        "totalUnits": 1650,
+        "totalAmount": 46942.5,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 28.45,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2026-11": {
+        "bsrRank": null,
+        "totalUnits": 2869,
+        "totalAmount": 74708.766,
+        "asin": null,
+        "averagePrice": 26.04,
+        "bsrLabel": null
+      },
+      "2025-10": {
+        "bsrRank": 15693,
+        "totalUnits": 1934,
+        "totalAmount": 56550.16,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 29.24,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2026-06": {
+        "bsrRank": 25774,
+        "totalUnits": 914,
+        "totalAmount": 27410.86,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 29.99,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2025-09": {
+        "bsrRank": 16868,
+        "totalUnits": 1074,
+        "totalAmount": 32209.26,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 29.99,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2024-10": {
+        "bsrRank": 13688,
+        "totalUnits": 2060,
+        "totalAmount": 55352.2,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 26.87,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2026-09": {
+        "bsrRank": 21419,
+        "totalUnits": 931,
+        "totalAmount": 27920.69,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 29.99,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2026-12": {
+        "bsrRank": null,
+        "totalUnits": 7905,
+        "totalAmount": 230746.95,
+        "asin": null,
+        "averagePrice": 29.19,
+        "bsrLabel": null
+      },
+      "2024-09": {
+        "bsrRank": 15099,
+        "totalUnits": 1159,
+        "totalAmount": 33344.43,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 28.77,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2025-08": {
+        "bsrRank": 19115,
+        "totalUnits": 1290,
+        "totalAmount": 38687.1,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 29.99,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2025-11": {
+        "bsrRank": 5069,
+        "totalUnits": 2736,
+        "totalAmount": 79234.56,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 28.96,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2026-05": {
+        "bsrRank": 33075,
+        "totalUnits": 906,
+        "totalAmount": 26246.82,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 28.97,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2025-12": {
+        "bsrRank": 9934,
+        "totalUnits": 6807,
+        "totalAmount": 204141.92,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 29.99,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2026-02": {
+        "bsrRank": 20164,
+        "totalUnits": 1160,
+        "totalAmount": 34788.4,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 29.99,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2026-10": {
+        "bsrRank": 26584,
+        "totalUnits": 1169,
+        "totalAmount": 35058.31,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 29.99,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2026-01": {
+        "bsrRank": 18804,
+        "totalUnits": 1807,
+        "totalAmount": 54191.93,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 29.99,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2025-03": {
+        "bsrRank": 13264,
+        "totalUnits": 1288,
+        "totalAmount": 37442.16,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 29.07,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2025-01": {
+        "bsrRank": 15501,
+        "totalUnits": 1834,
+        "totalAmount": 53167.66,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 28.99,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2024-11": {
+        "bsrRank": 3538,
+        "totalUnits": 3155,
+        "totalAmount": 91463.45,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 28.99,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2025-07": {
+        "bsrRank": 17358,
+        "totalUnits": 1489,
+        "totalAmount": 44655.11,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 29.99,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2026-08": {
+        "bsrRank": 25930,
+        "totalUnits": 1010,
+        "totalAmount": 30289.9,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 29.99,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2025-06": {
+        "bsrRank": 18312,
+        "totalUnits": 1244,
+        "totalAmount": 37307.56,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 29.99,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2025-02": {
+        "bsrRank": 15354,
+        "totalUnits": 1297,
+        "totalAmount": 41348.36,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 31.88,
+        "bsrLabel": "Beauty & Personal Care"
+      },
+      "2026-04": {
+        "bsrRank": 21920,
+        "totalUnits": 1013,
+        "totalAmount": 28840.11,
+        "asin": "B0BYVK91KG",
+        "averagePrice": 28.47,
+        "bsrLabel": "Beauty & Personal Care"
+      }
+    },
+    "marketId": 1,
+    "asin": "B0BYVK91KG"
+  }
+}
