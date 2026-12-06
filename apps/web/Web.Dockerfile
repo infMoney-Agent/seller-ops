@@ -2,6 +2,7 @@ FROM node:22.23.3-slim AS build
 WORKDIR /project/apps/web
 COPY apps/web/package.json apps/web/bun.lock ./
 RUN npm install --global bun@1.3.10 && bun install --frozen-lockfile
+COPY packages/extension-protocol/ /project/packages/extension-protocol/
 COPY apps/web/ ./
 ENV BUILD_STANDALONE=true NEXT_PUBLIC_SENTRY_DISABLED=true NEXT_TELEMETRY_DISABLED=1
 RUN npm run build

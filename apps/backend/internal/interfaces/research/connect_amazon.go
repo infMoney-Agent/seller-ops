@@ -2,6 +2,7 @@ package interfaces
 
 import (
 	"context"
+	"strings"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -85,7 +86,15 @@ func (h *ConnectHandler) FetchProductFromAmazon(ctx context.Context, req *connec
 		return nil, toConnectError(err)
 	}
 	key := req.Msg.GetKey()
-	res, err := h.svc.FetchProductFromAmazon(ctx, actor, key.GetMarketplace(), key.GetResearchId(), req.Msg.GetAsin())
+	var snapshot *amazon.HTMLSnapshot
+	if html := req.Msg.GetPageHtml(); strings.TrimSpace(html) != "" {
+		snapshot = &amazon.HTMLSnapshot{
+			HTML:         html,
+			PageURL:      req.Msg.GetPageUrl(),
+			ClientSource: req.Msg.GetClientSource(),
+		}
+	}
+	res, err := h.svc.FetchProductFromAmazonWithSnapshot(ctx, actor, key.GetMarketplace(), key.GetResearchId(), req.Msg.GetAsin(), snapshot)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -130,7 +139,15 @@ func (h *ConnectHandler) FetchReviewsFromAmazon(ctx context.Context, req *connec
 		return nil, toConnectError(err)
 	}
 	key := req.Msg.GetKey()
-	res, err := h.svc.FetchReviewsFromAmazon(ctx, actor, key.GetMarketplace(), key.GetResearchId(), req.Msg.GetAsin(), req.Msg.GetPage())
+	var snapshot *amazon.HTMLSnapshot
+	if html := req.Msg.GetPageHtml(); strings.TrimSpace(html) != "" {
+		snapshot = &amazon.HTMLSnapshot{
+			HTML:         html,
+			PageURL:      req.Msg.GetPageUrl(),
+			ClientSource: req.Msg.GetClientSource(),
+		}
+	}
+	res, err := h.svc.FetchReviewsFromAmazonWithSnapshot(ctx, actor, key.GetMarketplace(), key.GetResearchId(), req.Msg.GetAsin(), req.Msg.GetPage(), snapshot)
 	if err != nil {
 		return nil, toConnectError(err)
 	}

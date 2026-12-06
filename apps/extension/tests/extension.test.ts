@@ -1,0 +1,336 @@
+import { parseCoreKeywordHistory, buildBundleFiles } from '../src/adapters/sellersprite/bundle.js';
+import { parseChartMonthly } from '../src/adapters/sellersprite/chart-monthly.js';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  detectAmazonBlockReason,
+  extractAsinFromAmazonUrl,
+  MAX_SAFE_HTML_BYTES,
+  sanitizeAmazonHtml
+} from '../src/adapters/amazon/html-sanitizer.js';
+import {
+  buildKeywordMonthlyCsv,
+  buildProductMonthlyCsv,
+  escapeCsvCell,
+  normalizeStatMonth
+} from '../src/adapters/sellersprite/csv-builder.js';
+import {
+  extractKeywordMonthlyRowsFromJson,
+  extractProductMonthlyRowsFromJson,
+  mapDomTableToKeywordMonthlyRows,
+  mapDomTableToProductMonthlyRows
+} from '../src/adapters/sellersprite/client.js';
+import {
+  buildSellerSpriteReviewSnapshotHtml,
+  collectSellerSpriteRawReviews,
+  collectReviewIdsFromTaskDetail,
+  extractSellerSpriteReviewsFromJson,
+  mapDomTableToSellerSpriteReviews
+} from '../src/adapters/sellersprite/reviews.js';
+
+test('raw SellerSprite comments paginate and deduplicate Amazon IDs without AI endpoints', async()=>{
+  const calls:Array<{url:string;body:Record<string,unknown>}>=[];
+  const row=(id:string)=>({id,asin:'B0CQMF3X1X',content:'Original &amp; body<br>line 2',title:'Original title',star:4,date:1793443200000,verified:true,likes:3,skus:['Size: 3']});
+  const pages=[[row('USRONE'),row('USRTWO')],[row('RTWO'),row('USRTHREE')]];
+  const request=(async(url:RequestInfo|URL,init?:RequestInit)=>{
+    const body=JSON.parse(String(init?.body));calls.push({url:String(url),body});
+    assert.equal(String(url),'https://www.sellersprite.com/v3/api/review-analysis/comment');
+    assert.equal(init?.credentials,'include');assert.deepEqual(body.starList,[]);
+    return new Response(JSON.stringify({code:'OK',data:{total:4,items:pages[body.pageNum-1]}}),{status:200});
+  }) as typeof fetch;
+  const result=await collectSellerSpriteRawReviews('B0HK4R2P9P','US',{request,pageSize:2,delayMs:0});
+  assert.deepEqual(calls.map(c=>c.body.pageNum),[1,2]);assert.equal(result.pages,2);assert.equal(result.total,4);
+  assert.deepEqual(result.reviews.map(r=>r.id),['RONE','RTWO','RTHREE']);
+  assert.equal(result.reviews[0].body,'Original & body\nline 2');assert.equal(result.reviews[0].helpfulVotes,3);
+  const html=buildSellerSpriteReviewSnapshotHtml(result.reviews);
+  assert.match(html,/format-strip/);assert.match(html,/B0CQMF3X1X/);assert.match(html,/Size: 3/);
+});
+
+test('raw comments stop on repeated/empty pages, changed totals and authentication errors',async()=>{
+  for(const scenario of ['repeat','empty','changed','auth','rate','invalid']){
+    let count=0;
+    const request=(async()=>{
+      count++;
+      if(scenario==='auth')return new Response(JSON.stringify({code:'ERR_GLOBAL_SESSION_EXPIRED'}));
+      if(scenario==='rate')return new Response('',{status:429});
+      if(scenario==='invalid')return new Response('<html>unexpected</html>');
+      const rows=scenario==='empty'&&count>1?[]:[{id:'USRONE',content:'Original body',star:5}];
+      return new Response(JSON.stringify({code:'OK',data:{items:rows,total:scenario==='changed'&&count>1?9:5}}));
+    }) as typeof fetch;
+    await assert.rejects(()=>collectSellerSpriteRawReviews('B0HK4R2P9P','US',{request,pageSize:1,delayMs:0}));
+    assert.equal(count,['auth','rate','invalid'].includes(scenario)?1:2);
+  }
+});
+
+test('missing saved raw comments return NOT_FOUND without creating AI task',async()=>{
+  let calls=0;
+  const request=(async(url:RequestInfo|URL)=>{calls++;assert.equal(new URL(String(url)).pathname,'/v3/api/review-analysis/comment');return new Response(JSON.stringify({code:'OK',data:{items:[],total:0}}));}) as typeof fetch;
+  await assert.rejects(()=>collectSellerSpriteRawReviews('B0HK4R2P9P','US',{request}),/没有创建或调用 AI/);
+  assert.equal(calls,1);
+});
+import {
+  isOriginAllowed,
+  isSafeExternalLoginUrl,
+  normalizeASIN,
+  normalizeMarketplace
+} from '../src/protocol/validators.js';
+
+test('validators normalize ASIN, marketplace, and origin allowlist', () => {
+  assert.equal(normalizeASIN('b0test1234'), 'B0TEST1234');
+  assert.equal(normalizeASIN('invalid'), null);
+  assert.equal(normalizeMarketplace('us'), 'US');
+  assert.equal(normalizeMarketplace('ATVPDKIKX0DER'), 'US');
+  assert.equal(normalizeMarketplace('JP'), null);
+
+  assert.equal(
+    isOriginAllowed('http://localhost:3000/dashboard/research', ['http://localhost:3000']),
+    true
+  );
+  assert.equal(isOriginAllowed('https://evil.example.com', ['http://localhost:3000']), false);
+  assert.equal(isSafeExternalLoginUrl('https://www.amazon.com/ap/signin'), true);
+  assert.equal(isSafeExternalLoginUrl('https://www.sellersprite.com/w/user/login'), true);
+  assert.equal(isSafeExternalLoginUrl('https://evil.example.com/login'), false);
+});
+
+test('amazon html sanitizer strips scripts/styles and preserves product & review markers', () => {
+  const raw = `<!doctype html><html><head>
+    <link rel="canonical" href="https://www.amazon.com/dp/B0TEST1234" />
+    <style>.a { color: red; }</style>
+    <script>window.secret = 123;</script>
+  </head><body>
+    <!-- comment -->
+    <span id="productTitle">Coffee Grinder Pro</span>
+    <svg><path d="M0 0h10v10z"/></svg>
+    <img src="data:image/png;base64,AAAAABBBBBCCCCCDDDDD" />
+    <div data-hook="review" id="R1"><span data-hook="review-body">Great product!</span></div>
+  </body></html>`;
+
+  const cleaned = sanitizeAmazonHtml(raw);
+  assert.equal(cleaned.includes('<script'), false);
+  assert.equal(cleaned.includes('<style'), false);
+  assert.equal(cleaned.includes('<svg'), false);
+  assert.equal(cleaned.includes('data:image/png'), false);
+  assert.equal(cleaned.includes('Coffee Grinder Pro'), true);
+  assert.equal(cleaned.includes('data-hook="review"'), true);
+  assert.ok(new TextEncoder().encode(cleaned).byteLength <= MAX_SAFE_HTML_BYTES);
+});
+
+test('amazon block detector identifies captcha, login wall, and valid pages', () => {
+  assert.equal(
+    detectAmazonBlockReason('<html><body>Enter the characters you see below</body></html>'),
+    'CAPTCHA_REQUIRED'
+  );
+  assert.equal(
+    detectAmazonBlockReason('<html><body><form name="signIn"><input id="ap_email"/></form></body></html>'),
+    'LOGIN_REQUIRED'
+  );
+  assert.equal(
+    detectAmazonBlockReason('<html><body><span id="productTitle">Widget</span></body></html>'),
+    null
+  );
+  assert.equal(
+    extractAsinFromAmazonUrl('https://www.amazon.com/Some-Slug/dp/b0abc12345/ref=sr_1_1'),
+    'B0ABC12345'
+  );
+});
+
+test('sellersprite csv builder matches backend template headers and guards formula injection', () => {
+  assert.equal(normalizeStatMonth('2026年1月'), '2026-01');
+  assert.equal(normalizeStatMonth('202603'), '2026-03');
+  assert.equal(escapeCsvCell('=SUM(A1:A2)'), "'=SUM(A1:A2)");
+
+  const pm = buildProductMonthlyCsv([
+    {
+      asin: 'b0test1234',
+      statMonth: '2026-02',
+      monthlySales: 420,
+      monthlyRevenue: 12595.8,
+      avgPrice: 29.99,
+      bsrRank: 1200,
+      bsrCategory: 'Kitchen & Dining',
+      sourceAsOf: '2026-03-01'
+    }
+  ]);
+  assert.equal(pm.rowCount, 1);
+  assert.ok(
+    pm.csvText.startsWith(
+      'asin,stat_month,currency,monthly_sales,monthly_revenue,avg_price,bsr_rank,bsr_category,source_as_of\n'
+    )
+  );
+  assert.ok(pm.csvText.includes('B0TEST1234,2026-02,USD,420,12595.80,29.99,1200,Kitchen & Dining,2026-03-01'));
+
+  const kw = buildKeywordMonthlyCsv([
+    {
+      keyword: 'coffee grinder',
+      statMonth: '2026/2',
+      searchVolume: 85000,
+      purchaseVolume: 6400,
+      purchaseRate: 0.0753,
+      abaRank: 450,
+      sourceAsOf: '2026-03-01'
+    }
+  ]);
+  assert.equal(kw.rowCount, 1);
+  assert.ok(
+    kw.csvText.startsWith(
+      'keyword,stat_month,search_volume,purchase_volume,purchase_rate,aba_rank,source_as_of\n'
+    )
+  );
+});
+
+test('sellersprite JSON & DOM table mappers extract monthly rows', () => {
+  const jsonRows = extractProductMonthlyRowsFromJson('B0TEST1234', {
+    data: {
+      trends: [
+        { month: '2026-01', sales: '1,200', revenue: '$36,000', avgPrice: '$30.00', bsr: '512' }
+      ]
+    }
+  });
+  assert.equal(jsonRows.length, 1);
+  assert.equal(jsonRows[0].monthlySales, 1200);
+  assert.equal(jsonRows[0].monthlyRevenue, 36000);
+
+  const kwJsonRows = extractKeywordMonthlyRowsFromJson('grinder', {
+    data: {
+      list: [{ date: '2026-02', searchVolume: '50,000', purchaseVolume: '3,000', abaRank: '800' }]
+    }
+  });
+  assert.equal(kwJsonRows.length, 1);
+  assert.equal(kwJsonRows[0].searchVolume, 50000);
+
+  const domPm = mapDomTableToProductMonthlyRows(
+    'B0TEST1234',
+    ['月份', '月销量', '月销售额($)', '均价($)', 'BSR排名'],
+    [['2026-02', '980', '29,400', '30', '320']]
+  );
+  assert.equal(domPm.length, 1);
+  assert.equal(domPm[0].bsrRank, 320);
+
+  const domKw = mapDomTableToKeywordMonthlyRows(
+    'coffee grinder',
+    ['时间', '月搜索量', '月购买量', '购买率', 'ABA排名'],
+    [['2026-02', '62,000', '4,100', '6.6%', '510']]
+  );
+  assert.equal(domKw.length, 1);
+  assert.equal(domKw[0].abaRank, 510);
+});
+
+test('sellersprite review adapter parses review-voc payloads and builds safe snapshot HTML', () => {
+  const ids = collectReviewIdsFromTaskDetail({
+    data: {
+      evidenceSlices: {
+        positive: { slices: [{ items: [{ review_id: 'R1SS001' }, { review_id: 'R2SS002' }] }] }
+      }
+    }
+  });
+  assert.deepEqual(ids, ['R1SS001', 'R2SS002']);
+
+  const fromJson = extractSellerSpriteReviewsFromJson('B0TEST1234', {
+    code: 'OK',
+    data: {
+      hasNext: true,
+      items: [
+        {
+          review_id: 'R1SS001',
+          title: 'Great <script>alert(1)</script> towel',
+          raw_review: 'Absorbs water quickly & dries fast.',
+          rating: 5,
+          author: 'Jane',
+          parsedDate: '2026-02-18',
+          verified: true,
+          helpful: 4
+        }
+      ]
+    }
+  });
+  assert.equal(fromJson.hasNextPage, true);
+  assert.equal(fromJson.reviews.length, 1);
+  assert.equal(fromJson.reviews[0].id, 'R1SS001');
+  assert.equal(fromJson.reviews[0].verified, true);
+
+  const html = buildSellerSpriteReviewSnapshotHtml(fromJson.reviews, true, 2);
+  assert.equal(html.includes('<script>alert(1)</script>'), false);
+  assert.equal(html.includes('data-hook="review"'), true);
+  assert.equal(html.includes('id="R1SS001"'), true);
+  assert.equal(html.includes('5.0 out of 5 stars'), true);
+  assert.equal(html.includes('?pageNumber=2'), true);
+
+  const fromDom = mapDomTableToSellerSpriteReviews(
+    'B0TEST1234',
+    ['评论ID', '星级', '评论标题', '评论内容', '评论时间', 'VP', '有用数'],
+    [['R2SS002', '4.0', 'Solid', 'Good value for money.', '2026-02-20', '是', '2']]
+  );
+  assert.equal(fromDom.length, 1);
+  assert.equal(fromDom[0].rating, 4);
+  assert.equal(fromDom[0].helpfulVotes, 2);
+});
+
+test('chart transpose includes all 28 offscreen months and preserves blanks, zero and warnings', () => {
+  const months = Array.from({ length: 28 }, (_, i) => {
+    const date = new Date(Date.UTC(2024, 8 + i, 1));
+    return date.toISOString().slice(0, 7);
+  });
+  const sales = months.map((_, i) => ({ text: i === 0 ? '1,708' : i === 1 ? '' : String(i), warning: i === 2 }));
+  const rows = parseChartMonthly('b07xt288y5', ['月份', ...months, ''], [
+    [{ text: '月销量' }, ...sales],
+    [{ text: '月销售额' }, ...months.map((_, i) => ({ text: i === 1 ? '-' : '$34,228' }))],
+    [{ text: '平均单价' }, ...months.map(() => ({ text: '$20.04' }))]
+  ]);
+  assert.equal(rows.length, 28);
+  assert.equal(rows[0].asin, 'B07XT288Y5');
+  assert.equal(rows[0].statMonth, '2024-09');
+  assert.equal(rows[27].statMonth, '2026-12');
+  assert.equal(rows[0].monthlySales, 1708);
+  assert.equal(rows[0].monthlyRevenue, 34228);
+  assert.equal(rows[0].avgPrice, 20.04);
+  assert.equal(rows[1].monthlySales, null);
+  assert.equal(rows[1].monthlyRevenue, null);
+  assert.equal(rows[2].warnings.length, 1);
+  const csv = buildProductMonthlyCsv(rows);
+  assert.equal(csv.rowCount, 28);
+  assert.ok(csv.csvText.includes('B07XT288Y5,2024-10,USD,,,20.04'));
+});
+
+test('chart parser refuses partial columns, missing metrics, approximate numbers and duplicate months', () => {
+  const headers = ['月份', '2026-10', '2026-11'];
+  const metrics = [
+    [{ text: '月销量' }, { text: '0' }, { text: '100' }],
+    [{ text: '月销售额' }, { text: '$0' }, { text: '$999' }],
+    [{ text: '平均单价' }, { text: '-' }, { text: '$9.99' }]
+  ];
+  assert.equal(parseChartMonthly('B07XT288Y5', headers, metrics)[0].monthlySales, 0);
+  assert.throws(() => parseChartMonthly('B07XT288Y5', headers, metrics.map(r => r.slice(0, 2))), /列数不一致/);
+  assert.throws(() => parseChartMonthly('B07XT288Y5', headers, metrics.slice(0, 2)), /平均单价/);
+  assert.throws(() => parseChartMonthly('invalid', headers, metrics), /ASIN/);
+  assert.throws(() => parseChartMonthly('B07XT288Y5', ['月份', '2026-10', '2026-10'], metrics), /月份列重复/);
+  const approximate = metrics.map(r => r.map(c => ({ ...c })));
+  approximate[0][1].text = '2K+';
+  assert.throws(() => parseChartMonthly('B07XT288Y5', headers, approximate), /不是精确数值/);
+});
+
+
+test('generated capture timestamps satisfy backend RFC3339 contract', () => {
+  const csv = buildProductMonthlyCsv([{ asin: 'B07XT288Y5', statMonth: '2026-10', monthlySales: 100 }]);
+  const sourceAsOf = csv.csvText.trim().split('\n')[1].split(',').at(-1)!;
+  assert.match(sourceAsOf, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+  assert.ok(Number.isFinite(Date.parse(sourceAsOf)));
+});
+
+
+test('joint bundle preserves child lower bounds and omits weekly ABA', () => {
+ const parent=parseChartMonthly('B07XT288Y5',['月份','2026-10'],[[{text:'月销量'},{text:'26,647'}],[{text:'月销售额'},{text:'$253,945.90'}],[{text:'平均单价'},{text:'$9.53'}]])[0];
+ const child=parseChartMonthly('B07XT288Y5',['月份','2026-10'],[[{text:'月销量'},{text:'10,000+'}],[{text:'月销售额'},{text:'$95,300+'}],[{text:'平均单价'},{text:'$9.53'}]],true)[0];
+ assert.equal(child.salesLowerBound,true);
+ assert.equal(child.revenueLowerBound,true);
+ const history=parseCoreKeywordHistory({code:'OK',data:[{keyword:'paper towels',months:['2026-10'],searches:[4473968],weeklyABARank:13}]});
+ assert.equal(history.rows[0].abaRank,undefined);
+ const files=buildBundleFiles({asin:'B07XT288Y5',title:'Test',parentAsin:'B0DN7RTMHR',rows:[{...parent,child}],keywords:history.keywords,keywordRows:history.rows},new Set(['2026-10']),true,true);
+ assert.equal(files.length,3);
+ assert.ok(files[1].csvText.includes('B07XT288Y5,2026-10,USD,26647,253945.90,9.53,,,10000,95300.00,'));
+ assert.ok(files[2].csvText.includes('paper towels,2026-10,4473968,,,,'));
+ assert.throws(()=>parseCoreKeywordHistory({code:'OK',data:[{keyword:'x',months:['2026-10'],searches:[]}]}),/未完整加载/);
+});
+
+import './monthly-api.test.js';
+
+import './production-settings.test.js';

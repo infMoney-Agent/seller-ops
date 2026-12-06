@@ -18,6 +18,8 @@ out/
 # production build artifacts (all compiled output, incl. future build/bin/)
 build/
 bin/
+apps/extension/dist/
+apps/extension/.test-dist/
 
 # misc
 .DS_Store

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -255,6 +256,128 @@ func (s *BrowserScraper) FetchReviewPage(ctx context.Context, query amazon.Revie
 		return amazon.ReviewPageObservation{}, parseErr
 	}
 	log.Printf("[amazonscraper] FetchReviewPage ok marketplace=%s asin=%s page=%d count=%d has_next=%v duration_ms=%d", market, asin, page, len(obs.Reviews), obs.HasNextPage, time.Since(started).Milliseconds())
+	return obs, nil
+}
+
+// resolveSnapshotSource 规范化扩展快照的来源标识。
+func resolveSnapshotSource(raw string) string {
+	switch strings.TrimSpace(strings.ToLower(raw)) {
+	case amazon.SourceNameSellerSpriteExtension:
+		return amazon.SourceNameSellerSpriteExtension
+	case "", amazon.SourceNameExtension:
+		return amazon.SourceNameExtension
+	default:
+		return amazon.SourceNameExtension
+	}
+}
+
+// validateSnapshotURL 校验扩展上报的页面 URL 属于允许的站点域名（亚马逊或卖家精灵）。
+func validateSnapshotURL(rawURL, expectedBase, clientSource string) error {
+	trimmed := strings.TrimSpace(rawURL)
+	if resolveSnapshotSource(clientSource) == amazon.SourceNameSellerSpriteExtension {
+		u, err := url.Parse(trimmed)
+		if err == nil && u.Scheme == "https" && u.User == nil && (u.Port() == "" || u.Port() == "443") {
+			host := strings.ToLower(u.Hostname())
+			if host == "sellersprite.com" || strings.HasSuffix(host, ".sellersprite.com") {
+				return nil
+			}
+		}
+		return amazon.NewSourceError(amazon.ErrCodeIdentityMismatch, "卖家精灵原始评论快照必须来自 HTTPS sellersprite.com 域名", err)
+	}
+	if trimmed == "" {
+		return nil
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		return amazon.NewSourceError(amazon.ErrCodeIdentityMismatch, "扩展上报的页面地址格式无效", err)
+	}
+	host := strings.ToLower(u.Hostname())
+	exp, err := url.Parse(expectedBase)
+	if err != nil {
+		return nil
+	}
+	expHost := strings.ToLower(exp.Hostname())
+	baseDomain := strings.TrimPrefix(expHost, "www.")
+	if host != expHost && host != baseDomain && !strings.HasSuffix(host, "."+baseDomain) {
+		return amazon.NewSourceError(amazon.ErrCodeIdentityMismatch, fmt.Sprintf("扩展上报页面域名（%s）与目标站点（%s）不匹配", host, expHost), nil)
+	}
+	return nil
+}
+
+// ParseProductSnapshot 解析客户端（如浏览器扩展）提交的商品详情页 HTML 快照。
+func (s *BrowserScraper) ParseProductSnapshot(_ context.Context, query amazon.ProductQuery, snapshot amazon.HTMLSnapshot) (amazon.ProductObservation, error) {
+	market, err := amazon.NormalizeMarketplace(query.Marketplace)
+	if err != nil {
+		return amazon.ProductObservation{}, err
+	}
+	asin, err := amazon.NormalizeASIN(query.ASIN)
+	if err != nil {
+		return amazon.ProductObservation{}, err
+	}
+	base, err := marketplaceBaseURL(market)
+	if err != nil {
+		return amazon.ProductObservation{}, err
+	}
+	if len(snapshot.HTML) == 0 {
+		return amazon.ProductObservation{}, amazon.NewSourceError(amazon.ErrCodePartialParse, "扩展未提供有效页面内容", nil)
+	}
+	if len(snapshot.HTML) > amazon.MaxExtensionHTMLBytes {
+		return amazon.ProductObservation{}, amazon.NewSourceError(amazon.ErrCodePayloadTooLarge, "扩展提交的页面快照超过 2 MiB 上限", nil)
+	}
+	if err := validateSnapshotURL(snapshot.PageURL, base, amazon.SourceNameExtension); err != nil {
+		return amazon.ProductObservation{}, err
+	}
+	obs, err := ParseProductHTML(snapshot.HTML, asin, market, base, s.now())
+	if err != nil {
+		return amazon.ProductObservation{}, err
+	}
+	src := resolveSnapshotSource(snapshot.ClientSource)
+	obs.Source = src
+	for i := range obs.DetailPageReviews {
+		obs.DetailPageReviews[i].Source = src
+	}
+	return obs, nil
+}
+
+// ParseReviewPageSnapshot 解析客户端（如浏览器扩展）提交的评论列表页 HTML 快照。
+func (s *BrowserScraper) ParseReviewPageSnapshot(_ context.Context, query amazon.ReviewQuery, snapshot amazon.HTMLSnapshot) (amazon.ReviewPageObservation, error) {
+	market, err := amazon.NormalizeMarketplace(query.Marketplace)
+	if err != nil {
+		return amazon.ReviewPageObservation{}, err
+	}
+	asin, err := amazon.NormalizeASIN(query.ASIN)
+	if err != nil {
+		return amazon.ReviewPageObservation{}, err
+	}
+	page := query.Page
+	if page <= 0 {
+		page = 1
+	}
+	if page > MaxReviewPages {
+		return amazon.ReviewPageObservation{}, amazon.NewSourceError(amazon.ErrCodePartialParse, fmt.Sprintf("首期仅支持获取前 %d 页评论", MaxReviewPages), nil)
+	}
+	base, err := marketplaceBaseURL(market)
+	if err != nil {
+		return amazon.ReviewPageObservation{}, err
+	}
+	if len(snapshot.HTML) == 0 {
+		return amazon.ReviewPageObservation{}, amazon.NewSourceError(amazon.ErrCodePartialParse, "扩展未提供有效评论页面内容", nil)
+	}
+	if len(snapshot.HTML) > amazon.MaxExtensionHTMLBytes {
+		return amazon.ReviewPageObservation{}, amazon.NewSourceError(amazon.ErrCodePayloadTooLarge, "扩展提交的评论页面快照超过 2 MiB 上限", nil)
+	}
+	if err := validateSnapshotURL(snapshot.PageURL, base, snapshot.ClientSource); err != nil {
+		return amazon.ReviewPageObservation{}, err
+	}
+	obs, err := ParseReviewPageHTML(snapshot.HTML, asin, market, base, page, s.now())
+	if err != nil {
+		return amazon.ReviewPageObservation{}, err
+	}
+	src := resolveSnapshotSource(snapshot.ClientSource)
+	obs.Source = src
+	for i := range obs.Reviews {
+		obs.Reviews[i].Source = src
+	}
 	return obs, nil
 }
 

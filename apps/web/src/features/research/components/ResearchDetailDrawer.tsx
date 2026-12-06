@@ -13,7 +13,16 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent
 } from 'react';
+import ExtensionSlot from '@/components/ExtensionSlot';
 import { Icons } from '@/components/icons';
+import {
+  ExtensionBridgeError,
+  fetchAmazonProductViaExtension,
+  fetchSellerSpriteKeywordMonthlyViaExtension,
+  fetchSellerSpriteProductMonthlyViaExtension,
+  fetchSellerSpriteReviewsViaExtension,
+  openLoginTabViaExtension
+} from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
 import { listLogs, useKeywordSearch, useResearchDetail, useResearchMutations } from '../queries';
 import { AmazonFieldSyncCard } from '@/features/screening/components/AmazonFieldSyncCard';
@@ -124,6 +133,7 @@ function SalesPriceChart({
     for (const p of points) map.set(p.month, p);
     return map;
   }, [points]);
+  const hasLowerBound = points.some(p => slots.includes(p.month) && p.sales !== undefined && p.salesLowerBound);
   const [hiddenSiblings, setHiddenSiblings] = useState<Record<string, boolean>>({});
   const [selectedMonth, setSelectedMonth] = useState<string>('');
   const [tableOpen, setTableOpen] = useState(false);
@@ -360,13 +370,13 @@ function SalesPriceChart({
               <span>
                 {activeMonth}：销量{' '}
                 <strong className='text-foreground'>
-                  {activePoint.sales !== undefined ? formatInteger(activePoint.sales) : '无数据'}
+                  {activePoint.sales !== undefined ? `${activePoint.salesLowerBound ? '≥ ' : ''}${formatInteger(activePoint.sales)}` : '无数据'}
                 </strong>
                 {' · '}
                 {secondaryMetric === 'revenue' ? '销售额' : '均价'}{' '}
                 <strong className='text-foreground'>
                   {secondaryValue(activePoint) !== undefined
-                    ? formatMinorUSD(secondaryValue(activePoint))
+                    ? `${secondaryMetric === 'revenue' && activePoint.revenueLowerBound ? '≥ ' : ''}${formatMinorUSD(secondaryValue(activePoint))}`
                     : '无数据'}
                 </strong>
                 {secondaryMetric === 'price' && activePoint.avgPriceDerived ? '（推算）' : ''}
@@ -419,7 +429,7 @@ function SalesPriceChart({
                   />
                   <span className='font-mono'>{sib.asin}</span>
                   {activeMonth && mPt?.sales !== undefined ? (
-                    <span className='text-muted-foreground'>({formatInteger(mPt.sales)})</span>
+                    <span className='text-muted-foreground'>({mPt.salesLowerBound ? '≥ ' : ''}{formatInteger(mPt.sales)})</span>
                   ) : null}
                 </span>
               </label>
@@ -627,13 +637,14 @@ function SalesPriceChart({
           ))}
         </select>
       </label>
+      {hasLowerBound ? <p className='text-xs text-amber-700 dark:text-amber-300'>子体销量含下限观测：≥ 表示至少达到该值。观测峰谷不代表真实峰谷；含下限的同比、环比和峰谷比不作精确判断。</p> : null}
       {/* 4 Summary Cards matching Demo */}
       <div className='grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4'>
         <div className='rounded-xl border border-border/50 bg-muted/30 p-3.5'>
-          <div className='text-[11px] text-muted-foreground'>最高销量月份</div>
+          <div className='text-[11px] text-muted-foreground'>{hasLowerBound ? '最高观测值月份' : '最高销量月份'}</div>
           <div className='mt-1 text-sm font-semibold'>
             {summaryCards.peak
-              ? `${summaryCards.peak.month} · ${formatInteger(summaryCards.peak.sales)} 件`
+              ? `${summaryCards.peak.month} · ${byMonth.get(summaryCards.peak.month)?.salesLowerBound ? '≥ ' : ''}${formatInteger(summaryCards.peak.sales)} 件`
               : '暂无'}
           </div>
           <div className='mt-0.5 text-[11px] text-muted-foreground'>
@@ -641,10 +652,10 @@ function SalesPriceChart({
           </div>
         </div>
         <div className='rounded-xl border border-border/50 bg-muted/30 p-3.5'>
-          <div className='text-[11px] text-muted-foreground'>最低销量月份</div>
+          <div className='text-[11px] text-muted-foreground'>{hasLowerBound ? '最低观测值月份' : '最低销量月份'}</div>
           <div className='mt-1 text-sm font-semibold'>
             {summaryCards.valley
-              ? `${summaryCards.valley.month} · ${formatInteger(summaryCards.valley.sales)} 件`
+              ? `${summaryCards.valley.month} · ${byMonth.get(summaryCards.valley.month)?.salesLowerBound ? '≥ ' : ''}${formatInteger(summaryCards.valley.sales)} 件`
               : '暂无'}
           </div>
           <div className='mt-0.5 text-[11px] text-muted-foreground'>
@@ -656,7 +667,7 @@ function SalesPriceChart({
           <div className='mt-1 text-sm font-semibold'>{formatRatioBp(peakValleyRatioBp)}</div>
           <div className='mt-0.5 text-[11px] text-muted-foreground'>
             {ratioNum === null
-              ? '样本不足'
+              ? hasLowerBound ? '含下限，不计算精确比值' : '样本不足'
               : ratioNum < 1.8
                 ? '全年分布较均衡'
                 : ratioNum < 2.5
@@ -723,7 +734,7 @@ function SalesPriceChart({
                   const prevPt = idx > 0 ? byMonth.get(slots[idx - 1]) : undefined;
                   let momText = '—';
                   let momClass = 'text-muted-foreground';
-                  if (pt?.sales !== undefined && prevPt?.sales !== undefined) {
+                  if (pt?.sales !== undefined && prevPt?.sales !== undefined && !pt.salesLowerBound && !prevPt.salesLowerBound) {
                     const curS = Number(pt.sales);
                     const prevS = Number(prevPt.sales);
                     if (prevS > 0) {
@@ -743,13 +754,13 @@ function SalesPriceChart({
                       <td className='px-3 py-1.5 font-mono'>{m}</td>
                       <td className='px-3 py-1.5 font-medium'>
                         {pt?.sales !== undefined
-                          ? formatInteger(pt.sales)
+                          ? `${pt.salesLowerBound ? '≥ ' : ''}${formatInteger(pt.sales)}`
                           : beforeLaunch
                             ? '尚未上架'
                             : '无数据'}
                       </td>
                       <td className='px-3 py-1.5'>
-                        {pt?.revenueMinor !== undefined ? formatMinorUSD(pt.revenueMinor) : '—'}
+                        {pt?.revenueMinor !== undefined ? `${pt.revenueLowerBound ? '≥ ' : ''}${formatMinorUSD(pt.revenueMinor)}` : '—'}
                       </td>
                       <td className='px-3 py-1.5'>
                         {pt?.avgPriceMinor !== undefined ? formatMinorUSD(pt.avgPriceMinor) : '—'}
@@ -1056,6 +1067,7 @@ interface ResearchDetailDrawerProps {
   researchId: string | null;
   months: 12 | 24;
   endMonth?: string;
+  onImportCsvFile?: (kind: 'product_monthly' | 'keyword_monthly', file: File) => void;
   onClose: () => void;
 }
 
@@ -1065,6 +1077,7 @@ export default function ResearchDetailDrawer({
   researchId,
   months,
   endMonth,
+  onImportCsvFile,
   onClose
 }: ResearchDetailDrawerProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -1496,23 +1509,114 @@ export default function ResearchDetailDrawer({
     return Array.from(set);
   }, [detail]);
 
+  const [extActionUrl, setExtActionUrl] = useState('');
+  const [monthlySyncingKey, setMonthlySyncingKey] = useState('');
+
   async function handleFetchAmazonProduct(asin: string) {
     if (!detail) return;
     setActionError('');
     setActionNotice('');
+    setExtActionUrl('');
     setAmazonFetchingAsin(asin);
     try {
+      const captured = await fetchAmazonProductViaExtension(asin, marketplace);
+      const snapshot = {
+        pageHtml: captured.pageHtml,
+        pageUrl: captured.pageUrl,
+        clientSource: captured.clientSource
+      };
       const res = await mutations.fetchProductFromAmazon.mutateAsync({
         marketplace,
         researchId: detail.record.id,
-        asin
+        asin,
+        ...snapshot
       });
       setAmazonSyncAsin(asin);
       setAmazonSyncResult(res);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : '从亚马逊获取商品资料失败。');
+      if (err instanceof ExtensionBridgeError) {
+        setActionError(err.message);
+        if (err.actionUrl) setExtActionUrl(err.actionUrl);
+      } else {
+        setActionError(err instanceof Error ? err.message : '获取商品资料失败。');
+      }
     } finally {
       setAmazonFetchingAsin('');
+    }
+  }
+
+  async function handleFetchReviews(params: {
+    marketplace: string;
+    researchId: string;
+    asin: string;
+    page?: number;
+    source?: 'amazon' | 'sellersprite';
+  }) {
+    const { source: _source, ...request } = params;
+    setExtActionUrl('');
+    let snapshot: { pageHtml: string; pageUrl: string; clientSource: string };
+    try {
+      const captured = await fetchSellerSpriteReviewsViaExtension(
+        params.asin,
+        params.marketplace,
+        params.page ?? 1
+      );
+      snapshot = {
+        pageHtml: captured.pageHtml,
+        pageUrl: captured.pageUrl,
+        clientSource: captured.clientSource
+      };
+    } catch (err) {
+      if (err instanceof ExtensionBridgeError && err.actionUrl) {
+        setExtActionUrl(err.actionUrl);
+        setActionError(err.message);
+      }
+      throw err;
+    }
+    return mutations.fetchReviewsFromAmazon.mutateAsync({
+      ...request,
+      ...snapshot
+    });
+  }
+
+  async function handleSyncSellerSpriteMonthly(
+    targetKind: 'product_monthly' | 'keyword_monthly',
+    targetValue: string
+  ) {
+    const trimmed = targetValue.trim();
+    if (!trimmed) return;
+    const syncKey = `${targetKind}:${trimmed}`;
+    setActionError('');
+    setActionNotice('');
+    setExtActionUrl('');
+    setMonthlySyncingKey(syncKey);
+    try {
+      const csvRes =
+        targetKind === 'product_monthly'
+          ? await fetchSellerSpriteProductMonthlyViaExtension(trimmed, marketplace)
+          : await fetchSellerSpriteKeywordMonthlyViaExtension(trimmed, marketplace);
+      if (
+        targetKind === 'keyword_monthly' &&
+        detail &&
+        csvRes.coreKeywords &&
+        csvRes.coreKeywords.length > 0 &&
+        detail.keywords.length < 5
+      ) {
+        await handleBatchAttachKeywords(csvRes.coreKeywords.map((k) => k.keyword).join('\n'));
+      }
+      const generatedFile = new File([csvRes.csvText], csvRes.fileName, {
+        type: 'text/csv;charset=utf-8'
+      });
+      onImportCsvFile?.(targetKind, generatedFile);
+    } catch (err) {
+      if (err instanceof ExtensionBridgeError) {
+        setActionError(err.message);
+        if (err.actionUrl) setExtActionUrl(err.actionUrl);
+      } else {
+        setActionError(err instanceof Error ? err.message : '同步月度趋势失败。');
+      }
+    } finally {
+      setMonthlySyncingKey('');
     }
   }
 
@@ -1612,17 +1716,15 @@ export default function ResearchDetailDrawer({
           </div>
           <div className='flex items-center gap-2'>
             {detail ? (
-              <button
-                type='button'
+              <ExtensionSlot
+                slot='research-product-profile'
+                asin={detail.product.asin}
+                marketplace={marketplace}
+                researchId={detail.record.id}
+                busy={amazonFetchingAsin === detail.product.asin}
                 disabled={amazonFetchingAsin !== ''}
-                onClick={() => void handleFetchAmazonProduct(detail.product.asin)}
-                className='inline-flex items-center gap-1 rounded-md border border-border/80 bg-background px-2.5 py-1.5 text-[11px] font-medium text-foreground hover:bg-muted disabled:opacity-50'
-              >
-                {amazonFetchingAsin === detail.product.asin ? (
-                  <Icons.spinner className='size-3 animate-spin' />
-                ) : null}
-                从亚马逊获取资料
-              </button>
+                onAction={() => void handleFetchAmazonProduct(detail.product.asin)}
+              />
             ) : null}
             <button
               type='button'
@@ -1724,9 +1826,20 @@ export default function ResearchDetailDrawer({
               {actionError || actionNotice || allWarnings.length > 0 ? (
                 <div className='mb-5 space-y-3'>
                   {actionError ? (
-                    <div className='flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive'>
-                      <Icons.alertCircle className='mt-0.5 size-4 shrink-0' />
-                      <span>{actionError}</span>
+                    <div className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive'>
+                      <div className='flex items-start gap-2'>
+                        <Icons.alertCircle className='mt-0.5 size-4 shrink-0' />
+                        <span>{actionError}</span>
+                      </div>
+                      {extActionUrl ? (
+                        <button
+                          type='button'
+                          onClick={() => void openLoginTabViaExtension(extActionUrl)}
+                          className='rounded-md border border-destructive/40 bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted'
+                        >
+                          前往登录 / 验证
+                        </button>
+                      ) : null}
                     </div>
                   ) : null}
                   {actionNotice ? (
@@ -1864,23 +1977,39 @@ export default function ResearchDetailDrawer({
                           </span>
                         ) : null}
                       </div>
-                      <div className='inline-flex shrink-0 rounded-xl border border-border/60 bg-muted/60 p-1 text-xs'>
-                        {([12, 24, 60] as const).map((r) => (
-                          <button
-                            key={r}
-                            type='button'
-                            aria-pressed={chartRange === r}
-                            onClick={() => setChartRange(r)}
-                            className={cn(
-                              'min-h-8 rounded-lg px-3 py-1.5 transition-colors',
-                              chartRange === r
-                                ? 'bg-card font-semibold text-foreground shadow-sm'
-                                : 'text-muted-foreground hover:text-foreground'
-                            )}
-                          >
-                            近 {r} 个月
-                          </button>
-                        ))}
+                      <div className='flex flex-wrap items-center gap-2'>
+                        <ExtensionSlot
+                          slot='research-product-monthly'
+                          asin={detail.product.asin}
+                          marketplace={marketplace}
+                          researchId={detail.record.id}
+                          busy={monthlySyncingKey === `product_monthly:${detail.product.asin}`}
+                          disabled={monthlySyncingKey !== ''}
+                          onAction={() =>
+                            void handleSyncSellerSpriteMonthly(
+                              'product_monthly',
+                              detail.product.asin
+                            )
+                          }
+                        />
+                        <div className='inline-flex shrink-0 rounded-xl border border-border/60 bg-muted/60 p-1 text-xs'>
+                          {([12, 24, 60] as const).map((r) => (
+                            <button
+                              key={r}
+                              type='button'
+                              aria-pressed={chartRange === r}
+                              onClick={() => setChartRange(r)}
+                              className={cn(
+                                'min-h-8 rounded-lg px-3 py-1.5 transition-colors',
+                                chartRange === r
+                                  ? 'bg-card font-semibold text-foreground shadow-sm'
+                                  : 'text-muted-foreground hover:text-foreground'
+                              )}
+                            >
+                              近 {r} 个月
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     </div>
 
@@ -2018,6 +2147,22 @@ export default function ResearchDetailDrawer({
                         >
                           绑定
                         </button>
+                        <ExtensionSlot
+                          slot='research-keyword-monthly'
+                          keyword={kwQuery.trim() || detail.product.asin}
+                          marketplace={marketplace}
+                          researchId={detail.record.id}
+                          busy={monthlySyncingKey.startsWith('keyword_monthly:')}
+                          disabled={
+                            monthlySyncingKey !== '' || (!kwQuery.trim() && !detail.product.asin)
+                          }
+                          onAction={(d) => {
+                            const target = d.keyword || detail.product.asin;
+                            if (target) {
+                              void handleSyncSellerSpriteMonthly('keyword_monthly', target);
+                            }
+                          }}
+                        />
                         <button
                           type='button'
                           disabled={detail.keywords.length >= 5 || kwBatchBusy}
@@ -2168,6 +2313,24 @@ export default function ResearchDetailDrawer({
                                   </td>
                                   <td className='px-3 py-3'>
                                     <div className='flex items-center gap-1.5'>
+                                      <ExtensionSlot
+                                        slot='research-keyword-monthly'
+                                        variant='link'
+                                        keyword={link.keyword.text}
+                                        marketplace={marketplace}
+                                        researchId={detail.record.id}
+                                        busy={
+                                          monthlySyncingKey ===
+                                          `keyword_monthly:${link.keyword.text}`
+                                        }
+                                        disabled={monthlySyncingKey !== ''}
+                                        onAction={() =>
+                                          void handleSyncSellerSpriteMonthly(
+                                            'keyword_monthly',
+                                            link.keyword.text
+                                          )
+                                        }
+                                      />
                                       <button
                                         type='button'
                                         aria-pressed={link.visible}
@@ -2403,24 +2566,23 @@ export default function ResearchDetailDrawer({
                                     {formatInteger(comp.product.reviewCount)}
                                   </td>
                                   <td className='px-2.5 py-2'>
-                                    {formatInteger(comp.stats.avgMonthlySales)}
+                                    {comp.stats.avgMonthlySalesLowerBound ? '≥ ' : ''}{formatInteger(comp.stats.avgMonthlySales)}
                                   </td>
                                   <td className='px-2.5 py-2'>{TREND_LABELS[comp.stats.trend]}</td>
                                   <td className='px-2.5 py-2'>
                                     <div className='flex items-center gap-2'>
-                                      <button
-                                        type='button'
+                                      <ExtensionSlot
+                                        slot='research-product-profile'
+                                        variant='link'
+                                        asin={comp.product.asin}
+                                        marketplace={marketplace}
+                                        researchId={detail.record.id}
+                                        busy={amazonFetchingAsin === comp.product.asin}
                                         disabled={amazonFetchingAsin !== ''}
-                                        aria-label={`获取资料 ${comp.product.asin}`}
-                                        onClick={() =>
+                                        onAction={() =>
                                           void handleFetchAmazonProduct(comp.product.asin)
                                         }
-                                        className='text-primary hover:underline disabled:opacity-40'
-                                      >
-                                        {amazonFetchingAsin === comp.product.asin
-                                          ? '获取中...'
-                                          : '获取资料'}
-                                      </button>
+                                      />
                                       <button
                                         type='button'
                                         disabled={mutations.removeCompetitor.isPending}
@@ -2472,9 +2634,7 @@ export default function ResearchDetailDrawer({
                     ]}
                     onSaveInsight={(params) => mutations.saveReviewInsight.mutateAsync(params)}
                     onDeleteInsight={(params) => mutations.deleteReviewInsight.mutateAsync(params)}
-                    onFetchReviews={(params) =>
-                      mutations.fetchReviewsFromAmazon.mutateAsync(params)
-                    }
+                    onFetchReviews={(params) => handleFetchReviews(params)}
                     onConfirmReviewDiffs={(params) =>
                       mutations.confirmAmazonReviewDiffs.mutateAsync(params)
                     }

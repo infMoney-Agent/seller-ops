@@ -6,6 +6,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"net/http"
 	"net/url"
+	"seller-ops/backend/internal/domain/amazon"
 	screeningv1 "seller-ops/contracts/sellerops/screening/v1"
 	"seller-ops/contracts/sellerops/screening/v1/screeningv1connect"
 	"seller-ops/rpccompat"
@@ -523,7 +524,15 @@ func (s *service) FetchProductFromAmazon(ctx context.Context, req *connect.Reque
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	res, err := s.app.FetchProductFromAmazon(ctx, a, id)
+	var snapshot *amazon.HTMLSnapshot
+	if html := req.Msg.GetPageHtml(); strings.TrimSpace(html) != "" {
+		snapshot = &amazon.HTMLSnapshot{
+			HTML:         html,
+			PageURL:      req.Msg.GetPageUrl(),
+			ClientSource: req.Msg.GetClientSource(),
+		}
+	}
+	res, err := s.app.FetchProductFromAmazonWithSnapshot(ctx, a, id, snapshot)
 	if err != nil {
 		return nil, rpcError(err)
 	}

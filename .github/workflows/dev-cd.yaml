@@ -2,6 +2,7 @@ name: dev-cd
 on:
   push:
     branches: [dev]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -9,61 +10,105 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
+    if: github.ref == 'refs/heads/dev'
     uses: ./.github/workflows/dev-ci.yaml
-  images:
-    name: Build and publish ${{ matrix.image }}
+  artifacts:
+    name: Build native ${{ matrix.service }}
+    if: github.ref == 'refs/heads/dev'
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 35
-    permissions:
-      contents: read
-      packages: write
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         include:
-          - image: web
-            context: .
-            dockerfile: apps/web/Web.Dockerfile
-          - image: auth
-            context: .
-            dockerfile: apps/auth/Dockerfile
-          - image: backend
-            context: .
-            dockerfile: apps/backend/Dockerfile
+          - service: auth
+            module: apps/auth
+          - service: backend
+            module: apps/backend
+          - service: web
+            module: apps/web
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/setup-go@v5
+        if: matrix.service != 'web'
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache-dependency-path: |
+            ${{ matrix.module }}/go.sum
+            proto/gen/go/go.sum
+      - name: Build Linux Go artifact
+        if: matrix.service != 'web'
+        env:
+          MODULE: ${{ matrix.module }}
+          SERVICE: ${{ matrix.service }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/native/bin" "$RUNNER_TEMP/upload"
+          (cd "$MODULE" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o "$RUNNER_TEMP/native/bin/seller-$SERVICE" .)
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/native/$SERVICE.revision"
+          tar --format=posix -czf "$RUNNER_TEMP/upload/$SERVICE.tar.gz" -C "$RUNNER_TEMP/native" bin "$SERVICE.revision"
+      - uses: actions/setup-node@v4
+        if: matrix.service == 'web'
         with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.dockerfile }}
-          platforms: linux/amd64
-          push: true
-          tags: ghcr.io/infmoney-agent/seller-ops-${{ matrix.image }}:${{ github.sha }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          node-version: '22.23.3'
+      - uses: oven-sh/setup-bun@v2
+        if: matrix.service == 'web'
+        with:
+          bun-version: '1.3.10'
+      - name: Build standalone Web artifact
+        if: matrix.service == 'web'
+        env:
+          BUILD_STANDALONE: 'true'
+          NEXT_PUBLIC_SENTRY_DISABLED: 'true'
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          set -euo pipefail
+          (cd apps/web && bun install --frozen-lockfile && npm run build)
+          mkdir -p "$RUNNER_TEMP/native/web/apps/web/.next" "$RUNNER_TEMP/upload"
+          cp -a apps/web/.next/standalone/. "$RUNNER_TEMP/native/web/"
+          cp -a apps/web/.next/static "$RUNNER_TEMP/native/web/apps/web/.next/static"
+          cp -a apps/web/public "$RUNNER_TEMP/native/web/apps/web/public"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/native/web.revision"
+          tar --format=posix -czf "$RUNNER_TEMP/upload/web.tar.gz" -C "$RUNNER_TEMP/native" web web.revision
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dev-native-${{ matrix.service }}
+          path: ${{ runner.temp }}/upload/*.tar.gz
+          compression-level: 0
+          retention-days: 7
   deploy:
-    name: Update server
-    needs: images
+    name: Update native development services
+    needs: artifacts
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     environment: dev-server
-    permissions:
-      contents: read
-      packages: read
     steps:
-      - name: Deploy verified revision over SSH
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.3'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dev-native-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/native-artifacts
+      - name: Verify and package one native release
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/native-release"
+          for service in auth backend web; do
+            tar xzf "$RUNNER_TEMP/native-artifacts/$service.tar.gz" -C "$RUNNER_TEMP/native-release"
+          done
+          node .github/scripts/pack-dev-native.mjs "$RUNNER_TEMP/native-release" "$GITHUB_SHA"
+          tar --format=posix -czf "$RUNNER_TEMP/dev-native-release.tar.gz" -C "$RUNNER_TEMP/native-release" .
+      - name: Deploy verified native revision over SSH
         env:
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
           DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT }}
           DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           : "${DEPLOY_HOST:?Missing deploy host}" "${DEPLOY_USER:?Missing deploy user}"
@@ -73,7 +118,12 @@ jobs:
           trap 'rm -f "$ssh_dir/key" "$ssh_dir/known_hosts"; rmdir "$ssh_dir"' EXIT
           printf '%s\n' "$DEPLOY_KEY" > "$ssh_dir/key"
           printf '%s\n' "$DEPLOY_HOST_KEY" > "$ssh_dir/known_hosts"
-          printf '%s\n%s\n' "$GITHUB_ACTOR" "$REGISTRY_TOKEN" |
-            ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes \
+          digest=$(sha256sum "$RUNNER_TEMP/dev-native-release.tar.gz")
+          { printf '%s\n' "${digest%% *}"; cat "$RUNNER_TEMP/dev-native-release.tar.gz"; } |
+            ssh -T -p "${DEPLOY_PORT:-22}" -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes \
+              -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
               -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$ssh_dir/known_hosts" \
               -i "$ssh_dir/key" "$DEPLOY_USER@$DEPLOY_HOST" "deploy $GITHUB_SHA"
+      - name: Record native release
+        run: |
+          printf 'Native development release `%s`: authentication, backend and standalone Web verified.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

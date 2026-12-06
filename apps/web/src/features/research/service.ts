@@ -518,12 +518,20 @@ export async function fetchResearchProductFromAmazon(params: {
   marketplace: string;
   researchId: string;
   asin: string;
+  pageHtml?: string;
+  pageUrl?: string;
+  clientSource?: string;
 }): Promise<FetchResearchProductFromAmazonResult> {
   return researchFetch<FetchResearchProductFromAmazonResult>(
     `records/${encodeURIComponent(params.researchId)}/products/${encodeURIComponent(params.asin)}/amazon/fetch`,
     {
       method: 'POST',
-      body: JSON.stringify({ marketplace: params.marketplace })
+      body: JSON.stringify({
+        marketplace: params.marketplace,
+        ...(params.pageHtml ? { pageHtml: params.pageHtml } : {}),
+        ...(params.pageUrl ? { pageUrl: params.pageUrl } : {}),
+        ...(params.clientSource ? { clientSource: params.clientSource } : {})
+      })
     }
   );
 }
@@ -553,6 +561,9 @@ export async function fetchResearchReviewsFromAmazon(params: {
   researchId: string;
   asin: string;
   page?: number;
+  pageHtml?: string;
+  pageUrl?: string;
+  clientSource?: string;
 }): Promise<FetchResearchReviewsFromAmazonResult> {
   return researchFetch<FetchResearchReviewsFromAmazonResult>(
     `records/${encodeURIComponent(params.researchId)}/reviews/amazon/fetch`,
@@ -561,7 +572,10 @@ export async function fetchResearchReviewsFromAmazon(params: {
       body: JSON.stringify({
         marketplace: params.marketplace,
         asin: params.asin,
-        page: params.page ?? 1
+        page: params.page ?? 1,
+        ...(params.pageHtml ? { pageHtml: params.pageHtml } : {}),
+        ...(params.pageUrl ? { pageUrl: params.pageUrl } : {}),
+        ...(params.clientSource ? { clientSource: params.clientSource } : {})
       })
     }
   );

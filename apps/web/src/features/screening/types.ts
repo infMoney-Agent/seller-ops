@@ -1,6 +1,8 @@
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type ReviewStatus = 'pending' | 'kept' | 'excluded' | 'unsure';
 export interface Product {
+  has_research?: boolean;
+  research_status?: string;
   family_count?: number;
   family_member_ids?: string[];
   family_items?: Product[];

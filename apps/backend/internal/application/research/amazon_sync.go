@@ -124,6 +124,8 @@ func mapResearchAmazonError(err error) error {
 	switch amazon.CodeOf(err) {
 	case amazon.ErrCodeUnsupportedMarketplace, amazon.ErrCodeIdentityMismatch:
 		return domain.InvalidArgument(err.Error())
+	case amazon.ErrCodePayloadTooLarge:
+		return domain.ResourceExhausted("AMAZON_PAYLOAD_TOO_LARGE", err.Error())
 	case amazon.ErrCodeNotFound:
 		return domain.NotFound(err.Error())
 	case amazon.ErrCodeRateLimited:
@@ -135,6 +137,11 @@ func mapResearchAmazonError(err error) error {
 
 // FetchProductFromAmazon 获取目标或竞品 ASIN 的亚马逊资料，空值直接补齐并返回待确认差异。
 func (s *Service) FetchProductFromAmazon(ctx context.Context, actor Actor, marketplace string, researchID uint64, rawASIN string) (*FetchResearchProductResult, error) {
+	return s.FetchProductFromAmazonWithSnapshot(ctx, actor, marketplace, researchID, rawASIN, nil)
+}
+
+// FetchProductFromAmazonWithSnapshot 支持优先解析扩展提交的页面 HTML 快照，未提供时回退服务端采集。
+func (s *Service) FetchProductFromAmazonWithSnapshot(ctx context.Context, actor Actor, marketplace string, researchID uint64, rawASIN string, snapshot *amazon.HTMLSnapshot) (*FetchResearchProductResult, error) {
 	if err := requireWriteAccess(actor); err != nil {
 		return nil, err
 	}
@@ -153,12 +160,22 @@ func (s *Service) FetchProductFromAmazon(ctx context.Context, actor Actor, marke
 		return nil, err
 	}
 
-	// 浏览器/网络采集在事务外执行
-	obs, err := s.amazonSource.FetchProduct(ctx, amazon.ProductQuery{
+	// 浏览器/网络采集或扩展快照解析在事务外执行
+	query := amazon.ProductQuery{
 		WorkspaceID: actor.WorkspaceID,
 		Marketplace: mkt,
 		ASIN:        asin,
-	})
+	}
+	var obs amazon.ProductObservation
+	if snapshot != nil && strings.TrimSpace(snapshot.HTML) != "" {
+		parser, ok := s.amazonSource.(amazon.SnapshotParserPort)
+		if !ok {
+			return nil, domain.InvalidArgument("当前采集服务不支持扩展快照解析")
+		}
+		obs, err = parser.ParseProductSnapshot(ctx, query, *snapshot)
+	} else {
+		obs, err = s.amazonSource.FetchProduct(ctx, query)
+	}
 	if err != nil {
 		return nil, mapResearchAmazonError(err)
 	}
@@ -595,6 +612,11 @@ func (s *Service) ConfirmAmazonProductDiffs(ctx context.Context, actor Actor, ma
 
 // FetchReviewsFromAmazon 按页获取亚马逊评论，与同一商品统一评论表比较并执行新增、一致覆盖人工/采集或返回待确认差异。
 func (s *Service) FetchReviewsFromAmazon(ctx context.Context, actor Actor, marketplace string, researchID uint64, rawASIN string, page int32) (*FetchResearchReviewsResult, error) {
+	return s.FetchReviewsFromAmazonWithSnapshot(ctx, actor, marketplace, researchID, rawASIN, page, nil)
+}
+
+// FetchReviewsFromAmazonWithSnapshot 支持优先解析扩展提交的评论页 HTML 快照，未提供时回退服务端采集。
+func (s *Service) FetchReviewsFromAmazonWithSnapshot(ctx context.Context, actor Actor, marketplace string, researchID uint64, rawASIN string, page int32, snapshot *amazon.HTMLSnapshot) (*FetchResearchReviewsResult, error) {
 	if err := requireWriteAccess(actor); err != nil {
 		return nil, err
 	}
@@ -619,13 +641,23 @@ func (s *Service) FetchReviewsFromAmazon(ctx context.Context, actor Actor, marke
 		return nil, err
 	}
 
-	// 网络采集在数据库事务之外执行
-	pageObs, err := s.amazonSource.FetchReviewPage(ctx, amazon.ReviewQuery{
+	// 网络采集或扩展快照解析在数据库事务之外执行
+	query := amazon.ReviewQuery{
 		WorkspaceID: actor.WorkspaceID,
 		Marketplace: mkt,
 		ASIN:        asin,
 		Page:        int(page),
-	})
+	}
+	var pageObs amazon.ReviewPageObservation
+	if snapshot != nil && strings.TrimSpace(snapshot.HTML) != "" {
+		parser, ok := s.amazonSource.(amazon.SnapshotParserPort)
+		if !ok {
+			return nil, domain.InvalidArgument("当前采集服务不支持扩展快照解析")
+		}
+		pageObs, err = parser.ParseReviewPageSnapshot(ctx, query, *snapshot)
+	} else {
+		pageObs, err = s.amazonSource.FetchReviewPage(ctx, query)
+	}
 	if err != nil {
 		return nil, mapResearchAmazonError(err)
 	}
@@ -1059,12 +1091,16 @@ func findMatchingReviewRow(existing []ReviewInsightDTO, externalID, normalizedBo
 			}
 		}
 	}
-	// 无外部 ID 匹配时，仅当正文非空且逐字一致时匹配（优先匹配已有外部 ID 的历史记录，否则固定首条）
+	// 不同的原始评论 ID 表示独立评论，正文相同也不能合并。
+	// 正文回退仅用于至少一方缺少外部 ID 的历史或人工记录。
 	if strings.TrimSpace(normalizedBody) == "" {
 		return -1
 	}
 	fallbackIdx := -1
 	for i, row := range existing {
+		if extID != "" && strings.TrimSpace(row.ExternalReviewID) != "" {
+			continue
+		}
 		curBody := amazon.NormalizeReviewBodyExact(row.SampleQuote)
 		if strings.TrimSpace(curBody) == "" || curBody != normalizedBody {
 			continue

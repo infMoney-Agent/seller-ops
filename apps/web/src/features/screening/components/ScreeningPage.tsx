@@ -45,6 +45,8 @@ import PolicyPanel from './PolicyPanel';
 import ParentMonthlyPanel from './ParentMonthlyPanel';
 import MonthlyHistory, { periodLabels } from './MonthlyHistory';
 import ResearchWorkspace from '@/features/research/components/ResearchWorkspace';
+import ResearchDetailDrawer from '@/features/research/components/ResearchDetailDrawer';
+import ResearchImportDialog from '@/features/research/components/ResearchImportDialog';
 import { ensureResearch } from '@/features/research/service';
 import {
   Badge,
@@ -170,7 +172,7 @@ const tabs = [
   { id: 4, title: '规则与历史' },
   { id: 5, title: '父体数据' }
 ];
-export default function ScreeningPage() {
+export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 } = {}) {
   const session = useSellerSession();
   const [today, setToday] = useState('');
   useEffect(() => {
@@ -180,7 +182,7 @@ export default function ScreeningPage() {
     return () => clearInterval(timer);
   }, []);
   const client = useQueryClient();
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState<number>(initialTab);
   const [importOpen, setImportOpen] = useState(false);
   const [batchReviewOpen, setBatchReviewOpen] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -225,6 +227,8 @@ export default function ScreeningPage() {
   const [focus, setFocus] = useState<Product | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [researchRecordId, setResearchRecordId] = useState<string | null>(null);
+  const [researchImport, setResearchImport] = useState<{kind: 'product_monthly' | 'keyword_monthly'; file: File} | null>(null);
+  const researchRequestRef = useRef(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const openReview = useCallback((product: Product) => {
     setFocus(product);
@@ -236,16 +240,20 @@ export default function ScreeningPage() {
     setTab(3);
   }, []);
   const openResearch = useCallback(async (asin: string) => {
+    const requestId = ++researchRequestRef.current;
     setReviewOpen(false);
     setError('');
     try {
       const rec = await ensureResearch('US', asin);
+      if (requestId !== researchRequestRef.current) return;
       setResearchRecordId(rec.id);
-      setTab(6);
+      void client.invalidateQueries({queryKey: ['screening', session.workspaceId]});
+      void client.invalidateQueries({queryKey: ['research', session.workspaceId, 'list', 'US']});
     } catch (e) {
+      if (requestId !== researchRequestRef.current) return;
       setError(e instanceof Error ? e.message : '打开商品调研失败');
     }
-  }, []);
+  }, [client, session.workspaceId]);
   useEffect(() => {
     if (tab !== 0) return;
     function onKeyDown(event: KeyboardEvent) {
@@ -444,6 +452,9 @@ export default function ScreeningPage() {
   }
   useEffect(() => {
     setSelected({});
+    researchRequestRef.current++;
+    setResearchRecordId(null);
+    setResearchImport(null);
     setFamilyRows({});
     setExpandAllMode(false);
     setFocus(null);
@@ -597,6 +608,11 @@ export default function ScreeningPage() {
                 )}
                 <span>{labels[row.original.review_status] || row.original.review_status}</span>
               </button>
+              {row.original.has_research && (
+                <span className='block text-[11px] font-medium text-sky-700 dark:text-sky-300'>
+                  {row.original.research_status === 'approved' ? '调研已完成' : row.original.research_status === 'rejected' ? '调研已放弃' : '调研中'}
+                </span>
+              )}
               {row.original.review_reason && (
                 <p
                   className='text-muted-foreground mx-auto line-clamp-2 max-w-28 text-[11px] leading-4'
@@ -1468,16 +1484,33 @@ export default function ScreeningPage() {
             />
           )}
           {tab === 6 && (
-            <ResearchWorkspace
-              key={session.workspaceId}
-              initialRecordId={researchRecordId}
-              onInitialRecordConsumed={() => setResearchRecordId(null)}
-            />
+            <ResearchWorkspace key={session.workspaceId} />
           )}
           {tab === 5 && <ParentMonthlyPanel />}
           {tab === 4 && <PolicyPanel selected={selectedIds} act={act} watch={watch} busy={busy} />}
         </div>
       </PageContainer>
+      <ResearchDetailDrawer
+        key={`library-research-${session.workspaceId}`}
+        open={Boolean(researchRecordId)}
+        marketplace='US'
+        researchId={researchRecordId}
+        months={12}
+        onImportCsvFile={(kind, file) => setResearchImport({kind, file})}
+        onClose={() => {
+          researchRequestRef.current++;
+          setResearchRecordId(null);
+          void client.invalidateQueries({queryKey: ['screening', session.workspaceId]});
+        }}
+      />
+      <ResearchImportDialog
+        key={`library-research-import-${session.workspaceId}`}
+        open={Boolean(researchImport)}
+        marketplace='US'
+        initialKind={researchImport?.kind}
+        initialFile={researchImport?.file}
+        onClose={() => setResearchImport(null)}
+      />
       <ReviewDrawer
         open={reviewOpen}
         product={focus}

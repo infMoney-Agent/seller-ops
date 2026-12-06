@@ -12,14 +12,16 @@ export function MembersPanel({
   members,
   invitations,
   owner,
-  company,
-  joinRequests = []
+  company = null,
+  joinRequests = [],
+  registrationEnabled = Boolean(company)
 }: {
   members: Member[];
   invitations: Invitation[];
   owner: boolean;
-  company: CompanyInfo;
+  company?: CompanyInfo | null;
   joinRequests?: JoinRequest[];
+  registrationEnabled?: boolean;
 }) {
   const [currentMembers, setMembers] = useState(members);
   const [currentInvites, setInvites] = useState(invitations);
@@ -37,11 +39,15 @@ export function MembersPanel({
       const [members, invites, requests] = await Promise.all([
         request<Member[]>('/api/users'),
         request<Invitation[]>('/api/invitations'),
-        request<JoinRequest[]>('/api/auth/join-requests')
+        registrationEnabled
+          ? request<JoinRequest[]>('/api/auth/join-requests')
+          : Promise.resolve([])
       ]);
       setMembers(members);
       setInvites(invites);
-      setPendingRequests(requests);
+      if (registrationEnabled) {
+        setPendingRequests(requests);
+      }
     } catch (error) {
       setError(String(error));
     } finally {
@@ -51,14 +57,16 @@ export function MembersPanel({
 
   return (
     <div className='space-y-4'>
-      <div className='rounded-lg border p-4'>
-        <p className='font-semibold'>{company.name}</p>
-        <p className='text-sm text-muted-foreground'>
-          公司编号：<span className='select-all font-mono'>{company.code}</span>
-        </p>
-      </div>
+      {company && (
+        <div className='rounded-lg border p-4'>
+          <p className='font-semibold'>{company.name}</p>
+          <p className='text-sm text-muted-foreground'>
+            公司编号：<span className='select-all font-mono'>{company.code}</span>
+          </p>
+        </div>
+      )}
       {error && <p role='alert'>{error}</p>}
-      {owner && (
+      {owner && registrationEnabled && (
         <section
           className='space-y-3 rounded-lg border p-4'
           aria-labelledby='join-requests-heading'

@@ -45,7 +45,11 @@ export async function connectScreening(
     else extra[key] = { values };
   }
   query.extra = extra;
-  const body = ['POST', 'PUT', 'PATCH'].includes(request.method) ? await commandBody(request) : {};
+  const bodyLimit =
+    matched.route.name === 'FetchProductFromAmazon' ? 2.5 * 1024 * 1024 : 256 * 1024;
+  const body = ['POST', 'PUT', 'PATCH'].includes(request.method)
+    ? await commandBody(request, bodyLimit)
+    : {};
   const bodySchema = method.input.fields.find((f) => f.name === 'body')?.message;
   let input: Message;
   if (!bodySchema) {
