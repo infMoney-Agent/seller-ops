@@ -1,3 +1,5 @@
+import { moneyForCsv } from './money.js';
+
 export interface ProductMonthlyRow {
   asin: string;
   statMonth: string; // YYYY-MM
@@ -7,6 +9,8 @@ export interface ProductMonthlyRow {
   avgPrice?: number | string | null;
   bsrRank?: number | string | null;
   bsrCategory?: string | null;
+  childSalesLowerBound?: number | null;
+  childRevenueLowerBound?: number | null;
   sourceAsOf?: string | null;
 }
 
@@ -57,6 +61,7 @@ export function buildProductMonthlyCsv(rows: ProductMonthlyRow[]): {
   csvText: string;
   rowCount: number;
 } {
+  const includeChild = rows.some(row => row.childSalesLowerBound !== undefined || row.childRevenueLowerBound !== undefined);
   const header = [
     'asin',
     'stat_month',
@@ -66,6 +71,7 @@ export function buildProductMonthlyCsv(rows: ProductMonthlyRow[]): {
     'avg_price',
     'bsr_rank',
     'bsr_category',
+    ...(includeChild ? ['child_sales_lower_bound', 'child_revenue_lower_bound'] : []),
     'source_as_of'
   ];
   const lines = [header.join(',')];
@@ -83,10 +89,11 @@ export function buildProductMonthlyCsv(rows: ProductMonthlyRow[]): {
         statMonth,
         row.currency || 'USD',
         row.monthlySales ?? '',
-        row.monthlyRevenue ?? '',
-        row.avgPrice ?? '',
+        moneyForCsv(row.monthlyRevenue),
+        moneyForCsv(row.avgPrice),
         row.bsrRank ?? '',
         row.bsrCategory ?? '',
+        ...(includeChild ? [row.childSalesLowerBound, moneyForCsv(row.childRevenueLowerBound)] : []),
         row.sourceAsOf || today
       ]
         .map(escapeCsvCell)

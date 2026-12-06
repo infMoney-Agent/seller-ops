@@ -505,8 +505,10 @@ func (r *gormFactRepo) ListProductMonthlyByASINs(ctx context.Context, wsID uint6
 			}
 			out[m.ASIN] = append(out[m.ASIN], domain.MonthlyObservation{
 				StatMonth:           monthTime,
-				MonthlySales:        screeningMonthlyToSalesPtr(m),
-				MonthlyRevenueMinor: m.MonthlyRevenueMinor,
+				MonthlySales:        childObservedSales(m),
+				SalesLowerBound:     m.ChildSales == nil && m.ChildSalesLowerBound != nil,
+				RevenueLowerBound:   m.ChildRevenueMinor == nil && m.ChildRevenueLowerBoundMinor != nil,
+				MonthlyRevenueMinor: childObservedRevenue(m),
 				AvgPriceMinor:       screeningMonthlyToPricePtr(m),
 				BSRRank:             screeningMonthlyToBSRPtr(m),
 				BSRCategory:         m.BSRCategory,
@@ -982,4 +984,21 @@ func (r *gormKeywordRepo) SaveKeywordMonthlyFact(ctx context.Context, wsID uint6
 		return domain.Aborted(domain.ReasonPreviewStale, "关键词月度数据已被并发修改，请重新预览", nil)
 	}
 	return nil
+}
+
+// childObservedSales 优先读取子体精确销量，否则保留子体销量下限；不回填父体销量。
+func childObservedSales(m model.ProductMonthlyMetric) *int64 {
+	if m.ChildSales != nil {
+		v := int64(*m.ChildSales)
+		return &v
+	}
+	return m.ChildSalesLowerBound
+}
+
+// childObservedRevenue 优先读取子体精确销售额，否则保留子体销售额下限。
+func childObservedRevenue(m model.ProductMonthlyMetric) *int64 {
+	if m.ChildRevenueMinor != nil {
+		return m.ChildRevenueMinor
+	}
+	return m.ChildRevenueLowerBoundMinor
 }

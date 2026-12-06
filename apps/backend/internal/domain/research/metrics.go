@@ -7,6 +7,8 @@ import (
 
 // MonthlyObservation 表示某个月份的原始商品事实。
 type MonthlyObservation struct {
+	SalesLowerBound     bool
+	RevenueLowerBound   bool
 	StatMonth           time.Time
 	MonthlySales        *int64
 	MonthlyRevenueMinor *int64
@@ -20,27 +22,30 @@ type MonthlyObservation struct {
 
 // MonthlyPointView 是补齐空月后的时间序列点（缺月保持 nil，不补 0）。
 type MonthlyPointView struct {
-	Month           string
-	Sales           *int64
-	RevenueMinor    *int64
-	AvgPriceMinor   *int64
-	BSRRank         *int64
-	BSRCategory     *string
-	AvgPriceDerived bool
-	Incomplete      bool
-	ImportedAt      *time.Time
-	SourceAsOf      *time.Time
-	Source          string
+	SalesLowerBound   bool
+	RevenueLowerBound bool
+	Month             string
+	Sales             *int64
+	RevenueMinor      *int64
+	AvgPriceMinor     *int64
+	BSRRank           *int64
+	BSRCategory       *string
+	AvgPriceDerived   bool
+	Incomplete        bool
+	ImportedAt        *time.Time
+	SourceAsOf        *time.Time
+	Source            string
 }
 
 // WindowStats 是 12/24 月窗口的确定性聚合指标。
 type WindowStats struct {
-	AvgMonthlySales   *int64
-	ValidSalesMonths  int32
-	YoYBP             *int32
-	PeakValleyRatioBP *int64
-	Trend             Trend
-	Warnings          []string
+	AvgMonthlySalesLowerBound bool
+	AvgMonthlySales           *int64
+	ValidSalesMonths          int32
+	YoYBP                     *int32
+	PeakValleyRatioBP         *int64
+	Trend                     Trend
+	Warnings                  []string
 }
 
 // ProductPriceSnapshot 用于竞品均价和价差计算。
@@ -112,6 +117,8 @@ func BuildMonthlySeries(obs []MonthlyObservation, endMonth time.Time, months int
 		}
 		if o, ok := byMonth[mStr]; ok {
 			pt.Sales = o.MonthlySales
+			pt.SalesLowerBound = o.SalesLowerBound
+			pt.RevenueLowerBound = o.RevenueLowerBound
 			pt.RevenueMinor = o.MonthlyRevenueMinor
 			pt.AvgPriceMinor = o.AvgPriceMinor
 			pt.BSRRank = o.BSRRank
@@ -119,7 +126,7 @@ func BuildMonthlySeries(obs []MonthlyObservation, endMonth time.Time, months int
 			pt.ImportedAt = o.ImportedAt
 			pt.SourceAsOf = o.SourceAsOf
 			pt.Source = o.Source
-			if pt.AvgPriceMinor == nil && pt.Sales != nil && *pt.Sales > 0 && pt.RevenueMinor != nil {
+			if !pt.SalesLowerBound && !pt.RevenueLowerBound && pt.AvgPriceMinor == nil && pt.Sales != nil && *pt.Sales > 0 && pt.RevenueMinor != nil {
 				derived, err := roundRatToInt64(new(big.Rat).SetFrac(big.NewInt(*pt.RevenueMinor), big.NewInt(*pt.Sales)))
 				if err == nil {
 					pt.AvgPriceMinor = &derived
@@ -171,13 +178,30 @@ func ComputeWindowStats(obs []MonthlyObservation, endMonth time.Time, windowMont
 		}
 	}
 	stats.ValidSalesMonths = validCount
+	for _, o := range obs {
+		if o.MonthlySales != nil && o.SalesLowerBound && !o.StatMonth.Before(start) && !o.StatMonth.After(endMonth) {
+			stats.AvgMonthlySalesLowerBound = true
+		}
+	}
 	if validCount > 0 {
 		avgRat := new(big.Rat).SetFrac(sum, big.NewInt(int64(validCount)))
 		if avg, err := roundRatToInt64(avgRat); err == nil {
+			if stats.AvgMonthlySalesLowerBound {
+				avg = new(big.Int).Quo(sum, big.NewInt(int64(validCount))).Int64()
+			}
 			stats.AvgMonthlySales = &avg
 		}
 	} else {
 		stats.Warnings = append(stats.Warnings, "missing_sales_history")
+	}
+
+	// Bounds can be summed, but their ratios and direction are not exact.
+	comparisonStart := endMonth.AddDate(0, -23, 0)
+	for _, o := range obs {
+		if o.MonthlySales != nil && o.SalesLowerBound && !o.StatMonth.Before(comparisonStart) && !o.StatMonth.After(endMonth) {
+			stats.Warnings = append(stats.Warnings, "lower_bound_sales")
+			return stats
+		}
 	}
 
 	if validCount >= 6 {

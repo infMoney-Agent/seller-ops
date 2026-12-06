@@ -262,6 +262,8 @@ type ScreeningItemMonthlyMetric = ProductMonthlyMetric
 
 // ScreeningItem 初筛只读投影 DTO（由 products INNER JOIN product_evaluations 组装，不注册为独立物理表）。
 type ScreeningItem struct {
+	HasResearch      bool           `gorm:"column:has_research"`
+	ResearchStatus   string         `gorm:"column:research_status"`
 	ProfitSourceData datatypes.JSON `gorm:"column:profit_source_data"`
 	SourceData       datatypes.JSON `gorm:"column:source_data"`
 	SourceFamilyRank int            `gorm:"column:source_family_rank"`

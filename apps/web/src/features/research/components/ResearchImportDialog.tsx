@@ -27,23 +27,35 @@ const KIND_OPTIONS: Array<{
   label: string;
   desc: string;
   templateUrl: string;
+  sourceUrl: string;
+  sourceLabel: string;
+  sourceSteps: string;
 }> = [
   {
     value: 'product_profile',
     label: '商品基础信息',
     desc: 'ASIN、父 ASIN、标题、价格、评分、评论数、上架日期',
+    sourceUrl: 'https://www.sellersprite.com/v3/competitor-lookup',
+    sourceLabel: '前往卖家精灵「查竞品」',
+    sourceSteps: '选择美国站，输入 ASIN 查询，勾选商品后点击「导出」，获取标题、价格、评分等基础信息。',
     templateUrl: '/api/ecom/research/templates/product_profile.csv'
   },
   {
     value: 'product_monthly',
     label: '商品月度数据',
     desc: 'ASIN、月份、月销量、月销售额、月均价、BSR 排名',
+    sourceUrl: 'https://www.sellersprite.com/v3/competitor-lookup',
+    sourceLabel: '前往卖家精灵「查竞品」',
+    sourceSteps: '选择美国站并查询 ASIN，点击「查看图表」核对父体、子体销量趋势；通过「导出明细」获取历史月份数据。请区分父体销量与子体销量。',
     templateUrl: '/api/ecom/research/templates/product_monthly.csv'
   },
   {
     value: 'keyword_monthly',
     label: '关键词月度数据',
     desc: '关键词、月份、月搜索量、月购买量、购买率、ABA 排名',
+    sourceUrl: 'https://www.sellersprite.com/v3/keyword-miner',
+    sourceLabel: '前往卖家精灵「关键词挖掘」',
+    sourceSteps: '选择美国站并查询关键词，点击月搜索量等指标查看历史趋势，再导出所需月份的数据。仅有周 ABA 排名时，请留空月度 ABA 排名。',
     templateUrl: '/api/ecom/research/templates/keyword_monthly.csv'
   }
 ];
@@ -77,6 +89,7 @@ export default function ResearchImportDialog({
 }: ResearchImportDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const fileHelpId = useId();
   const [kind, setKind] = useState<ResearchImportKind>(initialKind || 'product_profile');
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -441,9 +454,26 @@ export default function ResearchImportDialog({
                 </button>
               ))}
             </div>
+            <div className='space-y-2 rounded-md bg-muted/40 p-3 text-xs leading-relaxed'>
+              <h3 className='font-medium'>没有扩展？手动获取数据文件</h3>
+              <p>{currentKind.sourceSteps}</p>
+              <a
+                href={currentKind.sourceUrl}
+                target='_blank'
+                rel='noopener noreferrer'
+                className='inline-flex min-h-6 items-center text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2'
+              >
+                {currentKind.sourceLabel}（新窗口）
+              </a>
+              <p id={fileHelpId} className='text-muted-foreground'>
+                卖家精灵通常导出 Excel 文件。请按右上角标准模板的列名整理数据，再保存为 UTF-8 CSV 或 XLSX 上传。
+                标准模板仅提供格式，不含商品数据；金额保留两位小数，缺失数据留空。导出需登录卖家精灵并具有相应权限。
+              </p>
+            </div>
             <div className='flex flex-wrap items-center gap-3 pt-1'>
               <input
                 aria-label='选择调研导入文件'
+                aria-describedby={fileHelpId}
                 type='file'
                 accept='.csv,.xlsx'
                 onChange={(e) => {

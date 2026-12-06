@@ -157,7 +157,7 @@ test('sellersprite csv builder matches backend template headers and guards formu
       'asin,stat_month,currency,monthly_sales,monthly_revenue,avg_price,bsr_rank,bsr_category,source_as_of\n'
     )
   );
-  assert.ok(pm.csvText.includes('B0TEST1234,2026-02,USD,420,12595.8,29.99,1200,Kitchen & Dining,2026-03-01'));
+  assert.ok(pm.csvText.includes('B0TEST1234,2026-02,USD,420,12595.80,29.99,1200,Kitchen & Dining,2026-03-01'));
 
   const kw = buildKeywordMonthlyCsv([
     {
@@ -326,7 +326,9 @@ test('joint bundle preserves child lower bounds and omits weekly ABA', () => {
  assert.equal(history.rows[0].abaRank,undefined);
  const files=buildBundleFiles({asin:'B07XT288Y5',title:'Test',parentAsin:'B0DN7RTMHR',rows:[{...parent,child}],keywords:history.keywords,keywordRows:history.rows},new Set(['2026-10']),true,true);
  assert.equal(files.length,3);
- assert.ok(files[1].csvText.includes('B07XT288Y5,2026-10,USD,26647,253945.9,9.53,,,10000,95300,'));
+ assert.ok(files[1].csvText.includes('B07XT288Y5,2026-10,USD,26647,253945.90,9.53,,,10000,95300.00,'));
  assert.ok(files[2].csvText.includes('paper towels,2026-10,4473968,,,,'));
  assert.throws(()=>parseCoreKeywordHistory({code:'OK',data:[{keyword:'x',months:['2026-10'],searches:[]}]}),/未完整加载/);
 });
+
+import './monthly-api.test.js';

@@ -1,4 +1,5 @@
 import { readChartMonthly, type ChartMonthlyRow } from './chart-monthly.js';
+import { moneyForCsv } from './money.js';
 import { buildKeywordMonthlyCsv, escapeCsvCell, type KeywordMonthlyRow } from './csv-builder.js';
 import type { CoreKeywordCapture, ImportCsvFile } from '../../protocol/messages.js';
 
@@ -109,6 +110,7 @@ export function buildBundleFiles(bundle: CapturedBundle, selectedMonths: Set<str
       c?.salesLowerBound ? null : c?.monthlySales, c?.revenueLowerBound ? null : c?.monthlyRevenue,
       c?.salesLowerBound ? c.monthlySales : null, c?.revenueLowerBound ? c.monthlyRevenue : null,asOf];
     if (values.slice(3,10).every(v=>v==null)) continue;
+    for (const index of [4, 5, 7, 9]) values[index] = moneyForCsv(values[index]);
     lines.push(values.map(escapeCsvCell).join(','));
   }
   if (lines.length < 2) throw new Error('请选择至少一个有数据的月份。');

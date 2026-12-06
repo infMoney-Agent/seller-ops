@@ -1,8 +1,8 @@
 {
-  "version": "0.1.16",
+  "version": "0.1.20",
   "fileName": "seller-ops-extension.zip",
   "downloadUrl": "/api/ecom/extension/seller-ops-extension.zip",
-  "sizeBytes": 62871,
-  "sha256": "052729298eae523b4659b3837b7b898370d210a5d687b5344b7ee48f17b49630",
-  "builtAt": "2026-12-05T12:15:36.390Z"
+  "sizeBytes": 60982,
+  "sha256": "5bcdf8785c68dccb56488e3363ecaf74abc4f707ef061448f52917217453d8b7",
+  "builtAt": "2026-12-06T05:18:40.550Z"
 }

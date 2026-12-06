@@ -46,6 +46,8 @@ export interface ResearchProduct {
 }
 
 export interface MonthlyPoint {
+  salesLowerBound?: boolean;
+  revenueLowerBound?: boolean;
   month: string;
   sales?: string;
   revenueMinor?: string;
@@ -60,6 +62,7 @@ export interface MonthlyPoint {
 }
 
 export interface ResearchStats {
+  avgMonthlySalesLowerBound?: boolean;
   avgMonthlySales?: string;
   validSalesMonths: number;
   yoyBp?: number;
@@ -275,6 +278,7 @@ export interface ResearchListItem {
   stats: ResearchStats;
   sparkline: MonthlyPoint[];
   firstKeyword?: ResearchKeyword;
+  keywords?: ResearchKeyword[];
   competitorCount: number;
   comparison: ComparisonSummary;
   activeCostPlan?: CostPlanSummary;
@@ -545,6 +549,7 @@ export const ROLE_LABELS: Record<CompetitorRole, string> = {
 };
 
 export const WARNING_LABELS: Record<string, string> = {
+  lower_bound_sales: '子体销量包含下限观测，月均和累计为下限；暂不计算精确同比、涨跌与峰谷比',
   missing_sales_history: '缺少商品月度销量历史（请导入「商品月度数据」CSV/XLSX）',
   incomplete_month: '月度销量包含未完结月份，仅供参考',
   zero_denominator: '基期销量为 0，无法计算同比或趋势涨跌幅',

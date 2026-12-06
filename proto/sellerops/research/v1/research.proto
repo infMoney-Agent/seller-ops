@@ -129,6 +129,8 @@ message MonthlyPoint {
   optional google.protobuf.Timestamp imported_at = 9;
   optional google.protobuf.Timestamp source_as_of = 10;
   string source = 11;
+  bool sales_lower_bound = 12;
+  bool revenue_lower_bound = 13;
 }
 
 message Stats {
@@ -138,6 +140,7 @@ message Stats {
   optional int64 peak_valley_ratio_bp = 4;
   Trend trend = 5;
   repeated string warnings = 6;
+  bool avg_monthly_sales_lower_bound = 7;
 }
 
 message Upstream {
@@ -217,6 +220,7 @@ message ListItem {
   int32 competitor_count = 7;
   Comparison comparison = 8;
   optional CostPlanSummary active_cost_plan = 9;
+  repeated Keyword keywords = 10;
 }
 
 message Kpis {
@@ -225,6 +229,7 @@ message Kpis {
   optional int64 avg_monthly_sales = 3;
   int64 valid_product_count = 4;
   int64 competitor_link_count = 5;
+  bool avg_monthly_sales_lower_bound = 6;
 }
 
 message ListResearchResponse {

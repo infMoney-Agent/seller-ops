@@ -212,6 +212,7 @@ type KeywordSummaryDTO struct {
 }
 
 type ListResearchItemDTO struct {
+	Keywords        []KeywordSummaryDTO
 	Record          domain.ResearchAggregate
 	Product         ProductFact
 	Upstream        UpstreamSummary
@@ -224,11 +225,12 @@ type ListResearchItemDTO struct {
 }
 
 type KpisDTO struct {
-	ResearchCount       int64
-	ApprovedCount       int64
-	AvgMonthlySales     *int64
-	ValidProductCount   int64
-	CompetitorLinkCount int64
+	AvgMonthlySalesLowerBound bool
+	ResearchCount             int64
+	ApprovedCount             int64
+	AvgMonthlySales           *int64
+	ValidProductCount         int64
+	CompetitorLinkCount       int64
 }
 
 type ListResearchOutput struct {

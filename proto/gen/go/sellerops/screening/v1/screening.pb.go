@@ -152,6 +152,8 @@ type Product struct {
 	Scenario                  *ProfitScenario        `protobuf:"bytes,100,opt,name=scenario,proto3" json:"scenario,omitempty"`
 	ImportedFees              *structpb.Struct       `protobuf:"bytes,101,opt,name=imported_fees,json=importedFees,proto3" json:"imported_fees,omitempty"`
 	ScenarioStale             *bool                  `protobuf:"varint,102,opt,name=scenario_stale,json=scenarioStale,proto3,oneof" json:"scenario_stale,omitempty"`
+	HasResearch               *bool                  `protobuf:"varint,103,opt,name=has_research,json=hasResearch,proto3,oneof" json:"has_research,omitempty"`
+	ResearchStatus            *string                `protobuf:"bytes,104,opt,name=research_status,json=researchStatus,proto3,oneof" json:"research_status,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -695,6 +697,20 @@ func (x *Product) GetScenarioStale() bool {
 		return *x.ScenarioStale
 	}
 	return false
+}
+
+func (x *Product) GetHasResearch() bool {
+	if x != nil && x.HasResearch != nil {
+		return *x.HasResearch
+	}
+	return false
+}
+
+func (x *Product) GetResearchStatus() string {
+	if x != nil && x.ResearchStatus != nil {
+		return *x.ResearchStatus
+	}
+	return ""
 }
 
 type ImportRow struct {
@@ -11489,7 +11505,7 @@ var File_sellerops_screening_v1_screening_proto protoreflect.FileDescriptor
 
 const file_sellerops_screening_v1_screening_proto_rawDesc = "" +
 	"\n" +
-	"&sellerops/screening/v1/screening.proto\x12\x16sellerops.screening.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a#sellerops/screening/v1/import.proto\"\xbd\"\n" +
+	"&sellerops/screening/v1/screening.proto\x12\x16sellerops.screening.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a#sellerops/screening/v1/import.proto\"\xb8#\n" +
 	"\aProduct\x12&\n" +
 	"\ffamily_count\x18\x01 \x01(\x03H\x00R\vfamilyCount\x88\x01\x01\x12*\n" +
 	"\x11family_member_ids\x18\x02 \x03(\tR\x0ffamilyMemberIds\x12B\n" +
@@ -11574,7 +11590,9 @@ const file_sellerops_screening_v1_screening_proto_rawDesc = "" +
 	"\x0eomitted_fields\x18\xe7\a \x03(\tR\romittedFields\x12B\n" +
 	"\bscenario\x18d \x01(\v2&.sellerops.screening.v1.ProfitScenarioR\bscenario\x12<\n" +
 	"\rimported_fees\x18e \x01(\v2\x17.google.protobuf.StructR\fimportedFees\x12*\n" +
-	"\x0escenario_stale\x18f \x01(\bH3R\rscenarioStale\x88\x01\x01B\x0f\n" +
+	"\x0escenario_stale\x18f \x01(\bH3R\rscenarioStale\x88\x01\x01\x12&\n" +
+	"\fhas_research\x18g \x01(\bH4R\vhasResearch\x88\x01\x01\x12,\n" +
+	"\x0fresearch_status\x18h \x01(\tH5R\x0eresearchStatus\x88\x01\x01B\x0f\n" +
 	"\r_family_countB\x17\n" +
 	"\x15_family_sales_pendingB\x05\n" +
 	"\x03_idB\a\n" +
@@ -11631,7 +11649,9 @@ const file_sellerops_screening_v1_screening_proto_rawDesc = "" +
 	"\x0e_has_referenceB\x17\n" +
 	"\x15_profit_data_revisionB\x1a\n" +
 	"\x18_profit_monthly_revisionB\x11\n" +
-	"\x0f_scenario_stale\"\xac\x03\n" +
+	"\x0f_scenario_staleB\x0f\n" +
+	"\r_has_researchB\x12\n" +
+	"\x10_research_status\"\xac\x03\n" +
 	"\tImportRow\x12\x13\n" +
 	"\x02id\x18\x01 \x01(\tH\x00R\x02id\x88\x01\x01\x12$\n" +
 	"\vmember_path\x18\x02 \x01(\tH\x01R\n" +

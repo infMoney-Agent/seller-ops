@@ -222,29 +222,32 @@ func toProtoProduct(p application.ProductFact) *researchv1.Product {
 // toProtoMonthlyPoint 将领域月度时序时序数据点转换为 Proto 协议结构。
 func toProtoMonthlyPoint(pt domain.MonthlyPointView) *researchv1.MonthlyPoint {
 	return &researchv1.MonthlyPoint{
-		Month:           pt.Month,
-		Sales:           pt.Sales,
-		RevenueMinor:    pt.RevenueMinor,
-		AvgPriceMinor:   pt.AvgPriceMinor,
-		BsrRank:         pt.BSRRank,
-		BsrCategory:     pt.BSRCategory,
-		AvgPriceDerived: pt.AvgPriceDerived,
-		Incomplete:      pt.Incomplete,
-		ImportedAt:      optTimestamp(pt.ImportedAt),
-		SourceAsOf:      optTimestamp(pt.SourceAsOf),
-		Source:          pt.Source,
+		Month:             pt.Month,
+		Sales:             pt.Sales,
+		SalesLowerBound:   pt.SalesLowerBound,
+		RevenueLowerBound: pt.RevenueLowerBound,
+		RevenueMinor:      pt.RevenueMinor,
+		AvgPriceMinor:     pt.AvgPriceMinor,
+		BsrRank:           pt.BSRRank,
+		BsrCategory:       pt.BSRCategory,
+		AvgPriceDerived:   pt.AvgPriceDerived,
+		Incomplete:        pt.Incomplete,
+		ImportedAt:        optTimestamp(pt.ImportedAt),
+		SourceAsOf:        optTimestamp(pt.SourceAsOf),
+		Source:            pt.Source,
 	}
 }
 
 // toProtoStats 将领域统计指标转换为 Proto 协议结构。
 func toProtoStats(s domain.WindowStats) *researchv1.Stats {
 	return &researchv1.Stats{
-		AvgMonthlySales:   s.AvgMonthlySales,
-		ValidSalesMonths:  s.ValidSalesMonths,
-		YoyBp:             s.YoYBP,
-		PeakValleyRatioBp: s.PeakValleyRatioBP,
-		Trend:             toProtoTrend(s.Trend),
-		Warnings:          s.Warnings,
+		AvgMonthlySales:           s.AvgMonthlySales,
+		AvgMonthlySalesLowerBound: s.AvgMonthlySalesLowerBound,
+		ValidSalesMonths:          s.ValidSalesMonths,
+		YoyBp:                     s.YoYBP,
+		PeakValleyRatioBp:         s.PeakValleyRatioBP,
+		Trend:                     toProtoTrend(s.Trend),
+		Warnings:                  s.Warnings,
 	}
 }
 
@@ -408,6 +411,10 @@ func (h *ConnectHandler) ListResearch(ctx context.Context, req *connect.Request[
 		if it.FirstKeyword != nil {
 			firstKW = toProtoKeyword(*it.FirstKeyword)
 		}
+		keywords := make([]*researchv1.Keyword, 0, len(it.Keywords))
+		for _, keyword := range it.Keywords {
+			keywords = append(keywords, toProtoKeyword(keyword))
+		}
 		items[i] = &researchv1.ListItem{
 			Record:          toProtoRecord(it.Record),
 			Product:         toProtoProduct(it.Product),
@@ -415,6 +422,7 @@ func (h *ConnectHandler) ListResearch(ctx context.Context, req *connect.Request[
 			Stats:           toProtoStats(it.Stats),
 			Sparkline:       spark,
 			FirstKeyword:    firstKW,
+			Keywords:        keywords,
 			CompetitorCount: it.CompetitorCount,
 			Comparison:      toProtoComparison(it.Comparison),
 			ActiveCostPlan:  toProtoCostPlanSummary(it.ActiveCostPlan),
@@ -424,11 +432,12 @@ func (h *ConnectHandler) ListResearch(ctx context.Context, req *connect.Request[
 		Items: items,
 		Total: res.Total,
 		Kpis: &researchv1.Kpis{
-			ResearchCount:       res.Kpis.ResearchCount,
-			ApprovedCount:       res.Kpis.ApprovedCount,
-			AvgMonthlySales:     res.Kpis.AvgMonthlySales,
-			ValidProductCount:   res.Kpis.ValidProductCount,
-			CompetitorLinkCount: res.Kpis.CompetitorLinkCount,
+			ResearchCount:             res.Kpis.ResearchCount,
+			ApprovedCount:             res.Kpis.ApprovedCount,
+			AvgMonthlySales:           res.Kpis.AvgMonthlySales,
+			AvgMonthlySalesLowerBound: res.Kpis.AvgMonthlySalesLowerBound,
+			ValidProductCount:         res.Kpis.ValidProductCount,
+			CompetitorLinkCount:       res.Kpis.CompetitorLinkCount,
 		},
 		EndMonth:     res.EndMonth,
 		Page:         res.Page,

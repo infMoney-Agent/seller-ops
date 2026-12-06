@@ -79,6 +79,8 @@ message Product {
   ProfitScenario scenario = 100;
   google.protobuf.Struct imported_fees = 101;
   optional bool scenario_stale = 102;
+  optional bool has_research = 103;
+  optional string research_status = 104;
 }
 message ImportRow {
   optional string id = 1;

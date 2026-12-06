@@ -13,6 +13,7 @@ import (
 	"seller-ops/backend/internal/application/research"
 	"seller-ops/backend/internal/db"
 	"seller-ops/backend/internal/domain/research"
+	sellerspriteacl "seller-ops/backend/internal/infrastructure/acl/sellersprite"
 	"seller-ops/backend/internal/infrastructure/research"
 	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/storage/gormrepo"
@@ -127,7 +128,7 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 	// 3. 导入三类标准 CSV：product_profile, product_monthly, keyword_monthly
 	importCSV := func(actor application.Actor, kind, name, csvText string) (*application.ImportPreviewResult, *application.CommitImportOutput) {
 		t.Helper()
-		table, err := infrastructure.ParseImportTable(name, []byte(csvText), "")
+		table, err := sellerspriteacl.ParseImportTable(name, []byte(csvText), "")
 		if err != nil {
 			t.Fatalf("parse %s: %v", kind, err)
 		}
@@ -166,12 +167,12 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 	}
 
 	// 导入月度销量（包含 2025-08..10 与 2026-08..10 触发 uptrend）
-	monthlyLines := []string{"asin,stat_month,currency,monthly_sales,monthly_revenue,avg_price,bsr_rank,bsr_category,source_as_of"}
+	monthlyLines := []string{"asin,stat_month,currency,monthly_sales,monthly_revenue,avg_price,bsr_rank,bsr_category,source_as_of,child_sales"}
 	for _, m := range []string{"2025-08", "2025-09", "2025-10"} {
-		monthlyLines = append(monthlyLines, fmt.Sprintf("B0RES00001,%s,USD,100,2999.00,29.99,500,Sports,%s", m, nowStr))
+		monthlyLines = append(monthlyLines, fmt.Sprintf("B0RES00001,%s,USD,1000,2999.00,29.99,500,Sports,%s,100", m, nowStr))
 	}
 	for _, m := range []string{"2026-08", "2026-09", "2026-10"} {
-		monthlyLines = append(monthlyLines, fmt.Sprintf("B0RES00001,%s,USD,180,5398.20,29.99,220,Sports,%s", m, nowStr))
+		monthlyLines = append(monthlyLines, fmt.Sprintf("B0RES00001,%s,USD,1800,5398.20,29.99,220,Sports,%s,180", m, nowStr))
 	}
 	_, commMon := importCSV(actor1, application.ImportKindProductMonthly, "monthly.csv", strings.Join(monthlyLines, "\n"))
 	if commMon.Inserted != 6 {
@@ -326,7 +327,7 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 		"asin,title,parent_asin,currency,price,price_as_of,fulfillment,launch_date,rating,review_count,source_as_of",
 		fmt.Sprintf("B0RES00001,Older Title,B0PARENT01,USD,19.99,%s,FBA,2024-05-01,4.65,320,%s", olderTime, olderTime),
 	}, "\n")
-	tblOlder, err := infrastructure.ParseImportTable("older.csv", []byte(olderCSV), "")
+	tblOlder, err := sellerspriteacl.ParseImportTable("older.csv", []byte(olderCSV), "")
 	if err != nil {
 		t.Fatal(err)
 	}

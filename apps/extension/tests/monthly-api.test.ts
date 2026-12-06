@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { parseMonthlyApiResponses } from '../src/adapters/sellersprite/monthly-api.js';
+import { fetchSellerSpriteProductMonthly } from '../src/adapters/sellersprite/client.js';
+import { moneyForCsv } from '../src/adapters/sellersprite/money.js';
+import { buildProductMonthlyCsv } from '../src/adapters/sellersprite/csv-builder.js';
+
+const asin = 'B0BYVK91KG';
+test('currency serialization rounds the reported failing month and decimal ties to cents', () => {
+  assert.equal(moneyForCsv(74708.766), '74708.77');
+  assert.equal(moneyForCsv(1.005), '1.01');
+  assert.equal(moneyForCsv('9.999'), '10.00');
+  assert.equal(moneyForCsv(1e-7), '0.00');
+  assert.equal(moneyForCsv(null), '');
+  assert.equal(moneyForCsv(0), '0.00');
+  const rows = parseMonthlyApiResponses(asin, parentFixture, child);
+  const csv = buildProductMonthlyCsv(rows).csvText.trim().split('\n');
+  const headers = csv[0].split(',');
+  for (const line of csv.slice(1)) {
+    const cells = line.split(',');
+    for (const name of ['monthly_revenue', 'avg_price', 'child_revenue_lower_bound']) {
+      const value = cells[headers.indexOf(name)];
+      assert.ok(value === '' || /^\d+\.\d{2}$/.test(value), `${name}: ${value}`);
+    }
+  }
+  const november = csv.find(line => line.startsWith(`${asin},2026-11,`));
+  assert.ok(november?.includes(',74708.77,'));
+});
+const parent = { data: { asin, marketId: 1, chartData: {
+  '2024-10': { asin, totalUnits: 2060, totalAmount: 55352.2, averagePrice: 26.87, price: 28.99, amzUnit: 600 },
+  '2024-09': { asin, totalUnits: 0, totalAmount: null, averagePrice: null }
+} } };
+const child = { code: 'OK', success: true, data: { asin, trend: [
+  { date: '2024-10', unit: 700, amount: 18809, price: 26.87 },
+  { date: '2024-09', unit: null, amount: null },
+  { date: '2024-11', unit: 1000, amount: 28990 }
+] } };
+
+test('monthly APIs keep parent metrics separate, merge months and preserve null/zero', () => {
+  const rows = parseMonthlyApiResponses(asin, parent, child);
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].monthlySales, 0);
+  assert.equal(rows[0].monthlyRevenue, null);
+  assert.equal(rows[0].childSalesLowerBound, null);
+  assert.equal(rows[1].monthlySales, 2060);
+  assert.equal(rows[1].avgPrice, 26.87);
+  assert.equal(rows[1].childSalesLowerBound, 700);
+  assert.equal(rows[2].monthlySales, undefined);
+  assert.equal(rows[2].childSalesLowerBound, 1000);
+  assert.throws(() => parseMonthlyApiResponses(asin, parent, { data: { ...child.data, asin: 'B000000000' } }), /ASIN/);
+  assert.throws(() => parseMonthlyApiResponses(asin, parent, { ...child, success: false }), /未成功/);
+  assert.throws(() => parseMonthlyApiResponses(asin, parent, { data: { asin, trend: [child.data.trend[0], child.data.trend[0]] } }), /重复/);
+});
+
+test('monthly sync uses exactly two APIs and opens no tab, including on failure', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  try {
+    globalThis.fetch = async (input, init) => {
+      calls.push({ url: String(input), init });
+      return new Response(JSON.stringify(calls.length % 2 === 1 ? parent : child), { status: 200 });
+    };
+    const result = await fetchSellerSpriteProductMonthly(asin, 'US');
+    assert.equal(result.strategy, 'fetch');
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].init?.body, `asin=${asin}&marketId=1`);
+    assert.equal(calls[0].init?.credentials, 'include');
+    assert.match(calls[1].url, /amz-unit-trend\/1\/B0BYVK91KG$/);
+    assert.match(result.csvText, /child_sales_lower_bound,child_revenue_lower_bound/);
+    assert.match(result.csvText, /2060,55352.20,26.87,,,700,18809.00/);
+    globalThis.fetch = async () => new Response('{}', { status: 500 });
+    await assert.rejects(() => fetchSellerSpriteProductMonthly(asin, 'US'), /月度接口读取失败/);
+    globalThis.fetch = async () => new Response('', { status: 401 });
+    await assert.rejects(() => fetchSellerSpriteProductMonthly(asin, 'US'), /登录/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+import parentFixture from './monthly-parent-fixture.json';
+test('complete supplied parent response parses without nested trend contamination', () => { const rows = parseMonthlyApiResponses(asin, parentFixture, child); assert.equal(rows.length, Object.keys(parentFixture.data.chartData).length); const oct = rows.find(r => r.statMonth === '2024-10')!; assert.equal(oct.monthlySales, 2060); assert.equal(oct.monthlyRevenue, 55352.2); });

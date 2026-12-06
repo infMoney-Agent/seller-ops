@@ -1,4 +1,4 @@
-import { captureMonthlyChartInPage } from './chart-tab.js';
+import { parseMonthlyApiResponses } from './monthly-api.js';
 import type { SellerSpriteCsvResult } from '../../protocol/messages.js';
 import { normalizeASIN, normalizeMarketplace } from '../../protocol/validators.js';
 import { AdapterError, waitForTabComplete } from '../amazon/client.js';
@@ -431,64 +431,6 @@ export function mapDomTableToKeywordMonthlyRows(
   return out;
 }
 
-async function extractChartMonthlyFromCompetitorLookupTab(
-  asin: string,
-  targetUrl: string
-): Promise<{
-  isLoginPage: boolean;
-  headers: string[];
-  metrics: ChartCell[][];
-  fallbackHeaders: string[];
-  fallbackRows: string[][];
-  tabDiag: string[];
-}> {
-  const tab = await chrome.tabs.create({ url: targetUrl, active: false });
-  const tabId = tab.id;
-  if (!tabId) {
-    throw new AdapterError({
-      code: 'INTERNAL_ERROR',
-      message: '无法打开卖家精灵后台采集标签页',
-      provider: 'sellersprite'
-    });
-  }
-
-  try {
-    await waitForTabComplete(tabId, 30_000);
-
-    const results = await chrome.scripting.executeScript({
-      target: { tabId },
-      args: [asin],
-      func: captureMonthlyChartInPage
-    });
-
-    const data = results?.[0]?.result as
-      | {
-          isLoginPage: boolean;
-          headers: string[];
-          metrics: ChartCell[][];
-          fallbackHeaders: string[];
-          fallbackRows: string[][];
-          tabDiag: string[];
-        }
-      | undefined;
-
-    if (!data) {
-      throw new AdapterError({
-        code: 'PARSE_FAILED',
-        message: '未能从卖家精灵图表弹窗读取到数据',
-        provider: 'sellersprite'
-      });
-    }
-    return data;
-  } finally {
-    try {
-      await chrome.tabs.remove(tabId);
-    } catch {
-      // Ignore already closed tab
-    }
-  }
-}
-
 function summarizeJsonForLog(rawText: string): string {
   const compact = rawText.replace(/\s+/g, ' ').trim();
   return compact.length > 260 ? `${compact.slice(0, 260)}...` : compact;
@@ -503,6 +445,7 @@ async function tryFetchSellerSpriteJsonWithDiag(
       const res = await fetch(endpoint, {
         method: 'GET',
         credentials: 'include',
+        signal: AbortSignal.timeout(20_000),
         redirect: 'follow',
         headers: { Accept: 'application/json, text/plain, */*' }
       });
@@ -541,6 +484,7 @@ async function tryPostSellerSpriteFormJsonWithDiag(
       const res = await fetch(url, {
         method: 'POST',
         credentials: 'include',
+        signal: AbortSignal.timeout(20_000),
         redirect: 'follow',
         headers: {
           Accept: 'application/json, text/plain, */*',
@@ -594,71 +538,21 @@ export async function fetchSellerSpriteProductMonthly(
     });
   }
 
-  let strategy: 'fetch' | 'tab' = 'fetch';
-  let rows: ProductMonthlyRow[] = [];
   const diag: string[] = [];
-
-  // 1. Fast path: directly POST SellerSprite's chart-monthly.json endpoint (no tab needed)
   const chartJson = await tryPostSellerSpriteFormJsonWithDiag(
     `${SELLERSPRITE_BASE}/v2/competitor-lookup/chart-monthly.json`,
-    [
-      `marketId=1&asin=${encodeURIComponent(asin)}`,
-      `station=${market}&asin=${encodeURIComponent(asin)}`,
-      `market=${market}&asin=${encodeURIComponent(asin)}`
-    ],
-    diag
+    [new URLSearchParams({ asin, marketId: '1' }).toString()], diag
   );
-  if (chartJson) {
-    rows = extractProductMonthlyRowsFromJson(asin, chartJson);
-    diag.push(`chart-monthly parsed rows=${rows.length}`);
-  }
-
-  // 2. Secondary direct API: unit trend endpoint (/v3/api/trends/amz-unit-trend/1/{ASIN})
-  if (rows.length === 0) {
-    const unitJson = await tryFetchSellerSpriteJsonWithDiag(
-      [`${SELLERSPRITE_BASE}/v3/api/trends/amz-unit-trend/1/${encodeURIComponent(asin)}`],
-      diag
-    );
-    if (unitJson) {
-      rows = extractProductMonthlyRowsFromJson(asin, unitJson);
-      diag.push(`amz-unit-trend parsed rows=${rows.length}`);
-    }
-  }
-
-  // 3. Fallback: auto-open competitor-lookup and click "查看图表" in background tab
-  const pageUrl = `${SELLERSPRITE_BASE}/v3/competitor-lookup?market=${market}&monthName=bsr_sales_nearly&asin=${encodeURIComponent(asin)}&sellerops_auto_chart=1`;
-  if (rows.length === 0) {
-    strategy = 'tab';
-    const dom = await extractChartMonthlyFromCompetitorLookupTab(asin, pageUrl);
-    diag.push(...dom.tabDiag);
-    console.info('[SellerOps:ss] tabDiag:', dom.tabDiag);
-    if (dom.isLoginPage) {
-      throw new AdapterError({
-        code: 'LOGIN_REQUIRED',
-        message: '请先在浏览器中登录卖家精灵后再同步商品月度数据',
-        actionUrl: SELLERSPRITE_LOGIN_URL,
-        provider: 'sellersprite'
-      });
-    }
-    if (dom.headers.length > 0 && dom.metrics.length > 0) {
-      try {
-        rows = parseChartMonthly(asin, dom.headers, dom.metrics, true);
-      } catch (err) {
-        diag.push(`parseChartMonthly err=${err instanceof Error ? err.message : String(err)}`);
-      }
-    }
-    if (rows.length === 0 && dom.fallbackRows.length > 0) {
-      rows = mapDomTableToProductMonthlyRows(asin, dom.fallbackHeaders, dom.fallbackRows);
-    }
-  }
-
-  if (rows.length === 0) {
-    const diagSummary = diag.join(' | ');
-    console.warn('[SellerOps:ss] product monthly capture failed:', diagSummary);
+  const unitJson = await tryFetchSellerSpriteJsonWithDiag(
+    [`${SELLERSPRITE_BASE}/v3/api/trends/amz-unit-trend/1/${encodeURIComponent(asin)}`], diag
+  );
+  let rows: ProductMonthlyRow[];
+  try {
+    rows = parseMonthlyApiResponses(asin, chartJson, unitJson);
+  } catch (err) {
     throw new AdapterError({
       code: 'PARSE_FAILED',
-      message: `未在卖家精灵读取到 ${asin} 的月度历史数据。[诊断日志: ${diagSummary}]`,
-      actionUrl: pageUrl,
+      message: `月度接口读取失败：${err instanceof Error ? err.message : String(err)}。请检查卖家精灵登录与权限后重试。`,
       provider: 'sellersprite'
     });
   }
@@ -671,7 +565,7 @@ export async function fetchSellerSpriteProductMonthly(
     csvText: built.csvText,
     rowCount: built.rowCount,
     source: 'sellersprite',
-    strategy,
+    strategy: 'fetch',
     capturedAt: new Date().toISOString()
   };
 }
