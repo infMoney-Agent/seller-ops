@@ -86,29 +86,32 @@ func (ProductV2) TableName() string { return "products" }
 
 // ProductMonthlyMetricV2 目标商品月度事实表（升级多站点唯一键，保留 item_id=0 兼容）。
 type ProductMonthlyMetricV2 struct {
-	ID                  uint64         `gorm:"primaryKey;autoIncrement"`
-	CreatedAt           time.Time      `gorm:"type:datetime(3);not null;autoCreateTime:false"`
-	UpdatedAt           time.Time      `gorm:"type:datetime(3);not null;autoUpdateTime:false"`
-	DeletedAt           gorm.DeletedAt `gorm:"type:datetime(3);index"`
-	WorkspaceID         uint64         `gorm:"not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:1;index:idx_pm_ws_mkt_month,priority:1"`
-	ItemID              uint64         `gorm:"not null;index:idx_pm_item"`
-	Marketplace         string         `gorm:"type:varchar(16);not null;default:'US';uniqueIndex:uk_pm_ws_mkt_asin_month,priority:2;index:idx_pm_ws_mkt_month,priority:2"`
-	ASIN                string         `gorm:"type:varchar(32);not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:3"`
-	ParentASIN          string         `gorm:"type:varchar(32);not null;default:'';index:idx_pm_parent_asin"`
-	StatMonth           string         `gorm:"type:char(7);not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:4;index:idx_pm_ws_mkt_month,priority:3"`
-	SellingPrice        float64        `gorm:"type:decimal(12,2);not null;default:0"`
-	Currency            string         `gorm:"type:varchar(16);not null;default:'USD'"`
-	MonthlySales        int            `gorm:"not null;default:0"`
-	ChildSales          *int           `gorm:""`
-	MonthlyRevenueMinor *int64         `gorm:""`
-	BSRRank             *int           `gorm:""`
-	BSRCategory         *string        `gorm:"type:varchar(512)"`
-	SourceTaskID        *uint64        `gorm:"index:idx_pm_source_task_id"`
-	Source              string         `gorm:"type:varchar(32);not null;default:'screening'"`
-	SourceAsOf          *time.Time     `gorm:"type:datetime(6)"`
-	ImportBatchID       *uint64        `gorm:""`
-	Revision            uint64         `gorm:"not null;default:1"`
-	FieldProvenance     datatypes.JSON `gorm:"type:json"`
+	ID                          uint64         `gorm:"primaryKey;autoIncrement"`
+	CreatedAt                   time.Time      `gorm:"type:datetime(3);not null;autoCreateTime:false"`
+	UpdatedAt                   time.Time      `gorm:"type:datetime(3);not null;autoUpdateTime:false"`
+	DeletedAt                   gorm.DeletedAt `gorm:"type:datetime(3);index"`
+	WorkspaceID                 uint64         `gorm:"not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:1;index:idx_pm_ws_mkt_month,priority:1"`
+	ItemID                      uint64         `gorm:"not null;index:idx_pm_item"`
+	Marketplace                 string         `gorm:"type:varchar(16);not null;default:'US';uniqueIndex:uk_pm_ws_mkt_asin_month,priority:2;index:idx_pm_ws_mkt_month,priority:2"`
+	ASIN                        string         `gorm:"type:varchar(32);not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:3"`
+	ParentASIN                  string         `gorm:"type:varchar(32);not null;default:'';index:idx_pm_parent_asin"`
+	StatMonth                   string         `gorm:"type:char(7);not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:4;index:idx_pm_ws_mkt_month,priority:3"`
+	SellingPrice                float64        `gorm:"type:decimal(12,2);not null;default:0"`
+	Currency                    string         `gorm:"type:varchar(16);not null;default:'USD'"`
+	MonthlySales                int            `gorm:"not null;default:0"`
+	ChildSales                  *int           `gorm:""`
+	ChildRevenueMinor           *int64         `gorm:""`
+	ChildSalesLowerBound        *int64         `gorm:""`
+	ChildRevenueLowerBoundMinor *int64         `gorm:""`
+	MonthlyRevenueMinor         *int64         `gorm:""`
+	BSRRank                     *int           `gorm:""`
+	BSRCategory                 *string        `gorm:"type:varchar(512)"`
+	SourceTaskID                *uint64        `gorm:"index:idx_pm_source_task_id"`
+	Source                      string         `gorm:"type:varchar(32);not null;default:'screening'"`
+	SourceAsOf                  *time.Time     `gorm:"type:datetime(6)"`
+	ImportBatchID               *uint64        `gorm:""`
+	Revision                    uint64         `gorm:"not null;default:1"`
+	FieldProvenance             datatypes.JSON `gorm:"type:json"`
 }
 
 // TableName 返回目标物理表名 product_monthly_metrics。

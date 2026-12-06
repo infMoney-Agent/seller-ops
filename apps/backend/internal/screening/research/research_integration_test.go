@@ -13,7 +13,6 @@ import (
 	"seller-ops/backend/internal/application/research"
 	"seller-ops/backend/internal/db"
 	"seller-ops/backend/internal/domain/research"
-	sellerspriteacl "seller-ops/backend/internal/infrastructure/acl/sellersprite"
 	"seller-ops/backend/internal/infrastructure/research"
 	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/storage/gormrepo"
@@ -128,7 +127,7 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 	// 3. 导入三类标准 CSV：product_profile, product_monthly, keyword_monthly
 	importCSV := func(actor application.Actor, kind, name, csvText string) (*application.ImportPreviewResult, *application.CommitImportOutput) {
 		t.Helper()
-		table, err := sellerspriteacl.ParseImportTable(name, []byte(csvText), "")
+		table, err := infrastructure.ParseImportTable(name, []byte(csvText), "")
 		if err != nil {
 			t.Fatalf("parse %s: %v", kind, err)
 		}
@@ -327,7 +326,7 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 		"asin,title,parent_asin,currency,price,price_as_of,fulfillment,launch_date,rating,review_count,source_as_of",
 		fmt.Sprintf("B0RES00001,Older Title,B0PARENT01,USD,19.99,%s,FBA,2024-05-01,4.65,320,%s", olderTime, olderTime),
 	}, "\n")
-	tblOlder, err := sellerspriteacl.ParseImportTable("older.csv", []byte(olderCSV), "")
+	tblOlder, err := infrastructure.ParseImportTable("older.csv", []byte(olderCSV), "")
 	if err != nil {
 		t.Fatal(err)
 	}
