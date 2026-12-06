@@ -181,7 +181,8 @@ jobs:
             checksum=${checksum%% *}
             for attempt in 1 2 3; do
               chunk_started=$SECONDS
-              if ssh_prod "chunk $GITHUB_SHA $IMAGE $PROD_ARCHIVE_DIGEST $index $checksum" <"$file"; then
+              # A slow link can need more than 180s for a bounded 4 MiB chunk.
+              if SSH_COMMAND_TIMEOUT=900 ssh_prod "chunk $GITHUB_SHA $IMAGE $PROD_ARCHIVE_DIGEST $index $checksum" <"$file"; then
                 bytes=$(stat -c %s "$file")
                 echo "$IMAGE chunk $index: $bytes bytes in $((SECONDS-chunk_started)) seconds (attempt $attempt)"
                 return 0
