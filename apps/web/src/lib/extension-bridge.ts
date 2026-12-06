@@ -4,7 +4,6 @@ import {
   EXTENSION_PROTOCOL_VERSION,
   type ExtensionErrorCode as ProtocolExtensionErrorCode,
   type FetchAmazonProductResult,
-  type FetchAmazonReviewsResult,
   type FetchSellerSpriteReviewsResult,
   type PendingPushItem,
   type SellerSpriteCsvResult
@@ -53,7 +52,6 @@ export interface ExtensionPackageMeta {
 }
 
 export type ExtensionAmazonSnapshot = FetchAmazonProductResult;
-export type ExtensionAmazonReviewSnapshot = FetchAmazonReviewsResult;
 export type ExtensionSellerSpriteReviewSnapshot = FetchSellerSpriteReviewsResult;
 export type ExtensionSellerSpriteCsv = SellerSpriteCsvResult;
 export type ExtensionPendingPush = PendingPushItem;
@@ -147,13 +145,6 @@ export function fetchAmazonProductViaExtension(asin: string, marketplace = 'US')
   return sendBridgeRequest<ExtensionAmazonSnapshot>({
     action: 'FETCH_AMAZON_PRODUCT',
     payload: { asin, marketplace }
-  });
-}
-
-export function fetchAmazonReviewsViaExtension(asin: string, marketplace = 'US', page = 1) {
-  return sendBridgeRequest<ExtensionAmazonReviewSnapshot>({
-    action: 'FETCH_AMAZON_REVIEWS',
-    payload: { asin, marketplace, page }
   });
 }
 

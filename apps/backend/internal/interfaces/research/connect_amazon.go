@@ -132,7 +132,7 @@ func (h *ConnectHandler) ConfirmAmazonProductDiffs(ctx context.Context, req *con
 	}), nil
 }
 
-// FetchReviewsFromAmazon 按页获取目标或竞品 ASIN 的亚马逊评论并合并至统一评论表。
+// FetchReviewsFromAmazon 保留兼容 RPC 名称，仅接收卖家精灵扩展原始评论快照。
 func (h *ConnectHandler) FetchReviewsFromAmazon(ctx context.Context, req *connect.Request[researchv1.FetchReviewsFromAmazonRequest]) (*connect.Response[researchv1.FetchReviewsFromAmazonResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {

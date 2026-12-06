@@ -1,0 +1,32 @@
+// Original: amazonscraper/contract_test.go at 09a2eea. Review-only contract cases.
+
+	t.Run("fetch review page returns pagination and review fields", func(t *testing.T) {
+		page, err := port.FetchReviewPage(ctx, amazon.ReviewQuery{WorkspaceID: 1, Marketplace: "US", ASIN: "B0TEST1234", Page: 1})
+		if err != nil {
+			t.Fatalf("FetchReviewPage failed: %v", err)
+		}
+		if len(page.Reviews) != 1 || page.Reviews[0].ExternalID != "R1PAGE001" {
+			t.Fatalf("unexpected reviews: %+v", page.Reviews)
+		}
+		if page.Reviews[0].Rating == nil || *page.Reviews[0].Rating != 2 {
+			t.Fatalf("unexpected rating: %+v", page.Reviews[0].Rating)
+		}
+		if !page.HasNextPage || page.NextPage != 2 {
+			t.Fatalf("expected next page 2, got hasNext=%v next=%d", page.HasNextPage, page.NextPage)
+		}
+	})
+func TestReviewPageLoginFallbackToDetailSample(t *testing.T) {
+	scraper := NewBrowserScraperWithLoader(Config{MaxConcurrency: 2, Timeout: 5 * time.Second, Cooldown: 0}, func(_ context.Context, targetURL string) (string, error) {
+		if strings.Contains(targetURL, "/product-reviews/") {
+			return `<html><body><form name="signIn"><input id="ap_email" /></form></body></html>`, nil
+		}
+		return sampleProductHTML, nil
+	})
+	page, err := scraper.FetchReviewPage(context.Background(), amazon.ReviewQuery{WorkspaceID: 1, Marketplace: "US", ASIN: "B0TEST1234", Page: 1})
+	if err != nil {
+		t.Fatalf("expected fallback to succeed, got err: %v", err)
+	}
+	if !page.IsDetailSample || len(page.Reviews) != 1 || page.Reviews[0].ExternalID != "R1SAMPLE001" {
+		t.Fatalf("unexpected fallback page: %+v", page)
+	}
+}
