@@ -190,11 +190,12 @@ func (s *BrowserScraper) FetchProduct(ctx context.Context, query amazon.ProductQ
 	return obs, nil
 }
 
-// FetchReviewPage is disabled; implementation retained in disabled/amazon-reviews.
+// FetchReviewPage 返回停用提示，历史实现保存在 disabled/amazon-reviews。
 func (s *BrowserScraper) FetchReviewPage(_ context.Context, _ amazon.ReviewQuery) (amazon.ReviewPageObservation, error) {
 	return amazon.ReviewPageObservation{}, amazon.NewSourceError(amazon.ErrCodePartialParse, "亚马逊评论采集已停用，请使用卖家精灵扩展", nil)
 }
 
+// resolveSnapshotSource 将扩展上报的来源归一化为允许的采集来源。
 func resolveSnapshotSource(raw string) string {
 	switch strings.TrimSpace(strings.ToLower(raw)) {
 	case amazon.SourceNameSellerSpriteExtension:
