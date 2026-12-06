@@ -22,6 +22,7 @@ import {
   type RowSelectionState
 } from '@tanstack/react-table';
 import PageContainer from '@/components/layout/page-container';
+import ExtensionInstallDialog from '@/components/ExtensionInstallDialog';
 import { Icons } from '@/components/icons';
 import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import DataDialogContent from './DataDialogContent';
@@ -184,6 +185,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
   const client = useQueryClient();
   const [tab, setTab] = useState<number>(initialTab);
   const [importOpen, setImportOpen] = useState(false);
+  const [extDialogOpen, setExtDialogOpen] = useState(false);
   const [batchReviewOpen, setBatchReviewOpen] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [page, setPage] = useState(1);
@@ -778,10 +780,16 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
               {products.isFetching ? '刷新中…' : '刷新'}
             </Button>
             {tab === 0 && (
-              <Button size='sm' onClick={() => setImportOpen(true)}>
-                <Icons.ecomPlus aria-hidden='true' className='size-3.5' />
-                导入商品
-              </Button>
+              <>
+                <Button size='sm' variant='outline' onClick={() => setExtDialogOpen(true)}>
+                  <Icons.download aria-hidden='true' className='size-3.5' />
+                  浏览器扩展
+                </Button>
+                <Button size='sm' onClick={() => setImportOpen(true)}>
+                  <Icons.ecomPlus aria-hidden='true' className='size-3.5' />
+                  导入商品
+                </Button>
+              </>
             )}
           </div>
         }
@@ -1532,6 +1540,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
         busy={busy}
         onApplied={() => setSelected({})}
       />
+      <ExtensionInstallDialog open={extDialogOpen} onClose={() => setExtDialogOpen(false)} />
       <ImportDialog
         key={session.workspaceId}
         open={importOpen}

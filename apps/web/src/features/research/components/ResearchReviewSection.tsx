@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useMemo, useState, type FormEvent } from 'react';
+import ExtensionSlot from '@/components/ExtensionSlot';
 import { Icons } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import {
@@ -443,17 +444,6 @@ export function ResearchReviewSection({
         className='space-y-2.5 rounded-xl border border-border/60 bg-muted/20 p-3 text-xs'
         aria-busy={fetchingReviews}
       >
-        <p id={`${uid}-raw-review-help`} className='text-muted-foreground'>
-          卖家精灵：自动分页读取已保存的原始评论并按评论 ID 去重，不调用 AI 分析。 需要扩展 0.1.16
-          及以上版本。{' '}
-          <a
-            href='/api/ecom/extension/seller-ops-extension.zip'
-            download
-            className='text-primary underline underline-offset-2'
-          >
-            下载扩展
-          </a>
-        </p>
         {fetchingReviews ? <progress aria-label='原始评论采集进度' className='h-1 w-full' /> : null}
         <div className='flex flex-wrap items-center justify-between gap-2'>
           {onFetchReviews ? (
@@ -470,46 +460,30 @@ export function ResearchReviewSection({
                   </option>
                 ))}
               </select>
-              <button
-                type='button'
+              <ExtensionSlot
+                slot='research-reviews'
+                variant='primary'
+                asin={effectiveFetchAsin}
+                marketplace={marketplace}
+                researchId={researchId}
+                page={1}
+                busy={fetchingReviews && collectingSource === 'sellersprite'}
                 disabled={fetchingReviews || !effectiveFetchAsin}
-                aria-describedby={`${uid}-raw-review-help`}
-                onClick={() => void handleFetchReviews(1, 'sellersprite')}
-                className='inline-flex min-h-7 items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15 disabled:opacity-50'
-              >
-                {collectingSource === 'sellersprite' ? (
-                  <Icons.spinner
-                    aria-hidden='true'
-                    className='size-3 animate-spin motion-reduce:animate-none'
-                  />
-                ) : null}
-                {collectingSource === 'sellersprite'
-                  ? '正在读取卖家精灵原始评论…'
-                  : '从卖家精灵获取原始评论'}
-              </button>
-              <button
-                type='button'
-                disabled={fetchingReviews || !effectiveFetchAsin}
-                onClick={() => void handleFetchReviews(1, 'amazon')}
-                className='inline-flex min-h-7 items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50'
-              >
-                {collectingSource === 'amazon' ? (
-                  <Icons.spinner
-                    aria-hidden='true'
-                    className='size-3 animate-spin motion-reduce:animate-none'
-                  />
-                ) : null}
-                {collectingSource === 'amazon' ? '正在读取亚马逊评论…' : '从亚马逊获取评论'}
-              </button>
+                onAction={() => void handleFetchReviews(1, 'sellersprite')}
+              />
               {fetchResult?.hasNextPage && fetchResult.nextPage > 0 ? (
-                <button
-                  type='button'
+                <ExtensionSlot
+                  slot='research-reviews'
+                  variant='button'
+                  asin={effectiveFetchAsin}
+                  marketplace={marketplace}
+                  researchId={researchId}
+                  page={fetchResult.nextPage}
+                  label={`继续获取第 ${fetchResult.nextPage} 页`}
+                  busy={fetchingReviews}
                   disabled={fetchingReviews}
-                  onClick={() => void handleFetchReviews(fetchResult.nextPage)}
-                  className='rounded-md border px-2.5 py-1 text-xs hover:bg-muted disabled:opacity-50'
-                >
-                  继续获取第 {fetchResult.nextPage} 页
-                </button>
+                  onAction={() => void handleFetchReviews(fetchResult.nextPage, 'sellersprite')}
+                />
               ) : null}
             </div>
           ) : null}

@@ -1,9 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import ExtensionInstallDialog from '@/components/ExtensionInstallDialog';
+import ExtensionSlot from '@/components/ExtensionSlot';
 import {
-  detectExtension,
   ExtensionBridgeError,
   fetchAmazonProductViaExtension,
   openLoginTabViaExtension
@@ -91,25 +90,19 @@ export default function ProductParameters({
   };
 
   const [amazonActionUrl, setAmazonActionUrl] = useState('');
-  const [installDialogOpen, setInstallDialogOpen] = useState(false);
 
   async function handleFetchFromAmazon() {
+    if (!product.asin) return;
     setFetchingAmazon(true);
     setAmazonError('');
     setAmazonActionUrl('');
     try {
-      let snapshot: { pageHtml: string; pageUrl: string; clientSource: string } | undefined;
-      if (product.asin) {
-        const extStatus = await detectExtension(400);
-        if (extStatus.installed) {
-          const captured = await fetchAmazonProductViaExtension(product.asin, 'US');
-          snapshot = {
-            pageHtml: captured.pageHtml,
-            pageUrl: captured.pageUrl,
-            clientSource: captured.clientSource
-          };
-        }
-      }
+      const captured = await fetchAmazonProductViaExtension(product.asin, 'US');
+      const snapshot = {
+        pageHtml: captured.pageHtml,
+        pageUrl: captured.pageUrl,
+        clientSource: captured.clientSource
+      };
       const res = await fetchScreeningProductFromAmazon(String(product.id), snapshot);
       setAmazonFetch(res);
       syncLocalValuesFromProduct(res.product);
@@ -119,7 +112,7 @@ export default function ProductParameters({
         setAmazonError(err.message);
         if (err.actionUrl) setAmazonActionUrl(err.actionUrl);
       } else {
-        setAmazonError(err instanceof Error ? err.message : '从亚马逊获取资料失败');
+        setAmazonError(err instanceof Error ? err.message : '获取商品资料失败');
       }
     } finally {
       setFetchingAmazon(false);
@@ -146,17 +139,15 @@ export default function ProductParameters({
       <div className='flex flex-wrap items-center justify-between gap-2'>
         <span className='font-semibold text-foreground'>商品参数</span>
         <div className='flex items-center gap-1.5'>
-          <Button
-            size='sm'
-            variant='outline'
-            disabled={busy || fetchingAmazon}
-            onClick={() => void handleFetchFromAmazon()}
-          >
-            {fetchingAmazon ? '获取中…' : '从亚马逊获取资料'}
-          </Button>
-          <Button size='sm' variant='ghost' onClick={() => setInstallDialogOpen(true)}>
-            扩展
-          </Button>
+          <ExtensionSlot
+            slot='screening-product-profile'
+            productId={String(product.id)}
+            asin={product.asin || undefined}
+            marketplace='US'
+            busy={fetchingAmazon}
+            disabled={busy || fetchingAmazon || !product.asin}
+            onAction={() => void handleFetchFromAmazon()}
+          />
           <Button size='sm' variant='ghost' disabled={busy} onClick={() => setEditing((v) => !v)}>
             {editing ? '收起' : '编辑'}
           </Button>
@@ -196,8 +187,8 @@ export default function ProductParameters({
       {amazonError ? (
         <div className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive'>
           <span>{amazonError}</span>
-          <div className='flex items-center gap-1.5'>
-            {amazonActionUrl ? (
+          {amazonActionUrl ? (
+            <div className='flex items-center gap-1.5'>
               <Button
                 size='sm'
                 variant='outline'
@@ -205,19 +196,10 @@ export default function ProductParameters({
               >
                 前往登录 / 验证
               </Button>
-            ) : (
-              <Button size='sm' variant='outline' onClick={() => setInstallDialogOpen(true)}>
-                下载浏览器扩展
-              </Button>
-            )}
-          </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
-
-      <ExtensionInstallDialog
-        open={installDialogOpen}
-        onClose={() => setInstallDialogOpen(false)}
-      />
 
       <AmazonFieldSyncCard
         fetchResult={

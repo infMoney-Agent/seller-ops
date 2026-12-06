@@ -125,19 +125,19 @@ func TestParseReviewPageSnapshot_SuccessAndLoginDetection(t *testing.T) {
 		Page:        1,
 	}, amazon.HTMLSnapshot{
 		HTML:         reviewHTML,
-		PageURL:      "https://www.amazon.com/product-reviews/B0TEST1234?pageNumber=1",
-		ClientSource: amazon.SourceNameExtension,
+		PageURL:      "https://www.sellersprite.com/v3/review-analysis?asin=B0TEST1234",
+		ClientSource: amazon.SourceNameSellerSpriteExtension,
 	})
 	if err != nil {
 		t.Fatalf("expected nil error, got %v", err)
 	}
-	if obs.Source != amazon.SourceNameExtension {
-		t.Fatalf("expected source %q, got %q", amazon.SourceNameExtension, obs.Source)
+	if obs.Source != amazon.SourceNameSellerSpriteExtension {
+		t.Fatalf("expected source %q, got %q", amazon.SourceNameSellerSpriteExtension, obs.Source)
 	}
 	if !obs.HasNextPage || obs.NextPage != 2 {
 		t.Fatalf("expected HasNextPage=true NextPage=2, got %v %d", obs.HasNextPage, obs.NextPage)
 	}
-	if len(obs.Reviews) != 1 || obs.Reviews[0].Source != amazon.SourceNameExtension {
+	if len(obs.Reviews) != 1 || obs.Reviews[0].Source != amazon.SourceNameSellerSpriteExtension {
 		t.Fatalf("unexpected reviews: %+v", obs.Reviews)
 	}
 
@@ -146,7 +146,7 @@ func TestParseReviewPageSnapshot_SuccessAndLoginDetection(t *testing.T) {
 		Marketplace: "US",
 		ASIN:        "B0TEST1234",
 		Page:        1,
-	}, amazon.HTMLSnapshot{HTML: loginHTML})
+	}, amazon.HTMLSnapshot{HTML: loginHTML, ClientSource: amazon.SourceNameSellerSpriteExtension, PageURL: "https://www.sellersprite.com/v3/review-analysis?asin=B0TEST1234"})
 	if amazon.CodeOf(err) != amazon.ErrCodeLoginRequired {
 		t.Fatalf("expected ErrCodeLoginRequired, got %v", err)
 	}
@@ -169,5 +169,15 @@ func TestParseReviewPageSnapshot_SuccessAndLoginDetection(t *testing.T) {
 	}
 	if len(ssObs.Reviews) != 1 || ssObs.Reviews[0].Source != amazon.SourceNameSellerSpriteExtension {
 		t.Fatalf("unexpected sellersprite reviews: %+v", ssObs.Reviews)
+	}
+}
+
+func TestAmazonReviewSnapshotDisabled(t *testing.T) {
+	scraper := NewBrowserScraperWithLoader(Config{}, nil)
+	for _, source := range []string{"", amazon.SourceNameExtension, "unknown"} {
+		_, err := scraper.ParseReviewPageSnapshot(context.Background(), amazon.ReviewQuery{Marketplace: "US", ASIN: "B0TEST1234", Page: 1}, amazon.HTMLSnapshot{HTML: sampleReviewPageHTML, PageURL: "https://www.amazon.com/product-reviews/B0TEST1234", ClientSource: source})
+		if amazon.CodeOf(err) != amazon.ErrCodeIdentityMismatch {
+			t.Fatalf("source %q must be disabled: %v", source, err)
+		}
 	}
 }

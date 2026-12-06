@@ -16,7 +16,7 @@ interface PreviewRow {
 }
 const normalizeBody = (body: string) => body.replace(/\s+/g, ' ').trim();
 
-export default function ResearchAmazonReviewImportDialog({
+export default function ResearchSellerSpriteReviewImportDialog({
   item,
   onClose
 }: {
@@ -95,8 +95,7 @@ export default function ResearchAmazonReviewImportDialog({
         page: item.page || 1,
         pageHtml: doc.body.innerHTML,
         pageUrl: item.pageUrl,
-        clientSource:
-          item.type === 'sellersprite_reviews' ? 'sellersprite_extension' : 'amazon_extension'
+        clientSource: 'sellersprite_extension'
       });
       await client.invalidateQueries({ queryKey: ['research'] });
       setDone(true);
@@ -124,7 +123,7 @@ export default function ResearchAmazonReviewImportDialog({
       className='m-auto max-h-[88dvh] w-[min(960px,94vw)] overflow-auto rounded-xl border bg-background p-6 text-foreground shadow-xl backdrop:bg-black/50 [&:modal]:overscroll-contain [&::backdrop]:overflow-hidden [&::backdrop]:overscroll-contain'
     >
       <h2 id={titleId} className='text-lg font-semibold'>
-        {item.type === 'sellersprite_reviews' ? '导入卖家精灵评论' : '导入亚马逊评论'} · {item.asin}
+        导入卖家精灵评论 · {item.asin}
       </h2>
       <p className='mt-2 text-sm text-muted-foreground'>
         美国站 · 第 {item.page || 1} 页 · {rows.length} 条。仅新增评论；已存在的评论会按 ID
