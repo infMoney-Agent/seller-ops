@@ -8,6 +8,9 @@ import {
   type ExtensionResponse,
   type PendingPushItem
 } from '../protocol/messages.js';
+import { initExtensionUiSlots } from './sellerops-slots.js';
+
+initExtensionUiSlots();
 
 function isValidBridgeRequest(data: unknown): data is BridgeRequestEnvelope {
   if (!data || typeof data !== 'object') return false;

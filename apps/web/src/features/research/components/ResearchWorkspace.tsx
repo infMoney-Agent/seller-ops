@@ -6,7 +6,6 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import DataDialogContent from '@/features/screening/components/DataDialogContent';
-import ExtensionInstallDialog from '@/components/ExtensionInstallDialog';
 import { Icons } from '@/components/icons';
 import {
   consumePendingExtensionPush,
@@ -301,7 +300,6 @@ export default function ResearchWorkspace({
   const [importInitialKind, setImportInitialKind] = useState<
     'product_profile' | 'product_monthly' | 'keyword_monthly' | undefined
   >(undefined);
-  const [extDialogOpen, setExtDialogOpen] = useState(false);
   const [activeRecordId, setActiveRecordId] = useState<string | null>(null);
 
   const pushHandlerRef = useRef<(item: ExtensionPendingPush) => Promise<void>>(async () => {});
@@ -512,14 +510,6 @@ export default function ResearchWorkspace({
               开始调研
             </button>
           </div>
-          <button
-            type='button'
-            onClick={() => setExtDialogOpen(true)}
-            className='inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted'
-          >
-            <Icons.download className='size-3.5' />
-            浏览器扩展
-          </button>
           <button
             type='button'
             onClick={() => {
@@ -1007,6 +997,11 @@ export default function ResearchWorkspace({
         researchId={activeRecordId}
         months={months}
         endMonth={endMonth || undefined}
+        onImportCsvFile={(kind, file) => {
+          setImportInitialKind(kind);
+          setImportInitialFile(file);
+          setImportOpen(true);
+        }}
         onClose={() => setActiveRecordId(null)}
       />
 
@@ -1015,10 +1010,6 @@ export default function ResearchWorkspace({
         marketplace={marketplace}
         initialFile={importInitialFile}
         initialKind={importInitialKind}
-        onOpenExtensionInstall={() => {
-          setImportOpen(false);
-          setExtDialogOpen(true);
-        }}
         onClose={() => {
           setImportOpen(false);
           setImportInitialFile(null);
@@ -1026,7 +1017,6 @@ export default function ResearchWorkspace({
         }}
       />
 
-      <ExtensionInstallDialog open={extDialogOpen} onClose={() => setExtDialogOpen(false)} />
       {reviewImport ? (
         <ResearchAmazonReviewImportDialog
           key={reviewImport.id}

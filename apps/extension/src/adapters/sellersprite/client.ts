@@ -1,5 +1,5 @@
 import { parseMonthlyApiResponses } from './monthly-api.js';
-import type { SellerSpriteCsvResult } from '../../protocol/messages.js';
+import type { CoreKeywordCapture, SellerSpriteCsvResult } from '../../protocol/messages.js';
 import { normalizeASIN, normalizeMarketplace } from '../../protocol/validators.js';
 import { AdapterError, waitForTabComplete } from '../amazon/client.js';
 import { parseCoreKeywordHistory } from './bundle.js';
@@ -593,6 +593,7 @@ export async function fetchSellerSpriteKeywordMonthly(
 
   let strategy: 'fetch' | 'tab' = 'fetch';
   let rows: KeywordMonthlyRow[] = [];
+  let coreKeywords: CoreKeywordCapture[] | undefined;
 
   // Fast path: when user enters an ASIN, directly fetch SellerSprite's core keyword trend API
   const maybeAsin = normalizeASIN(keyword);
@@ -602,7 +603,11 @@ export async function fetchSellerSpriteKeywordMonthly(
     ]);
     if (json) {
       try {
-        rows = parseCoreKeywordHistory(json).rows;
+        const parsed = parseCoreKeywordHistory(json);
+        rows = parsed.rows;
+        if (parsed.keywords.length > 0) {
+          coreKeywords = parsed.keywords.slice(0, 5);
+        }
       } catch {
         rows = extractKeywordMonthlyRowsFromJson(maybeAsin, json);
       }
@@ -656,6 +661,7 @@ export async function fetchSellerSpriteKeywordMonthly(
     rowCount: built.rowCount,
     source: 'sellersprite',
     strategy,
-    capturedAt: new Date().toISOString()
+    capturedAt: new Date().toISOString(),
+    ...(coreKeywords ? { coreKeywords } : {})
   };
 }

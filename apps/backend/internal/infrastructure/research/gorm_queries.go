@@ -432,10 +432,13 @@ func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketp
 
 // Listing and child observations must stay separate when importing. A parent
 // observation must never overwrite a separately observed child quantity.
+// listingMonthlyToSalesPtr 读取父体月度销量，避免混用子体观测。
 func listingMonthlyToSalesPtr(m model.ProductMonthlyMetric) *int64 {
 	v := int64(m.MonthlySales)
 	return &v
 }
+
+// childMonthlyToSalesPtr 读取独立保存的子体精确销量，缺失值保持为空。
 func childMonthlyToSalesPtr(m model.ProductMonthlyMetric) *int64 {
 	if m.ChildSales == nil {
 		return nil

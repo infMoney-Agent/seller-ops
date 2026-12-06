@@ -633,6 +633,7 @@ func classifyProductDiff(cur ProductFact, fields map[string]any, source string, 
 	return "update", nil
 }
 
+// snapshotProductExistingFields 保存商品现有字段快照供导入差异预览使用。
 func snapshotProductExistingFields(cur ProductFact) map[string]any {
 	out := map[string]any{}
 	if cur.ParentASIN != nil {
@@ -656,6 +657,7 @@ func snapshotProductExistingFields(cur ProductFact) map[string]any {
 	return out
 }
 
+// snapshotProductMonthlyExistingFields 保存月度指标现有字段快照，保持父体与子体口径独立。
 func snapshotProductMonthlyExistingFields(cur ProductMonthlyFact) map[string]any {
 	out := map[string]any{}
 	if cur.MonthlySales != nil {
@@ -688,6 +690,7 @@ func snapshotProductMonthlyExistingFields(cur ProductMonthlyFact) map[string]any
 	return out
 }
 
+// snapshotKeywordMonthlyExistingFields 保存关键词月度现有字段快照供冲突检查使用。
 func snapshotKeywordMonthlyExistingFields(cur KeywordMonthlyFact) map[string]any {
 	out := map[string]any{}
 	if cur.SearchVolume != nil {

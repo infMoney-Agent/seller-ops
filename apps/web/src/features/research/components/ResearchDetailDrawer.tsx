@@ -13,12 +13,13 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent
 } from 'react';
+import ExtensionSlot from '@/components/ExtensionSlot';
 import { Icons } from '@/components/icons';
 import {
-  detectExtension,
   ExtensionBridgeError,
   fetchAmazonProductViaExtension,
-  fetchAmazonReviewsViaExtension,
+  fetchSellerSpriteKeywordMonthlyViaExtension,
+  fetchSellerSpriteProductMonthlyViaExtension,
   fetchSellerSpriteReviewsViaExtension,
   openLoginTabViaExtension
 } from '@/lib/extension-bridge';
@@ -1066,6 +1067,7 @@ interface ResearchDetailDrawerProps {
   researchId: string | null;
   months: 12 | 24;
   endMonth?: string;
+  onImportCsvFile?: (kind: 'product_monthly' | 'keyword_monthly', file: File) => void;
   onClose: () => void;
 }
 
@@ -1075,6 +1077,7 @@ export default function ResearchDetailDrawer({
   researchId,
   months,
   endMonth,
+  onImportCsvFile,
   onClose
 }: ResearchDetailDrawerProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -1507,6 +1510,7 @@ export default function ResearchDetailDrawer({
   }, [detail]);
 
   const [extActionUrl, setExtActionUrl] = useState('');
+  const [monthlySyncingKey, setMonthlySyncingKey] = useState('');
 
   async function handleFetchAmazonProduct(asin: string) {
     if (!detail) return;
@@ -1515,16 +1519,12 @@ export default function ResearchDetailDrawer({
     setExtActionUrl('');
     setAmazonFetchingAsin(asin);
     try {
-      let snapshot: { pageHtml: string; pageUrl: string; clientSource: string } | undefined;
-      const extStatus = await detectExtension(400);
-      if (extStatus.installed) {
-        const captured = await fetchAmazonProductViaExtension(asin, marketplace);
-        snapshot = {
-          pageHtml: captured.pageHtml,
-          pageUrl: captured.pageUrl,
-          clientSource: captured.clientSource
-        };
-      }
+      const captured = await fetchAmazonProductViaExtension(asin, marketplace);
+      const snapshot = {
+        pageHtml: captured.pageHtml,
+        pageUrl: captured.pageUrl,
+        clientSource: captured.clientSource
+      };
       const res = await mutations.fetchProductFromAmazon.mutateAsync({
         marketplace,
         researchId: detail.record.id,
@@ -1538,7 +1538,7 @@ export default function ResearchDetailDrawer({
         setActionError(err.message);
         if (err.actionUrl) setExtActionUrl(err.actionUrl);
       } else {
-        setActionError(err instanceof Error ? err.message : '从亚马逊获取商品资料失败。');
+        setActionError(err instanceof Error ? err.message : '获取商品资料失败。');
       }
     } finally {
       setAmazonFetchingAsin('');
@@ -1552,28 +1552,20 @@ export default function ResearchDetailDrawer({
     page?: number;
     source?: 'amazon' | 'sellersprite';
   }) {
-    const { source = 'sellersprite', ...request } = params;
+    const { source: _source, ...request } = params;
     setExtActionUrl('');
-    let snapshot: { pageHtml: string; pageUrl: string; clientSource: string } | undefined;
+    let snapshot: { pageHtml: string; pageUrl: string; clientSource: string };
     try {
-      const extStatus = await detectExtension(400);
-      if (!extStatus.installed && source === 'sellersprite') {
-        throw new Error(
-          '请先安装或重新加载 Seller Ops 扩展 0.1.16 及以上版本，再刷新当前页面，并登录卖家精灵后重试。'
-        );
-      }
-      if (extStatus.installed) {
-        const capture =
-          source === 'sellersprite'
-            ? fetchSellerSpriteReviewsViaExtension
-            : fetchAmazonReviewsViaExtension;
-        const captured = await capture(params.asin, params.marketplace, params.page ?? 1);
-        snapshot = {
-          pageHtml: captured.pageHtml,
-          pageUrl: captured.pageUrl,
-          clientSource: captured.clientSource
-        };
-      }
+      const captured = await fetchSellerSpriteReviewsViaExtension(
+        params.asin,
+        params.marketplace,
+        params.page ?? 1
+      );
+      snapshot = {
+        pageHtml: captured.pageHtml,
+        pageUrl: captured.pageUrl,
+        clientSource: captured.clientSource
+      };
     } catch (err) {
       if (err instanceof ExtensionBridgeError && err.actionUrl) {
         setExtActionUrl(err.actionUrl);
@@ -1585,6 +1577,47 @@ export default function ResearchDetailDrawer({
       ...request,
       ...snapshot
     });
+  }
+
+  async function handleSyncSellerSpriteMonthly(
+    targetKind: 'product_monthly' | 'keyword_monthly',
+    targetValue: string
+  ) {
+    const trimmed = targetValue.trim();
+    if (!trimmed) return;
+    const syncKey = `${targetKind}:${trimmed}`;
+    setActionError('');
+    setActionNotice('');
+    setExtActionUrl('');
+    setMonthlySyncingKey(syncKey);
+    try {
+      const csvRes =
+        targetKind === 'product_monthly'
+          ? await fetchSellerSpriteProductMonthlyViaExtension(trimmed, marketplace)
+          : await fetchSellerSpriteKeywordMonthlyViaExtension(trimmed, marketplace);
+      if (
+        targetKind === 'keyword_monthly' &&
+        detail &&
+        csvRes.coreKeywords &&
+        csvRes.coreKeywords.length > 0 &&
+        detail.keywords.length < 5
+      ) {
+        await handleBatchAttachKeywords(csvRes.coreKeywords.map((k) => k.keyword).join('\n'));
+      }
+      const generatedFile = new File([csvRes.csvText], csvRes.fileName, {
+        type: 'text/csv;charset=utf-8'
+      });
+      onImportCsvFile?.(targetKind, generatedFile);
+    } catch (err) {
+      if (err instanceof ExtensionBridgeError) {
+        setActionError(err.message);
+        if (err.actionUrl) setExtActionUrl(err.actionUrl);
+      } else {
+        setActionError(err instanceof Error ? err.message : '同步月度趋势失败。');
+      }
+    } finally {
+      setMonthlySyncingKey('');
+    }
   }
 
   const isPointerOutsideDialog = (e: ReactPointerEvent<HTMLDialogElement>) => {
@@ -1683,17 +1716,15 @@ export default function ResearchDetailDrawer({
           </div>
           <div className='flex items-center gap-2'>
             {detail ? (
-              <button
-                type='button'
+              <ExtensionSlot
+                slot='research-product-profile'
+                asin={detail.product.asin}
+                marketplace={marketplace}
+                researchId={detail.record.id}
+                busy={amazonFetchingAsin === detail.product.asin}
                 disabled={amazonFetchingAsin !== ''}
-                onClick={() => void handleFetchAmazonProduct(detail.product.asin)}
-                className='inline-flex items-center gap-1 rounded-md border border-border/80 bg-background px-2.5 py-1.5 text-[11px] font-medium text-foreground hover:bg-muted disabled:opacity-50'
-              >
-                {amazonFetchingAsin === detail.product.asin ? (
-                  <Icons.spinner className='size-3 animate-spin' />
-                ) : null}
-                从亚马逊获取资料
-              </button>
+                onAction={() => void handleFetchAmazonProduct(detail.product.asin)}
+              />
             ) : null}
             <button
               type='button'
@@ -1946,23 +1977,39 @@ export default function ResearchDetailDrawer({
                           </span>
                         ) : null}
                       </div>
-                      <div className='inline-flex shrink-0 rounded-xl border border-border/60 bg-muted/60 p-1 text-xs'>
-                        {([12, 24, 60] as const).map((r) => (
-                          <button
-                            key={r}
-                            type='button'
-                            aria-pressed={chartRange === r}
-                            onClick={() => setChartRange(r)}
-                            className={cn(
-                              'min-h-8 rounded-lg px-3 py-1.5 transition-colors',
-                              chartRange === r
-                                ? 'bg-card font-semibold text-foreground shadow-sm'
-                                : 'text-muted-foreground hover:text-foreground'
-                            )}
-                          >
-                            近 {r} 个月
-                          </button>
-                        ))}
+                      <div className='flex flex-wrap items-center gap-2'>
+                        <ExtensionSlot
+                          slot='research-product-monthly'
+                          asin={detail.product.asin}
+                          marketplace={marketplace}
+                          researchId={detail.record.id}
+                          busy={monthlySyncingKey === `product_monthly:${detail.product.asin}`}
+                          disabled={monthlySyncingKey !== ''}
+                          onAction={() =>
+                            void handleSyncSellerSpriteMonthly(
+                              'product_monthly',
+                              detail.product.asin
+                            )
+                          }
+                        />
+                        <div className='inline-flex shrink-0 rounded-xl border border-border/60 bg-muted/60 p-1 text-xs'>
+                          {([12, 24, 60] as const).map((r) => (
+                            <button
+                              key={r}
+                              type='button'
+                              aria-pressed={chartRange === r}
+                              onClick={() => setChartRange(r)}
+                              className={cn(
+                                'min-h-8 rounded-lg px-3 py-1.5 transition-colors',
+                                chartRange === r
+                                  ? 'bg-card font-semibold text-foreground shadow-sm'
+                                  : 'text-muted-foreground hover:text-foreground'
+                              )}
+                            >
+                              近 {r} 个月
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     </div>
 
@@ -2100,6 +2147,22 @@ export default function ResearchDetailDrawer({
                         >
                           绑定
                         </button>
+                        <ExtensionSlot
+                          slot='research-keyword-monthly'
+                          keyword={kwQuery.trim() || detail.product.asin}
+                          marketplace={marketplace}
+                          researchId={detail.record.id}
+                          busy={monthlySyncingKey.startsWith('keyword_monthly:')}
+                          disabled={
+                            monthlySyncingKey !== '' || (!kwQuery.trim() && !detail.product.asin)
+                          }
+                          onAction={(d) => {
+                            const target = d.keyword || detail.product.asin;
+                            if (target) {
+                              void handleSyncSellerSpriteMonthly('keyword_monthly', target);
+                            }
+                          }}
+                        />
                         <button
                           type='button'
                           disabled={detail.keywords.length >= 5 || kwBatchBusy}
@@ -2250,6 +2313,24 @@ export default function ResearchDetailDrawer({
                                   </td>
                                   <td className='px-3 py-3'>
                                     <div className='flex items-center gap-1.5'>
+                                      <ExtensionSlot
+                                        slot='research-keyword-monthly'
+                                        variant='link'
+                                        keyword={link.keyword.text}
+                                        marketplace={marketplace}
+                                        researchId={detail.record.id}
+                                        busy={
+                                          monthlySyncingKey ===
+                                          `keyword_monthly:${link.keyword.text}`
+                                        }
+                                        disabled={monthlySyncingKey !== ''}
+                                        onAction={() =>
+                                          void handleSyncSellerSpriteMonthly(
+                                            'keyword_monthly',
+                                            link.keyword.text
+                                          )
+                                        }
+                                      />
                                       <button
                                         type='button'
                                         aria-pressed={link.visible}
@@ -2490,19 +2571,18 @@ export default function ResearchDetailDrawer({
                                   <td className='px-2.5 py-2'>{TREND_LABELS[comp.stats.trend]}</td>
                                   <td className='px-2.5 py-2'>
                                     <div className='flex items-center gap-2'>
-                                      <button
-                                        type='button'
+                                      <ExtensionSlot
+                                        slot='research-product-profile'
+                                        variant='link'
+                                        asin={comp.product.asin}
+                                        marketplace={marketplace}
+                                        researchId={detail.record.id}
+                                        busy={amazonFetchingAsin === comp.product.asin}
                                         disabled={amazonFetchingAsin !== ''}
-                                        aria-label={`获取资料 ${comp.product.asin}`}
-                                        onClick={() =>
+                                        onAction={() =>
                                           void handleFetchAmazonProduct(comp.product.asin)
                                         }
-                                        className='text-primary hover:underline disabled:opacity-40'
-                                      >
-                                        {amazonFetchingAsin === comp.product.asin
-                                          ? '获取中...'
-                                          : '获取资料'}
-                                      </button>
+                                      />
                                       <button
                                         type='button'
                                         disabled={mutations.removeCompetitor.isPending}

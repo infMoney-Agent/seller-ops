@@ -2,13 +2,6 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Icons } from '@/components/icons';
-import {
-  detectExtension,
-  ExtensionBridgeError,
-  fetchSellerSpriteKeywordMonthlyViaExtension,
-  fetchSellerSpriteProductMonthlyViaExtension,
-  openLoginTabViaExtension
-} from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
 import { previewImportFile } from '../service';
 import { useCommitImport, useResolveImportConflicts } from '../queries';
@@ -73,7 +66,6 @@ interface ResearchImportDialogProps {
   marketplace: string;
   initialFile?: File | null;
   initialKind?: ResearchImportKind;
-  onOpenExtensionInstall?: () => void;
   onClose: () => void;
   onCommitted?: () => void;
 }
@@ -83,7 +75,6 @@ export default function ResearchImportDialog({
   marketplace,
   initialFile,
   initialKind,
-  onOpenExtensionInstall,
   onClose,
   onCommitted
 }: ResearchImportDialogProps) {
@@ -98,9 +89,6 @@ export default function ResearchImportDialog({
   const [choices, setChoices] = useState<Record<number, ConflictChoice>>({});
   const [commitResult, setCommitResult] = useState<CommitImportResult | null>(null);
   const [error, setError] = useState('');
-  const [extSyncInput, setExtSyncInput] = useState('');
-  const [extSyncing, setExtSyncing] = useState(false);
-  const [extActionUrl, setExtActionUrl] = useState('');
   const [rowFilter, setRowFilter] = useState<'all' | 'changed' | 'conflict' | 'error'>('all');
   const autoPreviewedRef = useRef<File | null>(null);
 
@@ -124,12 +112,11 @@ export default function ResearchImportDialog({
     setChoices({});
     setCommitResult(null);
     setError('');
-    setExtActionUrl('');
     autoPreviewedRef.current = null;
   }
 
   function handleClose() {
-    if (uploading || extSyncing || resolveMutation.isPending || commitMutation.isPending) return;
+    if (uploading || resolveMutation.isPending || commitMutation.isPending) return;
     resetState();
     onClose();
   }
@@ -137,7 +124,6 @@ export default function ResearchImportDialog({
   const runPreview = useCallback(
     async (targetKind: ResearchImportKind, targetFile: File) => {
       setError('');
-      setExtActionUrl('');
       setUploading(true);
       setCommitResult(null);
       try {
@@ -179,49 +165,6 @@ export default function ResearchImportDialog({
       return;
     }
     await runPreview(kind, file);
-  }
-
-  async function handleSyncFromSellerSprite(targetKind: 'product_monthly' | 'keyword_monthly') {
-    const trimmed = extSyncInput.trim();
-    if (!trimmed) {
-      setError(
-        targetKind === 'product_monthly'
-          ? '请输入需要从卖家精灵同步的 ASIN。'
-          : '请输入需要从卖家精灵同步的关键词。'
-      );
-      return;
-    }
-    setError('');
-    setExtActionUrl('');
-    setExtSyncing(true);
-    try {
-      const extStatus = await detectExtension(500);
-      if (!extStatus.installed) {
-        setError('未检测到 Seller Ops 浏览器扩展，请先下载并安装扩展后再使用一键同步。');
-        onOpenExtensionInstall?.();
-        return;
-      }
-      const csvRes =
-        targetKind === 'product_monthly'
-          ? await fetchSellerSpriteProductMonthlyViaExtension(trimmed, marketplace)
-          : await fetchSellerSpriteKeywordMonthlyViaExtension(trimmed, marketplace);
-
-      const generatedFile = new File([csvRes.csvText], csvRes.fileName, {
-        type: 'text/csv;charset=utf-8'
-      });
-      setKind(targetKind);
-      setFile(generatedFile);
-      await runPreview(targetKind, generatedFile);
-    } catch (err) {
-      if (err instanceof ExtensionBridgeError) {
-        setError(err.message);
-        if (err.actionUrl) setExtActionUrl(err.actionUrl);
-      } else {
-        setError(err instanceof Error ? err.message : '从卖家精灵同步失败。');
-      }
-    } finally {
-      setExtSyncing(false);
-    }
   }
 
   async function handleSaveResolutions() {
@@ -334,63 +277,6 @@ export default function ResearchImportDialog({
               <div className='flex items-start gap-2'>
                 <Icons.alertCircle className='mt-0.5 size-4 shrink-0' />
                 <span>{error}</span>
-              </div>
-              {extActionUrl ? (
-                <button
-                  type='button'
-                  onClick={() => void openLoginTabViaExtension(extActionUrl)}
-                  className='rounded-md border border-destructive/40 bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted'
-                >
-                  前往卖家精灵登录 / 查看
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-
-          {!preview && !commitResult ? (
-            <div className='rounded-lg border border-primary/25 bg-primary/5 p-3.5 text-xs'>
-              <div className='flex flex-wrap items-center justify-between gap-2'>
-                <div className='font-medium text-foreground'>
-                  通过浏览器扩展从卖家精灵一键同步（免手动导出）
-                </div>
-                {onOpenExtensionInstall ? (
-                  <button
-                    type='button'
-                    onClick={onOpenExtensionInstall}
-                    className='inline-flex items-center gap-1 text-primary hover:underline'
-                  >
-                    <Icons.download className='size-3.5' />
-                    下载 / 安装扩展
-                  </button>
-                ) : null}
-              </div>
-              <div className='mt-2 flex flex-wrap items-center gap-2'>
-                <input
-                  type='text'
-                  aria-label='卖家精灵同步 ASIN 或关键词'
-                  value={extSyncInput}
-                  onChange={(e) => setExtSyncInput(e.target.value)}
-                  placeholder='输入 ASIN（如 B0XXXXXX）或关键词'
-                  className='h-8 min-w-[220px] flex-1 rounded-md border bg-background px-2.5 text-xs'
-                />
-                <button
-                  type='button'
-                  disabled={extSyncing || uploading}
-                  onClick={() => void handleSyncFromSellerSprite('product_monthly')}
-                  className='inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/40 bg-background px-3 text-xs font-medium text-primary hover:bg-primary/10 disabled:opacity-50'
-                >
-                  {extSyncing ? <Icons.spinner className='size-3.5 animate-spin' /> : null}
-                  同步商品月度
-                </button>
-                <button
-                  type='button'
-                  disabled={extSyncing || uploading}
-                  onClick={() => void handleSyncFromSellerSprite('keyword_monthly')}
-                  className='inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/40 bg-background px-3 text-xs font-medium text-primary hover:bg-primary/10 disabled:opacity-50'
-                >
-                  {extSyncing ? <Icons.spinner className='size-3.5 animate-spin' /> : null}
-                  同步关键词趋势
-                </button>
               </div>
             </div>
           ) : null}

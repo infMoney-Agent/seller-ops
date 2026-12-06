@@ -1,20 +1,20 @@
-export const EXTENSION_PROTOCOL_VERSION = 1 as const;
-const SOURCE_WEB = 'sellerops-web' as const;
-const SOURCE_EXT = 'sellerops-extension' as const;
+import {
+  EXTENSION_BRIDGE_SOURCE_EXT,
+  EXTENSION_BRIDGE_SOURCE_WEB,
+  EXTENSION_PROTOCOL_VERSION,
+  type ExtensionErrorCode as ProtocolExtensionErrorCode,
+  type FetchAmazonProductResult,
+  type FetchAmazonReviewsResult,
+  type FetchSellerSpriteReviewsResult,
+  type PendingPushItem,
+  type SellerSpriteCsvResult
+} from '../../../../packages/extension-protocol';
 
-export type ExtensionErrorCode =
-  | 'LOGIN_REQUIRED'
-  | 'CAPTCHA_REQUIRED'
-  | 'RATE_LIMITED'
-  | 'NOT_FOUND'
-  | 'PARSE_FAILED'
-  | 'NETWORK_ERROR'
-  | 'UNSUPPORTED_MARKETPLACE'
-  | 'INVALID_ARGUMENT'
-  | 'PERMISSION_REQUIRED'
-  | 'TIMEOUT'
-  | 'NOT_INSTALLED'
-  | 'INTERNAL_ERROR';
+export { EXTENSION_PROTOCOL_VERSION };
+const SOURCE_WEB = EXTENSION_BRIDGE_SOURCE_WEB;
+const SOURCE_EXT = EXTENSION_BRIDGE_SOURCE_EXT;
+
+export type ExtensionErrorCode = ProtocolExtensionErrorCode | 'NOT_INSTALLED';
 
 export interface ExtensionErrorPayload {
   code: ExtensionErrorCode;
@@ -52,79 +52,11 @@ export interface ExtensionPackageMeta {
   builtAt: string;
 }
 
-export interface ExtensionAmazonSnapshot {
-  asin: string;
-  marketplace: string;
-  pageHtml: string;
-  pageUrl: string;
-  clientSource: 'amazon_extension';
-  strategy: 'fetch' | 'tab';
-  byteLength: number;
-  capturedAt: string;
-}
-
-export interface ExtensionAmazonReviewSnapshot extends ExtensionAmazonSnapshot {
-  page: number;
-}
-
-export interface ExtensionSellerSpriteReviewSnapshot {
-  asin: string;
-  marketplace: string;
-  page: number;
-  pageHtml: string;
-  pageUrl: string;
-  clientSource: 'sellersprite_extension';
-  reviewCount: number;
-  hasNextPage: boolean;
-  strategy: 'fetch' | 'tab';
-  byteLength: number;
-  capturedAt: string;
-}
-
-export interface ExtensionSellerSpriteCsv {
-  kind: 'product_monthly' | 'keyword_monthly';
-  marketplace: string;
-  fileName: string;
-  csvText: string;
-  rowCount: number;
-  source: 'sellersprite';
-  strategy: 'fetch' | 'tab';
-  capturedAt: string;
-}
-
-export interface ExtensionPendingPush {
-  page?: number;
-  reviewCount?: number;
-  warnings?: string[];
-  id: string;
-  type:
-    | 'amazon_product'
-    | 'amazon_reviews'
-    | 'sellersprite_reviews'
-    | 'sellersprite_csv'
-    | 'sellersprite_bundle';
-  createdAt: string;
-  marketplace: string;
-  asin?: string;
-  pageHtml?: string;
-  pageUrl?: string;
-  csvKind?: 'product_monthly' | 'keyword_monthly';
-  fileName?: string;
-  csvText?: string;
-  rowCount?: number;
-  files?: Array<{
-    kind: 'product_profile' | 'product_monthly' | 'keyword_monthly';
-    fileName: string;
-    csvText: string;
-    rowCount: number;
-  }>;
-  coreKeywords?: Array<{
-    keyword: string;
-    rankOrder: number;
-    trafficShareBp?: number;
-    trafficAsOf?: string;
-  }>;
-}
+export type ExtensionAmazonSnapshot = FetchAmazonProductResult;
+export type ExtensionAmazonReviewSnapshot = FetchAmazonReviewsResult;
+export type ExtensionSellerSpriteReviewSnapshot = FetchSellerSpriteReviewsResult;
+export type ExtensionSellerSpriteCsv = SellerSpriteCsvResult;
+export type ExtensionPendingPush = PendingPushItem;
 
 type BridgeResponse<T> = { ok: true; data: T } | { ok: false; error: ExtensionErrorPayload };
 
