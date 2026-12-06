@@ -90,12 +90,13 @@
   <body>
     <main>
       <h1>Seller Ops 浏览器扩展设置</h1>
-      <p class="desc">配置允许与本扩展通信的 Seller Ops 站点地址。默认已放行本地开发地址，生产环境请在此添加并授权。</p>
+      <p class="desc">配置允许与本扩展通信的 Seller Ops 站点地址。默认推送至正式服务器 http://159.75.9.75，本地地址不再预置；其他站点可在此添加并授权。</p>
 
       <section class="card">
         <form id="add-form">
           <input
             id="origin-input"
+            aria-label="添加其他 Seller Ops 站点地址"
             type="url"
             placeholder="例如：https://ops.yourcompany.com"
             required

@@ -1,6 +1,6 @@
-import { normalizeOrigin } from '../protocol/validators.js';
 import {
   DEFAULT_ALLOWED_ORIGINS,
+  normalizePushOrigin,
   loadSettings,
   saveSettings,
   syncDynamicContentScripts
@@ -18,7 +18,7 @@ function setMsg(text: string, tone: '' | 'ok' | 'err' = '') {
 
 async function render() {
   const settings = await loadSettings();
-  listEl.innerHTML = '';
+  listEl.replaceChildren();
 
   for (const origin of settings.allowedOrigins) {
     const li = document.createElement('li');
@@ -77,9 +77,9 @@ async function render() {
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const origin = normalizeOrigin(input.value);
+  const origin = normalizePushOrigin(input.value);
   if (!origin) {
-    setMsg('请输入合法的 http:// 或 https:// 站点地址', 'err');
+    setMsg('请输入非本地的 http:// 或 https:// 站点地址；正式服务器默认已配置', 'err');
     return;
   }
 

@@ -332,3 +332,5 @@ test('joint bundle preserves child lower bounds and omits weekly ABA', () => {
 });
 
 import './monthly-api.test.js';
+
+import './production-settings.test.js';
