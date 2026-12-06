@@ -21,6 +21,7 @@ jobs:
       - name: Check production deployment safety
         run: |
           bash -n .github/scripts/deploy-prod.sh
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .github/scripts -p test_prod_chunks.py -v
           bash -n .github/scripts/deploy-dev.sh
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .github/scripts -p test_verify_prod_config.py -v
       - uses: actions/setup-node@v4

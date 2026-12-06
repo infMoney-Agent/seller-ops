@@ -53,6 +53,15 @@ if [[ $action == chunk ]]; then
   test -f "$artifact_dir/.ready"
   exec 9>"$artifact_dir/$chunk_index.lock"
   flock -w 60 9
+  # A resumed or alternate transport may already have delivered this exact chunk.
+  # Hash the cached file before acknowledging it; never trust presence alone.
+  if [[ -f "$artifact_dir/$chunk_index.part" ]]; then
+    existing_digest=$(sha256sum "$artifact_dir/$chunk_index.part")
+    if [[ ${existing_digest%% *} == "$chunk_digest" ]]; then
+      echo "Already received $service chunk $chunk_index"
+      exit 0
+    fi
+  fi
   chunk_file=$(mktemp "$artifact_dir/chunk.XXXXXX")
   trap 'rm -f -- "$chunk_file"' EXIT
   # Bound disk use even if a sender accidentally streams the whole image here.
