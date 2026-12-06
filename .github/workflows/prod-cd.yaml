@@ -129,6 +129,29 @@ jobs:
           printf '%s' "$REG_PASS" | timeout 30 docker login "$REGISTRY" -u "$REG_USER" --password-stdin
           timeout 300 docker push "$PREFIX-$IMAGE:$GITHUB_SHA"
           timeout 60 docker push "$PREFIX-$IMAGE:main"
+      - name: Stage verified image archive
+        if: steps.transport.outputs.mode != 'direct' || steps.direct.outcome == 'failure'
+        env:
+          PREFIX: ${{ steps.registry.outputs.prefix }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          archive_dir="$RUNNER_TEMP/prod-image-$IMAGE"
+          mkdir -p "$archive_dir"
+          docker save "$PREFIX-$IMAGE:$GITHUB_SHA" | gzip -1 > "$archive_dir/image.tar.gz"
+          sha256sum "$archive_dir/image.tar.gz" | cut -d ' ' -f 1 > "$archive_dir/sha256.txt"
+          printf '%s\n' "$GITHUB_SHA" > "$archive_dir/revision.txt"
+          printf '%s\n' "$IMAGE" > "$archive_dir/service.txt"
+          echo "PROD_IMAGE_ARCHIVE=$archive_dir/image.tar.gz" >> "$GITHUB_ENV"
+      - name: Retain verified archive for alternate transport
+        if: steps.transport.outputs.mode != 'direct' || steps.direct.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: prod-image-${{ matrix.image }}-${{ github.sha }}
+          path: ${{ runner.temp }}/prod-image-${{ matrix.image }}/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
       - name: Transfer image over SSH and publish from production server
         if: steps.transport.outputs.mode != 'direct' || steps.direct.outcome == 'failure'
         env:
@@ -165,7 +188,7 @@ jobs:
           printf '%s\n' "$DEPLOY_KEY" > "$transfer_dir/key"
           printf '%s\n' "$DEPLOY_HOST_KEY" > "$transfer_dir/known_hosts"
           started=$SECONDS
-          docker save "$PREFIX-$IMAGE:$GITHUB_SHA" | gzip -1 > "$transfer_dir/image.tar.gz"
+          cp "$PROD_IMAGE_ARCHIVE" "$transfer_dir/image.tar.gz"
           archive_bytes=$(stat -c %s "$transfer_dir/image.tar.gz")
           echo "Packed $IMAGE: $archive_bytes bytes in $((SECONDS-started)) seconds"
           digest=$(sha256sum "$transfer_dir/image.tar.gz")
@@ -181,7 +204,8 @@ jobs:
             checksum=${checksum%% *}
             for attempt in 1 2 3; do
               chunk_started=$SECONDS
-              if ssh_prod "chunk $GITHUB_SHA $IMAGE $PROD_ARCHIVE_DIGEST $index $checksum" <"$file"; then
+              # A slow link can need more than 180s for a bounded 4 MiB chunk.
+              if SSH_COMMAND_TIMEOUT=900 ssh_prod "chunk $GITHUB_SHA $IMAGE $PROD_ARCHIVE_DIGEST $index $checksum" <"$file"; then
                 bytes=$(stat -c %s "$file")
                 echo "$IMAGE chunk $index: $bytes bytes in $((SECONDS-chunk_started)) seconds (attempt $attempt)"
                 return 0
