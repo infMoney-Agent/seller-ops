@@ -87,24 +87,6 @@ export interface FetchAmazonProductResult {
   capturedAt: string;
 }
 
-export interface FetchAmazonReviewsPayload {
-  asin: string;
-  marketplace: string;
-  page: number;
-}
-
-export interface FetchAmazonReviewsResult {
-  asin: string;
-  marketplace: string;
-  page: number;
-  pageHtml: string;
-  pageUrl: string;
-  clientSource: 'amazon_extension';
-  strategy: 'fetch' | 'tab';
-  byteLength: number;
-  capturedAt: string;
-}
-
 export interface FetchSellerSpriteProductMonthlyPayload {
   asin: string;
   marketplace: string;
@@ -176,7 +158,6 @@ export interface PendingPushItem {
   id: string;
   type:
     | 'amazon_product'
-    | 'amazon_reviews'
     | 'sellersprite_reviews'
     | 'sellersprite_csv'
     | 'sellersprite_bundle';
@@ -195,10 +176,8 @@ export interface PendingPushItem {
 
 export type ExtensionRequest =
   | { action: 'PING' }
-  | { action: 'OPEN_AMAZON_REVIEW_PREVIEW'; payload: { asin: string } }
   | { action: 'GET_AUTH_STATUS'; payload?: { force?: boolean } }
   | { action: 'FETCH_AMAZON_PRODUCT'; payload: FetchAmazonProductPayload }
-  | { action: 'FETCH_AMAZON_REVIEWS'; payload: FetchAmazonReviewsPayload }
   | { action: 'FETCH_SELLERSPRITE_PRODUCT_MONTHLY'; payload: FetchSellerSpriteProductMonthlyPayload }
   | { action: 'FETCH_SELLERSPRITE_KEYWORD_MONTHLY'; payload: FetchSellerSpriteKeywordMonthlyPayload }
   | { action: 'FETCH_SELLERSPRITE_REVIEWS'; payload: FetchSellerSpriteReviewsPayload }

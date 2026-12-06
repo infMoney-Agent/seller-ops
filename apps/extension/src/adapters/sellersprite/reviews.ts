@@ -133,33 +133,7 @@ function reviewText(value: unknown): string {
 }
 
 /**
- * Recursively collects unique `review_id` values from a `/v3/api/review-voc/task-detail` response.
- */
-export function collectReviewIdsFromTaskDetail(payload: unknown): string[] {
-  const ids = new Set<string>();
-  const walk = (node: unknown) => {
-    if (!node || typeof node !== 'object') return;
-    if (Array.isArray(node)) {
-      for (const el of node) walk(el);
-      return;
-    }
-    const obj = node as Record<string, unknown>;
-    for (const key of ['review_id', 'reviewId']) {
-      const val = obj[key];
-      if (typeof val === 'string' && val.trim()) {
-        ids.add(val.trim());
-      }
-    }
-    for (const val of Object.values(obj)) {
-      if (val && typeof val === 'object') walk(val);
-    }
-  };
-  walk(payload);
-  return Array.from(ids);
-}
-
-/**
- * Extracts normalized review items from `/v3/api/review-voc/reviews` (or task-detail embedded reviews).
+ * Extracts normalized review items from `/v3/api/review-voc/reviews`.
  */
 export function extractSellerSpriteReviewsFromJson(
   asin: string,
@@ -242,49 +216,6 @@ export function extractSellerSpriteReviewsFromJson(
   }
 
   return { reviews, hasNextPage };
-}
-
-/**
- * Extracts review rows from a rendered SellerSprite review page DOM table (for Popup manual push).
- */
-export function mapDomTableToSellerSpriteReviews(
-  asin: string,
-  headers: string[],
-  rows: string[][]
-): SellerSpriteReviewItem[] {
-  const findCol = (patterns: RegExp[]) =>
-    headers.findIndex((h) => patterns.some((re) => re.test(h)));
-
-  const bodyIdx = findCol([/评论内容|正文|内容|review\s*body|content/i]);
-  const titleIdx = findCol([/评论标题|标题|title/i]);
-  const ratingIdx = findCol([/星级|评分|rating|star/i]);
-  const dateIdx = findCol([/评论时间|日期|时间|date/i]);
-  const authorIdx = findCol([/评论者|作者|用户|author|reviewer/i]);
-  const vpIdx = findCol([/vp|verified|验证/i]);
-  const helpfulIdx = findCol([/赞|helpful|有用/i]);
-  const idIdx = findCol([/review\s*id|评论id|id/i]);
-
-  if (bodyIdx < 0 && titleIdx < 0) return [];
-
-  const out: SellerSpriteReviewItem[] = [];
-  for (let i = 0; i < rows.length; i += 1) {
-    const r = rows[i];
-    const body = (bodyIdx >= 0 ? r[bodyIdx] : r[titleIdx] || '').trim();
-    if (!body) continue;
-    const rawId = idIdx >= 0 ? (r[idIdx] || '').trim() : '';
-    out.push({
-      id: rawId || `SSDOM_${asin}_${i + 1}`,
-      asin,
-      title: titleIdx >= 0 ? (r[titleIdx] || '').trim() : '',
-      body,
-      rating: ratingIdx >= 0 ? parseRating(r[ratingIdx]) : null,
-      author: authorIdx >= 0 ? (r[authorIdx] || '').trim() : '',
-      reviewDate: dateIdx >= 0 ? (r[dateIdx] || '').trim() : '',
-      verified: vpIdx >= 0 ? parseBoolean(r[vpIdx]) : false,
-      helpfulVotes: helpfulIdx >= 0 ? parseNonNegInt(r[helpfulIdx]) : null
-    });
-  }
-  return out;
 }
 
 /**

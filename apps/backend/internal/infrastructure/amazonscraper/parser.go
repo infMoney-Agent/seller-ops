@@ -13,8 +13,8 @@ import (
 )
 
 var (
-	numRE      = regexp.MustCompile(`[0-9][0-9,.]*`)
-	bsrRE      = regexp.MustCompile(`#([0-9,]+)\s+in\s+([^\(\n]+)`)
+	numRE       = regexp.MustCompile(`[0-9][0-9,.]*`)
+	bsrRE       = regexp.MustCompile(`#([0-9,]+)\s+in\s+([^\(\n]+)`)
 	canonicalRE = regexp.MustCompile(`/dp/([A-Z0-9]{10})`)
 )
 
@@ -217,8 +217,7 @@ func ParseProductHTML(raw, asin, marketplace, baseURL string, observedAt time.Ti
 		}
 	}
 
-	// 提取详情页展示的热门评论作为免登录兜底样本
-	obs.DetailPageReviews = parseReviewsFromDoc(d, baseURL, observedAt)
+	// Amazon detail-page review samples are disabled; only product facts are collected.
 
 	return obs, nil
 }

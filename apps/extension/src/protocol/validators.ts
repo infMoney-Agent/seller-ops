@@ -46,3 +46,8 @@ export function isSafeExternalLoginUrl(rawUrl: string): boolean {
     return false;
   }
 }
+
+// Keep archived Amazon review pushes out of the live import queue.
+export function isEnabledPushType(type: unknown): boolean {
+  return ['amazon_product', 'sellersprite_reviews', 'sellersprite_csv', 'sellersprite_bundle'].includes(String(type));
+}
