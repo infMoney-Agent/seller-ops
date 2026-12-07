@@ -10,10 +10,12 @@ import (
 	"google.golang.org/protobuf/proto"
 	"net/http"
 	"net/url"
+	"seller-ops/backend/internal/rpctrace"
 	commonv1 "seller-ops/contracts/sellerops/common/v1"
 	ecomv1 "seller-ops/contracts/sellerops/ecom/v1"
 	"seller-ops/contracts/sellerops/ecom/v1/ecomv1connect"
 	"seller-ops/rpccompat"
+	"time"
 )
 
 const RPCPrefix = "/sellerops.ecom.v1.EcomService/"
@@ -58,13 +60,20 @@ func ecomRPCError(err error) *connect.Error {
 }
 
 func (s *Service) registerRPC(mux *http.ServeMux) {
-	path, handler := ecomv1connect.NewEcomServiceHandler(s, connect.WithReadMaxBytes(160*1024))
+	path, handler := ecomv1connect.NewEcomServiceHandler(
+		s,
+		connect.WithReadMaxBytes(160*1024),
+		connect.WithInterceptors(rpctrace.Interceptor("ecom")),
+	)
 	writer := connect.NewErrorWriter()
 	mux.Handle(path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
 		w.Header().Set("Cache-Control", "no-store")
 		user, err := s.authenticate(r)
 		if err != nil {
-			_ = writer.Write(w, r, ecomRPCError(err))
+			rpcErr := ecomRPCError(err)
+			rpctrace.LogAuthFailure("ecom", w, r, start, rpcErr)
+			_ = writer.Write(w, r, rpcErr)
 			return
 		}
 		handler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), rpcUserKey{}, user)))

@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"seller-ops/backend/internal/application/research"
 	"seller-ops/backend/internal/domain/research"
+	"seller-ops/backend/internal/rpctrace"
 	commonv1 "seller-ops/contracts/sellerops/common/v1"
 	researchv1 "seller-ops/contracts/sellerops/research/v1"
 	"seller-ops/contracts/sellerops/research/v1/researchv1connect"
@@ -34,7 +35,11 @@ func NewConnectHandler(svc *application.Service, resolveActor ActorResolver) *Co
 
 // Register 向 HTTP 路由复用器注册服务处理器。
 func (h *ConnectHandler) Register(mux *http.ServeMux, authMiddleware func(http.Handler) http.Handler) {
-	path, handler := researchv1connect.NewResearchServiceHandler(h, connect.WithReadMaxBytes(2*1024*1024))
+	path, handler := researchv1connect.NewResearchServiceHandler(
+		h,
+		connect.WithReadMaxBytes(2*1024*1024),
+		connect.WithInterceptors(rpctrace.Interceptor("research")),
+	)
 	mux.Handle(path, authMiddleware(handler))
 }
 

@@ -7,6 +7,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"net/http"
+	"seller-ops/backend/internal/rpctrace"
 	commonv1 "seller-ops/contracts/sellerops/common/v1"
 	screeningv1 "seller-ops/contracts/sellerops/screening/v1"
 	"seller-ops/contracts/sellerops/screening/v1/screeningv1connect"
@@ -134,7 +135,11 @@ func (s *service) ListImports(ctx context.Context, req *connect.Request[screenin
 
 // registerImportsRPC 注册导入批次RPC。
 func (s *service) registerImportsRPC(mux *http.ServeMux) {
-	path, handler := screeningv1connect.NewScreeningImportServiceHandler(s, connect.WithReadMaxBytes(512*1024))
+	path, handler := screeningv1connect.NewScreeningImportServiceHandler(
+		s,
+		connect.WithReadMaxBytes(512*1024),
+		connect.WithInterceptors(rpctrace.Interceptor("screening-import")),
+	)
 	mux.Handle(path, s.authenticatedRPC(handler))
 }
 
@@ -142,10 +147,13 @@ func (s *service) registerImportsRPC(mux *http.ServeMux) {
 func (s *service) authenticatedRPC(handler http.Handler) http.Handler {
 	writer := connect.NewErrorWriter()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
 		w.Header().Set("Cache-Control", "no-store")
 		a, err := verifyIdentity(r, s.cfg.Secret, time.Now())
 		if err != nil {
-			_ = writer.Write(w, r, rpcError(err))
+			rpcErr := rpcError(err)
+			rpctrace.LogAuthFailure("screening", w, r, start, rpcErr)
+			_ = writer.Write(w, r, rpcErr)
 			return
 		}
 		r = r.WithContext(context.WithValue(r.Context(), identityKey{}, a))
