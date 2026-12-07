@@ -3,10 +3,9 @@ import Link from 'next/link';
 import { cn } from '@/lib/utils';
 
 const {
-  ecomSearch: Search,
+  product: ProductIcon,
   ecomTrendingUp: TrendingUp,
   ecomFileText: FileText,
-  ecomStar: Star,
   ecomEye: Eye,
   ecomMegaphone: Megaphone,
   ecomArrowRight: ArrowRight,
@@ -16,12 +15,12 @@ const {
 const cards = [
   {
     to: '/dashboard/ecom/research',
-    icon: Search,
+    icon: ProductIcon,
     title: '选品研究',
-    description: '分析亚马逊各类目的畅销商品并给出评分。',
+    description: '导入多月商品数据、自动规则初筛、人工复核、利润测算与深度调研（含竞品评论分析）。',
     color: 'from-blue-500/20 to-blue-600/10 border-blue-500/20',
     iconColor: 'text-blue-400',
-    stat: '商品评分 0–10 分'
+    stat: '选品与调研一体化'
   },
   {
     to: '/dashboard/ecom/listing',
@@ -31,15 +30,6 @@ const cards = [
     color: 'from-purple-500/20 to-purple-600/10 border-purple-500/20',
     iconColor: 'text-purple-400',
     stat: '支持 6 种语言'
-  },
-  {
-    to: '/dashboard/ecom/reviews',
-    icon: Star,
-    title: '评论分析',
-    description: '从评论中提炼用户痛点、好评亮点和改进建议。',
-    color: 'from-amber-500/20 to-amber-600/10 border-amber-500/20',
-    iconColor: 'text-amber-400',
-    stat: 'AI 评论分析'
   },
   {
     to: '/dashboard/ecom/monitor',
@@ -73,7 +63,7 @@ export default function DashboardPage() {
           <h1 className='text-3xl font-bold text-white'>电商运营工作台</h1>
         </div>
         <p className='text-slate-400 text-lg max-w-2xl'>
-          使用 AI 辅助亚马逊选品、商品页面编写、评论分析、竞品监控与广告优化。
+          使用 AI 辅助亚马逊选品研究、商品页面编写、竞品监控与广告优化。
         </p>
       </div>
 
@@ -81,7 +71,7 @@ export default function DashboardPage() {
       <div className='mb-8 p-4 rounded-xl bg-blue-950/50 border border-blue-800/40 flex items-center gap-3 flex-wrap'>
         <TrendingUp className='w-5 h-5 text-blue-400 flex-shrink-0' />
         <span className='text-sm text-blue-200 font-medium'>推荐流程</span>
-        {['选品研究', '评论分析', '商品页面生成', '竞品监控', '广告优化'].map((step, i, arr) => (
+        {['选品研究', '商品页面生成', '竞品监控', '广告优化'].map((step, i, arr) => (
           <span key={step} className='flex items-center gap-2'>
             <span className='text-sm text-blue-300'>{step}</span>
             {i < arr.length - 1 && <ArrowRight className='w-4 h-4 text-blue-600' />}

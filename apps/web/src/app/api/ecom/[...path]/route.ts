@@ -3,9 +3,7 @@ import { isAllowedAppOrigin } from '@/lib/backend';
 import { resolveWorkspaceSession } from '@/lib/workspace-session';
 
 const allowed = new Map([
-  ['product-research', new Set(['GET categories', 'POST research', 'GET score/:asin'])],
   ['listing', new Set(['GET languages', 'POST generate', 'POST optimize'])],
-  ['reviews', new Set(['POST analyze'])],
   [
     'monitor',
     new Set([

@@ -62,7 +62,7 @@ func TestSingleListenerAndWorkerShutdown(t *testing.T) {
 				}
 			}
 			client := http.Client{Timeout: 2 * time.Second}
-			for path, want := range map[string]string{"/sellerops.ecom.v1.EcomService/ListResearchCategories": "ecommerce", "/api/v1/screening/imports": "screening"} {
+			for path, want := range map[string]string{"/sellerops.ecom.v1.EcomService/ListListingLanguages": "ecommerce", "/api/v1/screening/imports": "screening"} {
 				r, err := client.Get("http://" + listener.Addr().String() + path)
 				if err != nil {
 					t.Fatal(err)

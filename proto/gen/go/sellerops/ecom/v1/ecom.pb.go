@@ -3544,16 +3544,16 @@ const file_sellerops_ecom_v1_ecom_proto_rawDesc = "" +
 	"\x04body\x18\x03 \x01(\v2\x17.google.protobuf.StructR\x04bodyB\a\n" +
 	"\x05_asin\"I\n" +
 	"\x16CreateSnapshotResponse\x12/\n" +
-	"\x04data\x18\x01 \x01(\v2\x1b.sellerops.ecom.v1.SnapshotR\x04data2\xd0\v\n" +
-	"\vEcomService\x12}\n" +
-	"\x16ListResearchCategories\x120.sellerops.ecom.v1.ListResearchCategoriesRequest\x1a1.sellerops.ecom.v1.ListResearchCategoriesResponse\x12k\n" +
-	"\x10ResearchProducts\x12*.sellerops.ecom.v1.ResearchProductsRequest\x1a+.sellerops.ecom.v1.ResearchProductsResponse\x12_\n" +
-	"\fScoreProduct\x12&.sellerops.ecom.v1.ScoreProductRequest\x1a'.sellerops.ecom.v1.ScoreProductResponse\x12w\n" +
+	"\x04data\x18\x01 \x01(\v2\x1b.sellerops.ecom.v1.SnapshotR\x04data2\xea\v\n" +
+	"\vEcomService\x12\x82\x01\n" +
+	"\x16ListResearchCategories\x120.sellerops.ecom.v1.ListResearchCategoriesRequest\x1a1.sellerops.ecom.v1.ListResearchCategoriesResponse\"\x03\x88\x02\x01\x12p\n" +
+	"\x10ResearchProducts\x12*.sellerops.ecom.v1.ResearchProductsRequest\x1a+.sellerops.ecom.v1.ResearchProductsResponse\"\x03\x88\x02\x01\x12d\n" +
+	"\fScoreProduct\x12&.sellerops.ecom.v1.ScoreProductRequest\x1a'.sellerops.ecom.v1.ScoreProductResponse\"\x03\x88\x02\x01\x12w\n" +
 	"\x14ListListingLanguages\x12..sellerops.ecom.v1.ListListingLanguagesRequest\x1a/.sellerops.ecom.v1.ListListingLanguagesResponse\x12h\n" +
 	"\x0fGenerateListing\x12).sellerops.ecom.v1.GenerateListingRequest\x1a*.sellerops.ecom.v1.GenerateListingResponse\x12h\n" +
-	"\x0fOptimizeListing\x12).sellerops.ecom.v1.OptimizeListingRequest\x1a*.sellerops.ecom.v1.OptimizeListingResponse\x12e\n" +
-	"\x0eAnalyzeReviews\x12(.sellerops.ecom.v1.AnalyzeReviewsRequest\x1a).sellerops.ecom.v1.AnalyzeReviewsResponse\x12w\n" +
-	"\x14AnalyzeReviewsLegacy\x12..sellerops.ecom.v1.AnalyzeReviewsLegacyRequest\x1a/.sellerops.ecom.v1.AnalyzeReviewsLegacyResponse\x12\\\n" +
+	"\x0fOptimizeListing\x12).sellerops.ecom.v1.OptimizeListingRequest\x1a*.sellerops.ecom.v1.OptimizeListingResponse\x12j\n" +
+	"\x0eAnalyzeReviews\x12(.sellerops.ecom.v1.AnalyzeReviewsRequest\x1a).sellerops.ecom.v1.AnalyzeReviewsResponse\"\x03\x88\x02\x01\x12|\n" +
+	"\x14AnalyzeReviewsLegacy\x12..sellerops.ecom.v1.AnalyzeReviewsLegacyRequest\x1a/.sellerops.ecom.v1.AnalyzeReviewsLegacyResponse\"\x03\x88\x02\x01\x12\\\n" +
 	"\vOptimizeAds\x12%.sellerops.ecom.v1.OptimizeAdsRequest\x1a&.sellerops.ecom.v1.OptimizeAdsResponse\x12_\n" +
 	"\fListMonitors\x12&.sellerops.ecom.v1.ListMonitorsRequest\x1a'.sellerops.ecom.v1.ListMonitorsResponse\x12Y\n" +
 	"\n" +

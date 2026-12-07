@@ -229,7 +229,10 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
   const [focus, setFocus] = useState<Product | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [researchRecordId, setResearchRecordId] = useState<string | null>(null);
-  const [researchImport, setResearchImport] = useState<{kind: 'product_monthly' | 'keyword_monthly'; file: File} | null>(null);
+  const [researchImport, setResearchImport] = useState<{
+    kind: 'product_monthly' | 'keyword_monthly';
+    file: File;
+  } | null>(null);
   const researchRequestRef = useRef(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const openReview = useCallback((product: Product) => {
@@ -241,21 +244,26 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
     setFocus(product);
     setTab(3);
   }, []);
-  const openResearch = useCallback(async (asin: string) => {
-    const requestId = ++researchRequestRef.current;
-    setReviewOpen(false);
-    setError('');
-    try {
-      const rec = await ensureResearch('US', asin);
-      if (requestId !== researchRequestRef.current) return;
-      setResearchRecordId(rec.id);
-      void client.invalidateQueries({queryKey: ['screening', session.workspaceId]});
-      void client.invalidateQueries({queryKey: ['research', session.workspaceId, 'list', 'US']});
-    } catch (e) {
-      if (requestId !== researchRequestRef.current) return;
-      setError(e instanceof Error ? e.message : '打开商品调研失败');
-    }
-  }, [client, session.workspaceId]);
+  const openResearch = useCallback(
+    async (asin: string) => {
+      const requestId = ++researchRequestRef.current;
+      setReviewOpen(false);
+      setError('');
+      try {
+        const rec = await ensureResearch('US', asin);
+        if (requestId !== researchRequestRef.current) return;
+        setResearchRecordId(rec.id);
+        void client.invalidateQueries({ queryKey: ['screening', session.workspaceId] });
+        void client.invalidateQueries({
+          queryKey: ['research', session.workspaceId, 'list', 'US']
+        });
+      } catch (e) {
+        if (requestId !== researchRequestRef.current) return;
+        setError(e instanceof Error ? e.message : '打开商品调研失败');
+      }
+    },
+    [client, session.workspaceId]
+  );
   useEffect(() => {
     if (tab !== 0) return;
     function onKeyDown(event: KeyboardEvent) {
@@ -612,7 +620,11 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
               </button>
               {row.original.has_research && (
                 <span className='block text-[11px] font-medium text-sky-700 dark:text-sky-300'>
-                  {row.original.research_status === 'approved' ? '调研已完成' : row.original.research_status === 'rejected' ? '调研已放弃' : '调研中'}
+                  {row.original.research_status === 'approved'
+                    ? '调研已完成'
+                    : row.original.research_status === 'rejected'
+                      ? '调研已放弃'
+                      : '调研中'}
                 </span>
               )}
               {row.original.review_reason && (
@@ -750,8 +762,8 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
   return (
     <div className='w-full min-w-0 max-w-full'>
       <PageContainer
-        pageTitle='产品初筛'
-        pageDescription='导入、筛选、人工复核与利润测算，保留每次判断的来源。'
+        pageTitle='选品研究'
+        pageDescription='覆盖商品导入、规则初筛、人工复核、利润测算与竞品深度调研的完整选品流程。'
         pageHeaderAction={
           <div className='flex flex-wrap items-center justify-end gap-2'>
             <button
@@ -847,7 +859,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                   <Button
                     size='sm'
                     onClick={() =>
-                      void act(() => download(`/exports/${activeJob}/download`, '产品初筛.xlsx'))
+                      void act(() => download(`/exports/${activeJob}/download`, '选品研究.xlsx'))
                     }
                   >
                     下载 Excel
@@ -1491,9 +1503,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
               onOpenResearch={openResearch}
             />
           )}
-          {tab === 6 && (
-            <ResearchWorkspace key={session.workspaceId} />
-          )}
+          {tab === 6 && <ResearchWorkspace key={session.workspaceId} />}
           {tab === 5 && <ParentMonthlyPanel />}
           {tab === 4 && <PolicyPanel selected={selectedIds} act={act} watch={watch} busy={busy} />}
         </div>
@@ -1504,11 +1514,11 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
         marketplace='US'
         researchId={researchRecordId}
         months={12}
-        onImportCsvFile={(kind, file) => setResearchImport({kind, file})}
+        onImportCsvFile={(kind, file) => setResearchImport({ kind, file })}
         onClose={() => {
           researchRequestRef.current++;
           setResearchRecordId(null);
-          void client.invalidateQueries({queryKey: ['screening', session.workspaceId]});
+          void client.invalidateQueries({ queryKey: ['screening', session.workspaceId] });
         }}
       />
       <ResearchImportDialog

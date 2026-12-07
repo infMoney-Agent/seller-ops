@@ -1,26 +1,5 @@
 export const ecomRPCRoutes = [
   {
-    name: 'ListResearchCategories',
-    method: 'GET',
-    path: 'product-research/categories',
-    body: null,
-    response: 'CategoryResult'
-  },
-  {
-    name: 'ResearchProducts',
-    method: 'POST',
-    path: 'product-research/research',
-    body: 'ResearchInput',
-    response: 'ResearchResult'
-  },
-  {
-    name: 'ScoreProduct',
-    method: 'GET',
-    path: 'product-research/score/{asin}',
-    body: null,
-    response: 'Score'
-  },
-  {
     name: 'ListListingLanguages',
     method: 'GET',
     path: 'listing/languages',
@@ -40,20 +19,6 @@ export const ecomRPCRoutes = [
     path: 'listing/optimize',
     body: 'ListingInput',
     response: 'ListingResult'
-  },
-  {
-    name: 'AnalyzeReviews',
-    method: 'POST',
-    path: 'reviews/analyze',
-    body: 'ReviewInput',
-    response: 'ReviewResult'
-  },
-  {
-    name: 'AnalyzeReviewsLegacy',
-    method: 'GET',
-    path: 'reviews/analyze/{asin}',
-    body: null,
-    response: 'ReviewResult'
   },
   {
     name: 'OptimizeAds',

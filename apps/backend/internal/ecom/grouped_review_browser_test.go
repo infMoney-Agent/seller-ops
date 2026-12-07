@@ -27,7 +27,7 @@ func TestBrowserGroupedReview(t *testing.T) {
 	defer closeTab()
 	ctx, timeout := context.WithTimeout(ctx, 90*time.Second)
 	defer timeout()
-	if e := chromedp.Run(ctx, chromedp.Navigate(base+"/dashboard/ecom/screening"), chromedp.WaitReady("#main-content", chromedp.ByQuery)); e != nil {
+	if e := chromedp.Run(ctx, chromedp.Navigate(base+"/dashboard/ecom/research"), chromedp.WaitReady("#main-content", chromedp.ByQuery)); e != nil {
 		t.Fatal(e)
 	}
 	seed := `(async()=>{

@@ -26,7 +26,7 @@ func TestBrowserProfitTable(t *testing.T) {
 	defer closeTab()
 	ctx, timeout := context.WithTimeout(ctx, 75*time.Second)
 	defer timeout()
-	if err := chromedp.Run(ctx, chromedp.Navigate(base+"/dashboard/ecom/screening"), chromedp.WaitReady("#main-content", chromedp.ByQuery), chromedp.Evaluate(`document.querySelectorAll('button').forEach(b=>{if(b.textContent.trim()==='利润测算')b.click()})`, nil), chromedp.Poll(`document.querySelectorAll('[data-profit-row]').length===2`, nil)); err != nil {
+	if err := chromedp.Run(ctx, chromedp.Navigate(base+"/dashboard/ecom/research"), chromedp.WaitReady("#main-content", chromedp.ByQuery), chromedp.Evaluate(`document.querySelectorAll('button').forEach(b=>{if(b.textContent.trim()==='利润测算')b.click()})`, nil), chromedp.Poll(`document.querySelectorAll('[data-profit-row]').length===2`, nil)); err != nil {
 		t.Fatal("profit table load", err)
 	}
 	var details string

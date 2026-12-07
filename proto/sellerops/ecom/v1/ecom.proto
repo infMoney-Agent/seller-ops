@@ -285,14 +285,24 @@ message CreateSnapshotResponse {
   Snapshot data = 1;
 }
 service EcomService {
-  rpc ListResearchCategories(ListResearchCategoriesRequest) returns (ListResearchCategoriesResponse);
-  rpc ResearchProducts(ResearchProductsRequest) returns (ResearchProductsResponse);
-  rpc ScoreProduct(ScoreProductRequest) returns (ScoreProductResponse);
+  rpc ListResearchCategories(ListResearchCategoriesRequest) returns (ListResearchCategoriesResponse) {
+    option deprecated = true;
+  }
+  rpc ResearchProducts(ResearchProductsRequest) returns (ResearchProductsResponse) {
+    option deprecated = true;
+  }
+  rpc ScoreProduct(ScoreProductRequest) returns (ScoreProductResponse) {
+    option deprecated = true;
+  }
   rpc ListListingLanguages(ListListingLanguagesRequest) returns (ListListingLanguagesResponse);
   rpc GenerateListing(GenerateListingRequest) returns (GenerateListingResponse);
   rpc OptimizeListing(OptimizeListingRequest) returns (OptimizeListingResponse);
-  rpc AnalyzeReviews(AnalyzeReviewsRequest) returns (AnalyzeReviewsResponse);
-  rpc AnalyzeReviewsLegacy(AnalyzeReviewsLegacyRequest) returns (AnalyzeReviewsLegacyResponse);
+  rpc AnalyzeReviews(AnalyzeReviewsRequest) returns (AnalyzeReviewsResponse) {
+    option deprecated = true;
+  }
+  rpc AnalyzeReviewsLegacy(AnalyzeReviewsLegacyRequest) returns (AnalyzeReviewsLegacyResponse) {
+    option deprecated = true;
+  }
   rpc OptimizeAds(OptimizeAdsRequest) returns (OptimizeAdsResponse);
   rpc ListMonitors(ListMonitorsRequest) returns (ListMonitorsResponse);
   rpc AddMonitor(AddMonitorRequest) returns (AddMonitorResponse);

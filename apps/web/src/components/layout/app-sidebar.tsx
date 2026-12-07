@@ -128,7 +128,7 @@ export default function AppSidebar() {
                     >
                       <Icon />
                       <span>{item.title}</span>
-                      {item.url === '/dashboard/ecom/screening' && <ScreeningPendingIndicator />}
+                      {item.url === '/dashboard/ecom/research' && <ScreeningPendingIndicator />}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 );

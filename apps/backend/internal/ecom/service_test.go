@@ -32,13 +32,6 @@ func (f *fixtureAdapter) Product(ctx context.Context, asin string) (Product, err
 	rank := 100
 	return Product{ASIN: asin, Title: "测试商品", Price: f.price, BSR: &rank, Category: "home", ReviewCount: 12, Rating: 4.5, Bullets: []string{"feature"}}, nil
 }
-func (f *fixtureAdapter) BestSellers(ctx context.Context, c string, n int) ([]Product, error) {
-	rank := 1
-	return []Product{{ASIN: "B000000001", Title: "榜单商品", Price: 19.99, BSR: &rank, Category: c}}, nil
-}
-func (f *fixtureAdapter) Reviews(ctx context.Context, id string, p int) ([]Review, error) {
-	return []Review{{ASIN: id, Rating: 5, Title: "Good", Body: "Great", Verified: true}, {ASIN: id, Rating: 1, Title: "Bad", Body: "Broke"}}, nil
-}
 func (f *fixtureAdapter) Campaigns(ctx context.Context) ([]Obj, error) {
 	return []Obj{{"campaign_id": "1", "spend": 10, "sales": 40, "metrics_available": true}}, nil
 }
@@ -48,12 +41,8 @@ type fixtureModel struct{ calls atomic.Int64 }
 func (f *fixtureModel) Complete(ctx context.Context, p, system string, temp float64, tokens int) (Obj, error) {
 	f.calls.Add(1)
 	switch {
-	case strings.Contains(system, "product researcher"):
-		return Obj{"competition_score": 8.0, "profit_potential_score": 7.0, "trend_score": 6.0, "overall_score": 9.25, "analysis": "模型直接评分", "recommended": true, "tags": []any{"低竞争"}}, nil
 	case strings.Contains(system, "copywriter"):
 		return Obj{"title": "测试标题", "description": "产品描述", "bullet_points": []any{"a", "b", "c", "d", "e"}, "search_terms": []any{"keyword"}, "seo_score": 8}, nil
-	case strings.Contains(system, "review analysis"):
-		return Obj{"summary": "有好评和质量问题", "top_pain_points": []any{"容易损坏"}}, nil
 	default:
 		return Obj{"executive_summary": "优化建议", "keyword_recommendations": []any{}}, nil
 	}
@@ -98,17 +87,11 @@ func performRPC(t *testing.T, s *Service, procedure string, user int64, input an
 	}
 	return out
 }
-func TestFiveModuleContracts(t *testing.T) {
+func TestEcomModuleContracts(t *testing.T) {
 	adapter := &fixtureAdapter{price: 19.99}
 	model := &fixtureModel{}
 	s := &Service{adapter: adapter, model: model, secret: strings.Repeat("s", 32)}
-	ctx := context.Background()
-	out := performRPC(t, s, "ResearchProducts", 1, Obj{"body": Obj{"category": "home", "limit": 3, "min_score": 6}}, &ecomv1.ResearchProductsResponse{})
-	results := out["results"].([]any)
-	if len(results) != 1 || number(results[0].(map[string]any)["overall_score"]) != 9.25 || adapter.calls.Load() != 0 {
-		t.Fatal("research changed model score or fetched product detail", out)
-	}
-	out = performRPC(t, s, "GenerateListing", 1, Obj{"body": Obj{"keyword": "tool", "asin": "B000000001", "language": "de"}}, &ecomv1.GenerateListingResponse{})
+	out := performRPC(t, s, "GenerateListing", 1, Obj{"body": Obj{"keyword": "tool", "asin": "B000000001", "language": "de"}}, &ecomv1.GenerateListingResponse{})
 	if out["language"] != "de" || len(out["bullet_points"].([]any)) != 5 {
 		t.Fatal(out)
 	}
@@ -116,20 +99,11 @@ func TestFiveModuleContracts(t *testing.T) {
 	if out["language"] != "de" || len(out["bullet_points"].([]any)) != 5 {
 		t.Fatal(out)
 	}
-	out = performRPC(t, s, "AnalyzeReviews", 1, Obj{"body": Obj{"asin": "B000000001", "max_pages": 2}}, &ecomv1.AnalyzeReviewsResponse{})
-	if number(out["total_reviews"]) != 2 || number(out["avg_rating"]) != 3 || number(out["verified_purchase_ratio"]) != 0.5 {
-		t.Fatal(out)
-	}
 	out = performRPC(t, s, "OptimizeAds", 1, Obj{"query": Obj{"target_acos": []string{"20"}}}, &ecomv1.OptimizeAdsResponse{})
 	if number(out["overall_acos"]) != 25 || number(out["overall_roas"]) != 4 {
 		t.Fatal(out)
 	}
-	before := model.calls.Load()
-	empty, e := s.analyze(ctx, "B000000001", nil)
-	if e != nil || number(empty["total_reviews"]) != 0 || model.calls.Load() != before {
-		t.Fatal("empty reviews invoked model", e)
-	}
-	r := signed(s, "POST", RPCPrefix+"ListResearchCategories", 1, Obj{})
+	r := signed(s, "POST", RPCPrefix+"ListListingLanguages", 1, Obj{})
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("x-seller-user", "2")
 	w := httptest.NewRecorder()
@@ -186,15 +160,6 @@ func TestScraperFixtures(t *testing.T) {
 	p, e := parseProduct(html, "B000000001", "US")
 	if e != nil || p.Price != 19.99 || p.ReviewCount != 1200 || p.BSR == nil || *p.BSR != 1234 {
 		t.Fatal(p, e)
-	}
-	raw := `<div class="zg-grid-general-faceout"><a href="/dp/B000000001"><img alt="Loaded product"></a><span class="zg-bdg-text">#2</span><span class="p13n-sc-price">$12.00</span></div>`
-	rows, e := parseBestSellers(raw, "home", "US", 50)
-	if e != nil || len(rows) != 1 || rows[0].Title != "Loaded product" {
-		t.Fatal(rows, e)
-	}
-	r, e := parseReviews(`<div data-hook="review" id="r1"><span data-hook="review-star-rating"><span class="a-icon-alt">5.0 out of 5</span></span><span data-hook="review-body">good</span><span data-hook="avp-badge">Verified Purchase</span></div>`, "B000000001")
-	if e != nil || len(r) != 1 || !r[0].Verified || r[0].Rating != 5 {
-		t.Fatal(r, e)
 	}
 }
 func TestMonitorRedisCompatibility(t *testing.T) {
