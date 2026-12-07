@@ -1,11 +1,12 @@
 'use client';
-import Image from 'next/image';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import type { Product } from '../types';
 import { childSales } from '../sales';
+import AsinTools, { ParentAsinBadge } from './AsinTools';
 import { Badge, formatMoney } from './shared';
 import BilingualProductTitle from './BilingualProductTitle';
+import ProductImagePreview from './ProductImagePreview';
 
 function size(p: Product, packaging = false) {
   const dimensions = packaging
@@ -24,6 +25,8 @@ export default function ReviewProductCard({
   compact = false,
   row = false,
   asinActions,
+  imageFooter,
+  onOpenReview,
   checked,
   disabled = false,
   onCheck,
@@ -33,69 +36,80 @@ export default function ReviewProductCard({
   compact?: boolean;
   row?: boolean;
   asinActions?: ReactNode;
+  imageFooter?: ReactNode;
+  onOpenReview?: (product: Product) => void;
   checked?: boolean;
   disabled?: boolean;
   onCheck?: (checked: boolean) => void;
   children?: ReactNode;
 }) {
+  const asinHeading = onOpenReview ? (
+    <button
+      type='button'
+      className='break-all font-mono text-xs font-semibold tracking-tight underline-offset-4 hover:underline'
+      title='打开商品复核抽屉'
+      onClick={() => onOpenReview(p)}
+    >
+      {p.asin}
+    </button>
+  ) : (
+    <span className='font-mono text-xs font-semibold'>{p.asin}</span>
+  );
   if (row) {
     return (
       <article
         data-review-product={p.asin}
         data-review-row
         className={cn(
-          '@container/card grid min-w-0 grid-cols-[1.25rem_3.5rem_minmax(0,1fr)] items-center gap-3 border-b bg-background px-3 py-3 last:border-b-0 hover:bg-muted/20',
+          '@container/card grid min-w-0 grid-cols-[1.25rem_3.5rem_minmax(0,1fr)] items-start gap-3 border-b bg-background px-3 py-3 last:border-b-0 hover:bg-muted/20',
           checked && 'bg-primary/5'
         )}
       >
         <input
           type='checkbox'
-          className='size-4 accent-primary'
+          className='mt-5 size-4 accent-primary'
           checked={Boolean(checked)}
           disabled={disabled}
           onChange={(event) => onCheck?.(event.target.checked)}
           aria-label={'勾选 ' + p.asin}
         />
-        {p.image_url?.startsWith('https://') ? (
-          <Image
-            unoptimized
-            src={p.image_url}
-            width={56}
-            height={56}
-            alt=''
-            referrerPolicy='no-referrer'
-            loading='lazy'
-            className='block size-14 rounded-md border bg-white object-contain'
+        <div className='flex w-14 shrink-0 flex-col items-center gap-1.5'>
+          <ProductImagePreview
+            asin={p.asin}
+            imageUrl={p.image_url}
+            title={p.title_zh || p.title}
+            size={56}
+            className='size-14 rounded-md'
+            triggerClassName='rounded-md'
+            placeholderClassName='size-14 rounded-md'
           />
-        ) : (
-          <div
-            aria-label='暂无商品图片'
-            className='grid size-14 place-items-center rounded-md bg-muted text-[10px] text-muted-foreground'
-          >
-            暂无图片
-          </div>
-        )}
+          {imageFooter}
+        </div>
         <div className='grid min-w-0 items-center gap-3 @2xl/card:grid-cols-[minmax(0,1fr)_minmax(12rem,0.8fr)]'>
           <div className='min-w-0 space-y-1'>
-            <div className='flex flex-wrap items-center gap-2'>
-              <h4 className='text-xs font-semibold'>
-                <a
-                  href={'https://www.amazon.com/dp/' + p.asin}
-                  target='_blank'
-                  rel='noopener noreferrer'
-                  className='underline-offset-4 hover:underline'
-                >
-                  {p.asin}
-                </a>
-              </h4>
+            <div className='flex flex-wrap items-center gap-1.5'>
+              <h4>{asinHeading}</h4>
+              <AsinTools asin={p.asin} />
               {asinActions}
               <Badge value={p.review_status} />
             </div>
-            <BilingualProductTitle product={p} />
-            <p className='break-words text-xs text-muted-foreground'>
-              父体：{p.parent_asin || '—'}
-              {p.stat_month ? ' · ' + p.stat_month : ''}
-            </p>
+            {onOpenReview ? (
+              <button
+                type='button'
+                aria-label={`打开 ${p.asin} 商品复核抽屉`}
+                className='block w-full text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-primary'
+                title='打开商品复核抽屉'
+                onClick={() => onOpenReview(p)}
+              >
+                <BilingualProductTitle product={p} />
+              </button>
+            ) : (
+              <BilingualProductTitle product={p} />
+            )}
+            <div className='flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground'>
+              <ParentAsinBadge parentAsin={p.parent_asin} />
+              {p.stat_month ? <span>· {p.stat_month}</span> : null}
+            </div>
             {p.review_reason && (
               <p className='line-clamp-2 break-words text-xs text-muted-foreground'>
                 原因：{p.review_reason}
@@ -162,46 +176,35 @@ export default function ReviewProductCard({
           compact ? 'grid-cols-[4rem_minmax(0,1fr)]' : '@lg/card:grid-cols-[9rem_minmax(0,1fr)]'
         )}
       >
-        {p.image_url?.startsWith('https://') ? (
-          <Image
-            unoptimized
-            src={p.image_url}
-            width={compact ? 64 : 160}
-            height={compact ? 64 : 160}
-            alt={p.title}
-            referrerPolicy='no-referrer'
-            loading='lazy'
-            className={cn(
-              'block rounded-lg bg-white object-contain',
-              compact ? 'size-16' : 'aspect-square w-36 max-w-full'
-            )}
-          />
-        ) : (
-          <div
-            className={cn(
-              'grid place-items-center rounded-lg bg-muted text-xs text-muted-foreground',
-              compact ? 'size-16' : 'size-36'
-            )}
-            aria-label='暂无商品图片'
-          >
-            暂无图片
-          </div>
-        )}
+        <ProductImagePreview
+          asin={p.asin}
+          imageUrl={p.image_url}
+          title={p.title_zh || p.title}
+          size={compact ? 64 : 160}
+          className={cn(compact ? 'size-16' : 'aspect-square w-36 max-w-full')}
+          placeholderClassName={cn(compact ? 'size-16' : 'size-36')}
+          placeholderLabel={compact ? undefined : '暂无图片'}
+        />
         <div className='min-w-0 space-y-2'>
-          <div className='flex flex-wrap items-center gap-2'>
-            <h4 className='font-semibold'>
-              <a
-                href={'https://www.amazon.com/dp/' + p.asin}
-                target='_blank'
-                rel='noopener noreferrer'
-                className='underline-offset-4 hover:underline'
-              >
-                {p.asin}
-              </a>
-            </h4>
+          <div className='flex flex-wrap items-center gap-1.5'>
+            <h4>{asinHeading}</h4>
+            <AsinTools asin={p.asin} />
             {!onCheck && <Badge value={p.review_status} />}
           </div>
-          <BilingualProductTitle product={p} compact={compact} />
+          {onOpenReview ? (
+            <button
+              type='button'
+              aria-label={`打开 ${p.asin} 商品复核抽屉`}
+              className='block w-full text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-primary'
+              title='打开商品复核抽屉'
+              onClick={() => onOpenReview(p)}
+            >
+              <BilingualProductTitle product={p} compact={compact} />
+            </button>
+          ) : (
+            <BilingualProductTitle product={p} compact={compact} />
+          )}
+          {compact && <ParentAsinBadge parentAsin={p.parent_asin} />}
           {!compact && (
             <dl className='grid grid-cols-2 gap-x-4 gap-y-2 text-xs @xl/card:grid-cols-3'>
               {(
@@ -216,8 +219,7 @@ export default function ReviewProductCard({
                     p.weight_g != null ? Number(p.weight_g).toLocaleString('zh-CN') + ' g' : '—'
                   ],
                   ['卖家', p.seller_name || p.seller_id || '—'],
-                  ['卖家地区', p.seller_region || '—'],
-                  ['父 ASIN', p.parent_asin || '—']
+                  ['卖家地区', p.seller_region || '—']
                 ] as const
               ).map(([label, value]) => (
                 <div key={label} className='min-w-0'>
@@ -225,6 +227,12 @@ export default function ReviewProductCard({
                   <dd className='mt-0.5 break-words'>{value}</dd>
                 </div>
               ))}
+              <div className='min-w-0'>
+                <dt className='text-muted-foreground'>父体</dt>
+                <dd className='mt-0.5'>
+                  <ParentAsinBadge parentAsin={p.parent_asin} />
+                </dd>
+              </div>
             </dl>
           )}
           {p.review_reason && (

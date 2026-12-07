@@ -35,7 +35,8 @@ import { childSales } from '../sales';
 import { productTrademark, trademarkOptionLabel } from '../trademark';
 import { useTableTextAlignment } from '../use-table-text-alignment';
 import { countryCode, listingAge, shanghaiToday } from '../product-display';
-import AsinTools from './AsinTools';
+import AsinTools, { ParentAsinBadge } from './AsinTools';
+import ProductImagePreview from './ProductImagePreview';
 import ImportDialog from './ImportDialog';
 import ReviewDrawer from './ReviewDrawer';
 import ReviewPanel from './ReviewPanel';
@@ -53,6 +54,7 @@ import {
   Badge,
   Button,
   DataBlock,
+  FamilyToggleButton,
   Field,
   Input,
   TableScroll,
@@ -226,7 +228,8 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
       })),
     [expandAllMode]
   );
-  const [focus, setFocus] = useState<Product | null>(null);
+  const [reviewProduct, setReviewProduct] = useState<Product | null>(null);
+  const [profitFocus, setProfitFocus] = useState<Product | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [researchRecordId, setResearchRecordId] = useState<string | null>(null);
   const [researchImport, setResearchImport] = useState<{
@@ -236,12 +239,12 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
   const researchRequestRef = useRef(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const openReview = useCallback((product: Product) => {
-    setFocus(product);
+    setReviewProduct(product);
     setReviewOpen(true);
   }, []);
   const openProfit = useCallback((product: Product) => {
     setReviewOpen(false);
-    setFocus(product);
+    setProfitFocus(product);
     setTab(3);
   }, []);
   const openResearch = useCallback(
@@ -385,7 +388,8 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
     setSelected({});
     setFamilyRows({});
     setGroup(null);
-    setFocus(null);
+    setReviewProduct(null);
+    setProfitFocus(null);
     setReviewOpen(false);
     setShowAdvanced(false);
   }
@@ -467,7 +471,8 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
     setResearchImport(null);
     setFamilyRows({});
     setExpandAllMode(false);
-    setFocus(null);
+    setReviewProduct(null);
+    setProfitFocus(null);
     setReviewOpen(false);
     setImportOpen(false);
     setGroup(null);
@@ -1021,7 +1026,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                       value={filters.trademark || ''}
                       onChange={(e) => {
                         filter('trademark', e.target.value);
-                        setFocus(null);
+                        setProfitFocus(null);
                         setSelected({});
                       }}
                     >
@@ -1488,13 +1493,14 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
               filters={filters}
               act={act}
               busy={busy}
+              onOpenReview={openReview}
             />
           )}
           {tab === 3 && (
             <ProfitPanel
-              key={`${session.workspaceId}:${focus?.id || 'none'}:${focus?.monthly_id || 'latest'}`}
-              product={focus}
-              onClearFocus={() => setFocus(null)}
+              key={`${session.workspaceId}:${profitFocus?.id || 'none'}:${profitFocus?.monthly_id || 'latest'}`}
+              product={profitFocus}
+              onClearFocus={() => setProfitFocus(null)}
               selected={selectedIds}
               filters={filters}
               act={act}
@@ -1531,7 +1537,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
       />
       <ReviewDrawer
         open={reviewOpen}
-        product={focus}
+        product={reviewProduct}
         act={act}
         busy={busy}
         onClose={() => setReviewOpen(false)}
@@ -1563,7 +1569,8 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
         job={showJob ? undefined : job.data}
         onRemoved={(id) => {
           setSelected({});
-          setFocus(null);
+          setReviewProduct(null);
+          setProfitFocus(null);
           setReviewOpen(false);
           setFamilyRows({});
           setGroup(null);
@@ -1590,74 +1597,29 @@ function ProductIdentityCell({
   onToggleFamily: (id: string) => void;
   onOpenReview: (product: Product) => void;
 }) {
-  const [imageOpen, setImageOpen] = useState(false);
   const childCtx = useContext(ChildRowContext);
   const hasFamily = !childCtx.isChild && (product.family_count || 1) > 1;
   const trademark = productTrademark(product);
   return (
     <div className='flex min-w-0 items-start gap-2 @[1180px]:gap-3'>
       <div className='flex w-14 shrink-0 flex-col items-center gap-1.5 @[1180px]:w-[72px]'>
-        {product.image_url ? (
-          <Dialog open={imageOpen} onOpenChange={setImageOpen}>
-            <DialogTrigger
-              aria-label={`查看大图 ${product.asin}`}
-              title='点击查看大图'
-              className='group/img relative block cursor-zoom-in rounded-lg focus-visible:outline-2 focus-visible:outline-primary'
-            >
-              <Image
-                unoptimized
-                width={72}
-                height={72}
-                src={product.image_url}
-                alt=''
-                className='size-14 shrink-0 rounded-lg border bg-white object-contain p-0.5 transition-transform group-hover/img:scale-105 group-hover/img:border-primary/50 @[1180px]:size-[72px]'
-                loading='lazy'
-                referrerPolicy='no-referrer'
-              />
-            </DialogTrigger>
-            <DataDialogContent
-              title={'商品主图 · ' + product.asin}
-              description={product.title_zh || product.title}
-            >
-              <div className='flex min-h-full items-center justify-center'>
-                <Image
-                  unoptimized
-                  width={800}
-                  height={800}
-                  src={product.image_url}
-                  alt={product.title_zh || product.title || product.asin}
-                  className='max-h-[65vh] w-auto max-w-full rounded-lg border bg-white object-contain'
-                  referrerPolicy='no-referrer'
-                />
-              </div>
-            </DataDialogContent>
-          </Dialog>
-        ) : (
-          <div
-            aria-hidden='true'
-            className='bg-muted/60 text-muted-foreground flex size-14 shrink-0 items-center justify-center rounded-lg border @[1180px]:size-[72px]'
-          >
-            <Icons.product className='size-5 opacity-60 @[1180px]:size-6' />
-          </div>
-        )}
+        <ProductImagePreview
+          asin={product.asin}
+          imageUrl={product.image_url}
+          title={product.title_zh || product.title}
+          size={72}
+          className='size-14 @[1180px]:size-[72px]'
+          placeholderClassName='size-14 @[1180px]:size-[72px]'
+          fallbackIconClassName='@[1180px]:size-6'
+        />
         {hasFamily && (
-          <button
-            type='button'
-            aria-label={`${expanded ? '收起' : '展开'} ${product.parent_asin} 的子体`}
-            aria-expanded={expanded}
-            aria-controls={`family-${product.id}`}
+          <FamilyToggleButton
+            expanded={expanded}
+            count={product.family_count || 1}
+            parentAsin={product.parent_asin}
+            controlsId={`family-${product.id}`}
             onClick={() => onToggleFamily(product.id)}
-            className='bg-muted/70 hover:border-primary/40 hover:bg-muted inline-flex w-full items-center justify-center gap-0.5 rounded-md border px-1 py-0.5 text-[10px] font-medium leading-tight transition-colors'
-          >
-            {expanded ? (
-              <Icons.chevronDown aria-hidden='true' className='size-2.5 shrink-0' />
-            ) : (
-              <Icons.chevronRight aria-hidden='true' className='size-2.5 shrink-0' />
-            )}
-            <span className='truncate'>
-              {expanded ? '收起' : '展开'} {product.family_count}
-            </span>
-          </button>
+          />
         )}
       </div>
       <div className='min-w-0 flex-1 space-y-1'>
@@ -1683,7 +1645,15 @@ function ProductIdentityCell({
             {trademark.label}
           </span>
         </div>
-        <BilingualProductTitle product={product} compact extraLines />
+        <button
+          type='button'
+          aria-label={`打开 ${product.asin} 商品复核抽屉`}
+          className='block w-full text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-primary'
+          title='打开商品复核抽屉'
+          onClick={() => onOpenReview(product)}
+        >
+          <BilingualProductTitle product={product} compact extraLines />
+        </button>
       </div>
     </div>
   );
@@ -1796,9 +1766,7 @@ function ProductInfoCell({ product, today }: { product: Product; today: string }
       </div>
 
       <div className='text-muted-foreground flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[11px]'>
-        <span className='truncate font-mono' title={`父体：${product.parent_asin || '未知'}`}>
-          父体:{product.parent_asin || '未知'}
-        </span>
+        <ParentAsinBadge parentAsin={product.parent_asin} />
         {statMonth && (
           <span className='shrink-0 tabular-nums' title={`${statMonth} · ${periodText}`}>
             · {statMonth}

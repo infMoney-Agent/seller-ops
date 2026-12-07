@@ -3,9 +3,10 @@
 /* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- Named scroll region must support keyboard scrolling. */
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import Image from 'next/image';
-import { Dialog, DialogTrigger } from '@/components/ui/dialog';
-import DataDialogContent from '@/features/screening/components/DataDialogContent';
+import AsinTools, { ParentAsinBadge } from '@/features/screening/components/AsinTools';
+import BilingualProductTitle from '@/features/screening/components/BilingualProductTitle';
+import ProductImagePreview from '@/features/screening/components/ProductImagePreview';
+import { Badge } from '@/features/screening/components/shared';
 import { Icons } from '@/components/icons';
 import {
   consumePendingExtensionPush,
@@ -71,9 +72,18 @@ function MiniSalesTrend({ points, trend }: { points: MonthlyPoint[]; trend: stri
       viewBox='0 0 120 40'
       className='h-10 w-[120px] shrink-0'
       role='img'
-      aria-label={'子体销量趋势，' + (valid.some(p => p.salesLowerBound) ? '含下限观测，非精确销量' : TREND_LABELS[trend as keyof typeof TREND_LABELS])}
+      aria-label={
+        '子体销量趋势，' +
+        (valid.some((p) => p.salesLowerBound)
+          ? '含下限观测，非精确销量'
+          : TREND_LABELS[trend as keyof typeof TREND_LABELS])
+      }
     >
-      <title>{valid.map(p => `${p.month}：${p.salesLowerBound ? '≥' : ''}${formatInteger(p.sales)} 件`).join('；')}</title>
+      <title>
+        {valid
+          .map((p) => `${p.month}：${p.salesLowerBound ? '≥' : ''}${formatInteger(p.sales)} 件`)
+          .join('；')}
+      </title>
       <defs>
         <linearGradient id={gradientId} x1='0' y1='0' x2='0' y2='1'>
           <stop offset='0%' stopColor={color} stopOpacity='.18' />
@@ -93,7 +103,7 @@ function MiniSalesTrend({ points, trend }: { points: MonthlyPoint[]; trend: stri
               fill='none'
               stroke={color}
               strokeWidth='2'
-              strokeDasharray={valid.some(p => p.salesLowerBound) ? '4 3' : undefined}
+              strokeDasharray={valid.some((p) => p.salesLowerBound) ? '4 3' : undefined}
               strokeLinecap='round'
               strokeLinejoin='round'
             />
@@ -120,73 +130,37 @@ function trendBadgeClass(trend: string): string {
   return 'bg-muted text-muted-foreground';
 }
 
-const UPSTREAM_STATUS: Record<string, { label: string; className: string }> = {
-  approved: {
-    label: '人工保留',
-    className: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-  },
-  rejected: { label: '人工淘汰', className: 'bg-rose-500/10 text-rose-700 dark:text-rose-300' },
-  unsure: { label: '人工观察', className: 'bg-amber-500/10 text-amber-700 dark:text-amber-300' },
-  pending: { label: '待人工复核', className: 'bg-muted text-muted-foreground' }
-};
+function normalizeUpstreamReviewStatus(status?: string | null): string | null {
+  if (!status) return null;
+  if (status === 'approved') return 'kept';
+  if (status === 'rejected') return 'excluded';
+  return status;
+}
 
 function ResearchProductImage({ item }: { item: ResearchListItem }) {
-  const [imageOpen, setImageOpen] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const imageUrl = item.upstream.imageUrl;
-  const title = item.product.title || item.record.targetAsin;
+  const title =
+    item.product.titleZh || item.product.title || item.product.titleEn || item.record.targetAsin;
   return (
     <div className='shrink-0'>
-      {imageUrl && !failed ? (
-        <Dialog open={imageOpen} onOpenChange={setImageOpen}>
-          <DialogTrigger
-            aria-label={'查看大图 ' + item.record.targetAsin}
-            title='点击查看大图'
-            className='group/img block cursor-zoom-in rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
-          >
-            <Image
-              unoptimized
-              width={96}
-              height={96}
-              src={imageUrl}
-              alt=''
-              className='size-24 rounded-xl border bg-white object-contain p-1 transition-transform group-hover/img:scale-105 group-hover/img:border-primary/50'
-              loading='lazy'
-              referrerPolicy='no-referrer'
-              onError={() => setFailed(true)}
-            />
-          </DialogTrigger>
-          <DataDialogContent title={'商品主图 · ' + item.record.targetAsin} description={title}>
-            <div className='flex min-h-full items-center justify-center'>
-              <Image
-                unoptimized
-                width={800}
-                height={800}
-                src={imageUrl}
-                alt={title}
-                className='max-h-[65vh] w-auto max-w-full rounded-lg border bg-white object-contain'
-                referrerPolicy='no-referrer'
-              />
-            </div>
-          </DataDialogContent>
-        </Dialog>
-      ) : (
-        <div className='flex size-24 flex-col items-center justify-center gap-2 rounded-xl border bg-muted/60 text-muted-foreground'>
-          <Icons.product aria-hidden='true' className='size-7 opacity-60' />
-          <span className='text-[10px]'>{failed ? '图片加载失败' : '暂无主图'}</span>
-        </div>
-      )}
+      <ProductImagePreview
+        asin={item.record.targetAsin}
+        imageUrl={item.upstream.imageUrl}
+        title={title}
+        size={96}
+        className='size-24 rounded-xl p-1'
+        triggerClassName='rounded-xl'
+        placeholderClassName='size-24 gap-2 rounded-xl'
+        placeholderLabel='暂无主图'
+        fallbackIconClassName='size-7'
+      />
     </div>
   );
 }
 
 function ProfitSummary({ item }: { item: ResearchListItem }) {
-  const status = item.upstream.matched
-    ? UPSTREAM_STATUS[item.upstream.manualStatus || ''] || {
-        label: '已关联初筛',
-        className: 'bg-muted text-muted-foreground'
-      }
-    : { label: '未关联初筛', className: 'bg-muted text-muted-foreground' };
+  const normalizedStatus = item.upstream.matched
+    ? normalizeUpstreamReviewStatus(item.upstream.manualStatus)
+    : null;
   const plan = item.activeCostPlan;
   const margin = plan
     ? plan.netMarginPct
@@ -201,11 +175,13 @@ function ProfitSummary({ item }: { item: ResearchListItem }) {
         : 'text-foreground';
   return (
     <div className='space-y-2.5'>
-      <span
-        className={cn('inline-flex rounded-md px-2 py-1 text-[11px] font-medium', status.className)}
-      >
-        {status.label}
-      </span>
+      {item.upstream.matched ? (
+        <Badge value={normalizedStatus || '已关联初筛'} />
+      ) : (
+        <span className='inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset bg-muted text-muted-foreground ring-border'>
+          未关联初筛
+        </span>
+      )}
       <dl className='grid max-w-[190px] grid-cols-[1fr_auto] items-baseline gap-x-4 gap-y-1.5 text-[11px]'>
         <dt className='text-muted-foreground'>{plan ? '精算净利率' : '估算毛利率'}</dt>
         <dd className={cn('text-sm font-semibold tabular-nums', marginClass)}>
@@ -784,7 +760,7 @@ export default function ResearchWorkspace({
                     onClick={(event) => {
                       if (
                         event.target instanceof Element &&
-                        (event.target.closest('button') ||
+                        (event.target.closest('button, a') ||
                           !event.currentTarget.contains(event.target))
                       )
                         return;
@@ -800,51 +776,47 @@ export default function ResearchWorkspace({
                           key={item.upstream.imageUrl || item.record.targetAsin}
                           item={item}
                         />
-                        <div className='min-w-0'>
-                          {(() => {
-                            const primaryTitle =
-                              item.product.titleZh ||
-                              item.product.title ||
-                              item.product.titleEn ||
-                              '暂无商品标题';
-                            const secondaryEn =
-                              item.product.titleEn &&
-                              item.product.titleEn.trim() !== primaryTitle.trim()
-                                ? item.product.titleEn
-                                : '';
-                            return (
-                              <>
-                                <div
-                                  className='line-clamp-2 text-sm leading-6 font-semibold'
-                                  title={primaryTitle}
-                                >
-                                  {primaryTitle}
-                                </div>
-                                {secondaryEn ? (
-                                  <div
-                                    className='mt-0.5 line-clamp-1 text-xs text-muted-foreground'
-                                    title={secondaryEn}
-                                  >
-                                    {secondaryEn}
-                                  </div>
-                                ) : null}
-                              </>
-                            );
-                          })()}
-                          <div className='mt-2 flex flex-wrap items-center gap-1.5 text-[11px]'>
-                            <span className='rounded-md bg-muted px-2 py-1 font-mono font-medium'>
+                        <div className='min-w-0 flex-1 space-y-1.5'>
+                          <div className='flex flex-wrap items-center gap-1.5 text-xs'>
+                            <button
+                              type='button'
+                              className='break-all font-mono text-xs font-semibold tracking-tight underline-offset-4 hover:underline'
+                              title='打开调研详情抽屉'
+                              onClick={() => setActiveRecordId(item.record.id)}
+                            >
                               {item.record.targetAsin}
-                            </span>
+                            </button>
+                            <AsinTools
+                              asin={item.record.targetAsin}
+                              marketplace={item.record.marketplace}
+                            />
                             {item.product.fulfillment ? (
-                              <span className='rounded-md bg-sky-500/10 px-2 py-1 text-sky-700 dark:text-sky-300'>
+                              <span className='rounded-md bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-700 dark:text-sky-300'>
                                 {item.product.fulfillment}
                               </span>
                             ) : null}
                           </div>
+                          <button
+                            type='button'
+                            aria-label={`打开 ${item.record.targetAsin} 调研详情抽屉`}
+                            className='block w-full text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-primary'
+                            title='打开调研详情抽屉'
+                            onClick={() => setActiveRecordId(item.record.id)}
+                          >
+                            <BilingualProductTitle
+                              product={{
+                                title:
+                                  item.product.titleEn ||
+                                  item.product.title ||
+                                  item.product.titleZh ||
+                                  '暂无商品标题',
+                                title_zh: item.product.titleZh || null
+                              }}
+                              singleLineSecondary
+                            />
+                          </button>
                           {item.product.parentAsin ? (
-                            <div className='mt-1.5 font-mono text-[11px] text-muted-foreground'>
-                              父体 {item.product.parentAsin}
-                            </div>
+                            <ParentAsinBadge parentAsin={item.product.parentAsin} />
                           ) : null}
                         </div>
                       </div>
@@ -859,7 +831,9 @@ export default function ResearchWorkspace({
                           0
                         );
                         const hasSales = item.sparkline.some((p) => p.sales !== undefined);
-                        const hasLowerBound = item.sparkline.some(p => p.sales !== undefined && p.salesLowerBound);
+                        const hasLowerBound = item.sparkline.some(
+                          (p) => p.sales !== undefined && p.salesLowerBound
+                        );
                         const latestBsr = item.sparkline
                           .toReversed()
                           .find((p) => p.bsrRank !== undefined)?.bsrRank;
@@ -872,7 +846,8 @@ export default function ResearchWorkspace({
                                 </div>
                                 <div className='mt-0.5 flex items-baseline gap-1'>
                                   <span className='text-lg font-bold tracking-tight text-foreground tabular-nums'>
-                                    {item.stats.avgMonthlySalesLowerBound ? '≥ ' : ''}{formatInteger(item.stats.avgMonthlySales)}
+                                    {item.stats.avgMonthlySalesLowerBound ? '≥ ' : ''}
+                                    {formatInteger(item.stats.avgMonthlySales)}
                                   </span>
                                   {item.stats.avgMonthlySales !== undefined ? (
                                     <span className='text-[11px] text-muted-foreground'>件/月</span>
@@ -888,42 +863,55 @@ export default function ResearchWorkspace({
                                   trendBadgeClass(item.stats.trend)
                                 )}
                               >
-                                {item.stats.warnings.includes('lower_bound_sales') ? '含下限，暂不判断涨跌' : TREND_LABELS[item.stats.trend]}
+                                {item.stats.warnings.includes('lower_bound_sales')
+                                  ? '含下限，暂不判断涨跌'
+                                  : TREND_LABELS[item.stats.trend]}
                                 {item.stats.yoyBp !== undefined
                                   ? ` ${formatBpPercent(item.stats.yoyBp, true)}`
                                   : ''}
                               </span>
                               <span className='text-muted-foreground'>
-                                {hasSales ? `累计 ${hasLowerBound ? '≥ ' : ''}${formatInteger(totalSales)}` : '暂无销量'}
+                                {hasSales
+                                  ? `累计 ${hasLowerBound ? '≥ ' : ''}${formatInteger(totalSales)}`
+                                  : '暂无销量'}
                                 {latestBsr ? ` · BSR #${formatInteger(latestBsr)}` : ''}
                               </span>
                             </div>
                             <div className='text-[11px] text-muted-foreground'>
-                              有效观测 {item.stats.validSalesMonths}/{months} 个月{hasLowerBound ? ' · ≥ 表示销量下限；月均按有效月份计算' : ''}
+                              有效观测 {item.stats.validSalesMonths}/{months} 个月
+                              {hasLowerBound ? ' · ≥ 表示销量下限；月均按有效月份计算' : ''}
                             </div>
-
                           </div>
                         );
                       })()}
                     </td>
                     <td className='min-w-[240px] border-b px-4 py-5 align-top'>
                       {(() => {
-                        const keywords = item.keywords ?? (item.firstKeyword ? [item.firstKeyword] : []);
+                        const keywords =
+                          item.keywords ?? (item.firstKeyword ? [item.firstKeyword] : []);
                         return keywords.length ? (
                           <div className='text-[11px]'>
-                            <div className='mb-2 text-muted-foreground'>核心词（{keywords.length}）</div>
+                            <div className='mb-2 text-muted-foreground'>
+                              核心词（{keywords.length}）
+                            </div>
                             <ol className='list-decimal space-y-1.5 pl-4'>
-                              {keywords.map(keyword => (
+                              {keywords.map((keyword) => (
                                 <li key={keyword.id}>
                                   <div className='flex flex-wrap items-baseline justify-between gap-x-2'>
-                                    <span className='break-words font-medium text-foreground'>{keyword.text}</span>
-                                    <span className='whitespace-nowrap text-muted-foreground'>月搜 {formatInteger(keyword.latestSearchVolume)}</span>
+                                    <span className='break-words font-medium text-foreground'>
+                                      {keyword.text}
+                                    </span>
+                                    <span className='whitespace-nowrap text-muted-foreground'>
+                                      月搜 {formatInteger(keyword.latestSearchVolume)}
+                                    </span>
                                   </div>
                                 </li>
                               ))}
                             </ol>
                           </div>
-                        ) : <span className='text-muted-foreground'>暂无核心词</span>;
+                        ) : (
+                          <span className='text-muted-foreground'>暂无核心词</span>
+                        );
                       })()}
                     </td>
                     <td className='min-w-[190px] border-b px-4 py-5 align-top'>

@@ -1,6 +1,7 @@
 'use client';
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 export { Button, Input };
@@ -65,6 +66,43 @@ export function DataBlock({ title, value }: { title: string; value: unknown }) {
   );
 }
 export type Action = <T>(work: () => Promise<T>, success?: string) => Promise<T | undefined>;
+
+export function FamilyToggleButton({
+  expanded,
+  count,
+  parentAsin,
+  controlsId,
+  disabled = false,
+  onClick
+}: {
+  expanded: boolean;
+  count: number;
+  parentAsin?: string | null;
+  controlsId?: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type='button'
+      aria-label={`${expanded ? '收起' : '展开'} ${parentAsin || ''} 的子体`}
+      aria-expanded={expanded}
+      aria-controls={controlsId}
+      disabled={disabled}
+      onClick={onClick}
+      className='bg-muted/70 hover:border-primary/40 hover:bg-muted inline-flex w-full items-center justify-center gap-0.5 rounded-md border px-1 py-0.5 text-[10px] font-medium leading-tight transition-colors disabled:opacity-50'
+    >
+      {expanded ? (
+        <Icons.chevronDown aria-hidden='true' className='size-2.5 shrink-0' />
+      ) : (
+        <Icons.chevronRight aria-hidden='true' className='size-2.5 shrink-0' />
+      )}
+      <span className='truncate'>
+        {expanded ? '收起' : '展开'} {count}
+      </span>
+    </button>
+  );
+}
 
 export function formatMoney(value: string | null | undefined) {
   if (value == null || value === '') return '—';
