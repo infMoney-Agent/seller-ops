@@ -110,6 +110,42 @@ function parseNormalized(raw: string): ParsedNormalized | null {
   }
 }
 
+function isEmptyValue(value: unknown): boolean {
+  return value === null || value === undefined || value === '';
+}
+
+function isZeroValue(value: unknown): boolean {
+  if (typeof value === 'number') return value === 0;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed === '0' || trimmed === '0.0' || trimmed === '0.00' || trimmed === '$0.00';
+  }
+  return false;
+}
+
+function isEmptyToZeroDiff(hasExisting: boolean, existing: unknown, incoming: unknown): boolean {
+  return (!hasExisting || isEmptyValue(existing)) && isZeroValue(incoming);
+}
+
+export function isEmptyToZeroOnlyRow(
+  action: string,
+  issues: string[],
+  normalizedJson: string
+): boolean {
+  if (action !== 'update' || issues.length > 0) return false;
+  const parsed = parseNormalized(normalizedJson);
+  if (!parsed) return false;
+  const entries = Object.entries(parsed.fields).filter(([, v]) => v !== undefined);
+  const changed = entries.filter(([field, incoming]) => {
+    if (!(field in parsed.existing)) return true;
+    return parsed.existing[field] !== incoming;
+  });
+  if (changed.length === 0) return false;
+  return changed.every(([field, incoming]) =>
+    isEmptyToZeroDiff(field in parsed.existing, parsed.existing[field], incoming)
+  );
+}
+
 interface ImportRowDetailProps {
   action: string;
   issues: string[];
@@ -136,12 +172,27 @@ export default function ImportRowDetail({ action, issues, normalizedJson }: Impo
 
   const entries = Object.entries(parsed.fields).filter(([, v]) => v !== undefined);
   const changedEntries = entries.filter(([field, incoming]) => {
-    if (!(field in parsed.existing)) return action === 'update' || action === 'conflict';
-    return parsed.existing[field] !== incoming;
+    const hasExisting = field in parsed.existing;
+    const existingVal = parsed.existing[field];
+    if (!conflictByField[field] && isEmptyToZeroDiff(hasExisting, existingVal, incoming)) {
+      return false;
+    }
+    if (!hasExisting) return action === 'update' || action === 'conflict';
+    return existingVal !== incoming;
   });
 
   if (action === 'conflict' || action === 'update') {
-    const diffsToShow = changedEntries.length > 0 ? changedEntries : entries;
+    const diffsToShow =
+      changedEntries.length > 0
+        ? changedEntries
+        : entries.filter(
+            ([field, incoming]) =>
+              Boolean(conflictByField[field]) ||
+              !isEmptyToZeroDiff(field in parsed.existing, parsed.existing[field], incoming)
+          );
+    if (diffsToShow.length === 0 && otherIssues.length === 0) {
+      return <span className='text-[11px] text-muted-foreground'>无有效变更</span>;
+    }
     return (
       <div className='space-y-1.5 text-[11px]'>
         {otherIssues.length > 0 ? (

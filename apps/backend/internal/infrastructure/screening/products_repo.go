@@ -45,13 +45,19 @@ func parseUintID(id string) (uint64, error) {
 	return n, nil
 }
 
-// resolveWorkspaceID 将鉴权上下文中的 Tenant ID 映射为 MySQL workspaces.id。
+// resolveWorkspaceID 将鉴权上下文中的 Tenant ID 映射为 MySQL workspaces.id（带实例内内存缓存）。
 func (s *service) resolveWorkspaceID(ctx context.Context, a identity) (uint64, error) {
+	if cached, ok := s.workspaceCache.Load(a.Tenant); ok {
+		if id, valid := cached.(uint64); valid && id > 0 {
+			return id, nil
+		}
+	}
 	for _, code := range []string{
 		fmt.Sprintf("ws-tenant-%d", a.Tenant),
 		fmt.Sprintf("tenant-%d", a.Tenant),
 	} {
 		if ws, err := s.gormStore.Workspaces().GetByCode(ctx, code); err == nil {
+			s.workspaceCache.Store(a.Tenant, ws.ID)
 			return ws.ID, nil
 		}
 	}
@@ -731,32 +737,36 @@ func (s *service) gormSummaryUsecase(ctx context.Context, a identity, params url
 		gormrepo.WithMonthlyMetricFilter(wsID, f.StatMonth, f.MinMonthlySales, f.MaxMonthlySales, f.MinMonthlyPrice, f.MaxMonthlyPrice),
 	}
 
-	var familyRows []model.ScreeningItem
-	if err := gdb.Scopes(baseScopes...).Select("products.id", "products.parent_asin", "product_evaluations.manual_status").Find(&familyRows).Error; err != nil {
+	type summaryAgg struct {
+		Products         int64 `gorm:"column:products"`
+		Displayed        int64 `gorm:"column:displayed"`
+		PendingDisplayed int64 `gorm:"column:pending_displayed"`
+		Pending          int64 `gorm:"column:pending"`
+		Kept             int64 `gorm:"column:kept"`
+		Excluded         int64 `gorm:"column:excluded"`
+	}
+	familyKeyExpr := "IF(TRIM(COALESCE(products.parent_asin, '')) <> '', CONCAT('parent:', TRIM(products.parent_asin)), CONCAT('product:', products.id))"
+	var agg summaryAgg
+	if err := gdb.Scopes(baseScopes...).
+		Select(
+			"COUNT(*) AS products",
+			"COUNT(DISTINCT "+familyKeyExpr+") AS displayed",
+			"COUNT(DISTINCT CASE WHEN product_evaluations.manual_status = 'pending' THEN "+familyKeyExpr+" END) AS pending_displayed",
+			"COALESCE(SUM(CASE WHEN product_evaluations.manual_status = 'pending' THEN 1 ELSE 0 END), 0) AS pending",
+			"COALESCE(SUM(CASE WHEN product_evaluations.manual_status = 'approved' THEN 1 ELSE 0 END), 0) AS kept",
+			"COALESCE(SUM(CASE WHEN product_evaluations.manual_status = 'rejected' THEN 1 ELSE 0 END), 0) AS excluded",
+		).
+		Scan(&agg).Error; err != nil {
 		return nil, err
 	}
-	families, pendingFamilies := make(map[string]struct{}, len(familyRows)), make(map[string]struct{}, len(familyRows)/4)
-	var pending, kept, excluded int64
-	for _, it := range familyRows {
-		key := itemFamilyKey(it.ID, it.ParentASIN)
-		families[key] = struct{}{}
-		switch it.ManualStatus {
-		case "pending":
-			pending++
-			pendingFamilies[key] = struct{}{}
-		case "approved":
-			kept++
-		case "rejected":
-			excluded++
-		}
-	}
 
-	var importTasks []model.ImportTask
 	var importRecords int64
-	if err := gdb.Model(&model.ImportTask{}).Scopes(gormrepo.WithWorkspace(wsID)).Where("import_kind = ?", model.ImportKindScreening).Select("total_rows").Find(&importTasks).Error; err == nil {
-		for _, t := range importTasks {
-			importRecords += int64(t.TotalRows)
-		}
+	if err := gdb.Model(&model.ImportTask{}).
+		Scopes(gormrepo.WithWorkspace(wsID)).
+		Where("import_kind = ?", model.ImportKindScreening).
+		Select("COALESCE(SUM(total_rows), 0)").
+		Scan(&importRecords).Error; err != nil {
+		importRecords = 0
 	}
 	if importRecords == 0 {
 		if err := gdb.Model(&model.ImportRecord{}).Scopes(gormrepo.WithWorkspace(wsID)).Where("record_kind = ?", model.RecordKindScreening).Count(&importRecords).Error; err != nil {
@@ -765,12 +775,12 @@ func (s *service) gormSummaryUsecase(ctx context.Context, a identity, params url
 	}
 
 	return Object{
-		"products":          int64(len(familyRows)),
-		"displayed":         int64(len(families)),
-		"pending_displayed": int64(len(pendingFamilies)),
-		"pending":           pending,
-		"kept":              kept,
-		"excluded":          excluded,
+		"products":          agg.Products,
+		"displayed":         agg.Displayed,
+		"pending_displayed": agg.PendingDisplayed,
+		"pending":           agg.Pending,
+		"kept":              agg.Kept,
+		"excluded":          agg.Excluded,
 		"source_rows":       importRecords,
 	}, nil
 }

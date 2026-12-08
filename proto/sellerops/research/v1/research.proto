@@ -308,6 +308,7 @@ message BatchSetCompetitorsResponse {
 message RemoveCompetitorRequest {
   MutationMeta meta = 1;
   string asin = 2;
+  bool delist_from_library = 3;
 }
 
 message RemoveCompetitorResponse {

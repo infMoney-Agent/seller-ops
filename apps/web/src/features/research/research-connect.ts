@@ -308,7 +308,8 @@ export async function dispatchResearchRPC(
       RemoveCompetitorRequestSchema,
       {
         meta: buildMutationMeta(String(body.marketplace || mp), m[1], body),
-        asin: decodeURIComponent(m[2])
+        asin: decodeURIComponent(m[2]),
+        delistFromLibrary: body.delistFromLibrary === true
       },
       { ignoreUnknownFields: true }
     );

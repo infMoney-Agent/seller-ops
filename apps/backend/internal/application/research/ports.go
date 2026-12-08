@@ -83,6 +83,7 @@ type ResearchRepo interface {
 }
 
 type FactRepo interface {
+	RemoveProductFromLibrary(ctx context.Context, wsID uint64, marketplace, asin string, now time.Time) error
 	EnsureProductPlaceholder(ctx context.Context, wsID uint64, marketplace, currency, asin string, now time.Time) error
 	GetProductsByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (map[string]ProductFact, error)
 	ListSiblingASINs(ctx context.Context, wsID uint64, marketplace, targetASIN string) ([]string, error)

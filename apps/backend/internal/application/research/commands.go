@@ -465,13 +465,28 @@ func (s *Service) RemoveCompetitor(ctx context.Context, actor Actor, in RemoveCo
 	if err != nil {
 		return nil, err
 	}
-	return s.runRootMutation(ctx, actor, in.Meta, "RemoveCompetitor", map[string]any{"asin": normASIN},
+	canonicalReq := map[string]any{"asin": normASIN}
+	if in.DelistFromLibrary {
+		canonicalReq["delist_from_library"] = true
+	}
+	return s.runRootMutation(ctx, actor, in.Meta, "RemoveCompetitor", canonicalReq,
 		func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+			if in.DelistFromLibrary && normASIN == rec.TargetASIN {
+				return nil, nil, domain.InvalidArgument("不能通过竞品移出操作下架调研主商品")
+			}
 			deleted, err := st.Research.DeleteCompetitor(ctx, actor.WorkspaceID, spec.Code, rec.ID, normASIN)
 			if err != nil {
 				return nil, nil, err
 			}
-			return map[string]any{"asin": normASIN, "existed": deleted}, map[string]any{"removed": deleted}, nil
+			if in.DelistFromLibrary {
+				if !deleted {
+					return nil, nil, domain.InvalidArgument("竞品不存在，不能从商品库下架")
+				}
+				if err := st.Facts.RemoveProductFromLibrary(ctx, actor.WorkspaceID, spec.Code, normASIN, now); err != nil {
+					return nil, nil, err
+				}
+			}
+			return map[string]any{"asin": normASIN, "existed": deleted}, map[string]any{"removed": deleted, "delisted_from_library": in.DelistFromLibrary}, nil
 		})
 }
 

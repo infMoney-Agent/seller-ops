@@ -1,4 +1,5 @@
 import { authBackendResponse } from '@/lib/auth-backend';
+import { invalidateWorkspaceSessionCache } from '@/lib/workspace-session';
 
 async function proxy(request: Request) {
   const url = new URL(request.url);
@@ -40,6 +41,13 @@ async function proxy(request: Request) {
     if (value) outgoing.set(name, value);
   }
   for (const value of response.headers.getSetCookie()) outgoing.append('Set-Cookie', value);
+  if (
+    request.method !== 'GET' &&
+    request.method !== 'HEAD' &&
+    url.pathname.startsWith('/api/auth/')
+  ) {
+    invalidateWorkspaceSessionCache(request.headers.get('cookie'));
+  }
   return new Response(response.body, { status: response.status, headers: outgoing });
 }
 

@@ -171,8 +171,9 @@ type BatchSetCompetitorsResultDTO struct {
 }
 
 type RemoveCompetitorInput struct {
-	Meta MutationMetaInput
-	ASIN string
+	Meta              MutationMetaInput
+	ASIN              string
+	DelistFromLibrary bool
 }
 
 type AttachKeywordInput struct {

@@ -55,7 +55,7 @@ export function useResearchList(filters: ListResearchFilters, enabled = true) {
     queryKey: researchKeys.list(session.workspaceId, filters),
     queryFn: ({ signal }) => listResearch(filters, signal),
     enabled,
-    staleTime: 15_000,
+    staleTime: 30_000,
     placeholderData: (prev) => prev
   });
 }
@@ -77,7 +77,7 @@ export function useResearchDetail(
     ),
     queryFn: ({ signal }) => getResearchDetail(marketplace, researchId!, months, endMonth, signal),
     enabled: Boolean(researchId),
-    staleTime: 15_000
+    staleTime: 30_000
   });
 }
 
@@ -109,15 +109,19 @@ export function useResearchMutations(marketplace: string, researchId: string) {
   const session = useSellerSession();
   const qc = useQueryClient();
 
-  const invalidateRecord = () => {
+  const invalidateDetailAndLogs = () => {
     void qc.invalidateQueries({
       queryKey: ['research', session.workspaceId, 'detail', marketplace, researchId]
     });
     void qc.invalidateQueries({
-      queryKey: researchKeys.lists(session.workspaceId, marketplace)
-    });
-    void qc.invalidateQueries({
       queryKey: researchKeys.logs(session.workspaceId, marketplace, researchId)
+    });
+  };
+
+  const invalidateRecord = () => {
+    invalidateDetailAndLogs();
+    void qc.invalidateQueries({
+      queryKey: researchKeys.lists(session.workspaceId, marketplace)
     });
   };
 
@@ -132,23 +136,28 @@ export function useResearchMutations(marketplace: string, researchId: string) {
     }),
     removeCompetitor: useMutation({
       mutationFn: removeCompetitor,
-      onSuccess: invalidateRecord
+      onSuccess: (_result, variables) => {
+        invalidateRecord();
+        if (variables.delistFromLibrary) {
+          void qc.invalidateQueries({ queryKey: ['screening', session.workspaceId] });
+        }
+      }
     }),
     attachKeyword: useMutation({
       mutationFn: attachKeyword,
-      onSuccess: invalidateRecord
+      onSuccess: invalidateDetailAndLogs
     }),
     removeKeyword: useMutation({
       mutationFn: removeKeyword,
-      onSuccess: invalidateRecord
+      onSuccess: invalidateDetailAndLogs
     }),
     setKeywordVisibility: useMutation({
       mutationFn: setKeywordVisibility,
-      onSuccess: invalidateRecord
+      onSuccess: invalidateDetailAndLogs
     }),
     reorderKeywords: useMutation({
       mutationFn: reorderKeywords,
-      onSuccess: invalidateRecord
+      onSuccess: invalidateDetailAndLogs
     }),
     saveConclusion: useMutation({
       mutationFn: saveConclusion,
@@ -156,23 +165,23 @@ export function useResearchMutations(marketplace: string, researchId: string) {
     }),
     saveCostPlan: useMutation({
       mutationFn: saveCostPlan,
-      onSuccess: invalidateRecord
+      onSuccess: invalidateDetailAndLogs
     }),
     deleteCostPlan: useMutation({
       mutationFn: deleteCostPlan,
-      onSuccess: invalidateRecord
+      onSuccess: invalidateDetailAndLogs
     }),
     setActiveCostPlan: useMutation({
       mutationFn: setActiveCostPlan,
-      onSuccess: invalidateRecord
+      onSuccess: invalidateDetailAndLogs
     }),
     saveReviewInsight: useMutation({
       mutationFn: saveReviewInsight,
-      onSuccess: invalidateRecord
+      onSuccess: invalidateDetailAndLogs
     }),
     deleteReviewInsight: useMutation({
       mutationFn: deleteReviewInsight,
-      onSuccess: invalidateRecord
+      onSuccess: invalidateDetailAndLogs
     }),
     fetchProductFromAmazon: useMutation({
       mutationFn: fetchResearchProductFromAmazon,

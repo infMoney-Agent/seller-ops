@@ -223,6 +223,7 @@ export default function ResearchBundleImportDialog({
         `联合导入已完成。${skipped ? `保留了 ${skipped} 个已有或超出空位的关键词关联；关键词月度历史已导入。` : item.coreKeywords?.length ? '本次核心词及浏览占比已关联。' : ''}`
       );
       await client.invalidateQueries();
+      onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : '提交失败。');
       setStatus('尚未完成全部步骤；已成功的批次会保留，重试时跳过。');

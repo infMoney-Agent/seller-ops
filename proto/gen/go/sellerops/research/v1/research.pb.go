@@ -2496,11 +2496,12 @@ func (x *BatchSetCompetitorsResponse) GetSkippedAsins() []string {
 }
 
 type RemoveCompetitorRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Meta          *MutationMeta          `protobuf:"bytes,1,opt,name=meta,proto3" json:"meta,omitempty"`
-	Asin          string                 `protobuf:"bytes,2,opt,name=asin,proto3" json:"asin,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Meta              *MutationMeta          `protobuf:"bytes,1,opt,name=meta,proto3" json:"meta,omitempty"`
+	Asin              string                 `protobuf:"bytes,2,opt,name=asin,proto3" json:"asin,omitempty"`
+	DelistFromLibrary bool                   `protobuf:"varint,3,opt,name=delist_from_library,json=delistFromLibrary,proto3" json:"delist_from_library,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *RemoveCompetitorRequest) Reset() {
@@ -2545,6 +2546,13 @@ func (x *RemoveCompetitorRequest) GetAsin() string {
 		return x.Asin
 	}
 	return ""
+}
+
+func (x *RemoveCompetitorRequest) GetDelistFromLibrary() bool {
+	if x != nil {
+		return x.DelistFromLibrary
+	}
+	return false
 }
 
 type RemoveCompetitorResponse struct {
@@ -7534,10 +7542,11 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\vadded_count\x18\x02 \x01(\x05R\n" +
 	"addedCount\x12#\n" +
 	"\rupdated_count\x18\x03 \x01(\x05R\fupdatedCount\x12#\n" +
-	"\rskipped_asins\x18\x04 \x03(\tR\fskippedAsins\"f\n" +
+	"\rskipped_asins\x18\x04 \x03(\tR\fskippedAsins\"\x96\x01\n" +
 	"\x17RemoveCompetitorRequest\x127\n" +
 	"\x04meta\x18\x01 \x01(\v2#.sellerops.research.v1.MutationMetaR\x04meta\x12\x12\n" +
-	"\x04asin\x18\x02 \x01(\tR\x04asin\"Y\n" +
+	"\x04asin\x18\x02 \x01(\tR\x04asin\x12.\n" +
+	"\x13delist_from_library\x18\x03 \x01(\bR\x11delistFromLibrary\"Y\n" +
 	"\x18RemoveCompetitorResponse\x12=\n" +
 	"\x06result\x18\x01 \x01(\v2%.sellerops.research.v1.MutationResultR\x06result\"\xa6\x02\n" +
 	"\x14AttachKeywordRequest\x127\n" +

@@ -201,6 +201,7 @@ export async function removeCompetitor(params: {
   expectedVersion: string;
   operationId: string;
   asin: string;
+  delistFromLibrary?: boolean;
 }): Promise<MutationResult> {
   const res = await researchFetch<{ result: MutationResult }>(
     `records/${encodeURIComponent(params.researchId)}/competitors/${encodeURIComponent(params.asin)}`,
@@ -209,7 +210,8 @@ export async function removeCompetitor(params: {
       body: JSON.stringify({
         marketplace: params.marketplace,
         expectedVersion: params.expectedVersion,
-        operationId: params.operationId
+        operationId: params.operationId,
+        delistFromLibrary: params.delistFromLibrary ?? false
       })
     }
   );

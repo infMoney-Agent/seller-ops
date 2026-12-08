@@ -635,8 +635,9 @@ func (h *ConnectHandler) RemoveCompetitor(ctx context.Context, req *connect.Requ
 		return nil, toConnectError(err)
 	}
 	res, err := h.svc.RemoveCompetitor(ctx, actor, application.RemoveCompetitorInput{
-		Meta: extractMeta(req.Msg.Meta),
-		ASIN: req.Msg.Asin,
+		Meta:              extractMeta(req.Msg.Meta),
+		ASIN:              req.Msg.Asin,
+		DelistFromLibrary: req.Msg.DelistFromLibrary,
 	})
 	if err != nil {
 		return nil, toConnectError(err)

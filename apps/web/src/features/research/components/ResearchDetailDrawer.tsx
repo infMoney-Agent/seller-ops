@@ -28,6 +28,7 @@ import { listLogs, useKeywordSearch, useResearchDetail, useResearchMutations } f
 import { AmazonFieldSyncCard } from '@/features/screening/components/AmazonFieldSyncCard';
 import { ResearchCostPlanSection } from './ResearchCostPlanSection';
 import ResearchCompetitorPickerDialog from './ResearchCompetitorPickerDialog';
+import { ResearchBatchFetchPanel, type BatchSubjectItem } from './ResearchBatchFetchPanel';
 import { ResearchReviewSection } from './ResearchReviewSection';
 import type { BatchCompetitorItemInput } from '../service';
 import {
@@ -1182,6 +1183,66 @@ export default function ResearchDetailDrawer({
   const [amazonSyncResult, setAmazonSyncResult] =
     useState<FetchResearchProductFromAmazonResult | null>(null);
   const [amazonFetchingAsin, setAmazonFetchingAsin] = useState('');
+  const [activeAsin, setActiveAsin] = useState('');
+  const [batchFetchOpen, setBatchFetchOpen] = useState(false);
+  const [batchFetchPreset, setBatchFetchPreset] = useState<'all' | 'monthly'>('all');
+
+  const openBatchFetch = useCallback((preset: 'all' | 'monthly') => {
+    setBatchFetchPreset(preset);
+    setBatchFetchOpen(true);
+    if (bodyScrollRef.current) {
+      bodyScrollRef.current.scrollTop = 0;
+    }
+  }, []);
+
+  useEffect(() => {
+    setActiveAsin('');
+    setBatchFetchOpen(false);
+  }, [researchId]);
+
+  const subjectPool = useMemo(() => {
+    if (!detail) return [];
+    const primary = {
+      asin: detail.product.asin,
+      isPrimary: true,
+      roleLabel: '主款',
+      product: detail.product,
+      points: detail.points,
+      stats12m: detail.stats12m,
+      stats24m: detail.stats24m
+    };
+    const comps = detail.competitors.map((c) => ({
+      asin: c.product.asin,
+      isPrimary: false,
+      roleLabel: ROLE_LABELS[c.role] || c.role,
+      product: c.product,
+      points: c.points || [],
+      stats12m: c.stats,
+      stats24m: c.stats
+    }));
+    return [primary, ...comps];
+  }, [detail]);
+
+  const activeSubject = useMemo(() => {
+    if (subjectPool.length === 0) return null;
+    if (activeAsin) {
+      const matched = subjectPool.find((s) => s.asin === activeAsin);
+      if (matched) return matched;
+    }
+    return subjectPool[0];
+  }, [activeAsin, subjectPool]);
+
+  const batchSubjects = useMemo<BatchSubjectItem[]>(
+    () =>
+      subjectPool.map((s) => ({
+        asin: s.asin,
+        roleLabel: s.roleLabel,
+        isPrimary: s.isPrimary,
+        product: s.product,
+        monthlyPointCount: s.points.length
+      })),
+    [subjectPool]
+  );
 
   // Sync draft when opening a different record or after clean save
   useEffect(() => {
@@ -1392,6 +1453,61 @@ export default function ResearchDetailDrawer({
       });
     } catch (err) {
       handleMutationError(err);
+    }
+  }
+
+  async function handleRemoveCompetitorStrict(asin: string) {
+    if (!detail) return;
+    setActionError('');
+    try {
+      await mutations.removeCompetitor.mutateAsync({
+        marketplace,
+        researchId: detail.record.id,
+        expectedVersion: detail.record.version,
+        operationId: newOperationId(),
+        asin,
+        delistFromLibrary: true
+      });
+    } catch (err) {
+      handleMutationError(err);
+      throw err;
+    }
+  }
+
+  async function handleReplaceCompetitor(oldAsin: string, newAsin: string) {
+    if (!detail) return;
+    setActionError('');
+    try {
+      const oldComp = detail.competitors.find((c) => c.product.asin === oldAsin);
+      const role = oldComp?.role || 'ROLE_DIRECT';
+      const alreadyExists =
+        detail.product.asin === newAsin ||
+        detail.competitors.some((c) => c.product.asin === newAsin);
+      let nextVersion = detail.record.version;
+      if (!alreadyExists) {
+        const added = await mutations.setCompetitor.mutateAsync({
+          marketplace,
+          researchId: detail.record.id,
+          expectedVersion: nextVersion,
+          operationId: newOperationId(),
+          asin: newAsin,
+          role,
+          selected: oldComp?.selected ?? true
+        });
+        nextVersion = added.version;
+      }
+      if (oldComp) {
+        await mutations.removeCompetitor.mutateAsync({
+          marketplace,
+          researchId: detail.record.id,
+          expectedVersion: nextVersion,
+          operationId: newOperationId(),
+          asin: oldAsin
+        });
+      }
+    } catch (err) {
+      handleMutationError(err);
+      throw err;
     }
   }
 
@@ -1658,6 +1774,18 @@ export default function ResearchDetailDrawer({
       ) {
         await handleBatchAttachKeywords(csvRes.coreKeywords.map((k) => k.keyword).join('\n'));
       }
+      const dataRows = (csvRes.csvText || '')
+        .replace(/^\uFEFF/, '')
+        .split(/\r?\n/)
+        .filter((line) => line.trim().length > 0);
+      if (dataRows.length <= 1) {
+        setActionError(
+          targetKind === 'product_monthly'
+            ? `单子体「${trimmed}」在卖家精灵暂无任何月度销量数据。`
+            : `关键词「${trimmed}」在卖家精灵暂无任何月度趋势数据。`
+        );
+        return;
+      }
       const generatedFile = new File([csvRes.csvText], csvRes.fileName, {
         type: 'text/csv;charset=utf-8'
       });
@@ -1668,6 +1796,230 @@ export default function ResearchDetailDrawer({
         if (err.actionUrl) setExtActionUrl(err.actionUrl);
       } else {
         setActionError(err instanceof Error ? err.message : '同步月度趋势失败。');
+      }
+    } finally {
+      setMonthlySyncingKey('');
+    }
+  }
+
+  async function handleSyncPoolKeywordMonthly() {
+    if (!detail || subjectPool.length === 0) return;
+    const orderedSubjects = [
+      ...(activeSubject ? [activeSubject] : []),
+      ...subjectPool.filter((s) => !activeSubject || s.asin !== activeSubject.asin)
+    ];
+    if (orderedSubjects.length === 0) return;
+
+    setActionError('');
+    setActionNotice('');
+    setExtActionUrl('');
+    setMonthlySyncingKey('keyword_monthly:__pool__');
+
+    const headerLines: string[] = [];
+    const dataLines: string[] = [];
+    const seenCsvRows = new Set<string>();
+    const coreKeywords: string[] = [];
+    const seenCoreLower = new Set<string>();
+    const succeededParents = new Set<string>();
+    const okAsins: string[] = [];
+    const emptyAsins: string[] = [];
+    const skippedSameParentAsins: string[] = [];
+    let lastActionUrl = '';
+    let lastErrorMessage = '';
+    let abortedByAuth = false;
+
+    try {
+      for (let idx = 0; idx < orderedSubjects.length; idx++) {
+        const subject = orderedSubjects[idx];
+        const asin = subject.asin;
+        const parentAsin = subject.product.parentAsin?.trim() || '';
+        // 同父体下已有成功拉到关键词的子体时跳过，避免重复查询相同反查词
+        if (parentAsin && succeededParents.has(parentAsin)) {
+          skippedSameParentAsins.push(asin);
+          continue;
+        }
+        setActionNotice(`正在同步全池关键词趋势（${idx + 1}/${orderedSubjects.length}：${asin}）…`);
+        try {
+          const csvRes = await fetchSellerSpriteKeywordMonthlyViaExtension(asin, marketplace);
+          if (csvRes.coreKeywords && csvRes.coreKeywords.length > 0) {
+            for (const item of csvRes.coreKeywords) {
+              const kw = item.keyword?.trim();
+              const lower = kw?.toLowerCase() || '';
+              if (kw && !seenCoreLower.has(lower)) {
+                seenCoreLower.add(lower);
+                coreKeywords.push(kw);
+              }
+            }
+          }
+          const lines = (csvRes.csvText || '')
+            .replace(/^\uFEFF/, '')
+            .split(/\r?\n/)
+            .filter((line) => line.trim().length > 0);
+          if (lines.length <= 1) {
+            emptyAsins.push(asin);
+          } else {
+            if (headerLines.length === 0) headerLines.push(lines[0]);
+            for (let i = 1; i < lines.length; i++) {
+              if (!seenCsvRows.has(lines[i])) {
+                seenCsvRows.add(lines[i]);
+                dataLines.push(lines[i]);
+              }
+            }
+            okAsins.push(asin);
+            if (parentAsin) succeededParents.add(parentAsin);
+          }
+        } catch (err) {
+          if (
+            err instanceof ExtensionBridgeError &&
+            (err.code === 'LOGIN_REQUIRED' ||
+              err.code === 'CAPTCHA_REQUIRED' ||
+              err.code === 'RATE_LIMITED')
+          ) {
+            abortedByAuth = true;
+            setActionError(err.message);
+            if (err.actionUrl) setExtActionUrl(err.actionUrl);
+            break;
+          }
+          emptyAsins.push(asin);
+          if (err instanceof ExtensionBridgeError) {
+            lastErrorMessage = err.message;
+            if (err.actionUrl) lastActionUrl = err.actionUrl;
+          } else if (err instanceof Error) {
+            lastErrorMessage = err.message;
+          }
+        }
+        if (idx < orderedSubjects.length - 1) {
+          await new Promise((r) => window.setTimeout(r, 1200));
+        }
+      }
+
+      if (coreKeywords.length > 0 && detail.keywords.length < 5) {
+        const existingLower = new Set(
+          detail.keywords.map((k) => k.keyword.text.trim().toLowerCase())
+        );
+        const toAttach = coreKeywords
+          .filter((kw) => !existingLower.has(kw.toLowerCase()))
+          .slice(0, 5 - detail.keywords.length);
+        if (toAttach.length > 0) {
+          await handleBatchAttachKeywords(toAttach.join('\n'));
+        }
+      }
+
+      if (headerLines.length > 0 && dataLines.length > 0) {
+        const mergedCsv = '\uFEFF' + [headerLines[0], ...dataLines].join('\n');
+        const mergedFile = new File(
+          [mergedCsv],
+          `research-pool-keywords-${detail.record.id}-${okAsins.length}asins.csv`,
+          { type: 'text/csv;charset=utf-8' }
+        );
+        const extras: string[] = [];
+        if (skippedSameParentAsins.length > 0) {
+          extras.push(`同父体去重跳过 ${skippedSameParentAsins.length} 款`);
+        }
+        if (emptyAsins.length > 0) {
+          extras.push(`无数据跳过：${emptyAsins.join('、')}`);
+        }
+        setActionNotice(
+          `已从 ${okAsins.length} 款商品同步关键词趋势${extras.length > 0 ? `（${extras.join('；')}）` : ''}。`
+        );
+        onImportCsvFile?.('keyword_monthly', mergedFile);
+      } else if (!abortedByAuth) {
+        setActionError(
+          `全部 ${orderedSubjects.length} 款商品均未在卖家精灵读取到关键词月度趋势${lastErrorMessage ? `：${lastErrorMessage}` : ''}。`
+        );
+        if (lastActionUrl) setExtActionUrl(lastActionUrl);
+      }
+    } finally {
+      setMonthlySyncingKey('');
+    }
+  }
+
+  async function handleSyncPendingKeywords() {
+    if (!detail) return;
+    // 先按小写去重待补齐关键词，避免重复查询相同词
+    const seen = new Set<string>();
+    const pendingKeywords: string[] = [];
+    for (const k of detail.keywords) {
+      if (k.points.length > 0) continue;
+      const text = k.keyword.text.trim();
+      const lower = text.toLowerCase();
+      if (text && !seen.has(lower)) {
+        seen.add(lower);
+        pendingKeywords.push(text);
+      }
+    }
+    if (pendingKeywords.length === 0) return;
+
+    setActionError('');
+    setActionNotice('');
+    setExtActionUrl('');
+    setMonthlySyncingKey('keyword_monthly:__pending__');
+
+    const headerLines: string[] = [];
+    const dataLines: string[] = [];
+    const seenCsvRows = new Set<string>();
+    const okWords: string[] = [];
+    const emptyWords: string[] = [];
+    let abortedByAuth = false;
+
+    try {
+      for (let i = 0; i < pendingKeywords.length; i++) {
+        const kw = pendingKeywords[i];
+        setActionNotice(`正在同步待补齐关键词（${i + 1}/${pendingKeywords.length}：${kw}）…`);
+        try {
+          const csvRes = await fetchSellerSpriteKeywordMonthlyViaExtension(kw, marketplace);
+          const lines = (csvRes.csvText || '')
+            .replace(/^\uFEFF/, '')
+            .split(/\r?\n/)
+            .filter((line) => line.trim().length > 0);
+          if (lines.length <= 1) {
+            emptyWords.push(kw);
+          } else {
+            if (headerLines.length === 0) headerLines.push(lines[0]);
+            for (let j = 1; j < lines.length; j++) {
+              if (!seenCsvRows.has(lines[j])) {
+                seenCsvRows.add(lines[j]);
+                dataLines.push(lines[j]);
+              }
+            }
+            okWords.push(kw);
+          }
+        } catch (err) {
+          if (
+            err instanceof ExtensionBridgeError &&
+            (err.code === 'LOGIN_REQUIRED' ||
+              err.code === 'CAPTCHA_REQUIRED' ||
+              err.code === 'RATE_LIMITED')
+          ) {
+            abortedByAuth = true;
+            setActionError(err.message);
+            if (err.actionUrl) setExtActionUrl(err.actionUrl);
+            break;
+          }
+          emptyWords.push(kw);
+        }
+        if (i < pendingKeywords.length - 1) {
+          await new Promise((r) => window.setTimeout(r, 1200));
+        }
+      }
+
+      if (headerLines.length > 0 && dataLines.length > 0) {
+        const mergedCsv = '\uFEFF' + [headerLines[0], ...dataLines].join('\n');
+        const mergedFile = new File(
+          [mergedCsv],
+          `research-pending-keywords-${detail.record.id}-${okWords.length}kws.csv`,
+          { type: 'text/csv;charset=utf-8' }
+        );
+        setActionNotice(
+          emptyWords.length > 0
+            ? `已同步 ${okWords.length}/${pendingKeywords.length} 个关键词月度趋势（无数据已跳过：${emptyWords.join('、')}）。`
+            : `已同步全部 ${okWords.length} 个待补齐关键词月度趋势。`
+        );
+        onImportCsvFile?.('keyword_monthly', mergedFile);
+      } else if (!abortedByAuth) {
+        setActionError(
+          `待补齐关键词（${pendingKeywords.join('、')}）在卖家精灵均暂无月度趋势数据。`
+        );
       }
     } finally {
       setMonthlySyncingKey('');
@@ -1727,8 +2079,36 @@ export default function ResearchDetailDrawer({
           <div className='min-w-0'>
             <div className='flex flex-wrap items-center gap-2'>
               <h2 id={titleId} className='font-mono text-base font-semibold'>
-                {detail?.record.targetAsin || '加载中...'}
+                {activeSubject?.asin || detail?.record.targetAsin || '加载中...'}
               </h2>
+              {subjectPool.length > 1 && activeSubject ? (
+                <div className='flex items-center gap-1.5'>
+                  <select
+                    aria-label='切换展示主体'
+                    value={activeSubject.asin}
+                    onChange={(e) => setActiveAsin(e.target.value)}
+                    className='max-w-[260px] rounded-md border bg-background px-2 py-0.5 text-xs font-medium text-foreground'
+                  >
+                    {subjectPool.map((item) => (
+                      <option key={item.asin} value={item.asin}>
+                        {item.asin} · {item.roleLabel}
+                        {item.product.priceMinor
+                          ? ` · ${formatMinorUSD(item.product.priceMinor)}`
+                          : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {!activeSubject.isPrimary ? (
+                    <button
+                      type='button'
+                      onClick={() => setActiveAsin('')}
+                      className='rounded border bg-background px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground'
+                    >
+                      返回主款
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
               <span className='rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium'>
                 {marketplace} · USD
               </span>
@@ -1742,14 +2122,15 @@ export default function ResearchDetailDrawer({
               ) : null}
             </div>
             {(() => {
+              const displayProduct = activeSubject?.product || detail?.product;
               const primaryTitle =
-                detail?.product.titleZh ||
-                detail?.product.title ||
-                detail?.product.titleEn ||
+                displayProduct?.titleZh ||
+                displayProduct?.title ||
+                displayProduct?.titleEn ||
                 '暂无商品标题';
               const secondaryEn =
-                detail?.product.titleEn && detail.product.titleEn.trim() !== primaryTitle.trim()
-                  ? detail.product.titleEn
+                displayProduct?.titleEn && displayProduct.titleEn.trim() !== primaryTitle.trim()
+                  ? displayProduct.titleEn
                   : '';
               return (
                 <>
@@ -1768,17 +2149,32 @@ export default function ResearchDetailDrawer({
               );
             })()}
           </div>
-          <div className='flex items-center gap-2'>
-            {detail ? (
-              <ExtensionSlot
-                slot='research-product-profile'
-                asin={detail.product.asin}
-                marketplace={marketplace}
-                researchId={detail.record.id}
-                busy={amazonFetchingAsin === detail.product.asin}
-                disabled={amazonFetchingAsin !== ''}
-                onAction={() => void handleFetchAmazonProduct(detail.product.asin)}
-              />
+          <div className='flex shrink-0 items-center gap-2'>
+            {detail && activeSubject ? (
+              <>
+                <ExtensionSlot
+                  slot='research-product-profile'
+                  asin={activeSubject.asin}
+                  marketplace={marketplace}
+                  researchId={detail.record.id}
+                  label={activeSubject.isPrimary ? '获取商品资料' : '获取当前主体'}
+                  busy={amazonFetchingAsin === activeSubject.asin}
+                  disabled={amazonFetchingAsin !== ''}
+                  onAction={() => void handleFetchAmazonProduct(activeSubject.asin)}
+                />
+                {subjectPool.length > 1 ? (
+                  <ExtensionSlot
+                    slot='research-product-profile'
+                    asin={detail.product.asin}
+                    marketplace={marketplace}
+                    researchId={detail.record.id}
+                    label={`批量获取全池 (${subjectPool.length})`}
+                    busy={false}
+                    disabled={amazonFetchingAsin !== ''}
+                    onAction={() => openBatchFetch('all')}
+                  />
+                ) : null}
+              </>
             ) : null}
             <button
               type='button'
@@ -1920,6 +2316,26 @@ export default function ResearchDetailDrawer({
                 </div>
               ) : null}
 
+              <ResearchBatchFetchPanel
+                open={batchFetchOpen}
+                preset={batchFetchPreset}
+                marketplace={marketplace}
+                researchId={detail.record.id}
+                subjects={batchSubjects}
+                onFetchAmazonToBackend={(params) =>
+                  mutations.fetchProductFromAmazon.mutateAsync(params)
+                }
+                onConfirmAmazonDiffs={(params) =>
+                  mutations.confirmAmazonProductDiffs.mutateAsync(params)
+                }
+                onImportMonthlyCsv={
+                  onImportCsvFile ? (file) => onImportCsvFile('product_monthly', file) : undefined
+                }
+                onRemoveCompetitor={handleRemoveCompetitorStrict}
+                onReplaceCompetitor={handleReplaceCompetitor}
+                onClose={() => setBatchFetchOpen(false)}
+              />
+
               {amazonSyncResult ? (
                 <div className='mb-5'>
                   <AmazonFieldSyncCard
@@ -1968,50 +2384,60 @@ export default function ResearchDetailDrawer({
               >
                 <div className='space-y-5'>
                   {/* Section 1: Target & Upstream Summary */}
-                  <div className='grid gap-3 sm:grid-cols-2 lg:grid-cols-4'>
-                    <div className='rounded-lg border p-3 text-xs'>
-                      <div className='text-muted-foreground'>目标售价</div>
-                      <div className='mt-1 text-base font-semibold'>
-                        {formatMinorUSD(detail.product.priceMinor)}
+                  {(() => {
+                    const currentProduct = activeSubject?.product || detail.product;
+                    const isPrimarySubject = !activeSubject || activeSubject.isPrimary;
+                    return (
+                      <div className='grid gap-3 sm:grid-cols-2 lg:grid-cols-4'>
+                        <div className='rounded-lg border p-3 text-xs'>
+                          <div className='text-muted-foreground'>
+                            {isPrimarySubject
+                              ? '目标售价'
+                              : `当前主体售价（${activeSubject.roleLabel}）`}
+                          </div>
+                          <div className='mt-1 text-base font-semibold'>
+                            {formatMinorUSD(currentProduct.priceMinor)}
+                          </div>
+                          <div className='mt-1 text-[11px] text-muted-foreground'>
+                            价格更新：{formatDateTimeShort(currentProduct.priceAsOf)}
+                          </div>
+                        </div>
+                        <div className='rounded-lg border p-3 text-xs'>
+                          <div className='text-muted-foreground'>评分 / 评论 / 履约</div>
+                          <div className='mt-1 text-base font-semibold'>
+                            {formatRating(currentProduct.ratingHundredths)} ·{' '}
+                            {formatInteger(currentProduct.reviewCount)}
+                          </div>
+                          <div className='mt-1 text-[11px] text-muted-foreground'>
+                            {currentProduct.fulfillment || '暂无履约'} · 上架{' '}
+                            {currentProduct.launchDate || '暂无'}
+                          </div>
+                        </div>
+                        <div className='rounded-lg border p-3 text-xs'>
+                          <div className='text-muted-foreground'>上游初筛状态（只读）</div>
+                          <div className='mt-1 text-base font-semibold'>
+                            {detail.upstream.matched
+                              ? UPSTREAM_STATUS_LABELS[detail.upstream.manualStatus || ''] ||
+                                '已关联初筛'
+                              : '未关联初筛'}
+                          </div>
+                          <div className='mt-1 text-[11px] text-muted-foreground'>
+                            父 ASIN：{currentProduct.parentAsin || '暂无'}
+                          </div>
+                        </div>
+                        <div className='rounded-lg border p-3 text-xs'>
+                          <div className='text-muted-foreground'>上游毛利率 / 单件利润</div>
+                          <div className='mt-1 text-base font-semibold'>
+                            {formatBpPercent(detail.upstream.profitMarginBp)} /{' '}
+                            {formatMinorUSD(detail.upstream.unitProfitMinor)}
+                          </div>
+                          <div className='mt-1 text-[11px] text-muted-foreground'>
+                            测算时间：{formatDateTimeShort(detail.upstream.calculatedAt)}
+                          </div>
+                        </div>
                       </div>
-                      <div className='mt-1 text-[11px] text-muted-foreground'>
-                        价格更新：{formatDateTimeShort(detail.product.priceAsOf)}
-                      </div>
-                    </div>
-                    <div className='rounded-lg border p-3 text-xs'>
-                      <div className='text-muted-foreground'>评分 / 评论 / 履约</div>
-                      <div className='mt-1 text-base font-semibold'>
-                        {formatRating(detail.product.ratingHundredths)} ·{' '}
-                        {formatInteger(detail.product.reviewCount)}
-                      </div>
-                      <div className='mt-1 text-[11px] text-muted-foreground'>
-                        {detail.product.fulfillment || '暂无履约'} · 上架{' '}
-                        {detail.product.launchDate || '暂无'}
-                      </div>
-                    </div>
-                    <div className='rounded-lg border p-3 text-xs'>
-                      <div className='text-muted-foreground'>上游初筛状态（只读）</div>
-                      <div className='mt-1 text-base font-semibold'>
-                        {detail.upstream.matched
-                          ? UPSTREAM_STATUS_LABELS[detail.upstream.manualStatus || ''] ||
-                            '已关联初筛'
-                          : '未关联初筛'}
-                      </div>
-                      <div className='mt-1 text-[11px] text-muted-foreground'>
-                        父 ASIN：{detail.product.parentAsin || '暂无'}
-                      </div>
-                    </div>
-                    <div className='rounded-lg border p-3 text-xs'>
-                      <div className='text-muted-foreground'>上游毛利率 / 单件利润</div>
-                      <div className='mt-1 text-base font-semibold'>
-                        {formatBpPercent(detail.upstream.profitMarginBp)} /{' '}
-                        {formatMinorUSD(detail.upstream.unitProfitMinor)}
-                      </div>
-                      <div className='mt-1 text-[11px] text-muted-foreground'>
-                        测算时间：{formatDateTimeShort(detail.upstream.calculatedAt)}
-                      </div>
-                    </div>
-                  </div>
+                    );
+                  })()}
 
                   {/* Section 2: Sales & Price Trend */}
                   <section className='space-y-4 rounded-2xl border border-border/80 bg-card p-5 shadow-sm'>
@@ -2025,27 +2451,48 @@ export default function ResearchDetailDrawer({
                             按月核验长期销量、季节性峰谷与成交变化 · 截至 {detail.endMonth}
                           </p>
                         </div>
-                        {detail.product.launchDate ? (
+                        {(activeSubject?.product || detail.product).launchDate ? (
                           <span className='rounded-md border border-teal-600/20 bg-teal-500/10 px-2 py-0.5 text-[11px] font-medium text-teal-800 dark:border-teal-400/25 dark:bg-teal-400/15 dark:text-teal-300'>
-                            上架日期：{detail.product.launchDate}（上架前无数据属正常）
+                            上架日期：{(activeSubject?.product || detail.product).launchDate}
+                            （上架前无数据属正常）
                           </span>
                         ) : null}
                       </div>
                       <div className='flex flex-wrap items-center gap-2'>
                         <ExtensionSlot
                           slot='research-product-monthly'
-                          asin={detail.product.asin}
+                          asin={(activeSubject?.product || detail.product).asin}
                           marketplace={marketplace}
                           researchId={detail.record.id}
-                          busy={monthlySyncingKey === `product_monthly:${detail.product.asin}`}
+                          label={
+                            !activeSubject || activeSubject.isPrimary
+                              ? '同步销量走势'
+                              : '同步当前主体销量'
+                          }
+                          busy={
+                            monthlySyncingKey ===
+                            `product_monthly:${(activeSubject?.product || detail.product).asin}`
+                          }
                           disabled={monthlySyncingKey !== ''}
                           onAction={() =>
                             void handleSyncSellerSpriteMonthly(
                               'product_monthly',
-                              detail.product.asin
+                              (activeSubject?.product || detail.product).asin
                             )
                           }
                         />
+                        {subjectPool.length > 1 ? (
+                          <ExtensionSlot
+                            slot='research-product-monthly'
+                            asin={detail.product.asin}
+                            marketplace={marketplace}
+                            researchId={detail.record.id}
+                            label={`批量同步全部销量 (${subjectPool.length})`}
+                            busy={false}
+                            disabled={monthlySyncingKey !== ''}
+                            onAction={() => openBatchFetch('monthly')}
+                          />
+                        ) : null}
                         <div className='inline-flex shrink-0 rounded-xl border border-border/60 bg-muted/60 p-1 text-xs'>
                           {([12, 24, 60] as const).map((r) => (
                             <button
@@ -2067,29 +2514,43 @@ export default function ResearchDetailDrawer({
                       </div>
                     </div>
 
+                    {(activeSubject?.points || detail.points).length === 0 ? (
+                      <div className='rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-200'>
+                        当前单子体{' '}
+                        <span className='font-mono font-semibold'>
+                          {activeSubject?.asin || detail.record.targetAsin}
+                        </span>{' '}
+                        暂无任何月度销量数据（可能尚未同步，或该子体在卖家精灵全无销量记录）。
+                      </div>
+                    ) : null}
+
                     <SalesPriceChart
-                      targetAsin={detail.record.targetAsin}
-                      points={detail.points}
+                      targetAsin={activeSubject?.asin || detail.record.targetAsin}
+                      points={activeSubject?.points || detail.points}
                       endMonth={detail.endMonth}
                       range={chartRange}
-                      launchDate={detail.product.launchDate}
-                      yoyBp={detail.stats12m.yoyBp}
+                      launchDate={(activeSubject?.product || detail.product).launchDate}
+                      yoyBp={(activeSubject?.stats12m || detail.stats12m).yoyBp}
                       peakValleyRatioBp={
                         chartRange === 24
-                          ? detail.stats24m.peakValleyRatioBp
-                          : detail.stats12m.peakValleyRatioBp
+                          ? (activeSubject?.stats24m || detail.stats24m).peakValleyRatioBp
+                          : (activeSubject?.stats12m || detail.stats12m).peakValleyRatioBp
                       }
-                      siblings={detail.competitors
-                        .filter(
-                          (c) =>
-                            c.role === 'ROLE_SIBLING' ||
-                            (Boolean(detail.product.parentAsin) &&
-                              c.product.parentAsin === detail.product.parentAsin)
-                        )
-                        .map((c) => ({
-                          asin: c.product.asin,
-                          title: c.product.title,
-                          points: c.points || []
+                      siblings={subjectPool
+                        .filter((s) => {
+                          const currentAsin = activeSubject?.asin || detail.record.targetAsin;
+                          if (s.asin === currentAsin) return false;
+                          const currentParent = (activeSubject?.product || detail.product)
+                            .parentAsin;
+                          return (
+                            s.roleLabel === ROLE_LABELS.ROLE_SIBLING ||
+                            (Boolean(currentParent) && s.product.parentAsin === currentParent)
+                          );
+                        })
+                        .map((s) => ({
+                          asin: s.asin,
+                          title: s.product.title,
+                          points: s.points
                         }))}
                     />
                   </section>
@@ -2114,10 +2575,26 @@ export default function ResearchDetailDrawer({
                           核心关键词搜索趋势（{detail.keywords.length} / 5）
                         </h3>
                         {detail.keywords.some((k) => k.points.length === 0) ? (
-                          <span className='rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300'>
-                            {detail.keywords.filter((k) => k.points.length === 0).length}{' '}
-                            个关键词待导入月度数据
-                          </span>
+                          <div className='flex flex-wrap items-center gap-1.5'>
+                            <span className='rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300'>
+                              {detail.keywords.filter((k) => k.points.length === 0).length}{' '}
+                              个关键词待导入月度数据
+                            </span>
+                            <ExtensionSlot
+                              slot='research-keyword-monthly'
+                              variant='link'
+                              keyword={
+                                detail.keywords.find((k) => k.points.length === 0)?.keyword.text ||
+                                detail.product.asin
+                              }
+                              marketplace={marketplace}
+                              researchId={detail.record.id}
+                              label={`一键补齐待同步词 (${detail.keywords.filter((k) => k.points.length === 0).length})`}
+                              busy={monthlySyncingKey === 'keyword_monthly:__pending__'}
+                              disabled={monthlySyncingKey !== ''}
+                              onAction={() => void handleSyncPendingKeywords()}
+                            />
+                          </div>
                         ) : null}
                       </div>
                       <div className='flex items-center gap-1.5'>
@@ -2203,17 +2680,26 @@ export default function ResearchDetailDrawer({
                         </button>
                         <ExtensionSlot
                           slot='research-keyword-monthly'
-                          keyword={kwQuery.trim() || detail.product.asin}
+                          keyword={kwQuery.trim() || activeSubject?.asin || detail.product.asin}
                           marketplace={marketplace}
                           researchId={detail.record.id}
+                          label={
+                            kwQuery.trim()
+                              ? '同步关键词趋势'
+                              : subjectPool.length > 1
+                                ? `同步全池关键词 (${subjectPool.length})`
+                                : '同步关键词趋势'
+                          }
                           busy={monthlySyncingKey.startsWith('keyword_monthly:')}
                           disabled={
-                            monthlySyncingKey !== '' || (!kwQuery.trim() && !detail.product.asin)
+                            monthlySyncingKey !== '' ||
+                            (!kwQuery.trim() && subjectPool.length === 0)
                           }
-                          onAction={(d) => {
-                            const target = d.keyword || detail.product.asin;
-                            if (target) {
-                              void handleSyncSellerSpriteMonthly('keyword_monthly', target);
+                          onAction={() => {
+                            if (kwQuery.trim()) {
+                              void handleSyncSellerSpriteMonthly('keyword_monthly', kwQuery.trim());
+                            } else {
+                              void handleSyncPoolKeywordMonthly();
                             }
                           }}
                         />
@@ -2544,8 +3030,15 @@ export default function ResearchDetailDrawer({
                               const sameParent =
                                 Boolean(detail.product.parentAsin) &&
                                 detail.product.parentAsin === comp.product.parentAsin;
+                              const isCurrentSubject = activeSubject?.asin === comp.product.asin;
                               return (
-                                <tr key={comp.product.asin} className='hover:bg-muted/30'>
+                                <tr
+                                  key={comp.product.asin}
+                                  className={cn(
+                                    'hover:bg-muted/30',
+                                    isCurrentSubject && 'bg-primary/[0.04]'
+                                  )}
+                                >
                                   <td className='px-2.5 py-2'>
                                     <input
                                       type='checkbox'
@@ -2638,6 +3131,22 @@ export default function ResearchDetailDrawer({
                                   <td className='px-2.5 py-2'>{TREND_LABELS[comp.stats.trend]}</td>
                                   <td className='px-2.5 py-2'>
                                     <div className='flex items-center gap-2'>
+                                      {isCurrentSubject ? (
+                                        <span className='rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary'>
+                                          当前主体
+                                        </span>
+                                      ) : (
+                                        <button
+                                          type='button'
+                                          onClick={() => {
+                                            setActiveAsin(comp.product.asin);
+                                            selectTab('overview');
+                                          }}
+                                          className='text-primary hover:underline'
+                                        >
+                                          切为主体
+                                        </button>
+                                      )}
                                       <ExtensionSlot
                                         slot='research-product-profile'
                                         variant='link'
@@ -2689,6 +3198,7 @@ export default function ResearchDetailDrawer({
                     researchId={detail.record.id}
                     recordVersion={detail.record.version}
                     insights={detail.reviewInsights || []}
+                    activeAsin={activeSubject?.asin}
                     competitorOptions={[
                       {
                         asin: detail.product.asin,
@@ -2735,8 +3245,8 @@ export default function ResearchDetailDrawer({
                     researchId={detail.record.id}
                     recordVersion={detail.record.version}
                     defaultSellPriceUsd={
-                      detail.product.priceMinor
-                        ? Number(detail.product.priceMinor) / 100
+                      (activeSubject?.product || detail.product).priceMinor
+                        ? Number((activeSubject?.product || detail.product).priceMinor) / 100
                         : undefined
                     }
                     plans={detail.costPlans || []}

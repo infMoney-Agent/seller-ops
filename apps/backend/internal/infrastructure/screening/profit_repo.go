@@ -36,9 +36,9 @@ func gormProfitItem(d gormrepo.ScreeningItemWithDetails) Object {
 		key = "item:" + str(out["id"])
 	}
 	out["family_key"] = key
-	if specs, ok := out["specs"].(map[string]any); ok {
-		delete(specs, "legacy_site_snapshot")
-	}
+	delete(out, "monthly_metrics")
+	delete(out, "active_profit_calc")
+	stripLegacySnapshotFromSpecs(out)
 	return out
 }
 

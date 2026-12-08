@@ -87,6 +87,19 @@ func (r *gormFactRepo) EnsureProductPlaceholder(ctx context.Context, wsID uint64
 	return translateErr(err)
 }
 
+// RemoveProductFromLibrary 仅取消商品库收录，保留商品资料、评估及调研历史。
+// 调用方使用与竞品移除相同的 UnitOfWork 事务，两个集合标记同步更新。
+func (r *gormFactRepo) RemoveProductFromLibrary(ctx context.Context, wsID uint64, marketplace, asin string, now time.Time) error {
+	for _, row := range []any{&model.Product{}, &model.ProductEvaluation{}} {
+		if err := r.db.WithContext(ctx).Model(row).
+			Where("workspace_id = ? AND marketplace = ? AND asin = ?", wsID, marketplace, asin).
+			Updates(map[string]any{"in_screening": false, "updated_at": now}).Error; err != nil {
+			return translateErr(err)
+		}
+	}
+	return nil
+}
+
 // toProductFact 将统一 products 表中的调研事实列转换为应用层 ProductFact。
 func toProductFact(m model.Product) application.ProductFact {
 	currency := m.Currency
