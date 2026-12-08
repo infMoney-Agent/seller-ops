@@ -35,7 +35,7 @@
 - 移除调研导入窗的“同步商品月度”“同步关键词趋势”，以及评论页的卖家精灵/亚马逊自动读取与下一页按钮。删除对应前端采集包装和状态，不留可点击的空壳。
 - 评论页保留原始评论展示、筛选、星级/VP 统计、人工洞察与历史分类。插件推送仍进入预览确认。
 - ResearchAmazonReviewImportDialog 更名为 ResearchSellerSpriteReviewImportDialog；活动接收逻辑在 application/research/review_imports.go，Amazon 单品逻辑仍在 amazon_sync.go。兼容 RPC 与 Proto 名称不变，无需改生成物。
-- 亚马逊评论旧实现统一保留在 disabled/amazon-reviews/，按原路径存档并使用 .disabled 后缀，排除构建和活动测试。目录内 README 说明原因、边界与恢复条件。
+- 亚马逊评论采集已停用，旧实现备份已从当前工作树移除；如需追溯，可查看 Git 历史提交 389019d。恢复前仍须验证真实分页、去重和完整评论采集能力，并同步协议、前端入口与后端校验。
 - 删除无活跃业务引用的 collectReviewIdsFromTaskDetail、mapDomTableToSellerSpriteReviews 及仅对应的旧断言；保留 JSON 原始评论解析、快照、安全和分页回归。
 - 不清理仓库外未知临时目录或备份；构建脚本生成当前 dist，停用脚本不混入包。
 - 月度运行模型与迁移模型字段不一致的问题仍是单独事项，本次不修改或声称已修复。当前物理表以模型 TableName 为准，旧 ps_* 文档不作为现状依据。

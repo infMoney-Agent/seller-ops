@@ -24,6 +24,7 @@
 - 用 cn() 合并样式，优先通过组合扩展共享 UI。图标统一从 src/components/icons.tsx 的 Icons 使用。
 - 现有布局用 PageContainer 提供标题与操作。复用表单字段、useAppForm 和组件已有的加载状态。
 - 面向用户的界面沿用简体中文。商品页面文案仍按用户选择的输出语言生成。
+- 列表与查询性能防踩坑规范见 [docs/performance-lessons.md](docs/performance-lessons.md)：禁止列表行默认展开触发 N+1 并发子请求；折叠筛选/弹窗内的字典接口必须按需加载；React Query 合理设置 `staleTime` 与 `refetchOnWindowFocus: false`；公网网关对 `/api/ecom/` 大体积 JSON 开启 gzip 压缩。
 
 ## Modern Web Guidance（团队前端开发必读）
 

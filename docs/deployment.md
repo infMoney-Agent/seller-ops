@@ -71,13 +71,6 @@ NODE_BIN=/usr/bin/node
 
 需要恢复当前已发布服务时，在同一原生锁下调用 worker 的 `--resume` 模式，保持相同四个参数（首个 SHA 替换为 `--resume`）。不要通过旧源码目录启动旧构建覆盖当前 release。`.github/scripts/test-dev-native.mjs` 使用临时假服务检查并发锁、子进程不持锁、三服务切换和部分启动失败回滚，不接触业务数据库。
 
-## 亚马逊采集浏览器伴生容器（scraper-browser）
+## 亚马逊与卖家精灵数据采集（浏览器扩展）
 
-`compose.yaml` 已内置 `scraper-browser` 服务（默认镜像 `ghcr.io/browserless/chromium:latest`，`shm_size: 1gb`），`backend` 默认通过 `SCRAPER_BROWSER_URL=ws://scraper-browser:3000` 连接该容器。
-
-- **团队免配置使用**：采集浏览器运行在服务端，访问网页的成员无需安装任何本地浏览器或插件。
-- **可选环境变量**：
-  - `SCRAPER_BROWSER_IMAGE`：自定义浏览器镜像（如私有镜像源）。
-  - `SCRAPER_BROWSER_URL`：覆盖默认伴生容器地址，同时支持 `ws://`/`wss://`（Browserless）与 `http://`（标准 Chrome DevTools `/json/version`）。
-  - `SCRAPER_BROWSER_CONCURRENT` / `SCRAPER_BROWSER_TIMEOUT_MS`：控制伴生容器最大并发与单次超时（默认 4 并发 / 60000ms）。
-  - `SCRAPER_PROXY_URL`：可选，配置服务端 HTTP/SOCKS5 代理以降低亚马逊验证码触发率。
+服务端已移除无头浏览器伴生容器（`scraper-browser`）与 `chromedp` 爬虫。亚马逊商品/评论与卖家精灵数据采集统一由 `apps/extension` 浏览器扩展在本地完成，后台接口仅作为防腐层（ACL）校验、归一化并入库。扩展打包与安装说明见 [docs/browser-extension.md](browser-extension.md)。

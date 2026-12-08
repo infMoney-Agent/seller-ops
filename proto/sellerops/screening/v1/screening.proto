@@ -650,6 +650,7 @@ message ScreeningQuery {
   repeated string completion = 30;
   repeated string product_id = 31;
   repeated string parent_asin = 32;
+  repeated string browse_mode = 33;
   map<string, QueryValues> extra = 100;
 }
 message QueryValues {

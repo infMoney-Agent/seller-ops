@@ -8,14 +8,9 @@ func apiContract() Obj {
 		path    string
 		methods []string
 	}{
-		{"product-research/categories", []string{"get"}},
-		{"product-research/research", []string{"post"}},
-		{"product-research/score/{asin}", []string{"get"}},
 		{"listing/languages", []string{"get"}},
 		{"listing/generate", []string{"post"}},
 		{"listing/optimize", []string{"post"}},
-		{"reviews/analyze", []string{"post"}},
-		{"reviews/analyze/{asin}", []string{"get"}},
 		{"monitor/list", []string{"get"}},
 		{"monitor/add", []string{"post"}},
 		{"monitor/remove/{asin}", []string{"delete"}},

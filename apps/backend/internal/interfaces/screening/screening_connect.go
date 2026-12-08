@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"seller-ops/backend/internal/domain/amazon"
+	"seller-ops/backend/internal/rpctrace"
 	screeningv1 "seller-ops/contracts/sellerops/screening/v1"
 	"seller-ops/contracts/sellerops/screening/v1/screeningv1connect"
 	"seller-ops/rpccompat"
@@ -111,7 +112,11 @@ func screeningRPCResponse[T any, PT interface {
 
 // registerScreeningRPC 注册初筛RPC。
 func (s *service) registerScreeningRPC(mux *http.ServeMux) {
-	path, handler := screeningv1connect.NewScreeningServiceHandler(s, connect.WithReadMaxBytes(512*1024))
+	path, handler := screeningv1connect.NewScreeningServiceHandler(
+		s,
+		connect.WithReadMaxBytes(512*1024),
+		connect.WithInterceptors(rpctrace.Interceptor("screening")),
+	)
 	mux.Handle(path, s.authenticatedRPC(handler))
 }
 

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSellerSession } from '@/features/auth/session';
 import {
   attachKeyword,
+  batchSetCompetitors,
   commitImport,
   confirmResearchAmazonProductDiffs,
   confirmResearchAmazonReviewDiffs,
@@ -123,6 +124,10 @@ export function useResearchMutations(marketplace: string, researchId: string) {
   return {
     setCompetitor: useMutation({
       mutationFn: setCompetitor,
+      onSuccess: invalidateRecord
+    }),
+    batchSetCompetitors: useMutation({
+      mutationFn: batchSetCompetitors,
       onSuccess: invalidateRecord
     }),
     removeCompetitor: useMutation({

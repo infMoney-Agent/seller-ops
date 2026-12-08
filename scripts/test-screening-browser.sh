@@ -47,7 +47,7 @@ for attempt in {1..60}; do
   done
   if curl -fsS --max-time 2 http://127.0.0.1:19580/healthz -o /dev/null 2>/dev/null &&
      curl -fsS --max-time 2 http://127.0.0.1:19581/health -o /dev/null 2>/dev/null &&
-     curl -fsS --max-time 10 http://127.0.0.1:19443/dashboard/ecom/screening -o /dev/null 2>/dev/null; then
+     curl -fsS --max-time 10 http://127.0.0.1:19443/dashboard/ecom/research -o /dev/null 2>/dev/null; then
     ready=true
     break
   fi

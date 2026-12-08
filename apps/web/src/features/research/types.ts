@@ -78,6 +78,7 @@ export interface UpstreamSummary {
   profitMarginBp?: number;
   unitProfitMinor?: string;
   calculatedAt?: string;
+  categoryPath?: string[];
 }
 
 export interface ResearchKeyword {
@@ -563,6 +564,7 @@ export const WARNING_LABELS: Record<string, string> = {
 export const COMMAND_LABELS: Record<string, string> = {
   ensure_research: '创建调研',
   set_competitor: '更新竞品',
+  BatchSetCompetitors: '批量添加竞品',
   remove_competitor: '移除竞品',
   attach_keyword: '关联关键词',
   remove_keyword: '移除关键词',

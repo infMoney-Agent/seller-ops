@@ -332,12 +332,15 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 		items = filtered
 	}
 	productTotal := len(items)
+	var membersByKey map[string][]Object
 	if grouped {
 		representatives := map[string]Object{}
 		counts := map[string]int{}
+		membersByKey = map[string][]Object{}
 		for _, it := range items {
 			key := str(it["family_key"])
 			counts[key]++
+			membersByKey[key] = append(membersByKey[key], it)
 			old := representatives[key]
 			if old == nil || integer(it["family_rank"]) < integer(old["family_rank"]) {
 				representatives[key] = it
@@ -389,6 +392,43 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 		end = total
 	}
 	for _, it := range items[start:end] {
+		key := str(it["family_key"])
+		if grouped && integer(it["family_count"]) > 1 {
+			repID := str(it["id"])
+			children := []Object{}
+			for _, member := range membersByKey[key] {
+				if str(member["id"]) == repID {
+					continue
+				}
+				child := Object{}
+				for k, v := range member {
+					if k == "family_key" || k == "family_rank" {
+						continue
+					}
+					child[k] = v
+				}
+				child["family_count"] = 1
+				children = append(children, child)
+			}
+			sort.SliceStable(children, func(i, j int) bool {
+				a, b := gormProfitSortValue(children[i], "monthly_sales"), gormProfitSortValue(children[j], "monthly_sales")
+				if a == nil || b == nil {
+					if a == nil && b != nil {
+						return false
+					}
+					if a != nil && b == nil {
+						return true
+					}
+				} else if cmp := a.Cmp(b); cmp != 0 {
+					return cmp > 0
+				}
+				return str(children[i]["id"]) < str(children[j]["id"])
+			})
+			if len(children) > 100 {
+				children = children[:100]
+			}
+			it["family_items"] = children
+		}
 		delete(it, "family_key")
 		delete(it, "family_rank")
 	}

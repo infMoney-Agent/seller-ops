@@ -1,5 +1,4 @@
 'use client';
-import Image from 'next/image';
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   flexRender,
@@ -27,9 +26,11 @@ import {
   type ProfitTableProduct
 } from '../profit-table';
 import type { PageResult, Product, ProfitInputs } from '../types';
-import { Button, Field, Input, TableScroll, type Action } from './shared';
+import { Button, FamilyToggleButton, Field, Input, TableScroll, type Action } from './shared';
+import AsinTools, { ParentAsinBadge } from './AsinTools';
 import BilingualProductTitle from './BilingualProductTitle';
 import DataDialogContent from './DataDialogContent';
+import ProductImagePreview from './ProductImagePreview';
 import ProfitScenarioEditor from './ProfitScenarioEditor';
 
 const weight = (value: string | undefined) => (value ? profitNumber(value, 3) + ' kg' : '—');
@@ -611,6 +612,7 @@ function ProfitFamilyRows({
   const [open, setOpen] = useState(true),
     [page, setPage] = useState(1);
   const count = product.family_count ?? 1;
+  const embeddedChildren = Array.isArray(product.family_items) ? product.family_items : null;
   const query = new URLSearchParams(params);
   query.delete('group_by_parent');
   query.set('family_product_id', product.id);
@@ -618,8 +620,16 @@ function ProfitFamilyRows({
   query.set('page_size', '100');
   query.set('sort', '-monthly_sales');
   const members = useScreeningQuery<PageResult<ProfitTableProduct>>(
-    open && count > 1 ? '/profit/products?' + query : null
+    open && count > 1 && (page > 1 || embeddedChildren === null)
+      ? '/profit/products?' + query
+      : null
   );
+  const childRows =
+    page === 1 && embeddedChildren !== null
+      ? embeddedChildren
+      : (members.data?.items || []).filter((p) => p.id !== product.id);
+  const totalChildren =
+    page === 1 && embeddedChildren !== null ? count - 1 : (members.data?.total ?? 0);
   const renderRow = (p: ProfitTableProduct, familyControl?: ReactNode) => (
     <ProfitTableRow
       key={p.id}
@@ -643,68 +653,57 @@ function ProfitFamilyRows({
       {renderRow(
         product,
         count > 1 ? (
-          <button
-            type='button'
-            aria-expanded={open}
-            className='inline-flex h-6 shrink-0 items-center gap-1 rounded px-1 text-[11px] hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary'
+          <FamilyToggleButton
+            expanded={open}
+            count={count}
+            parentAsin={product.parent_asin}
             onClick={() => setOpen(!open)}
-          >
-            <span aria-hidden='true'>{open ? '▾' : '▸'}</span>
-            {open ? '收起 ' : ''}
-            {count} 个子体
-          </button>
+          />
         ) : undefined
       )}
-      {open && members.data?.items.filter((p) => p.id !== product.id).map((p) => renderRow(p))}
-      {open &&
-        count > 1 &&
-        (members.isLoading || members.isError || (members.data?.total ?? 0) > 100) && (
-          <tr>
-            <td colSpan={columns.length} className='border-b p-2 text-left'>
-              {members.isLoading && <span role='status'>正在加载同父体子体…</span>}
-              {members.isError && (
-                <>
-                  <span role='alert' className='text-destructive'>
-                    {members.error.message}
-                  </span>
-                  <Button
-                    type='button'
-                    size='sm'
-                    variant='outline'
-                    onClick={() => members.refetch()}
-                  >
-                    重试
-                  </Button>
-                </>
-              )}
-              {(members.data?.total ?? 0) > 100 && (
-                <div className='flex items-center gap-2'>
-                  <Button
-                    type='button'
-                    size='sm'
-                    variant='outline'
-                    disabled={page <= 1 || members.isFetching}
-                    onClick={() => setPage(page - 1)}
-                  >
-                    上一页子体
-                  </Button>
-                  <span>
-                    {page} / {Math.ceil((members.data?.total ?? 0) / 100)}
-                  </span>
-                  <Button
-                    type='button'
-                    size='sm'
-                    variant='outline'
-                    disabled={page * 100 >= (members.data?.total ?? 0) || members.isFetching}
-                    onClick={() => setPage(page + 1)}
-                  >
-                    下一页子体
-                  </Button>
-                </div>
-              )}
-            </td>
-          </tr>
-        )}
+      {open && childRows.map((p) => renderRow(p))}
+      {open && count > 1 && (members.isLoading || members.isError || totalChildren > 100) && (
+        <tr>
+          <td colSpan={columns.length} className='border-b p-2 text-left'>
+            {members.isLoading && <span role='status'>正在加载同父体子体…</span>}
+            {members.isError && (
+              <>
+                <span role='alert' className='text-destructive'>
+                  {members.error.message}
+                </span>
+                <Button type='button' size='sm' variant='outline' onClick={() => members.refetch()}>
+                  重试
+                </Button>
+              </>
+            )}
+            {(members.data?.total ?? 0) > 100 && (
+              <div className='flex items-center gap-2'>
+                <Button
+                  type='button'
+                  size='sm'
+                  variant='outline'
+                  disabled={page <= 1 || members.isFetching}
+                  onClick={() => setPage(page - 1)}
+                >
+                  上一页子体
+                </Button>
+                <span>
+                  {page} / {Math.ceil((members.data?.total ?? 0) / 100)}
+                </span>
+                <Button
+                  type='button'
+                  size='sm'
+                  variant='outline'
+                  disabled={page * 100 >= (members.data?.total ?? 0) || members.isFetching}
+                  onClick={() => setPage(page + 1)}
+                >
+                  下一页子体
+                </Button>
+              </div>
+            )}
+          </td>
+        </tr>
+      )}
     </tbody>
   );
 }
@@ -790,33 +789,46 @@ const ProfitTableRow = memo(function ProfitTableRow({
         if (!event.currentTarget.contains(event.relatedTarget)) flush();
       }}
     >
-      <td className={cn(td, 'sticky left-0 z-10 bg-card text-left')}>
-        <div className='flex items-center gap-2'>
-          {p.image_url && (
-            <Image
-              unoptimized
-              src={p.image_url}
-              alt=''
-              width={52}
-              height={64}
-              loading='lazy'
-              className='h-14 w-13 shrink-0 rounded border bg-white object-contain'
+      <td aria-label={`商品 ${p.asin}`} className={cn(td, 'sticky left-0 z-10 bg-card text-left')}>
+        <div className='flex items-start gap-2'>
+          <div className='flex w-14 shrink-0 flex-col items-center gap-1.5'>
+            <ProductImagePreview
+              asin={p.asin}
+              imageUrl={p.image_url}
+              title={p.title_zh || p.title}
+              size={56}
+              className='size-14 rounded'
+              triggerClassName='rounded'
+              placeholderClassName='size-14 rounded'
             />
-          )}
-          <div className='min-w-0'>
-            <a
-              href={'https://www.amazon.com/dp/' + p.asin}
-              target='_blank'
-              rel='noreferrer'
-              className='block focus-visible:outline-2'
+            {familyControl}
+          </div>
+          <div className='min-w-0 flex-1 space-y-1'>
+            <div className='flex flex-wrap items-center gap-1'>
+              <button
+                type='button'
+                disabled={busy}
+                className='break-all font-mono text-xs font-semibold tracking-tight underline-offset-4 hover:underline disabled:opacity-50'
+                title='打开测算参数与历史'
+                onClick={() => openEditor(p)}
+              >
+                {p.asin}
+              </button>
+              <AsinTools asin={p.asin} />
+            </div>
+            <button
+              type='button'
+              disabled={busy}
+              aria-label={`打开 ${p.asin} 测算参数与历史`}
+              className='block w-full text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50'
+              title='打开测算参数与历史'
+              onClick={() => openEditor(p)}
             >
               <BilingualProductTitle product={p} compact className='space-y-0.5 [&_p]:leading-4' />
-            </a>
-            <div className='mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground'>
-              <span>
-                {p.asin} · 销量 {childSales(p)}
-              </span>
-              {familyControl}
+            </button>
+            <div className='flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground'>
+              <ParentAsinBadge parentAsin={p.parent_asin} />
+              <span>· 销量 {childSales(p)}</span>
             </div>
           </div>
         </div>

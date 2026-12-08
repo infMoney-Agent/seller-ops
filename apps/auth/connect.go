@@ -17,6 +17,7 @@ import (
 	commonv1 "seller-ops/contracts/sellerops/common/v1"
 	"seller-ops/rpccompat"
 	"seller-ops/server/internal/auth"
+	"time"
 )
 
 const AuthRPCPrefix = "/sellerops.auth.v1.AuthService/"
@@ -67,9 +68,14 @@ func authRPCError(err error) *connect.Error {
 }
 
 func (s *server) registerAuthRPC(mux *http.ServeMux) {
-	path, handler := authv1connect.NewAuthServiceHandler(s, connect.WithReadMaxBytes(160*1024))
+	path, handler := authv1connect.NewAuthServiceHandler(
+		s,
+		connect.WithReadMaxBytes(160*1024),
+		connect.WithInterceptors(authRPCTraceInterceptor()),
+	)
 	writer := connect.NewErrorWriter()
 	mux.Handle(path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
 		w.Header().Set("Cache-Control", "no-store")
 		identity := authRPCIdentity{}
 		if r.URL.Path != authv1connect.AuthServiceInspectInvitationProcedure {
@@ -80,7 +86,9 @@ func (s *server) registerAuthRPC(mux *http.ServeMux) {
 				if errors.As(err, &e) && e.ClearSession {
 					s.auth.ClearSessionCookie(w)
 				}
-				_ = writer.Write(w, r, authRPCError(err))
+				rpcErr := authRPCError(err)
+				logAuthRPCFailure(w, r, start, rpcErr)
+				_ = writer.Write(w, r, rpcErr)
 				return
 			}
 			identity = authRPCIdentity{Principal: a, Hash: auth.HashToken(token)}

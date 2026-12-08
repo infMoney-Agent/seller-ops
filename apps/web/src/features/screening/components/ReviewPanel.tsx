@@ -11,7 +11,7 @@ import type {
   ReviewWorkspace,
   ReviewCategory
 } from '../types';
-import { Badge, Button, Field, TableScroll, type Action } from './shared';
+import { Badge, Button, FamilyToggleButton, Field, TableScroll, type Action } from './shared';
 import ReviewProductCard from './ReviewProductCard';
 import ReviewCategoryTree from './ReviewCategoryTree';
 import BatchReviewDialog from './BatchReviewDialog';
@@ -20,12 +20,14 @@ export default function ReviewPanel({
   selected,
   filters,
   act,
-  busy
+  busy,
+  onOpenReview
 }: {
   selected: string[];
   filters: Record<string, string>;
   act: Action;
   busy: boolean;
+  onOpenReview?: (product: Product) => void;
 }) {
   const [categoriesOpen, setCategoriesOpen] = useState(true);
   const categoryID = useId();
@@ -208,6 +210,7 @@ export default function ReviewPanel({
               samplePage={setSamplePage}
               referenceContainer={referenceContainer}
               familyQuery={params.toString()}
+              onOpenReview={onOpenReview}
             />
           )}
           {data && !data.group && (
@@ -230,7 +233,8 @@ function GroupReview({
   memberPage,
   samplePage,
   referenceContainer,
-  familyQuery
+  familyQuery,
+  onOpenReview
 }: {
   data: ReviewWorkspace;
   seed: string[];
@@ -240,6 +244,7 @@ function GroupReview({
   samplePage: (page: number) => void;
   referenceContainer: HTMLDivElement | null;
   familyQuery: string;
+  onOpenReview?: (product: Product) => void;
 }) {
   const [selected, setSelected] = useState<string[]>(() =>
     data.items.filter((p) => seed.includes(p.id) && p.review_status === 'pending').map((p) => p.id)
@@ -330,6 +335,7 @@ function GroupReview({
                       product={p}
                       compact
                       checked={currentReference?.id === p.id}
+                      onOpenReview={onOpenReview}
                     >
                       <Button
                         size='sm'
@@ -408,7 +414,7 @@ function GroupReview({
               </div>
               <div className='grid min-w-0 gap-3 @3xl:grid-cols-2'>
                 {compare.map((p) => (
-                  <ReviewProductCard key={p.id} product={p} />
+                  <ReviewProductCard key={p.id} product={p} onOpenReview={onOpenReview} />
                 ))}
               </div>
             </section>
@@ -418,7 +424,7 @@ function GroupReview({
               <h4 className='text-sm font-semibold text-emerald-700 dark:text-emerald-300'>
                 当前参考样本
               </h4>
-              <ReviewProductCard product={currentReference} />
+              <ReviewProductCard product={currentReference} onOpenReview={onOpenReview} />
             </section>
           )}
           <div className='min-w-0 overflow-clip rounded-lg border' data-review-rows>
@@ -431,6 +437,7 @@ function GroupReview({
                 busy={busy}
                 toggle={toggle}
                 onVisible={familyVisible}
+                onOpenReview={onOpenReview}
               />
             ))}
           </div>
@@ -498,7 +505,8 @@ function ReviewFamilyCard({
   selected,
   busy,
   toggle,
-  onVisible
+  onVisible,
+  onOpenReview
 }: {
   product: Product;
   query: string;
@@ -506,6 +514,7 @@ function ReviewFamilyCard({
   busy: boolean;
   toggle: (id: string, checked: boolean) => void;
   onVisible: (id: string, products: Product[]) => void;
+  onOpenReview?: (product: Product) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
@@ -522,13 +531,14 @@ function ReviewFamilyCard({
   useEffect(() => {
     onVisible(product.id, open ? members || [] : []);
   }, [onVisible, product.id, open, members]);
-  function card(p: Product, asinActions?: ReactNode) {
+  function card(p: Product, imageFooter?: ReactNode) {
     return (
       <ReviewProductCard
         key={p.id}
         product={p}
         row
-        asinActions={asinActions}
+        imageFooter={imageFooter}
+        onOpenReview={onOpenReview}
         checked={selected.includes(p.id)}
         disabled={
           busy ||
@@ -544,18 +554,14 @@ function ReviewFamilyCard({
       {card(
         product,
         (product.family_count || 1) > 1 ? (
-          <Button
-            size='sm'
-            variant='ghost'
-            className='h-7 gap-1 px-2 text-xs'
-            aria-expanded={open}
-            aria-controls={contentID}
-            aria-label={(open ? '收起' : '展开') + ' ' + product.parent_asin + ' 的子体'}
+          <FamilyToggleButton
+            expanded={open}
+            count={product.family_count || 1}
+            parentAsin={product.parent_asin}
+            controlsId={contentID}
             disabled={busy}
             onClick={() => setOpen(!open)}
-          >
-            {open ? '▾ 收起' : '▸'} {product.family_count} 个子体
-          </Button>
+          />
         ) : null
       )}
       <div id={contentID} hidden={!open}>

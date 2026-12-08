@@ -8,13 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
 	"net/http"
 	"net/url"
+	"seller-ops/backend/internal/rpctrace"
 	commonv1 "seller-ops/contracts/sellerops/common/v1"
 	ecomv1 "seller-ops/contracts/sellerops/ecom/v1"
 	"seller-ops/contracts/sellerops/ecom/v1/ecomv1connect"
 	"seller-ops/rpccompat"
+	"time"
 )
 
 const RPCPrefix = "/sellerops.ecom.v1.EcomService/"
@@ -59,13 +60,20 @@ func ecomRPCError(err error) *connect.Error {
 }
 
 func (s *Service) registerRPC(mux *http.ServeMux) {
-	path, handler := ecomv1connect.NewEcomServiceHandler(s, connect.WithReadMaxBytes(160*1024))
+	path, handler := ecomv1connect.NewEcomServiceHandler(
+		s,
+		connect.WithReadMaxBytes(160*1024),
+		connect.WithInterceptors(rpctrace.Interceptor("ecom")),
+	)
 	writer := connect.NewErrorWriter()
 	mux.Handle(path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
 		w.Header().Set("Cache-Control", "no-store")
 		user, err := s.authenticate(r)
 		if err != nil {
-			_ = writer.Write(w, r, ecomRPCError(err))
+			rpcErr := ecomRPCError(err)
+			rpctrace.LogAuthFailure("ecom", w, r, start, rpcErr)
+			_ = writer.Write(w, r, rpcErr)
 			return
 		}
 		handler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), rpcUserKey{}, user)))
@@ -145,37 +153,6 @@ func ecomRPCResponse[T any, PT interface {
 	return connect.NewResponse(out), nil
 }
 
-func scoreToProto(v Obj) *ecomv1.Score {
-	out := &ecomv1.Score{
-		Asin:                 proto.String(text(v["asin"])),
-		Title:                proto.String(text(v["title"])),
-		Price:                proto.Float64(number(v["price"])),
-		BsrCategory:          proto.String(text(v["bsr_category"])),
-		ReviewCount:          proto.Int64(int64(number(v["review_count"]))),
-		Rating:               proto.Float64(number(v["rating"])),
-		AiAnalysis:           proto.String(text(v["ai_analysis"])),
-		Recommended:          proto.Bool(v["recommended"] == true),
-		Tags:                 stringsList(v["tags"]),
-		CompetitionScore:     proto.Float64(number(v["competition_score"])),
-		ProfitPotentialScore: proto.Float64(number(v["profit_potential_score"])),
-		TrendScore:           proto.Float64(number(v["trend_score"])),
-		OverallScore:         proto.Float64(number(v["overall_score"])),
-	}
-	switch rank := v["bsr_rank"].(type) {
-	case *int:
-		if rank != nil {
-			out.BsrRank = proto.Int64(int64(*rank))
-		} else {
-			out.LegacyFields = &structpb.Struct{Fields: map[string]*structpb.Value{"bsr_rank": structpb.NewNullValue()}}
-		}
-	case nil:
-		out.LegacyFields = &structpb.Struct{Fields: map[string]*structpb.Value{"bsr_rank": structpb.NewNullValue()}}
-	default:
-		out.BsrRank = proto.Int64(int64(number(rank)))
-	}
-	return out
-}
-
 func listingToProto(v Obj) *ecomv1.ListingResult {
 	counts := map[string]int64{}
 	if raw, ok := v["character_counts"].(Obj); ok {
@@ -196,53 +173,6 @@ func listingToProto(v Obj) *ecomv1.ListingResult {
 		SeoScore:        proto.Float64(number(v["seo_score"])),
 		CharacterCounts: counts,
 	}
-}
-
-func (s *Service) ListResearchCategories(ctx context.Context, req *connect.Request[ecomv1.ListResearchCategoriesRequest]) (*connect.Response[ecomv1.ListResearchCategoriesResponse], error) {
-	if _, err := ecomRPCUser(ctx, req.Msg.Body); err != nil {
-		return nil, ecomRPCError(err)
-	}
-	value, err := s.listResearchCategories()
-	if err != nil {
-		return nil, ecomRPCError(err)
-	}
-	return connect.NewResponse(&ecomv1.ListResearchCategoriesResponse{
-		Data: &ecomv1.CategoryResult{Categories: stringsList(value["categories"])},
-	}), nil
-}
-
-func (s *Service) ResearchProducts(ctx context.Context, req *connect.Request[ecomv1.ResearchProductsRequest]) (*connect.Response[ecomv1.ResearchProductsResponse], error) {
-	_, body, err := ecomRPCRequest(ctx, req.Msg.Body)
-	if err != nil {
-		return nil, ecomRPCError(err)
-	}
-	value, err := s.researchProducts(ctx, body)
-	if err != nil {
-		return nil, ecomRPCError(err)
-	}
-	rows, _ := value["results"].([]Obj)
-	scores := make([]*ecomv1.Score, 0, len(rows))
-	for _, row := range rows {
-		scores = append(scores, scoreToProto(row))
-	}
-	return connect.NewResponse(&ecomv1.ResearchProductsResponse{
-		Data: &ecomv1.ResearchResult{
-			Category: proto.String(text(value["category"])),
-			Results:  scores,
-			Failed:   proto.Int64(int64(number(value["failed"]))),
-		},
-	}), nil
-}
-
-func (s *Service) ScoreProduct(ctx context.Context, req *connect.Request[ecomv1.ScoreProductRequest]) (*connect.Response[ecomv1.ScoreProductResponse], error) {
-	if _, err := ecomRPCUser(ctx, req.Msg.Body); err != nil {
-		return nil, ecomRPCError(err)
-	}
-	value, err := s.scoreProduct(ctx, req.Msg.GetAsin(), ecomQueryValues(req.Msg.Query))
-	if err != nil {
-		return nil, ecomRPCError(err)
-	}
-	return connect.NewResponse(&ecomv1.ScoreProductResponse{Data: scoreToProto(value)}), nil
 }
 
 func (s *Service) ListListingLanguages(ctx context.Context, req *connect.Request[ecomv1.ListListingLanguagesRequest]) (*connect.Response[ecomv1.ListListingLanguagesResponse], error) {
@@ -276,23 +206,6 @@ func (s *Service) OptimizeListing(ctx context.Context, req *connect.Request[ecom
 		return nil, ecomRPCError(err)
 	}
 	return connect.NewResponse(&ecomv1.OptimizeListingResponse{Data: listingToProto(value)}), nil
-}
-
-func (s *Service) AnalyzeReviews(ctx context.Context, req *connect.Request[ecomv1.AnalyzeReviewsRequest]) (*connect.Response[ecomv1.AnalyzeReviewsResponse], error) {
-	_, body, err := ecomRPCRequest(ctx, req.Msg.Body)
-	if err != nil {
-		return nil, ecomRPCError(err)
-	}
-	value, err := s.analyzeReviews(ctx, body)
-	return ecomRPCResponse(&ecomv1.AnalyzeReviewsResponse{}, value, err)
-}
-
-func (s *Service) AnalyzeReviewsLegacy(ctx context.Context, req *connect.Request[ecomv1.AnalyzeReviewsLegacyRequest]) (*connect.Response[ecomv1.AnalyzeReviewsLegacyResponse], error) {
-	if _, err := ecomRPCUser(ctx, req.Msg.Body); err != nil {
-		return nil, ecomRPCError(err)
-	}
-	value, err := s.analyzeReviewsLegacy(ctx, req.Msg.GetAsin(), ecomQueryValues(req.Msg.Query))
-	return ecomRPCResponse(&ecomv1.AnalyzeReviewsLegacyResponse{}, value, err)
 }
 
 func (s *Service) OptimizeAds(ctx context.Context, req *connect.Request[ecomv1.OptimizeAdsRequest]) (*connect.Response[ecomv1.OptimizeAdsResponse], error) {

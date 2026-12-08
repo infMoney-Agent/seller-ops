@@ -10,7 +10,8 @@ import (
 	"seller-ops/backend/internal/application/screening"
 	"seller-ops/backend/internal/db"
 	"seller-ops/backend/internal/domain/screening"
-	"seller-ops/backend/internal/infrastructure/amazonscraper"
+	amazonacl "seller-ops/backend/internal/infrastructure/acl/amazon"
+	sellerspriteacl "seller-ops/backend/internal/infrastructure/acl/sellersprite"
 	researchinfra "seller-ops/backend/internal/infrastructure/research"
 	"seller-ops/backend/internal/infrastructure/screening"
 	"seller-ops/backend/internal/interfaces/screening"
@@ -62,15 +63,15 @@ func NewGORMRuntime(ctx context.Context) (*Runtime, error) {
 // newWiredRuntime 装配基础设施、应用层与接口层运行态。
 func newWiredRuntime(store *gormrepo.Store, cfg domain.Config) *Runtime {
 	repo := infrastructure.NewGORMRepository(store, cfg)
-	scraper := amazonscraper.NewBrowserScraper(amazonscraper.ConfigFromEnv())
+	amazonAdapter := amazonacl.NewSnapshotAdapter()
 	app := application.NewService(repo)
-	app.SetAmazonSource(scraper, cfg.Secret)
+	app.SetAmazonSource(amazonAdapter, cfg.Secret)
 	var researchSvc *researchapp.Service
 	if store != nil && store.DB() != nil {
 		uow := researchinfra.NewGORMUnitOfWork(store.DB())
 		researchSvc = researchapp.NewService(uow, researchapp.RealClock{})
-		researchSvc.SetTableParser(researchinfra.ParseImportTable)
-		researchSvc.SetAmazonSource(scraper, cfg.Secret)
+		researchSvc.SetTableParser(sellerspriteacl.ParseImportTable)
+		researchSvc.SetAmazonSource(amazonAdapter, cfg.Secret)
 	}
 	handler := interfaces.NewHandler(app, cfg, researchSvc)
 	return &Runtime{repo: repo, app: app, handler: handler}

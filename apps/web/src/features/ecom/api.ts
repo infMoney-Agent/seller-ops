@@ -1,11 +1,4 @@
-import type {
-  AdReport,
-  GeneratedListing,
-  Monitor,
-  ProductScore,
-  ReviewAnalysis,
-  Snapshot
-} from './types';
+import type { AdReport, GeneratedListing, Monitor, Snapshot } from './types';
 
 async function request<T>(path: string, method = 'GET', body?: object): Promise<T> {
   const options: RequestInit = { method, cache: 'no-store' };
@@ -28,21 +21,11 @@ async function request<T>(path: string, method = 'GET', body?: object): Promise<
   return response.json();
 }
 
-export const productResearchApi = {
-  runResearch: (params: { category: string; limit?: number; min_score?: number }) =>
-    request<{ results: ProductScore[] }>('/product-research/research', 'POST', params)
-};
-
 export const listingApi = {
   generate: (params: { keyword: string; product_details?: object; language?: string }) =>
     request<GeneratedListing>('/listing/generate', 'POST', params),
   optimize: (params: { asin: string; language?: string }) =>
     request<GeneratedListing>('/listing/optimize', 'POST', params)
-};
-
-export const reviewsApi = {
-  analyze: (params: { asin: string; max_pages?: number }) =>
-    request<ReviewAnalysis>('/reviews/analyze', 'POST', params)
 };
 
 export const monitorApi = {
