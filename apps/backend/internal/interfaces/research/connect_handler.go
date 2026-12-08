@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"seller-ops/backend/internal/application/research"
 	"seller-ops/backend/internal/domain/research"
+	"seller-ops/backend/internal/rpctrace"
 	commonv1 "seller-ops/contracts/sellerops/common/v1"
 	researchv1 "seller-ops/contracts/sellerops/research/v1"
 	"seller-ops/contracts/sellerops/research/v1/researchv1connect"
@@ -34,7 +35,11 @@ func NewConnectHandler(svc *application.Service, resolveActor ActorResolver) *Co
 
 // Register 向 HTTP 路由复用器注册服务处理器。
 func (h *ConnectHandler) Register(mux *http.ServeMux, authMiddleware func(http.Handler) http.Handler) {
-	path, handler := researchv1connect.NewResearchServiceHandler(h, connect.WithReadMaxBytes(2*1024*1024))
+	path, handler := researchv1connect.NewResearchServiceHandler(
+		h,
+		connect.WithReadMaxBytes(2*1024*1024),
+		connect.WithInterceptors(rpctrace.Interceptor("research")),
+	)
 	mux.Handle(path, authMiddleware(handler))
 }
 
@@ -260,6 +265,7 @@ func toProtoUpstream(u application.UpstreamSummary) *researchv1.Upstream {
 		ProfitMarginBp:  u.ProfitMarginBP,
 		UnitProfitMinor: u.UnitProfitMinor,
 		CalculatedAt:    optTimestamp(u.CalculatedAt),
+		CategoryPath:    u.CategoryPath,
 	}
 }
 
@@ -591,6 +597,35 @@ func (h *ConnectHandler) SetCompetitor(ctx context.Context, req *connect.Request
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&researchv1.SetCompetitorResponse{Result: toProtoMutationResult(res)}), nil
+}
+
+// BatchSetCompetitors 批量设置竞品。
+func (h *ConnectHandler) BatchSetCompetitors(ctx context.Context, req *connect.Request[researchv1.BatchSetCompetitorsRequest]) (*connect.Response[researchv1.BatchSetCompetitorsResponse], error) {
+	actor, err := h.resolveActor(ctx)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	items := make([]application.CompetitorInputItem, 0, len(req.Msg.Items))
+	for _, it := range req.Msg.Items {
+		items = append(items, application.CompetitorInputItem{
+			ASIN:     it.Asin,
+			Role:     fromProtoRole(it.Role),
+			Selected: it.Selected,
+		})
+	}
+	res, err := h.svc.BatchSetCompetitors(ctx, actor, application.BatchSetCompetitorsInput{
+		Meta:  extractMeta(req.Msg.Meta),
+		Items: items,
+	})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&researchv1.BatchSetCompetitorsResponse{
+		Result:       toProtoMutationResult(&res.Result),
+		AddedCount:   res.AddedCount,
+		UpdatedCount: res.UpdatedCount,
+		SkippedAsins: res.SkippedASINs,
+	}), nil
 }
 
 // RemoveCompetitor 移除竞品。

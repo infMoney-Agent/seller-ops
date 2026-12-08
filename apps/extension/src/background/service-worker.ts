@@ -73,7 +73,7 @@ export async function enqueuePendingPush(item: PendingPushItem, openPreviewTab =
 
   const settings = await loadSettings();
   const targetOrigin = settings.primaryAppOrigin;
-  const targetUrl = `${targetOrigin}/dashboard/ecom/screening?tab=research&ext_push=${encodeURIComponent(item.id)}`;
+  const targetUrl = `${targetOrigin}/dashboard/ecom/research?tab=research&ext_push=${encodeURIComponent(item.id)}`;
 
   // A separate preview preserves any unfinished import in an existing app tab.
   // Navigation guarantees ResearchWorkspace is mounted before consuming the item.

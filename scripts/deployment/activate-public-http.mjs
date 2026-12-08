@@ -34,7 +34,7 @@ try{
  await stop();fs.renameSync(root+'/apps/web/.next',backup+'/.next');fs.renameSync(stage+'/apps/web/.next',root+'/apps/web/.next');fs.renameSync(state+'/bin/seller-auth',backup+'/seller-auth');fs.renameSync('/tmp/seller-auth-public-http',state+'/bin/seller-auth');fs.chmodSync(state+'/bin/seller-auth',0o750);swapped=true;start(c);
  let ready=false;for(let i=0;i<40;i++){try{const response=await probe('/api/auth/login');const location=new URL(response.headers.get('location'));if(response.status===302&&location.origin===origin&&location.searchParams.get('redirect_uri')===origin+'/api/auth/callback'){const cookie=response.headers.getSetCookie().find(value=>value.startsWith('seller_oidc='));if(cookie&&!cookie.includes('; Secure')){ready=true;break}}}catch{}await new Promise(r=>setTimeout(r,300));}
  if(!ready)throw Error('Public login readiness check failed');
- console.log('Public HTTP entry ready: '+origin+'/dashboard/ecom/screening');
+ console.log('Public HTTP entry ready: '+origin+'/dashboard/ecom/research');
 }catch(error){
  await stop();fs.writeFileSync(configPath,original,{mode:0o600});db.prepare('UPDATE application SET redirect_uris=?,logo=?,logo_dark=?,favicon=?,homepage_url=? WHERE owner=? AND name=?').run(app.redirect_uris,app.logo,app.logo_dark,app.favicon,app.homepage_url,app.owner,app.name);
  if(swapped){fs.renameSync(root+'/apps/web/.next',stage+'/apps/web/.next');fs.renameSync(backup+'/.next',root+'/apps/web/.next');fs.renameSync(state+'/bin/seller-auth','/tmp/seller-auth-public-http');fs.renameSync(backup+'/seller-auth',state+'/bin/seller-auth');}start(JSON.parse(original));throw error;

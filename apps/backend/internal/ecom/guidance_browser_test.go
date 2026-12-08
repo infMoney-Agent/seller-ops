@@ -110,7 +110,7 @@ func checkBrowserGuidance(t *testing.T, ctx context.Context, base string) {
 		chromedp.Click("button[aria-label='复制商品标题']", chromedp.ByQuery),
 		chromedp.Poll("[...document.querySelectorAll('[role=status]')].some(x=>x.textContent.includes('已复制'))", nil),
 		chromedp.EmulateViewport(390, 844),
-		chromedp.Navigate(base+"/dashboard/ecom/screening"),
+		chromedp.Navigate(base+"/dashboard/ecom/research"),
 		chromedp.WaitVisible("[data-screening-table]", chromedp.ByQuery),
 		chromedp.Focus("[data-screening-table]", chromedp.ByQuery), chromedp.KeyEvent(kb.ArrowRight),
 		chromedp.Poll("document.querySelector('[data-screening-table]').scrollLeft>0", nil),

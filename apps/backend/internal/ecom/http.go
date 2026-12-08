@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"seller-ops/contracts/sellerops/ecom/v1/ecomv1connect"
 	"strconv"
 	"strings"
 	"time"
@@ -34,27 +35,15 @@ type Product struct {
 	Description string   `json:"description"`
 	Marketplace string   `json:"marketplace"`
 }
-type Review struct {
-	ID       string `json:"review_id"`
-	ASIN     string `json:"asin"`
-	Rating   int    `json:"rating"`
-	Title    string `json:"title"`
-	Body     string `json:"body"`
-	Author   string `json:"author"`
-	Date     string `json:"date"`
-	Verified bool   `json:"verified_purchase"`
-	Helpful  int    `json:"helpful_votes"`
-}
 type Adapter interface {
 	Product(context.Context, string) (Product, error)
-	BestSellers(context.Context, string, int) ([]Product, error)
-	Reviews(context.Context, string, int) ([]Review, error)
 	Campaigns(context.Context) ([]Obj, error)
 }
 type Model interface {
 	Complete(context.Context, string, string, float64, int) (Obj, error)
 }
 type Service struct {
+	ecomv1connect.UnimplementedEcomServiceHandler
 	redis   *redis.Client
 	adapter Adapter
 	model   Model

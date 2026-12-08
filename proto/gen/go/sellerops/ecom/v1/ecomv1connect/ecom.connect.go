@@ -77,13 +77,18 @@ const (
 
 // EcomServiceClient is a client for the sellerops.ecom.v1.EcomService service.
 type EcomServiceClient interface {
+	// Deprecated: do not use.
 	ListResearchCategories(context.Context, *connect.Request[v1.ListResearchCategoriesRequest]) (*connect.Response[v1.ListResearchCategoriesResponse], error)
+	// Deprecated: do not use.
 	ResearchProducts(context.Context, *connect.Request[v1.ResearchProductsRequest]) (*connect.Response[v1.ResearchProductsResponse], error)
+	// Deprecated: do not use.
 	ScoreProduct(context.Context, *connect.Request[v1.ScoreProductRequest]) (*connect.Response[v1.ScoreProductResponse], error)
 	ListListingLanguages(context.Context, *connect.Request[v1.ListListingLanguagesRequest]) (*connect.Response[v1.ListListingLanguagesResponse], error)
 	GenerateListing(context.Context, *connect.Request[v1.GenerateListingRequest]) (*connect.Response[v1.GenerateListingResponse], error)
 	OptimizeListing(context.Context, *connect.Request[v1.OptimizeListingRequest]) (*connect.Response[v1.OptimizeListingResponse], error)
+	// Deprecated: do not use.
 	AnalyzeReviews(context.Context, *connect.Request[v1.AnalyzeReviewsRequest]) (*connect.Response[v1.AnalyzeReviewsResponse], error)
+	// Deprecated: do not use.
 	AnalyzeReviewsLegacy(context.Context, *connect.Request[v1.AnalyzeReviewsLegacyRequest]) (*connect.Response[v1.AnalyzeReviewsLegacyResponse], error)
 	OptimizeAds(context.Context, *connect.Request[v1.OptimizeAdsRequest]) (*connect.Response[v1.OptimizeAdsResponse], error)
 	ListMonitors(context.Context, *connect.Request[v1.ListMonitorsRequest]) (*connect.Response[v1.ListMonitorsResponse], error)
@@ -210,16 +215,22 @@ type ecomServiceClient struct {
 }
 
 // ListResearchCategories calls sellerops.ecom.v1.EcomService.ListResearchCategories.
+//
+// Deprecated: do not use.
 func (c *ecomServiceClient) ListResearchCategories(ctx context.Context, req *connect.Request[v1.ListResearchCategoriesRequest]) (*connect.Response[v1.ListResearchCategoriesResponse], error) {
 	return c.listResearchCategories.CallUnary(ctx, req)
 }
 
 // ResearchProducts calls sellerops.ecom.v1.EcomService.ResearchProducts.
+//
+// Deprecated: do not use.
 func (c *ecomServiceClient) ResearchProducts(ctx context.Context, req *connect.Request[v1.ResearchProductsRequest]) (*connect.Response[v1.ResearchProductsResponse], error) {
 	return c.researchProducts.CallUnary(ctx, req)
 }
 
 // ScoreProduct calls sellerops.ecom.v1.EcomService.ScoreProduct.
+//
+// Deprecated: do not use.
 func (c *ecomServiceClient) ScoreProduct(ctx context.Context, req *connect.Request[v1.ScoreProductRequest]) (*connect.Response[v1.ScoreProductResponse], error) {
 	return c.scoreProduct.CallUnary(ctx, req)
 }
@@ -240,11 +251,15 @@ func (c *ecomServiceClient) OptimizeListing(ctx context.Context, req *connect.Re
 }
 
 // AnalyzeReviews calls sellerops.ecom.v1.EcomService.AnalyzeReviews.
+//
+// Deprecated: do not use.
 func (c *ecomServiceClient) AnalyzeReviews(ctx context.Context, req *connect.Request[v1.AnalyzeReviewsRequest]) (*connect.Response[v1.AnalyzeReviewsResponse], error) {
 	return c.analyzeReviews.CallUnary(ctx, req)
 }
 
 // AnalyzeReviewsLegacy calls sellerops.ecom.v1.EcomService.AnalyzeReviewsLegacy.
+//
+// Deprecated: do not use.
 func (c *ecomServiceClient) AnalyzeReviewsLegacy(ctx context.Context, req *connect.Request[v1.AnalyzeReviewsLegacyRequest]) (*connect.Response[v1.AnalyzeReviewsLegacyResponse], error) {
 	return c.analyzeReviewsLegacy.CallUnary(ctx, req)
 }
@@ -281,13 +296,18 @@ func (c *ecomServiceClient) CreateSnapshot(ctx context.Context, req *connect.Req
 
 // EcomServiceHandler is an implementation of the sellerops.ecom.v1.EcomService service.
 type EcomServiceHandler interface {
+	// Deprecated: do not use.
 	ListResearchCategories(context.Context, *connect.Request[v1.ListResearchCategoriesRequest]) (*connect.Response[v1.ListResearchCategoriesResponse], error)
+	// Deprecated: do not use.
 	ResearchProducts(context.Context, *connect.Request[v1.ResearchProductsRequest]) (*connect.Response[v1.ResearchProductsResponse], error)
+	// Deprecated: do not use.
 	ScoreProduct(context.Context, *connect.Request[v1.ScoreProductRequest]) (*connect.Response[v1.ScoreProductResponse], error)
 	ListListingLanguages(context.Context, *connect.Request[v1.ListListingLanguagesRequest]) (*connect.Response[v1.ListListingLanguagesResponse], error)
 	GenerateListing(context.Context, *connect.Request[v1.GenerateListingRequest]) (*connect.Response[v1.GenerateListingResponse], error)
 	OptimizeListing(context.Context, *connect.Request[v1.OptimizeListingRequest]) (*connect.Response[v1.OptimizeListingResponse], error)
+	// Deprecated: do not use.
 	AnalyzeReviews(context.Context, *connect.Request[v1.AnalyzeReviewsRequest]) (*connect.Response[v1.AnalyzeReviewsResponse], error)
+	// Deprecated: do not use.
 	AnalyzeReviewsLegacy(context.Context, *connect.Request[v1.AnalyzeReviewsLegacyRequest]) (*connect.Response[v1.AnalyzeReviewsLegacyResponse], error)
 	OptimizeAds(context.Context, *connect.Request[v1.OptimizeAdsRequest]) (*connect.Response[v1.OptimizeAdsResponse], error)
 	ListMonitors(context.Context, *connect.Request[v1.ListMonitorsRequest]) (*connect.Response[v1.ListMonitorsResponse], error)

@@ -1,6 +1,7 @@
 import type { Product, ProfitInputs, ProfitOutput, ProfitScenario } from './types';
 
 export interface ProfitTableProduct extends Product {
+  family_items?: ProfitTableProduct[];
   scenario: ProfitScenario | null;
   scenario_stale: boolean;
   imported_fees: { fba_fee_usd: string | null; gross_margin_rate: string | null };

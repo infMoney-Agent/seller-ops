@@ -171,14 +171,28 @@ async function waitHealthy(urls, timeoutMs) {
   return false;
 }
 
-export async function activate({ previous, commands, revision, directory, state, runtimeState, urls, timeoutMs = 60000 }) {
+export function resolveLogDir(directory, configuredLogDir) {
+  const candidates = [process.env.SELLER_OPS_LOG_DIR, configuredLogDir, '/var/log/seller-ops'].filter(Boolean);
+  for (const candidate of candidates) {
+    try {
+      fs.accessSync(candidate, fs.constants.W_OK);
+      return candidate;
+    } catch {
+      // Directory not initialized or not writable by current user; try next candidate.
+    }
+  }
+  return path.join(directory, 'logs');
+}
+
+export async function activate({ previous, commands, revision, directory, state, runtimeState, logDir, urls, timeoutMs = 60000 }) {
   await stopProcesses(previous.processes);
   let processes = [];
+  const effectiveLogDir = resolveLogDir(directory, logDir);
   try {
-    processes = startProcesses(commands, path.join(directory, 'logs'));
+    processes = startProcesses(commands, effectiveLogDir);
     atomicJSON(path.join(runtimeState, 'processes.json'), processes.map(({ name, pid }) => ({ name, pid })));
     requireValue(await waitHealthy(urls, timeoutMs), 'Native release did not pass backend/auth/web health checks');
-    const receipt = { revision, directory, commands, processes, urls, deployedAt: new Date().toISOString() };
+    const receipt = { revision, directory, logDir: effectiveLogDir, commands, processes, urls, deployedAt: new Date().toISOString() };
     atomicJSON(path.join(directory, 'receipt.json'), receipt);
     const next = path.join(state, 'current.next');
     fs.rmSync(next, { force: true });
@@ -258,7 +272,7 @@ async function main() {
     const directory = fs.realpathSync(path.join(state, 'current'));
     const previous = readJSON(path.join(directory, 'receipt.json'));
     if (await healthy(previous.urls)) { console.log(`Native revision ${previous.revision} is already healthy`); return; }
-    await activate({ previous, commands: previous.commands, revision: previous.revision, directory, state, runtimeState: runtime.state, urls: previous.urls });
+    await activate({ previous, commands: previous.commands, revision: previous.revision, directory, state, runtimeState: runtime.state, logDir: runtime.logDir, urls: previous.urls });
     console.log(`Resumed native revision ${previous.revision}`);
     return;
   }
@@ -289,7 +303,7 @@ async function main() {
       { name: 'backend', command: path.join(directory, 'bin/seller-backend'), args: ['serve'], cwd: path.join(runtime.root, 'apps/backend'), env: runtime.backend },
       { name: 'web', command: runtime.node, args: [path.join(directory, 'web/apps/web/server.js')], cwd: path.join(directory, 'web/apps/web'), env: { ...runtime.web, HOSTNAME: '127.0.0.1', PORT: '18443' } },
     ];
-    await activate({ previous, commands, revision, directory, state, runtimeState: runtime.state, urls });
+    await activate({ previous, commands, revision, directory, state, runtimeState: runtime.state, logDir: runtime.logDir, urls });
     // Keep source-owned runtime configuration untouched; receipt and PID file describe the active release.
     atomicJSON(path.join(directory, 'verification.json'), { revision, database, services: manifest.services, health: 'passed' });
     console.log(`Deployed native dev revision ${revision}; auth, backend and web verified; database ${database}`);

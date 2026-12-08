@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"math"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -34,74 +33,8 @@ func validatePlatform(platform string) error {
 	}
 	return nil
 }
-func (s *Service) listResearchCategories() (Obj, error) {
-	keys := []string{}
-	for k := range categories {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return Obj{"categories": keys}, nil
-}
 func (s *Service) listListingLanguages() (Obj, error) {
 	return Obj{"languages": languages}, nil
-}
-func (s *Service) scoreProduct(ctx context.Context, rawASIN string, query url.Values) (Obj, error) {
-	asin, e := validateASIN(rawASIN)
-	if e != nil {
-		return nil, e
-	}
-	if e := validatePlatform(query.Get("platform")); e != nil {
-		return nil, e
-	}
-	product, e := s.adapter.Product(ctx, asin)
-	if e != nil {
-		return nil, e
-	}
-	return s.score(ctx, product)
-}
-func (s *Service) researchProducts(ctx context.Context, b Obj) (Obj, error) {
-	if e := validatePlatform(text(b["platform"])); e != nil {
-		return nil, e
-	}
-	category := text(b["category"])
-	if _, ok := categories[category]; !ok {
-		return nil, httpError{422, "不支持的类目"}
-	}
-	limit := 50
-	if b["limit"] != nil {
-		limit = int(number(b["limit"]))
-	}
-	min := 6.0
-	if b["min_score"] != nil {
-		min = number(b["min_score"])
-	}
-	if limit < 1 || limit > 100 || min < 0 || min > 10 {
-		return nil, httpError{422, "数量或最低分无效"}
-	}
-	products, e := s.adapter.BestSellers(ctx, category, limit)
-	if e != nil {
-		return nil, e
-	}
-	results := []Obj{}
-	failed := 0
-	for _, p := range products {
-		if e := ctx.Err(); e != nil {
-			return nil, e
-		}
-		v, e := s.score(ctx, p)
-		if e != nil {
-			failed++
-			continue
-		}
-		if number(v["overall_score"]) >= min {
-			results = append(results, v)
-		}
-	}
-	if len(products) > 0 && failed == len(products) {
-		return nil, httpError{502, "商品已采集，但模型评分全部失败，请检查模型配置"}
-	}
-	sort.SliceStable(results, func(i, j int) bool { return number(results[i]["overall_score"]) > number(results[j]["overall_score"]) })
-	return Obj{"category": category, "results": results, "failed": failed}, nil
 }
 func (s *Service) generateListing(ctx context.Context, b Obj) (Obj, error) {
 	if e := validatePlatform(text(b["platform"])); e != nil {
@@ -114,48 +47,6 @@ func (s *Service) optimizeListing(ctx context.Context, b Obj) (Obj, error) {
 		return nil, e
 	}
 	return s.listing(ctx, true, b)
-}
-func (s *Service) analyzeReviews(ctx context.Context, b Obj) (Obj, error) {
-	if e := validatePlatform(text(b["platform"])); e != nil {
-		return nil, e
-	}
-	asin, e := validateASIN(text(b["asin"]))
-	if e != nil {
-		return nil, e
-	}
-	pages := 5
-	if b["max_pages"] != nil {
-		pages = int(number(b["max_pages"]))
-	}
-	if pages < 1 || pages > 20 {
-		return nil, httpError{422, "评论页数须在1到20之间"}
-	}
-	rows, e := s.adapter.Reviews(ctx, asin, pages)
-	if e != nil {
-		return nil, e
-	}
-	return s.analyze(ctx, asin, rows)
-}
-func (s *Service) analyzeReviewsLegacy(ctx context.Context, rawASIN string, query url.Values) (Obj, error) {
-	asin, e := validateASIN(rawASIN)
-	if e != nil {
-		return nil, e
-	}
-	pages := 3
-	if value := query.Get("max_pages"); value != "" {
-		pages, e = strconv.Atoi(value)
-		if e != nil || pages < 1 || pages > 20 {
-			return nil, httpError{422, "评论页数无效"}
-		}
-	}
-	if e := validatePlatform(query.Get("platform")); e != nil {
-		return nil, e
-	}
-	rows, e := s.adapter.Reviews(ctx, asin, pages)
-	if e != nil {
-		return nil, e
-	}
-	return s.analyze(ctx, asin, rows)
 }
 func (s *Service) optimizeAdsRequest(ctx context.Context, query url.Values) (Obj, error) {
 	if e := validatePlatform(query.Get("platform")); e != nil {
@@ -170,23 +61,6 @@ func (s *Service) optimizeAdsRequest(ctx context.Context, query url.Values) (Obj
 		}
 	}
 	return s.optimizeAds(ctx, target)
-}
-func (s *Service) score(ctx context.Context, p Product) (Obj, error) {
-	data := Obj{"asin": p.ASIN, "title": p.Title, "price_usd": p.Price, "bsr_rank": p.BSR, "bsr_category": p.Category, "review_count": p.ReviewCount, "rating": p.Rating, "num_bullet_points": len(p.Bullets)}
-	raw, e := s.model.Complete(ctx, prompt("research", "ANALYSIS_TEMPLATE", map[string]string{"product_json": string(jsonBytes(data))}), prompt("research", "SYSTEM_PROMPT", nil), 0.3, 4096)
-	if e != nil {
-		return nil, e
-	}
-	out := Obj{"asin": p.ASIN, "title": p.Title, "price": p.Price, "bsr_rank": p.BSR, "bsr_category": p.Category, "review_count": p.ReviewCount, "rating": p.Rating, "ai_analysis": text(raw["analysis"]), "recommended": raw["recommended"] == true, "tags": stringsList(raw["tags"])}
-	for _, key := range []string{"competition_score", "profit_potential_score", "trend_score", "overall_score"} {
-		value, ok := raw[key]
-		n, parseErr := strconv.ParseFloat(text(value), 64)
-		if !ok || parseErr != nil || math.IsNaN(n) || math.IsInf(n, 0) || n < 0 || n > 10 {
-			return nil, fmt.Errorf("invalid model score %s", key)
-		}
-		out[key] = n
-	}
-	return out, nil
 }
 func stringsList(value any) []string {
 	out := []string{}
@@ -258,55 +132,6 @@ func (s *Service) listing(ctx context.Context, optimize bool, b Obj) (Obj, error
 		count = 250
 	}
 	return Obj{"asin_reference": asin, "marketplace": market, "language": language, "title": title, "description": description, "bullet_points": bullets, "search_terms": terms, "subject_matter": stringsList(raw["subject_matter"]), "a_plus_draft": text(raw["a_plus_draft"]), "seo_score": number(raw["seo_score"]), "character_counts": Obj{"title": utf8.RuneCountInString(title), "description": utf8.RuneCountInString(description), "search_terms": count}}, nil
-}
-func (s *Service) analyze(ctx context.Context, asin string, rows []Review) (Obj, error) {
-	dist := Obj{}
-	sum, verified := 0, 0
-	samples := []string{}
-	for _, group := range []struct{ low, high, max int }{{4, 5, 16}, {1, 2, 16}, {3, 3, 8}} {
-		n := 0
-		for _, r := range rows {
-			if r.Rating >= group.low && r.Rating <= group.high && n < group.max {
-				body := []rune(r.Body)
-				if len(body) > 300 {
-					body = body[:300]
-				}
-				samples = append(samples, fmt.Sprintf("[%d★] %s: %s", r.Rating, r.Title, string(body)))
-				n++
-			}
-		}
-	}
-	for _, r := range rows {
-		sum += r.Rating
-		if r.Verified {
-			verified++
-		}
-		key := strconv.Itoa(r.Rating)
-		dist[key] = int(number(dist[key])) + 1
-	}
-	avg, ratio := 0.0, 0.0
-	if len(rows) > 0 {
-		avg = math.Round(float64(sum)/float64(len(rows))*100) / 100
-		ratio = math.Round(float64(verified)/float64(len(rows))*1000) / 1000
-	}
-	out := Obj{"asin": asin, "total_reviews": len(rows), "avg_rating": avg, "rating_distribution": dist, "verified_purchase_ratio": ratio, "sentiment_breakdown": Obj{"positive": 0, "negative": 0, "neutral": 0}, "summary": "未找到评论。"}
-	for _, key := range []string{"top_pain_points", "top_praise_points", "improvement_suggestions", "common_keywords", "listing_recommendations"} {
-		out[key] = []any{}
-	}
-	if len(rows) == 0 {
-		return out, nil
-	}
-	p := prompt("reviews", "ANALYSIS_TEMPLATE", map[string]string{"asin": asin, "sample_count": strconv.Itoa(len(samples)), "total": strconv.Itoa(len(rows)), "avg_rating:.1f": fmt.Sprintf("%.1f", avg), "rating_dist": string(jsonBytes(dist)), "review_samples": strings.Join(samples, "\n\n")})
-	raw, e := s.model.Complete(ctx, p, prompt("reviews", "SYSTEM_PROMPT", nil), 0.3, 2500)
-	if e != nil {
-		return nil, e
-	}
-	for _, key := range []string{"sentiment_breakdown", "top_pain_points", "top_praise_points", "improvement_suggestions", "common_keywords", "summary", "listing_recommendations"} {
-		if v, ok := raw[key]; ok {
-			out[key] = v
-		}
-	}
-	return out, nil
 }
 func (s *Service) optimizeAds(ctx context.Context, target float64) (Obj, error) {
 	campaigns, e := s.adapter.Campaigns(ctx)

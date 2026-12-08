@@ -11,6 +11,7 @@ service ResearchService {
   rpc GetResearch(GetResearchRequest) returns (GetResearchResponse);
   rpc SearchKeywords(SearchKeywordsRequest) returns (SearchKeywordsResponse);
   rpc SetCompetitor(SetCompetitorRequest) returns (SetCompetitorResponse);
+  rpc BatchSetCompetitors(BatchSetCompetitorsRequest) returns (BatchSetCompetitorsResponse);
   rpc RemoveCompetitor(RemoveCompetitorRequest) returns (RemoveCompetitorResponse);
   rpc AttachKeyword(AttachKeywordRequest) returns (AttachKeywordResponse);
   rpc RemoveKeyword(RemoveKeywordRequest) returns (RemoveKeywordResponse);
@@ -150,6 +151,7 @@ message Upstream {
   optional int64 unit_profit_minor = 4;
   optional google.protobuf.Timestamp calculated_at = 5;
   optional string image_url = 6;
+  repeated string category_path = 7;
 }
 
 message Keyword {
@@ -283,6 +285,24 @@ message SetCompetitorRequest {
 
 message SetCompetitorResponse {
   MutationResult result = 1;
+}
+
+message CompetitorInput {
+  string asin = 1;
+  Role role = 2;
+  bool selected = 3;
+}
+
+message BatchSetCompetitorsRequest {
+  MutationMeta meta = 1;
+  repeated CompetitorInput items = 2;
+}
+
+message BatchSetCompetitorsResponse {
+  MutationResult result = 1;
+  int32 added_count = 2;
+  int32 updated_count = 3;
+  repeated string skipped_asins = 4;
 }
 
 message RemoveCompetitorRequest {

@@ -6,12 +6,15 @@ import type { Job } from './types';
 export function useScreeningQuery<T>(
   path: string | null,
   poll: boolean | ((data: T | undefined) => boolean) = false,
-  retainProducts = false
+  retainProducts = false,
+  staleTime = 30_000
 ) {
   const session = useSellerSession();
   return useQuery({
     queryKey: ['screening', session.workspaceId, path],
     queryFn: ({ signal }) => request<T>(path!, 'GET', undefined, signal),
+    staleTime,
+    refetchOnWindowFocus: false,
     placeholderData: retainProducts
       ? (previous, previousQuery) =>
           previousQuery?.queryKey[1] === session.workspaceId ? previous : undefined
