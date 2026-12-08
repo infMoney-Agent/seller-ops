@@ -350,17 +350,22 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
   const imports = useScreeningQuery<PageResult<ImportRecord>>(
     showAdvanced || Boolean(filters.import_id) ? '/imports' : null
   );
-  const policies = useScreeningQuery<{ items: Policy[] }>('/policies');
+  const policies = useScreeningQuery<{ items: Policy[] }>('/policies', false, false, 5 * 60_000);
   const activePolicy = policies.data?.items.find((item) => item.active);
   const trademarks = useScreeningQuery<{
     items: { value: string; label: string; count: number }[];
   }>(
-    '/trademark-options?' +
-      new URLSearchParams(
-        Object.fromEntries(
-          Object.entries(filters).filter(([key]) => key !== 'trademark' && key !== 'sort')
-        )
-      )
+    showAdvanced || Boolean(filters.trademark)
+      ? '/trademark-options?' +
+          new URLSearchParams(
+            Object.fromEntries(
+              Object.entries(filters).filter(([key]) => key !== 'trademark' && key !== 'sort')
+            )
+          )
+      : null,
+    false,
+    false,
+    5 * 60_000
   );
   const [groupPage, setGroupPage] = useState(1);
   const expanded = useScreeningQuery<PageResult<Product>>(

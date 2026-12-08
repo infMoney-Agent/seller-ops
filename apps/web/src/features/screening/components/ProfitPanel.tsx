@@ -612,6 +612,7 @@ function ProfitFamilyRows({
   const [open, setOpen] = useState(true),
     [page, setPage] = useState(1);
   const count = product.family_count ?? 1;
+  const embeddedChildren = Array.isArray(product.family_items) ? product.family_items : null;
   const query = new URLSearchParams(params);
   query.delete('group_by_parent');
   query.set('family_product_id', product.id);
@@ -619,8 +620,16 @@ function ProfitFamilyRows({
   query.set('page_size', '100');
   query.set('sort', '-monthly_sales');
   const members = useScreeningQuery<PageResult<ProfitTableProduct>>(
-    open && count > 1 ? '/profit/products?' + query : null
+    open && count > 1 && (page > 1 || embeddedChildren === null)
+      ? '/profit/products?' + query
+      : null
   );
+  const childRows =
+    page === 1 && embeddedChildren !== null
+      ? embeddedChildren
+      : (members.data?.items || []).filter((p) => p.id !== product.id);
+  const totalChildren =
+    page === 1 && embeddedChildren !== null ? count - 1 : (members.data?.total ?? 0);
   const renderRow = (p: ProfitTableProduct, familyControl?: ReactNode) => (
     <ProfitTableRow
       key={p.id}
@@ -652,56 +661,49 @@ function ProfitFamilyRows({
           />
         ) : undefined
       )}
-      {open && members.data?.items.filter((p) => p.id !== product.id).map((p) => renderRow(p))}
-      {open &&
-        count > 1 &&
-        (members.isLoading || members.isError || (members.data?.total ?? 0) > 100) && (
-          <tr>
-            <td colSpan={columns.length} className='border-b p-2 text-left'>
-              {members.isLoading && <span role='status'>正在加载同父体子体…</span>}
-              {members.isError && (
-                <>
-                  <span role='alert' className='text-destructive'>
-                    {members.error.message}
-                  </span>
-                  <Button
-                    type='button'
-                    size='sm'
-                    variant='outline'
-                    onClick={() => members.refetch()}
-                  >
-                    重试
-                  </Button>
-                </>
-              )}
-              {(members.data?.total ?? 0) > 100 && (
-                <div className='flex items-center gap-2'>
-                  <Button
-                    type='button'
-                    size='sm'
-                    variant='outline'
-                    disabled={page <= 1 || members.isFetching}
-                    onClick={() => setPage(page - 1)}
-                  >
-                    上一页子体
-                  </Button>
-                  <span>
-                    {page} / {Math.ceil((members.data?.total ?? 0) / 100)}
-                  </span>
-                  <Button
-                    type='button'
-                    size='sm'
-                    variant='outline'
-                    disabled={page * 100 >= (members.data?.total ?? 0) || members.isFetching}
-                    onClick={() => setPage(page + 1)}
-                  >
-                    下一页子体
-                  </Button>
-                </div>
-              )}
-            </td>
-          </tr>
-        )}
+      {open && childRows.map((p) => renderRow(p))}
+      {open && count > 1 && (members.isLoading || members.isError || totalChildren > 100) && (
+        <tr>
+          <td colSpan={columns.length} className='border-b p-2 text-left'>
+            {members.isLoading && <span role='status'>正在加载同父体子体…</span>}
+            {members.isError && (
+              <>
+                <span role='alert' className='text-destructive'>
+                  {members.error.message}
+                </span>
+                <Button type='button' size='sm' variant='outline' onClick={() => members.refetch()}>
+                  重试
+                </Button>
+              </>
+            )}
+            {(members.data?.total ?? 0) > 100 && (
+              <div className='flex items-center gap-2'>
+                <Button
+                  type='button'
+                  size='sm'
+                  variant='outline'
+                  disabled={page <= 1 || members.isFetching}
+                  onClick={() => setPage(page - 1)}
+                >
+                  上一页子体
+                </Button>
+                <span>
+                  {page} / {Math.ceil((members.data?.total ?? 0) / 100)}
+                </span>
+                <Button
+                  type='button'
+                  size='sm'
+                  variant='outline'
+                  disabled={page * 100 >= (members.data?.total ?? 0) || members.isFetching}
+                  onClick={() => setPage(page + 1)}
+                >
+                  下一页子体
+                </Button>
+              </div>
+            )}
+          </td>
+        </tr>
+      )}
     </tbody>
   );
 }

@@ -45,13 +45,20 @@ func acceptsGzip(value string) bool {
 func optimizeAsset(r *http.Response) {
 	path := r.Request.URL.Path
 	static := strings.HasPrefix(path, "/assets/") || strings.HasPrefix(path, "/static/") || strings.HasPrefix(path, "/_next/static/") || strings.HasPrefix(path, "/branding/")
-	if !static || r.StatusCode != http.StatusOK || r.Request.Method != http.MethodGet {
+	businessAPI := strings.HasPrefix(path, "/api/ecom/")
+	if (!static && !businessAPI) || r.StatusCode != http.StatusOK || r.Request.Method != http.MethodGet {
 		return
 	}
-	if hashedAsset.MatchString(path) && r.Header.Get("Cache-Control") == "" {
+	if static && hashedAsset.MatchString(path) && r.Header.Get("Cache-Control") == "" {
 		r.Header.Set("Cache-Control", "public, max-age=31536000, immutable")
 	}
+	if r.Header.Get("Content-Disposition") != "" {
+		return
+	}
 	kind := strings.ToLower(r.Header.Get("Content-Type"))
+	if strings.Contains(kind, "event-stream") {
+		return
+	}
 	compressible := strings.HasPrefix(kind, "text/") || strings.Contains(kind, "javascript") || strings.Contains(kind, "svg+xml") || strings.Contains(kind, "application/json")
 	if !compressible || r.Header.Get("Content-Encoding") != "" {
 		return

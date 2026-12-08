@@ -73,6 +73,7 @@ func TestStaticCompressionAndCache(t *testing.T) {
 		{"/assets/index-CFGFQN1u.js", "gzip", true, true},
 		{"/assets/index-CFGFQN1u.js", "gzip;q=0, *;q=1", false, true},
 		{"/static/main.js", "gzip", true, false},
+		{"/api/ecom/screening/products", "gzip", true, false},
 		{"/api/auth/session", "gzip", false, false},
 	} {
 		request := httptest.NewRequest("GET", "http://43.139.227.179"+tc.path, nil)
