@@ -62,6 +62,10 @@ func validateFilters(values QueryParams) error {
 				if value != "true" && value != "false" {
 					return invalid("布尔筛选值无效")
 				}
+			case "browse_mode":
+				if value != "catalog" {
+					return invalid("浏览模式无效")
+				}
 			case "page", "page_size", "sort", "q", "category", "seller_region", "direction":
 			default:
 				return invalid("不支持的筛选字段: " + key)

@@ -112,6 +112,7 @@ type UpstreamSummary struct {
 	ProfitMarginBP  *int32
 	UnitProfitMinor *int64
 	CalculatedAt    *time.Time
+	CategoryPath    []string
 }
 
 type AuditLogEntry struct {
@@ -149,6 +150,24 @@ type SetCompetitorInput struct {
 	Role      domain.Role
 	Selected  *bool
 	SortOrder *int32
+}
+
+type CompetitorInputItem struct {
+	ASIN     string
+	Role     domain.Role
+	Selected bool
+}
+
+type BatchSetCompetitorsInput struct {
+	Meta  MutationMetaInput
+	Items []CompetitorInputItem
+}
+
+type BatchSetCompetitorsResultDTO struct {
+	Result       MutationResultDTO
+	AddedCount   int32
+	UpdatedCount int32
+	SkippedASINs []string
 }
 
 type RemoveCompetitorInput struct {

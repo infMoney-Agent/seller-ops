@@ -5,6 +5,8 @@ import { fromJson, toJson, type JsonObject, type Message } from '@bufbuild/proto
 import {
   AttachKeywordRequestSchema,
   AttachKeywordResponseSchema,
+  BatchSetCompetitorsRequestSchema,
+  BatchSetCompetitorsResponseSchema,
   CommitImportRequestSchema,
   CommitImportResponseSchema,
   ConfirmAmazonProductDiffsRequestSchema,
@@ -250,6 +252,31 @@ export async function dispatchResearchRPC(
       rpcCallOptions('GetResearch', session, secret, signal)
     );
     return { status: 200, body: toJson(GetResearchResponseSchema, res, TO_JSON_OPTS) };
+  }
+
+  // POST records/{id}/competitors/batch
+  m = method === 'POST' ? new RegExp(`^records/${uintId}/competitors/batch$`).exec(path) : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const rawItems = Array.isArray(body.items) ? body.items : [];
+    const payload: JsonObject = {
+      meta: buildMutationMeta(String(body.marketplace || mp), m[1], body),
+      items: rawItems
+        .filter((it): it is JsonObject =>
+          Boolean(it && typeof it === 'object' && !Array.isArray(it))
+        )
+        .map((it) => ({
+          asin: String(it.asin || ''),
+          role: it.role || 'ROLE_DIRECT',
+          selected: Boolean(it.selected)
+        }))
+    };
+    const req = fromJson(BatchSetCompetitorsRequestSchema, payload, { ignoreUnknownFields: true });
+    const res = await client.batchSetCompetitors(
+      req,
+      rpcCallOptions('BatchSetCompetitors', session, secret, signal)
+    );
+    return { status: 200, body: toJson(BatchSetCompetitorsResponseSchema, res, TO_JSON_OPTS) };
   }
 
   // POST records/{id}/competitors

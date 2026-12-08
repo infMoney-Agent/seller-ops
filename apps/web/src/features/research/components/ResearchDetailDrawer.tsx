@@ -27,7 +27,9 @@ import { cn } from '@/lib/utils';
 import { listLogs, useKeywordSearch, useResearchDetail, useResearchMutations } from '../queries';
 import { AmazonFieldSyncCard } from '@/features/screening/components/AmazonFieldSyncCard';
 import { ResearchCostPlanSection } from './ResearchCostPlanSection';
+import ResearchCompetitorPickerDialog from './ResearchCompetitorPickerDialog';
 import { ResearchReviewSection } from './ResearchReviewSection';
+import type { BatchCompetitorItemInput } from '../service';
 import {
   COMMAND_LABELS,
   ROLE_LABELS,
@@ -133,7 +135,9 @@ function SalesPriceChart({
     for (const p of points) map.set(p.month, p);
     return map;
   }, [points]);
-  const hasLowerBound = points.some(p => slots.includes(p.month) && p.sales !== undefined && p.salesLowerBound);
+  const hasLowerBound = points.some(
+    (p) => slots.includes(p.month) && p.sales !== undefined && p.salesLowerBound
+  );
   const [hiddenSiblings, setHiddenSiblings] = useState<Record<string, boolean>>({});
   const [selectedMonth, setSelectedMonth] = useState<string>('');
   const [tableOpen, setTableOpen] = useState(false);
@@ -370,7 +374,9 @@ function SalesPriceChart({
               <span>
                 {activeMonth}：销量{' '}
                 <strong className='text-foreground'>
-                  {activePoint.sales !== undefined ? `${activePoint.salesLowerBound ? '≥ ' : ''}${formatInteger(activePoint.sales)}` : '无数据'}
+                  {activePoint.sales !== undefined
+                    ? `${activePoint.salesLowerBound ? '≥ ' : ''}${formatInteger(activePoint.sales)}`
+                    : '无数据'}
                 </strong>
                 {' · '}
                 {secondaryMetric === 'revenue' ? '销售额' : '均价'}{' '}
@@ -429,7 +435,10 @@ function SalesPriceChart({
                   />
                   <span className='font-mono'>{sib.asin}</span>
                   {activeMonth && mPt?.sales !== undefined ? (
-                    <span className='text-muted-foreground'>({mPt.salesLowerBound ? '≥ ' : ''}{formatInteger(mPt.sales)})</span>
+                    <span className='text-muted-foreground'>
+                      ({mPt.salesLowerBound ? '≥ ' : ''}
+                      {formatInteger(mPt.sales)})
+                    </span>
                   ) : null}
                 </span>
               </label>
@@ -637,11 +646,18 @@ function SalesPriceChart({
           ))}
         </select>
       </label>
-      {hasLowerBound ? <p className='text-xs text-amber-700 dark:text-amber-300'>子体销量含下限观测：≥ 表示至少达到该值。观测峰谷不代表真实峰谷；含下限的同比、环比和峰谷比不作精确判断。</p> : null}
+      {hasLowerBound ? (
+        <p className='text-xs text-amber-700 dark:text-amber-300'>
+          子体销量含下限观测：≥
+          表示至少达到该值。观测峰谷不代表真实峰谷；含下限的同比、环比和峰谷比不作精确判断。
+        </p>
+      ) : null}
       {/* 4 Summary Cards matching Demo */}
       <div className='grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4'>
         <div className='rounded-xl border border-border/50 bg-muted/30 p-3.5'>
-          <div className='text-[11px] text-muted-foreground'>{hasLowerBound ? '最高观测值月份' : '最高销量月份'}</div>
+          <div className='text-[11px] text-muted-foreground'>
+            {hasLowerBound ? '最高观测值月份' : '最高销量月份'}
+          </div>
           <div className='mt-1 text-sm font-semibold'>
             {summaryCards.peak
               ? `${summaryCards.peak.month} · ${byMonth.get(summaryCards.peak.month)?.salesLowerBound ? '≥ ' : ''}${formatInteger(summaryCards.peak.sales)} 件`
@@ -652,7 +668,9 @@ function SalesPriceChart({
           </div>
         </div>
         <div className='rounded-xl border border-border/50 bg-muted/30 p-3.5'>
-          <div className='text-[11px] text-muted-foreground'>{hasLowerBound ? '最低观测值月份' : '最低销量月份'}</div>
+          <div className='text-[11px] text-muted-foreground'>
+            {hasLowerBound ? '最低观测值月份' : '最低销量月份'}
+          </div>
           <div className='mt-1 text-sm font-semibold'>
             {summaryCards.valley
               ? `${summaryCards.valley.month} · ${byMonth.get(summaryCards.valley.month)?.salesLowerBound ? '≥ ' : ''}${formatInteger(summaryCards.valley.sales)} 件`
@@ -667,7 +685,9 @@ function SalesPriceChart({
           <div className='mt-1 text-sm font-semibold'>{formatRatioBp(peakValleyRatioBp)}</div>
           <div className='mt-0.5 text-[11px] text-muted-foreground'>
             {ratioNum === null
-              ? hasLowerBound ? '含下限，不计算精确比值' : '样本不足'
+              ? hasLowerBound
+                ? '含下限，不计算精确比值'
+                : '样本不足'
               : ratioNum < 1.8
                 ? '全年分布较均衡'
                 : ratioNum < 2.5
@@ -734,7 +754,12 @@ function SalesPriceChart({
                   const prevPt = idx > 0 ? byMonth.get(slots[idx - 1]) : undefined;
                   let momText = '—';
                   let momClass = 'text-muted-foreground';
-                  if (pt?.sales !== undefined && prevPt?.sales !== undefined && !pt.salesLowerBound && !prevPt.salesLowerBound) {
+                  if (
+                    pt?.sales !== undefined &&
+                    prevPt?.sales !== undefined &&
+                    !pt.salesLowerBound &&
+                    !prevPt.salesLowerBound
+                  ) {
                     const curS = Number(pt.sales);
                     const prevS = Number(prevPt.sales);
                     if (prevS > 0) {
@@ -760,7 +785,9 @@ function SalesPriceChart({
                             : '无数据'}
                       </td>
                       <td className='px-3 py-1.5'>
-                        {pt?.revenueMinor !== undefined ? `${pt.revenueLowerBound ? '≥ ' : ''}${formatMinorUSD(pt.revenueMinor)}` : '—'}
+                        {pt?.revenueMinor !== undefined
+                          ? `${pt.revenueLowerBound ? '≥ ' : ''}${formatMinorUSD(pt.revenueMinor)}`
+                          : '—'}
                       </td>
                       <td className='px-3 py-1.5'>
                         {pt?.avgPriceMinor !== undefined ? formatMinorUSD(pt.avgPriceMinor) : '—'}
@@ -1185,6 +1212,7 @@ export default function ResearchDetailDrawer({
   // Competitor add form
   const [compAsin, setCompAsin] = useState('');
   const [compRole, setCompRole] = useState<CompetitorRole>('ROLE_DIRECT');
+  const [compPickerOpen, setCompPickerOpen] = useState(false);
 
   // Keyword search & batch bind form
   const [kwQuery, setKwQuery] = useState('');
@@ -1201,6 +1229,7 @@ export default function ResearchDetailDrawer({
   useEffect(() => {
     setExtraLogs([]);
     setLogsCursor(undefined);
+    setCompPickerOpen(false);
   }, [researchId]);
 
   useEffect(() => {
@@ -1222,6 +1251,7 @@ export default function ResearchDetailDrawer({
     setConflictBanner(null);
     setActionError('');
     setActionNotice('');
+    setCompPickerOpen(false);
     onClose();
   }
 
@@ -1282,6 +1312,30 @@ export default function ResearchDetailDrawer({
       setActionNotice(`已添加竞品 ${asin}。`);
     } catch (err) {
       handleMutationError(err);
+    }
+  }
+
+  async function handleBatchAddCompetitors(items: BatchCompetitorItemInput[]) {
+    if (!detail || items.length === 0) return;
+    setActionError('');
+    setActionNotice('');
+    try {
+      const res = await mutations.batchSetCompetitors.mutateAsync({
+        marketplace,
+        researchId: detail.record.id,
+        expectedVersion: detail.record.version,
+        operationId: newOperationId(),
+        items
+      });
+      const parts: string[] = [];
+      if (res.addedCount > 0) parts.push(`新增 ${res.addedCount} 个`);
+      if (res.updatedCount > 0) parts.push(`更新 ${res.updatedCount} 个`);
+      setActionNotice(
+        parts.length > 0 ? `已从商品库${parts.join('、')}竞品。` : '竞品列表无变化。'
+      );
+    } catch (err) {
+      handleMutationError(err);
+      throw err;
     }
   }
 
@@ -2410,7 +2464,19 @@ export default function ResearchDetailDrawer({
                           {formatBpPercent(detail.comparison.priceGapBp, true)}
                         </div>
                       </div>
-                      <div className='flex items-center gap-1.5'>
+                      <div className='flex flex-wrap items-center gap-1.5'>
+                        <button
+                          type='button'
+                          disabled={
+                            mutations.batchSetCompetitors.isPending ||
+                            detail.competitors.length >= 50
+                          }
+                          onClick={() => setCompPickerOpen(true)}
+                          className='inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15 disabled:opacity-50'
+                        >
+                          <Icons.search className='size-3.5' />
+                          从商品库挑选
+                        </button>
                         <input
                           type='text'
                           aria-label='竞品 ASIN'
@@ -2566,7 +2632,8 @@ export default function ResearchDetailDrawer({
                                     {formatInteger(comp.product.reviewCount)}
                                   </td>
                                   <td className='px-2.5 py-2'>
-                                    {comp.stats.avgMonthlySalesLowerBound ? '≥ ' : ''}{formatInteger(comp.stats.avgMonthlySales)}
+                                    {comp.stats.avgMonthlySalesLowerBound ? '≥ ' : ''}
+                                    {formatInteger(comp.stats.avgMonthlySales)}
                                   </td>
                                   <td className='px-2.5 py-2'>{TREND_LABELS[comp.stats.trend]}</td>
                                   <td className='px-2.5 py-2'>
@@ -2848,6 +2915,19 @@ export default function ResearchDetailDrawer({
           ) : null}
         </div>
       </div>
+      {detail ? (
+        <ResearchCompetitorPickerDialog
+          open={compPickerOpen}
+          marketplace={marketplace}
+          targetAsin={detail.record.targetAsin}
+          targetParentAsin={detail.product.parentAsin}
+          targetCategoryPath={detail.upstream.categoryPath}
+          existingCompetitors={detail.competitors}
+          submitting={mutations.batchSetCompetitors.isPending}
+          onClose={() => setCompPickerOpen(false)}
+          onConfirm={handleBatchAddCompetitors}
+        />
+      ) : null}
     </dialog>
   );
 }

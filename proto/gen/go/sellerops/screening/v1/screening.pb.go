@@ -5983,6 +5983,7 @@ type ScreeningQuery struct {
 	Completion      []string                `protobuf:"bytes,30,rep,name=completion,proto3" json:"completion,omitempty"`
 	ProductId       []string                `protobuf:"bytes,31,rep,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
 	ParentAsin      []string                `protobuf:"bytes,32,rep,name=parent_asin,json=parentAsin,proto3" json:"parent_asin,omitempty"`
+	BrowseMode      []string                `protobuf:"bytes,33,rep,name=browse_mode,json=browseMode,proto3" json:"browse_mode,omitempty"`
 	Extra           map[string]*QueryValues `protobuf:"bytes,100,rep,name=extra,proto3" json:"extra,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -6238,6 +6239,13 @@ func (x *ScreeningQuery) GetProductId() []string {
 func (x *ScreeningQuery) GetParentAsin() []string {
 	if x != nil {
 		return x.ParentAsin
+	}
+	return nil
+}
+
+func (x *ScreeningQuery) GetBrowseMode() []string {
+	if x != nil {
+		return x.BrowseMode
 	}
 	return nil
 }
@@ -12464,7 +12472,7 @@ const file_sellerops_screening_v1_screening_proto_rawDesc = "" +
 	"\x10PolicyTestResult\x125\n" +
 	"\x05items\x18\x01 \x03(\v2\x1f.sellerops.screening.v1.ProductR\x05items\x12=\n" +
 	"\rlegacy_fields\x18\xe6\a \x01(\v2\x17.google.protobuf.StructR\flegacyFields\x12&\n" +
-	"\x0eomitted_fields\x18\xe7\a \x03(\tR\romittedFields\"\xb6\t\n" +
+	"\x0eomitted_fields\x18\xe7\a \x03(\tR\romittedFields\"\xd7\t\n" +
 	"\x0eScreeningQuery\x12\x12\n" +
 	"\x04page\x18\x01 \x03(\tR\x04page\x12\x1b\n" +
 	"\tpage_size\x18\x02 \x03(\tR\bpageSize\x12\x12\n" +
@@ -12511,7 +12519,9 @@ const file_sellerops_screening_v1_screening_proto_rawDesc = "" +
 	"\n" +
 	"product_id\x18\x1f \x03(\tR\tproductId\x12\x1f\n" +
 	"\vparent_asin\x18  \x03(\tR\n" +
-	"parentAsin\x12G\n" +
+	"parentAsin\x12\x1f\n" +
+	"\vbrowse_mode\x18! \x03(\tR\n" +
+	"browseMode\x12G\n" +
 	"\x05extra\x18d \x03(\v21.sellerops.screening.v1.ScreeningQuery.ExtraEntryR\x05extra\x1a]\n" +
 	"\n" +
 	"ExtraEntry\x12\x10\n" +

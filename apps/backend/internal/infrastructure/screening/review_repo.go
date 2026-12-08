@@ -472,6 +472,7 @@ func (s *service) gormReviewWorkspaceUsecase(ctx context.Context, a identity, pa
 	for key := range families {
 		sort.SliceStable(families[key], func(i, j int) bool { return reviewMemberLess(families[key][i], families[key][j]) })
 	}
+	catalogMode := params.Get("browse_mode") == "catalog"
 	display := []gormReviewMember{}
 	if anchor != nil {
 		display = append(display, candidates...)
@@ -482,9 +483,11 @@ func (s *service) gormReviewWorkspaceUsecase(ctx context.Context, a identity, pa
 		}
 		sort.SliceStable(display, func(i, j int) bool {
 			left, right := display[i], display[j]
-			lp, rp := left.ManualStatus == "pending", right.ManualStatus == "pending"
-			if lp != rp {
-				return lp
+			if !catalogMode {
+				lp, rp := left.ManualStatus == "pending", right.ManualStatus == "pending"
+				if lp != rp {
+					return lp
+				}
 			}
 			if left.ChildSales != nil || right.ChildSales != nil {
 				if left.ChildSales == nil {
@@ -500,31 +503,33 @@ func (s *service) gormReviewWorkspaceUsecase(ctx context.Context, a identity, pa
 			return left.SourceID < right.SourceID
 		})
 	}
-	sampleRows, err := s.gormReviewMembers(ctx, ws, url.Values{}, true)
-	if err != nil {
-		return nil, err
-	}
 	samples := []gormReviewMember{}
-	for _, r := range sampleRows {
-		if reviewPathMatches(r.path(), path) {
-			samples = append(samples, r)
+	if !catalogMode {
+		sampleRows, err := s.gormReviewMembers(ctx, ws, url.Values{}, true)
+		if err != nil {
+			return nil, err
 		}
+		for _, r := range sampleRows {
+			if reviewPathMatches(r.path(), path) {
+				samples = append(samples, r)
+			}
+		}
+		sort.SliceStable(samples, func(i, j int) bool {
+			left, right := samples[i], samples[j]
+			if left.ReviewedAt != nil || right.ReviewedAt != nil {
+				if left.ReviewedAt == nil {
+					return false
+				}
+				if right.ReviewedAt == nil {
+					return true
+				}
+				if !left.ReviewedAt.Equal(*right.ReviewedAt) {
+					return left.ReviewedAt.After(*right.ReviewedAt)
+				}
+			}
+			return left.SourceID < right.SourceID
+		})
 	}
-	sort.SliceStable(samples, func(i, j int) bool {
-		left, right := samples[i], samples[j]
-		if left.ReviewedAt != nil || right.ReviewedAt != nil {
-			if left.ReviewedAt == nil {
-				return false
-			}
-			if right.ReviewedAt == nil {
-				return true
-			}
-			if !left.ReviewedAt.Equal(*right.ReviewedAt) {
-				return left.ReviewedAt.After(*right.ReviewedAt)
-			}
-		}
-		return left.SourceID < right.SourceID
-	})
 	mp = reviewClampPage(mp, len(display))
 	sp = reviewClampPage(sp, len(samples))
 	visible := reviewPageMembers(display, mp)
@@ -630,7 +635,9 @@ func (s *service) gormReviewCategoriesUsecase(ctx context.Context, a identity, p
 	for id, keys := range pending {
 		index[id].Pending = int64(len(keys))
 	}
-	roots = pendingReviewCategories(roots)
+	if params.Get("browse_mode") != "catalog" {
+		roots = pendingReviewCategories(roots)
+	}
 	var order func([]*reviewCategoryNode)
 	order = func(nodes []*reviewCategoryNode) {
 		sort.Slice(nodes, func(i, j int) bool { return nodes[i].Name < nodes[j].Name })

@@ -8,15 +8,19 @@ export default function ReviewCategoryTree({
   query,
   selected,
   onSelect,
-  busy
+  busy,
+  countMode = 'pending',
+  initialHeight = 240
 }: {
   query: string;
   selected: string[];
   onSelect: (path: string[]) => void;
   busy: boolean;
+  countMode?: 'pending' | 'total';
+  initialHeight?: number;
 }) {
   const tree = useScreeningQuery<{ items: ReviewCategory[] }>('/review-categories?' + query);
-  const [height, setHeight] = useState(240);
+  const [height, setHeight] = useState(initialHeight);
   const categoryList = useRef<HTMLUListElement>(null);
   const stopResize = useRef<() => void>(() => {});
   useEffect(() => () => stopResize.current(), []);
@@ -53,14 +57,25 @@ export default function ReviewCategoryTree({
     doc.defaultView?.addEventListener('blur', end);
     stopResize.current = end;
   }
-  const [expandedPath, setExpandedPath] = useState<string[] | null>(null);
-  const [previousSelection, setPreviousSelection] = useState(JSON.stringify(selected));
-  if (previousSelection !== JSON.stringify(selected)) {
-    setPreviousSelection(JSON.stringify(selected));
-    setExpandedPath(selected);
+  const selectedKey = JSON.stringify(selected);
+  const [expandedPath, setExpandedPath] = useState<string[] | null>(() =>
+    selected.length > 0 ? selected : null
+  );
+  const [previousSelection, setPreviousSelection] = useState(selectedKey);
+  if (previousSelection !== selectedKey) {
+    setPreviousSelection(selectedKey);
+    setExpandedPath(selected.length > 0 ? selected : null);
   }
   const openPath =
     expandedPath ?? tree.data?.items.find((node) => node.children.length)?.path ?? [];
+  useEffect(() => {
+    if (!tree.data?.items.length || selected.length === 0) return;
+    const frame = window.requestAnimationFrame(() => {
+      const activeEl = categoryList.current?.querySelector<HTMLElement>('[aria-current="true"]');
+      activeEl?.scrollIntoView({ block: 'nearest' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [tree.data, selectedKey, selected.length]);
   function resizeHeight(value: number) {
     setHeight(Math.max(120, Math.min(640, value)));
   }
@@ -104,6 +119,7 @@ export default function ReviewCategoryTree({
             selected={selected}
             onSelect={selectCategory}
             busy={busy}
+            countMode={countMode}
           />
         ))}
       </ul>
@@ -151,7 +167,8 @@ function CategoryBranch({
   onToggle,
   selected,
   onSelect,
-  busy
+  busy,
+  countMode
 }: {
   node: ReviewCategory;
   openPath: string[];
@@ -159,6 +176,7 @@ function CategoryBranch({
   selected: string[];
   onSelect: (p: string[]) => void;
   busy: boolean;
+  countMode: 'pending' | 'total';
 }) {
   const id = useId();
   const active = JSON.stringify(selected) === JSON.stringify(node.path);
@@ -194,7 +212,9 @@ function CategoryBranch({
         >
           <span className='break-words leading-5'>{node.label || node.name}</span>
           <span className='ms-1 whitespace-nowrap text-[11px] text-muted-foreground'>
-            {node.products} · 待 {node.pending}
+            {countMode === 'total'
+              ? `${node.products} 件`
+              : `${node.products} · 待 ${node.pending}`}
           </span>
         </button>
       </div>
@@ -209,6 +229,7 @@ function CategoryBranch({
               selected={selected}
               onSelect={onSelect}
               busy={busy}
+              countMode={countMode}
             />
           ))}
         </ul>

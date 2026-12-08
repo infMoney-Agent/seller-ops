@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -314,6 +315,144 @@ func (s *Service) SetCompetitor(ctx context.Context, actor Actor, in SetCompetit
 		}
 		return before, rel, nil
 	})
+}
+
+// BatchSetCompetitors 在单次事务与乐观锁保护下批量关联或更新竞品。
+func (s *Service) BatchSetCompetitors(ctx context.Context, actor Actor, in BatchSetCompetitorsInput) (*BatchSetCompetitorsResultDTO, error) {
+	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
+	if err != nil {
+		return nil, err
+	}
+	if len(in.Items) == 0 {
+		return nil, domain.InvalidArgument("请至少选择一个竞品", domain.FieldViolation{Field: "items", Description: "不能为空"})
+	}
+	if len(in.Items) > domain.MaxCompetitorsPerResearch {
+		return nil, domain.InvalidArgument(
+			fmt.Sprintf("单次最多批量添加 %d 个竞品", domain.MaxCompetitorsPerResearch),
+			domain.FieldViolation{Field: "items", Description: "超出单次批量上限"},
+		)
+	}
+	normalized := make([]CompetitorInputItem, 0, len(in.Items))
+	seen := make(map[string]struct{}, len(in.Items))
+	for i, item := range in.Items {
+		normASIN, err := domain.NormalizeASIN(item.ASIN)
+		if err != nil {
+			return nil, err
+		}
+		if err := domain.ValidateRole(item.Role); err != nil {
+			return nil, domain.InvalidArgument(
+				fmt.Sprintf("第 %d 项竞品角色无效", i+1),
+				domain.FieldViolation{Field: "items", Description: "角色无效"},
+			)
+		}
+		if _, dup := seen[normASIN]; dup {
+			continue
+		}
+		seen[normASIN] = struct{}{}
+		normalized = append(normalized, CompetitorInputItem{
+			ASIN:     normASIN,
+			Role:     item.Role,
+			Selected: item.Selected,
+		})
+	}
+
+	var addedCount, updatedCount int32
+	skipped := make([]string, 0)
+
+	res, err := s.runRootMutation(ctx, actor, in.Meta, "BatchSetCompetitors", map[string]any{
+		"items": normalized,
+	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+		existing, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		existingMap := make(map[string]domain.CompetitorRel, len(existing))
+		var maxOrder int32
+		for _, c := range existing {
+			existingMap[c.CompetitorASIN] = c
+			if c.SortOrder > maxOrder {
+				maxOrder = c.SortOrder
+			}
+		}
+
+		var newCount int
+		for _, item := range normalized {
+			if item.ASIN == rec.TargetASIN {
+				continue
+			}
+			if _, ok := existingMap[item.ASIN]; !ok {
+				newCount++
+			}
+		}
+		if len(existing)+newCount > domain.MaxCompetitorsPerResearch {
+			remaining := domain.MaxCompetitorsPerResearch - len(existing)
+			if remaining < 0 {
+				remaining = 0
+			}
+			return nil, nil, domain.InvalidArgument(
+				fmt.Sprintf("当前已有 %d 个竞品，最多还可新增 %d 个（单条调研上限 %d 个）", len(existing), remaining, domain.MaxCompetitorsPerResearch),
+				domain.FieldViolation{Field: "items", Description: "超出 50 个竞品上限"},
+			)
+		}
+
+		beforeList := make([]any, 0, len(normalized))
+		afterList := make([]domain.CompetitorRel, 0, len(normalized))
+		addedCount = 0
+		updatedCount = 0
+		skipped = skipped[:0]
+
+		for _, item := range normalized {
+			if item.ASIN == rec.TargetASIN {
+				skipped = append(skipped, item.ASIN)
+				continue
+			}
+			var rel domain.CompetitorRel
+			if prev, ok := existingMap[item.ASIN]; ok {
+				beforeList = append(beforeList, prev)
+				rel = prev
+				rel.Role = item.Role
+				rel.IsSelected = item.Selected
+				updatedCount++
+			} else {
+				beforeList = append(beforeList, map[string]any{"existed": false, "asin": item.ASIN})
+				maxOrder++
+				order := maxOrder
+				if order > domain.MaxCompetitorsPerResearch {
+					order = domain.MaxCompetitorsPerResearch
+				}
+				rel = domain.CompetitorRel{
+					CompetitorASIN: item.ASIN,
+					Role:           item.Role,
+					IsSelected:     item.Selected,
+					SortOrder:      order,
+				}
+				addedCount++
+			}
+			if err := st.Facts.EnsureProductPlaceholder(ctx, actor.WorkspaceID, spec.Code, spec.Currency, item.ASIN, now); err != nil {
+				return nil, nil, err
+			}
+			if err := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rec.ID, rel); err != nil {
+				return nil, nil, err
+			}
+			afterList = append(afterList, rel)
+		}
+
+		return map[string]any{"items": beforeList}, map[string]any{
+			"items":         afterList,
+			"added_count":   addedCount,
+			"updated_count": updatedCount,
+			"skipped_asins": skipped,
+		}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &BatchSetCompetitorsResultDTO{
+		Result:       *res,
+		AddedCount:   addedCount,
+		UpdatedCount: updatedCount,
+		SkippedASINs: skipped,
+	}, nil
 }
 
 // RemoveCompetitor 移除竞品。

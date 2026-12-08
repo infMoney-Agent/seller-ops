@@ -161,6 +161,40 @@ export async function setCompetitor(params: {
   return res.result;
 }
 
+export interface BatchCompetitorItemInput {
+  asin: string;
+  role: CompetitorRole;
+  selected: boolean;
+}
+
+export interface BatchSetCompetitorsResponse {
+  result: MutationResult;
+  addedCount: number;
+  updatedCount: number;
+  skippedAsins: string[];
+}
+
+export async function batchSetCompetitors(params: {
+  marketplace: string;
+  researchId: string;
+  expectedVersion: string;
+  operationId: string;
+  items: BatchCompetitorItemInput[];
+}): Promise<BatchSetCompetitorsResponse> {
+  return researchFetch<BatchSetCompetitorsResponse>(
+    `records/${encodeURIComponent(params.researchId)}/competitors/batch`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        marketplace: params.marketplace,
+        expectedVersion: params.expectedVersion,
+        operationId: params.operationId,
+        items: params.items
+      })
+    }
+  );
+}
+
 export async function removeCompetitor(params: {
   marketplace: string;
   researchId: string;

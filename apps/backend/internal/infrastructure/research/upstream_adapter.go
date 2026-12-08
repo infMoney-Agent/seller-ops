@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"strings"
 
 	"gorm.io/gorm"
 	"seller-ops/backend/internal/application/research"
@@ -25,17 +26,33 @@ func (a *gormUpstreamAdapter) GetByASINs(ctx context.Context, wsID uint64, asins
 
 	var itemIDs []uint64
 	asinByItemID := map[uint64]string{}
+	type upstreamRow struct {
+		ID               uint64
+		ASIN             string
+		ImageURL         string
+		ManualStatus     string
+		ProfitCalcStatus string
+		LatestCalcID     *uint64
+		ProfitMargin     *float64
+		EstimatedProfit  *float64
+		CategoryPath     string
+		CategoryZh       string
+		MainCategory     string
+	}
 	for _, chunk := range chunkStrings(asins, batchChunkSize) {
-		var items []model.ScreeningItem
+		var items []upstreamRow
 		if err := a.db.WithContext(ctx).
 			Scopes(gormrepo.ScreeningJoinedFrom(wsID)).
-			Select("products.id, products.asin, products.image_url, product_evaluations.manual_status, product_evaluations.profit_calc_status, product_evaluations.latest_calc_id, product_evaluations.profit_margin, product_evaluations.estimated_profit").
+			Select("products.id, products.asin, products.image_url, products.category_zh, product_evaluations.manual_status, product_evaluations.profit_calc_status, product_evaluations.latest_calc_id, product_evaluations.profit_margin, product_evaluations.estimated_profit, CASE WHEN products.category_path <> '' THEN products.category_path ELSE COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(products.source_data,'$.category_path')),'null'),'') END AS category_path, CASE WHEN products.category_path <> '' THEN '' ELSE COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(products.source_data,'$.main_category')),'null'),'') END AS main_category").
 			Where("products.asin IN ?", chunk).
 			Scan(&items).Error; err != nil {
 			return nil, err
 		}
 		for _, it := range items {
-			summary := application.UpstreamSummary{Matched: true}
+			summary := application.UpstreamSummary{
+				Matched:      true,
+				CategoryPath: splitUpstreamCategoryPath(it.CategoryPath, it.MainCategory, it.CategoryZh),
+			}
 			if it.ImageURL != "" {
 				imageURL := it.ImageURL
 				summary.ImageURL = &imageURL
@@ -97,6 +114,35 @@ func (a *gormUpstreamAdapter) GetByASINs(ctx context.Context, wsID uint64, asins
 	}
 
 	return out, nil
+}
+
+// splitUpstreamCategoryPath 按与初筛分组复核一致的规则拆分商品类目路径。
+func splitUpstreamCategoryPath(categoryPath, mainCategory, categoryZh string) []string {
+	raw := strings.TrimSpace(categoryPath)
+	if raw == "" {
+		parts := []string{}
+		for _, part := range []string{mainCategory, categoryZh} {
+			if p := strings.TrimSpace(part); p != "" {
+				parts = append(parts, p)
+			}
+		}
+		raw = strings.Join(parts, ":")
+	}
+	if raw == "" {
+		return nil
+	}
+	raw = strings.NewReplacer(">", ":", "›", ":").Replace(raw)
+	segments := strings.Split(raw, ":")
+	out := make([]string, 0, len(segments))
+	for _, seg := range segments {
+		if s := strings.TrimSpace(seg); s != "" {
+			out = append(out, s)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // decimalFloatToBP 在基础设施层处理小数浮点数转换为基点。

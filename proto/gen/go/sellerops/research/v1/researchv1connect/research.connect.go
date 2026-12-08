@@ -48,6 +48,9 @@ const (
 	// ResearchServiceSetCompetitorProcedure is the fully-qualified name of the ResearchService's
 	// SetCompetitor RPC.
 	ResearchServiceSetCompetitorProcedure = "/sellerops.research.v1.ResearchService/SetCompetitor"
+	// ResearchServiceBatchSetCompetitorsProcedure is the fully-qualified name of the ResearchService's
+	// BatchSetCompetitors RPC.
+	ResearchServiceBatchSetCompetitorsProcedure = "/sellerops.research.v1.ResearchService/BatchSetCompetitors"
 	// ResearchServiceRemoveCompetitorProcedure is the fully-qualified name of the ResearchService's
 	// RemoveCompetitor RPC.
 	ResearchServiceRemoveCompetitorProcedure = "/sellerops.research.v1.ResearchService/RemoveCompetitor"
@@ -117,6 +120,7 @@ type ResearchServiceClient interface {
 	GetResearch(context.Context, *connect.Request[v1.GetResearchRequest]) (*connect.Response[v1.GetResearchResponse], error)
 	SearchKeywords(context.Context, *connect.Request[v1.SearchKeywordsRequest]) (*connect.Response[v1.SearchKeywordsResponse], error)
 	SetCompetitor(context.Context, *connect.Request[v1.SetCompetitorRequest]) (*connect.Response[v1.SetCompetitorResponse], error)
+	BatchSetCompetitors(context.Context, *connect.Request[v1.BatchSetCompetitorsRequest]) (*connect.Response[v1.BatchSetCompetitorsResponse], error)
 	RemoveCompetitor(context.Context, *connect.Request[v1.RemoveCompetitorRequest]) (*connect.Response[v1.RemoveCompetitorResponse], error)
 	AttachKeyword(context.Context, *connect.Request[v1.AttachKeywordRequest]) (*connect.Response[v1.AttachKeywordResponse], error)
 	RemoveKeyword(context.Context, *connect.Request[v1.RemoveKeywordRequest]) (*connect.Response[v1.RemoveKeywordResponse], error)
@@ -178,6 +182,12 @@ func NewResearchServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			httpClient,
 			baseURL+ResearchServiceSetCompetitorProcedure,
 			connect.WithSchema(researchServiceMethods.ByName("SetCompetitor")),
+			connect.WithClientOptions(opts...),
+		),
+		batchSetCompetitors: connect.NewClient[v1.BatchSetCompetitorsRequest, v1.BatchSetCompetitorsResponse](
+			httpClient,
+			baseURL+ResearchServiceBatchSetCompetitorsProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("BatchSetCompetitors")),
 			connect.WithClientOptions(opts...),
 		),
 		removeCompetitor: connect.NewClient[v1.RemoveCompetitorRequest, v1.RemoveCompetitorResponse](
@@ -310,6 +320,7 @@ type researchServiceClient struct {
 	getResearch               *connect.Client[v1.GetResearchRequest, v1.GetResearchResponse]
 	searchKeywords            *connect.Client[v1.SearchKeywordsRequest, v1.SearchKeywordsResponse]
 	setCompetitor             *connect.Client[v1.SetCompetitorRequest, v1.SetCompetitorResponse]
+	batchSetCompetitors       *connect.Client[v1.BatchSetCompetitorsRequest, v1.BatchSetCompetitorsResponse]
 	removeCompetitor          *connect.Client[v1.RemoveCompetitorRequest, v1.RemoveCompetitorResponse]
 	attachKeyword             *connect.Client[v1.AttachKeywordRequest, v1.AttachKeywordResponse]
 	removeKeyword             *connect.Client[v1.RemoveKeywordRequest, v1.RemoveKeywordResponse]
@@ -355,6 +366,11 @@ func (c *researchServiceClient) SearchKeywords(ctx context.Context, req *connect
 // SetCompetitor calls sellerops.research.v1.ResearchService.SetCompetitor.
 func (c *researchServiceClient) SetCompetitor(ctx context.Context, req *connect.Request[v1.SetCompetitorRequest]) (*connect.Response[v1.SetCompetitorResponse], error) {
 	return c.setCompetitor.CallUnary(ctx, req)
+}
+
+// BatchSetCompetitors calls sellerops.research.v1.ResearchService.BatchSetCompetitors.
+func (c *researchServiceClient) BatchSetCompetitors(ctx context.Context, req *connect.Request[v1.BatchSetCompetitorsRequest]) (*connect.Response[v1.BatchSetCompetitorsResponse], error) {
+	return c.batchSetCompetitors.CallUnary(ctx, req)
 }
 
 // RemoveCompetitor calls sellerops.research.v1.ResearchService.RemoveCompetitor.
@@ -464,6 +480,7 @@ type ResearchServiceHandler interface {
 	GetResearch(context.Context, *connect.Request[v1.GetResearchRequest]) (*connect.Response[v1.GetResearchResponse], error)
 	SearchKeywords(context.Context, *connect.Request[v1.SearchKeywordsRequest]) (*connect.Response[v1.SearchKeywordsResponse], error)
 	SetCompetitor(context.Context, *connect.Request[v1.SetCompetitorRequest]) (*connect.Response[v1.SetCompetitorResponse], error)
+	BatchSetCompetitors(context.Context, *connect.Request[v1.BatchSetCompetitorsRequest]) (*connect.Response[v1.BatchSetCompetitorsResponse], error)
 	RemoveCompetitor(context.Context, *connect.Request[v1.RemoveCompetitorRequest]) (*connect.Response[v1.RemoveCompetitorResponse], error)
 	AttachKeyword(context.Context, *connect.Request[v1.AttachKeywordRequest]) (*connect.Response[v1.AttachKeywordResponse], error)
 	RemoveKeyword(context.Context, *connect.Request[v1.RemoveKeywordRequest]) (*connect.Response[v1.RemoveKeywordResponse], error)
@@ -521,6 +538,12 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 		ResearchServiceSetCompetitorProcedure,
 		svc.SetCompetitor,
 		connect.WithSchema(researchServiceMethods.ByName("SetCompetitor")),
+		connect.WithHandlerOptions(opts...),
+	)
+	researchServiceBatchSetCompetitorsHandler := connect.NewUnaryHandler(
+		ResearchServiceBatchSetCompetitorsProcedure,
+		svc.BatchSetCompetitors,
+		connect.WithSchema(researchServiceMethods.ByName("BatchSetCompetitors")),
 		connect.WithHandlerOptions(opts...),
 	)
 	researchServiceRemoveCompetitorHandler := connect.NewUnaryHandler(
@@ -655,6 +678,8 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 			researchServiceSearchKeywordsHandler.ServeHTTP(w, r)
 		case ResearchServiceSetCompetitorProcedure:
 			researchServiceSetCompetitorHandler.ServeHTTP(w, r)
+		case ResearchServiceBatchSetCompetitorsProcedure:
+			researchServiceBatchSetCompetitorsHandler.ServeHTTP(w, r)
 		case ResearchServiceRemoveCompetitorProcedure:
 			researchServiceRemoveCompetitorHandler.ServeHTTP(w, r)
 		case ResearchServiceAttachKeywordProcedure:
@@ -722,6 +747,10 @@ func (UnimplementedResearchServiceHandler) SearchKeywords(context.Context, *conn
 
 func (UnimplementedResearchServiceHandler) SetCompetitor(context.Context, *connect.Request[v1.SetCompetitorRequest]) (*connect.Response[v1.SetCompetitorResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.SetCompetitor is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) BatchSetCompetitors(context.Context, *connect.Request[v1.BatchSetCompetitorsRequest]) (*connect.Response[v1.BatchSetCompetitorsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.BatchSetCompetitors is not implemented"))
 }
 
 func (UnimplementedResearchServiceHandler) RemoveCompetitor(context.Context, *connect.Request[v1.RemoveCompetitorRequest]) (*connect.Response[v1.RemoveCompetitorResponse], error) {
