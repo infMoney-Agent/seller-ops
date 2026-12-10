@@ -39,7 +39,8 @@ func checkBrowserGuidance(t *testing.T, ctx context.Context, base string) {
 		chromedp.Evaluate("(()=>{const row=[...document.querySelectorAll('tr[data-profit-row]')].find(r=>r.textContent.includes('BROWSER001'));[...row.querySelectorAll('button')].find(b=>b.textContent.trim()==='参数 / 历史').click()})()", nil),
 		chromedp.WaitVisible("form[aria-label='利润测算方案']", chromedp.ByQuery),
 	)
-	run(chromedp.Poll("(async()=>{const r=await fetch('/api/ecom/screening/products?show_merged=false&page=1');if(r.headers.get('content-encoding')!=='gzip'||!r.headers.get('server-timing')?.includes('auth;dur='))throw Error('Compressed list or server timing missing');const data=await r.json();return data.items.length>0})()", nil))
+	// 浏览器夹具直连 Web BFF；gzip 由公网网关负责，压缩协商与响应头保留在网关测试中验证。
+	run(chromedp.Poll("(async()=>{const r=await fetch('/api/ecom/screening/products?show_merged=false&page=1');if(!r.ok||!r.headers.get('server-timing')?.includes('auth;dur='))throw Error('Product list or server timing missing');const data=await r.json();return data.items.length>0})()", nil))
 	fill("sale_price_usd", "19.99")
 	fill("fx_cny_per_usd", "0")
 	run(chromedp.Evaluate("window.__profitRequests=performance.getEntriesByType('resource').filter(x=>x.name.includes('/profit/calculate')).length;document.querySelector('button[value=compare]').click()", nil),
