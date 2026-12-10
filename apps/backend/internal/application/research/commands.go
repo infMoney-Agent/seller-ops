@@ -465,13 +465,28 @@ func (s *Service) RemoveCompetitor(ctx context.Context, actor Actor, in RemoveCo
 	if err != nil {
 		return nil, err
 	}
-	return s.runRootMutation(ctx, actor, in.Meta, "RemoveCompetitor", map[string]any{"asin": normASIN},
+	canonicalReq := map[string]any{"asin": normASIN}
+	if in.DelistFromLibrary {
+		canonicalReq["delist_from_library"] = true
+	}
+	return s.runRootMutation(ctx, actor, in.Meta, "RemoveCompetitor", canonicalReq,
 		func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+			if in.DelistFromLibrary && normASIN == rec.TargetASIN {
+				return nil, nil, domain.InvalidArgument("不能通过竞品移出操作下架调研主商品")
+			}
 			deleted, err := st.Research.DeleteCompetitor(ctx, actor.WorkspaceID, spec.Code, rec.ID, normASIN)
 			if err != nil {
 				return nil, nil, err
 			}
-			return map[string]any{"asin": normASIN, "existed": deleted}, map[string]any{"removed": deleted}, nil
+			if in.DelistFromLibrary {
+				if !deleted {
+					return nil, nil, domain.InvalidArgument("竞品不存在，不能从商品库下架")
+				}
+				if err := st.Facts.RemoveProductFromLibrary(ctx, actor.WorkspaceID, spec.Code, normASIN, now); err != nil {
+					return nil, nil, err
+				}
+			}
+			return map[string]any{"asin": normASIN, "existed": deleted}, map[string]any{"removed": deleted, "delisted_from_library": in.DelistFromLibrary}, nil
 		})
 }
 
@@ -501,8 +516,16 @@ func (s *Service) AttachKeyword(ctx context.Context, actor Actor, in AttachKeywo
 			return nil, nerr
 		}
 	}
+	subjectASIN := strings.ToUpper(strings.TrimSpace(in.SubjectASIN))
+	if subjectASIN != "" {
+		var aerr error
+		subjectASIN, aerr = domain.NormalizeASIN(subjectASIN)
+		if aerr != nil {
+			return nil, aerr
+		}
+	}
 	return s.runRootMutation(ctx, actor, in.Meta, "AttachKeyword", map[string]any{
-		"keyword_id": in.KeywordID, "keyword_text": normDisplay, "traffic_share_bp": in.TrafficShareBP, "traffic_as_of": in.TrafficAsOf,
+		"keyword_id": in.KeywordID, "keyword_text": normDisplay, "traffic_share_bp": in.TrafficShareBP, "traffic_as_of": in.TrafficAsOf, "subject_asin": subjectASIN,
 	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
 		var kw *KeywordFact
 		if in.KeywordID > 0 {
@@ -520,6 +543,39 @@ func (s *Service) AttachKeyword(ctx context.Context, actor Actor, in AttachKeywo
 			if eerr != nil {
 				return nil, nil, eerr
 			}
+		}
+		targetIsCompetitor := subjectASIN != "" && subjectASIN != rec.TargetASIN
+		if targetIsCompetitor {
+			comps, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+			if err != nil {
+				return nil, nil, err
+			}
+			inPool := false
+			for _, c := range comps {
+				if c.CompetitorASIN == subjectASIN {
+					inPool = true
+					break
+				}
+			}
+			if !inPool {
+				return nil, nil, domain.InvalidArgument("目标主体 ASIN 不在当前调研竞品池中", domain.FieldViolation{Field: "subject_asin", Description: "须为主款或已添加的竞品 ASIN"})
+			}
+			linksByASIN, err := st.Research.ListKeywordLinksByASINs(ctx, actor.WorkspaceID, spec.Code, []string{subjectASIN})
+			if err != nil {
+				return nil, nil, err
+			}
+			existing := linksByASIN[subjectASIN]
+			link, noop, err := rec.ValidateAttachKeyword(existing, kw.ID, in.TrafficShareBP, trafficDate)
+			if err != nil {
+				return nil, nil, err
+			}
+			if noop {
+				return link, map[string]any{"noop": true, "keyword_id": kw.ID, "subject_asin": subjectASIN}, nil
+			}
+			if err := st.Research.CreateKeywordLinkForASIN(ctx, actor.WorkspaceID, spec.Code, spec.Currency, subjectASIN, link, now); err != nil {
+				return nil, nil, err
+			}
+			return map[string]any{"attached": false, "subject_asin": subjectASIN}, link, nil
 		}
 		existing, err := st.Research.ListKeywordLinks(ctx, actor.WorkspaceID, spec.Code, rec.ID)
 		if err != nil {
@@ -548,8 +604,50 @@ func (s *Service) RemoveKeyword(ctx context.Context, actor Actor, in RemoveKeywo
 	if in.KeywordID == 0 {
 		return nil, domain.InvalidArgument("keyword_id 无效")
 	}
-	return s.runRootMutation(ctx, actor, in.Meta, "RemoveKeyword", map[string]any{"keyword_id": in.KeywordID},
+	subjectASIN := strings.ToUpper(strings.TrimSpace(in.SubjectASIN))
+	if subjectASIN != "" {
+		var aerr error
+		subjectASIN, aerr = domain.NormalizeASIN(subjectASIN)
+		if aerr != nil {
+			return nil, aerr
+		}
+	}
+	return s.runRootMutation(ctx, actor, in.Meta, "RemoveKeyword", map[string]any{"keyword_id": in.KeywordID, "subject_asin": subjectASIN},
 		func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+			if subjectASIN != "" && subjectASIN != rec.TargetASIN {
+				comps, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+				if err != nil {
+					return nil, nil, err
+				}
+				inPool := false
+				for _, c := range comps {
+					if c.CompetitorASIN == subjectASIN {
+						inPool = true
+						break
+					}
+				}
+				if !inPool {
+					return nil, nil, domain.InvalidArgument("目标主体 ASIN 不在当前调研竞品池中", domain.FieldViolation{Field: "subject_asin", Description: "须为主款或已添加的竞品 ASIN"})
+				}
+				deleted, err := st.Research.DeleteKeywordLinkForASIN(ctx, actor.WorkspaceID, spec.Code, subjectASIN, in.KeywordID)
+				if err != nil {
+					return nil, nil, err
+				}
+				if deleted {
+					linksByASIN, err := st.Research.ListKeywordLinksByASINs(ctx, actor.WorkspaceID, spec.Code, []string{subjectASIN})
+					if err != nil {
+						return nil, nil, err
+					}
+					remaining := linksByASIN[subjectASIN]
+					for i := range remaining {
+						remaining[i].RankOrder = int32(i + 1)
+					}
+					if err := st.Research.UpdateKeywordRanksForASIN(ctx, actor.WorkspaceID, spec.Code, subjectASIN, remaining); err != nil {
+						return nil, nil, err
+					}
+				}
+				return map[string]any{"keyword_id": in.KeywordID, "subject_asin": subjectASIN, "existed": deleted}, map[string]any{"removed": deleted, "subject_asin": subjectASIN}, nil
+			}
 			deleted, err := st.Research.DeleteKeywordLink(ctx, actor.WorkspaceID, spec.Code, rec.ID, in.KeywordID)
 			if err != nil {
 				return nil, nil, err

@@ -13,7 +13,7 @@ import {
   type ResearchImportKind,
   type ResearchImportPreview
 } from '../types';
-import ImportRowDetail from './ImportRowDetail';
+import ImportRowDetail, { isEmptyToZeroOnlyRow } from './ImportRowDetail';
 
 const KIND_OPTIONS: Array<{
   value: ResearchImportKind;
@@ -30,7 +30,8 @@ const KIND_OPTIONS: Array<{
     desc: 'ASIN、父 ASIN、标题、价格、评分、评论数、上架日期',
     sourceUrl: 'https://www.sellersprite.com/v3/competitor-lookup',
     sourceLabel: '前往卖家精灵「查竞品」',
-    sourceSteps: '选择美国站，输入 ASIN 查询，勾选商品后点击「导出」，获取标题、价格、评分等基础信息。',
+    sourceSteps:
+      '选择美国站，输入 ASIN 查询，勾选商品后点击「导出」，获取标题、价格、评分等基础信息。',
     templateUrl: '/api/ecom/research/templates/product_profile.csv'
   },
   {
@@ -39,7 +40,8 @@ const KIND_OPTIONS: Array<{
     desc: 'ASIN、月份、月销量、月销售额、月均价、BSR 排名',
     sourceUrl: 'https://www.sellersprite.com/v3/competitor-lookup',
     sourceLabel: '前往卖家精灵「查竞品」',
-    sourceSteps: '选择美国站并查询 ASIN，点击「查看图表」核对父体、子体销量趋势；通过「导出明细」获取历史月份数据。请区分父体销量与子体销量。',
+    sourceSteps:
+      '选择美国站并查询 ASIN，点击「查看图表」核对父体、子体销量趋势；通过「导出明细」获取历史月份数据。请区分父体销量与子体销量。',
     templateUrl: '/api/ecom/research/templates/product_monthly.csv'
   },
   {
@@ -48,7 +50,8 @@ const KIND_OPTIONS: Array<{
     desc: '关键词、月份、月搜索量、月购买量、购买率、ABA 排名',
     sourceUrl: 'https://www.sellersprite.com/v3/keyword-miner',
     sourceLabel: '前往卖家精灵「关键词挖掘」',
-    sourceSteps: '选择美国站并查询关键词，点击月搜索量等指标查看历史趋势，再导出所需月份的数据。仅有周 ABA 排名时，请留空月度 ABA 排名。',
+    sourceSteps:
+      '选择美国站并查询关键词，点击月搜索量等指标查看历史趋势，再导出所需月份的数据。仅有周 ABA 排名时，请留空月度 ABA 排名。',
     templateUrl: '/api/ecom/research/templates/keyword_monthly.csv'
   }
 ];
@@ -195,13 +198,14 @@ export default function ResearchImportDialog({
     if (!preview) return;
     setError('');
     try {
-      const res = await commitMutation.mutateAsync({
+      await commitMutation.mutateAsync({
         marketplace,
         batchId: preview.batchId,
         previewToken
       });
-      setCommitResult(res);
       onCommitted?.();
+      resetState();
+      onClose();
     } catch (err) {
       if (err instanceof ResearchApiError && err.reason === 'PREVIEW_STALE') {
         setError('预览已过期或数据已变化，请重新上传文件生成新的预览。');
@@ -214,6 +218,7 @@ export default function ResearchImportDialog({
   const currentKind = KIND_OPTIONS.find((k) => k.value === kind) || KIND_OPTIONS[0];
   const conflictRows = (preview?.rows || []).filter((r) => r.action === 'conflict');
   const visibleRows = (preview?.rows || []).filter((r) => {
+    if (isEmptyToZeroOnlyRow(r.action, r.issues, r.normalizedJson)) return false;
     if (rowFilter === 'conflict') return r.action === 'conflict';
     if (rowFilter === 'error') return r.action === 'error';
     if (rowFilter === 'changed') return r.action !== 'noop';
@@ -352,7 +357,8 @@ export default function ResearchImportDialog({
                 {currentKind.sourceLabel}（新窗口）
               </a>
               <p id={fileHelpId} className='text-muted-foreground'>
-                卖家精灵通常导出 Excel 文件。请按右上角标准模板的列名整理数据，再保存为 UTF-8 CSV 或 XLSX 上传。
+                卖家精灵通常导出 Excel 文件。请按右上角标准模板的列名整理数据，再保存为 UTF-8 CSV 或
+                XLSX 上传。
                 标准模板仅提供格式，不含商品数据；金额保留两位小数，缺失数据留空。导出需登录卖家精灵并具有相应权限。
               </p>
             </div>

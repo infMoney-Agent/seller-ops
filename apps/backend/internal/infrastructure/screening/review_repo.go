@@ -364,10 +364,10 @@ func (s *service) gormReviewObjects(ctx context.Context, ws uint64, members []go
 				c := calc
 				activeCalc = &c
 			}
-			out[item.ID] = gormItemToObject(gormrepo.ScreeningItemWithDetails{
+			out[item.ID] = slimListProductObject(gormItemToObject(gormrepo.ScreeningItemWithDetails{
 				Item:             item,
 				ActiveProfitCalc: activeCalc,
-			})
+			}))
 		}
 	}
 	return out, nil

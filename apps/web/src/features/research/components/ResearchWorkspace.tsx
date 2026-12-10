@@ -270,6 +270,7 @@ export default function ResearchWorkspace({
   const [quickAsin, setQuickAsin] = useState('');
   const [quickError, setQuickError] = useState('');
   const [importOpen, setImportOpen] = useState(false);
+  const importCommittedCallbackRef = useRef<(() => void) | undefined>(undefined);
   const [reviewImport, setReviewImport] = useState<ExtensionPendingPush | null>(null);
   const [importBundle, setImportBundle] = useState<ExtensionPendingPush | null>(null);
   const [importInitialFile, setImportInitialFile] = useState<File | null>(null);
@@ -986,7 +987,8 @@ export default function ResearchWorkspace({
         researchId={activeRecordId}
         months={months}
         endMonth={endMonth || undefined}
-        onImportCsvFile={(kind, file) => {
+        onImportCsvFile={(kind, file, onCommitted) => {
+          importCommittedCallbackRef.current = onCommitted;
           setImportInitialKind(kind);
           setImportInitialFile(file);
           setImportOpen(true);
@@ -999,7 +1001,13 @@ export default function ResearchWorkspace({
         marketplace={marketplace}
         initialFile={importInitialFile}
         initialKind={importInitialKind}
+        onCommitted={() => {
+          const cb = importCommittedCallbackRef.current;
+          importCommittedCallbackRef.current = undefined;
+          cb?.();
+        }}
         onClose={() => {
+          importCommittedCallbackRef.current = undefined;
           setImportOpen(false);
           setImportInitialFile(null);
           setImportInitialKind(undefined);

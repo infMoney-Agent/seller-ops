@@ -129,3 +129,45 @@ func TestRPCAndRegistrationGatewayBoundary(t *testing.T) {
 		}
 	}
 }
+
+// TestBusinessJSONCompressionPreservesHeaders 验证业务 JSON 的网关压缩协商与鉴权响应头保留。
+func TestBusinessJSONCompressionPreservesHeaders(t *testing.T) {
+	payload := `{"items":["` + strings.Repeat("monthly-sales,", 1000) + `"]}`
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Server-Timing", "auth;dur=1.0, api;dur=2.0")
+		io.WriteString(w, payload)
+	}))
+	defer upstream.Close()
+	u, _ := url.Parse(upstream.URL)
+	handler := gateway("http://43.139.227.179", u, u)
+	for _, tc := range []struct {
+		accept     string
+		compressed bool
+	}{{"gzip", true}, {"gzip;q=0, *;q=1", false}, {"identity", false}} {
+		request := httptest.NewRequest("GET", "http://43.139.227.179/api/ecom/screening/products", nil)
+		request.Header.Set("Accept-Encoding", tc.accept)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != 200 || (response.Header().Get("Content-Encoding") == "gzip") != tc.compressed {
+			t.Fatalf("wrong compression: %s %d %v", tc.accept, response.Code, response.Header())
+		}
+		if response.Header().Get("Cache-Control") != "no-store" || response.Header().Get("Server-Timing") != "auth;dur=1.0, api;dur=2.0" || !strings.Contains(response.Header().Get("Vary"), "Accept-Encoding") {
+			t.Fatal("lost authenticated response metadata", response.Header())
+		}
+		var reader io.Reader = response.Body
+		if tc.compressed {
+			gz, err := gzip.NewReader(response.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer gz.Close()
+			reader = gz
+		}
+		data, err := io.ReadAll(reader)
+		if err != nil || string(data) != payload {
+			t.Fatal("JSON payload changed", err)
+		}
+	}
+}

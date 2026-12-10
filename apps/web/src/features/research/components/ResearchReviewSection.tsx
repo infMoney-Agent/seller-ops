@@ -1,8 +1,9 @@
 'use client';
 
-import { useId, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import ExtensionSlot from '@/components/ExtensionSlot';
 import { Icons } from '@/components/icons';
+import { ExtensionBridgeError } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
 import {
   ResearchApiError,
@@ -26,6 +27,7 @@ interface Props {
   recordVersion: string;
   insights: ReviewInsight[];
   competitorOptions: CompetitorOption[];
+  activeAsin?: string;
   onSaveInsight: (params: {
     marketplace: string;
     researchId: string;
@@ -78,6 +80,7 @@ export function ResearchReviewSection({
   recordVersion,
   insights,
   competitorOptions,
+  activeAsin,
   onSaveInsight,
   onDeleteInsight,
   onFetchReviews,
@@ -96,7 +99,12 @@ export function ResearchReviewSection({
   const [asinFilter, setAsinFilter] = useState('');
   const [ratingFilter, setRatingFilter] = useState<number>(0);
   const [keywordFilter, setKeywordFilter] = useState('');
-  const [fetchAsin, setFetchAsin] = useState(() => competitorOptions[0]?.asin || '');
+  const [fetchAsin, setFetchAsin] = useState(() => activeAsin || competitorOptions[0]?.asin || '');
+  useEffect(() => {
+    if (activeAsin) {
+      setFetchAsin(activeAsin);
+    }
+  }, [activeAsin]);
   const [reviewSource, setReviewSource] = useState<'amazon' | 'sellersprite'>('sellersprite');
   const [collectingSource, setCollectingSource] = useState<'amazon' | 'sellersprite' | null>(null);
   const fetchingReviews = isFetchingReviews || collectingSource !== null;
@@ -105,6 +113,24 @@ export function ResearchReviewSection({
   const [reviewConfirmToken, setReviewConfirmToken] = useState('');
   const [selectedDiffIds, setSelectedDiffIds] = useState<Record<string, boolean>>({});
   const [showOverwrittenManuals, setShowOverwrittenManuals] = useState(false);
+  const [batchReviewState, setBatchReviewState] = useState<{
+    running: boolean;
+    current: number;
+    total: number;
+    currentAsin: string;
+    okCount: number;
+    insertedTotal: number;
+    emptyAsins: string[];
+    failures: Array<{ asin: string; message: string }>;
+    pendingDiffs: Array<{
+      asin: string;
+      confirmToken: string;
+      diffs: ResearchAmazonReviewDiff[];
+      confirmed?: boolean;
+    }>;
+  } | null>(null);
+  const batchCancelRef = useRef(false);
+  const [confirmingBatchDiffs, setConfirmingBatchDiffs] = useState(false);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
@@ -232,6 +258,17 @@ export function ResearchReviewSection({
       for (const d of res.pendingDiffs || []) sel[d.reviewId] = true;
       setSelectedDiffIds(sel);
       setShowOverwrittenManuals(false);
+      if (
+        (res.insertedCount || 0) === 0 &&
+        (res.updatedScrapedCount || 0) === 0 &&
+        (res.overwrittenManualCount || 0) === 0 &&
+        (res.pendingDiffs || []).length === 0
+      ) {
+        setStatusMessage({
+          type: 'err',
+          text: `单子体「${effectiveFetchAsin}」在卖家精灵暂无可采集评论（或均已同步）。`
+        });
+      }
     } catch (err) {
       setStatusMessage({
         type: 'err',
@@ -239,6 +276,151 @@ export function ResearchReviewSection({
       });
     } finally {
       setCollectingSource(null);
+    }
+  }
+
+  async function handleBatchFetchReviews() {
+    if (!onFetchReviews || competitorOptions.length === 0) return;
+    if (!confirmDiscardDraft()) return;
+    batchCancelRef.current = false;
+    setStatusMessage(null);
+    setFetchResult(null);
+    setPendingReviewDiffs([]);
+    setReviewConfirmToken('');
+
+    const asins = Array.from(new Set(competitorOptions.map((o) => o.asin).filter(Boolean)));
+    const emptyAsins: string[] = [];
+    const failures: Array<{ asin: string; message: string }> = [];
+    const pendingDiffs: Array<{
+      asin: string;
+      confirmToken: string;
+      diffs: ResearchAmazonReviewDiff[];
+      confirmed?: boolean;
+    }> = [];
+    let okCount = 0;
+    let insertedTotal = 0;
+
+    setBatchReviewState({
+      running: true,
+      current: 0,
+      total: asins.length,
+      currentAsin: asins[0] || '',
+      okCount: 0,
+      insertedTotal: 0,
+      emptyAsins: [],
+      failures: [],
+      pendingDiffs: []
+    });
+
+    for (let i = 0; i < asins.length; i++) {
+      if (batchCancelRef.current) break;
+      const asin = asins[i];
+      setBatchReviewState({
+        running: true,
+        current: i,
+        total: asins.length,
+        currentAsin: asin,
+        okCount,
+        insertedTotal,
+        emptyAsins: [...emptyAsins],
+        failures: [...failures],
+        pendingDiffs: [...pendingDiffs]
+      });
+      try {
+        const res = await onFetchReviews({
+          marketplace,
+          researchId,
+          asin,
+          page: 1,
+          source: 'sellersprite'
+        });
+        if (
+          (res.insertedCount || 0) === 0 &&
+          (res.updatedScrapedCount || 0) === 0 &&
+          (res.overwrittenManualCount || 0) === 0 &&
+          (res.pendingDiffs || []).length === 0
+        ) {
+          emptyAsins.push(asin);
+        } else {
+          okCount += 1;
+          insertedTotal += res.insertedCount || 0;
+          if ((res.pendingDiffs || []).length > 0 && res.confirmToken) {
+            pendingDiffs.push({
+              asin,
+              confirmToken: res.confirmToken,
+              diffs: res.pendingDiffs
+            });
+          }
+        }
+      } catch (err) {
+        if (
+          err instanceof ExtensionBridgeError &&
+          (err.code === 'LOGIN_REQUIRED' ||
+            err.code === 'CAPTCHA_REQUIRED' ||
+            err.code === 'RATE_LIMITED')
+        ) {
+          setStatusMessage({ type: 'err', text: `${asin}：${err.message}` });
+          break;
+        }
+        failures.push({
+          asin,
+          message: err instanceof Error ? err.message : '获取评论失败'
+        });
+      }
+      if (i < asins.length - 1 && !batchCancelRef.current) {
+        await new Promise((r) => window.setTimeout(r, 1500));
+      }
+    }
+
+    setBatchReviewState({
+      running: false,
+      current: asins.length,
+      total: asins.length,
+      currentAsin: '',
+      okCount,
+      insertedTotal,
+      emptyAsins,
+      failures,
+      pendingDiffs
+    });
+  }
+
+  async function handleConfirmAllBatchReviewDiffs() {
+    if (!onConfirmReviewDiffs || !batchReviewState) return;
+    const unconfirmed = batchReviewState.pendingDiffs.filter((d) => !d.confirmed);
+    if (unconfirmed.length === 0) return;
+    setConfirmingBatchDiffs(true);
+    try {
+      for (const item of unconfirmed) {
+        await onConfirmReviewDiffs({
+          marketplace,
+          researchId,
+          asin: item.asin,
+          confirmToken: item.confirmToken,
+          selectedReviewIds: item.diffs.map((d) => d.reviewId)
+        });
+        setBatchReviewState((prev) =>
+          prev
+            ? {
+                ...prev,
+                pendingDiffs: prev.pendingDiffs.map((d) =>
+                  d.asin === item.asin ? { ...d, confirmed: true } : d
+                )
+              }
+            : null
+        );
+      }
+      setStatusMessage({
+        type: 'ok',
+        text: `已批量确认覆盖 ${unconfirmed.length} 款商品的差异评论。`
+      });
+    } catch (err) {
+      setStatusMessage({
+        type: 'err',
+        text: err instanceof Error ? err.message : '批量确认差异评论失败。'
+      });
+    } finally {
+      setConfirmingBatchDiffs(false);
     }
   }
 
@@ -271,6 +453,7 @@ export function ResearchReviewSection({
       }
       setPendingReviewDiffs([]);
       setReviewConfirmToken('');
+      setFetchResult(null);
       setStatusMessage({
         type: 'ok',
         text: `已覆盖 ${res.appliedReviewIds.length} 条差异评论。`
@@ -445,6 +628,68 @@ export function ResearchReviewSection({
         aria-busy={fetchingReviews}
       >
         {fetchingReviews ? <progress aria-label='原始评论采集进度' className='h-1 w-full' /> : null}
+        {batchReviewState ? (
+          <div className='space-y-2 rounded-lg border border-primary/25 bg-primary/[0.03] p-2.5 text-xs'>
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <div>
+                <span className='font-medium'>
+                  {batchReviewState.running
+                    ? `批量获取评论中 ${batchReviewState.current}/${batchReviewState.total}（${batchReviewState.currentAsin}）`
+                    : `批量评论采集完成（有评论 ${batchReviewState.okCount} 款 · 新增 ${batchReviewState.insertedTotal} 条 · 无评论 ${batchReviewState.emptyAsins.length} 款 · 失败 ${batchReviewState.failures.length} 款）`}
+                </span>
+              </div>
+              <div className='flex items-center gap-1.5'>
+                {batchReviewState.running ? (
+                  <button
+                    type='button'
+                    onClick={() => {
+                      batchCancelRef.current = true;
+                    }}
+                    className='rounded border px-2 py-0.5 text-destructive hover:bg-destructive/10'
+                  >
+                    停止
+                  </button>
+                ) : (
+                  <button
+                    type='button'
+                    onClick={() => setBatchReviewState(null)}
+                    className='rounded border bg-background px-2 py-0.5 hover:bg-muted'
+                  >
+                    收起
+                  </button>
+                )}
+              </div>
+            </div>
+            {batchReviewState.emptyAsins.length > 0 ? (
+              <div className='rounded border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-950 dark:text-amber-200'>
+                以下 {batchReviewState.emptyAsins.length} 个单子体暂无可采集评论：
+                <span className='ml-1 font-mono'>{batchReviewState.emptyAsins.join('、')}</span>
+              </div>
+            ) : null}
+            {batchReviewState.pendingDiffs.some((d) => !d.confirmed) ? (
+              <div className='flex flex-wrap items-center justify-between gap-2 rounded border bg-card px-2.5 py-1.5'>
+                <span>
+                  有 {batchReviewState.pendingDiffs.filter((d) => !d.confirmed).length}{' '}
+                  款商品存在评论差异待确认
+                </span>
+                <button
+                  type='button'
+                  disabled={confirmingBatchDiffs}
+                  onClick={() => void handleConfirmAllBatchReviewDiffs()}
+                  className='rounded bg-primary px-2.5 py-0.5 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
+                >
+                  {confirmingBatchDiffs ? '应用中…' : '一键覆盖全部差异'}
+                </button>
+              </div>
+            ) : null}
+            {batchReviewState.failures.length > 0 ? (
+              <div className='rounded border border-destructive/30 bg-destructive/5 px-2.5 py-1.5 text-[11px] text-destructive'>
+                失败（{batchReviewState.failures.length}）：
+                {batchReviewState.failures.map((f) => `${f.asin}(${f.message})`).join('；')}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         <div className='flex flex-wrap items-center justify-between gap-2'>
           {onFetchReviews ? (
             <div className='flex flex-wrap items-center gap-2'>
@@ -468,9 +713,25 @@ export function ResearchReviewSection({
                 researchId={researchId}
                 page={1}
                 busy={fetchingReviews && collectingSource === 'sellersprite'}
-                disabled={fetchingReviews || !effectiveFetchAsin}
+                disabled={
+                  fetchingReviews || Boolean(batchReviewState?.running) || !effectiveFetchAsin
+                }
                 onAction={() => void handleFetchReviews(1, 'sellersprite')}
               />
+              {competitorOptions.length > 1 ? (
+                <ExtensionSlot
+                  slot='research-reviews'
+                  variant='button'
+                  asin={effectiveFetchAsin}
+                  marketplace={marketplace}
+                  researchId={researchId}
+                  page={1}
+                  label={`批量获取全池评论 (${competitorOptions.length})`}
+                  busy={Boolean(batchReviewState?.running)}
+                  disabled={fetchingReviews || Boolean(batchReviewState?.running)}
+                  onAction={() => void handleBatchFetchReviews()}
+                />
+              ) : null}
               {fetchResult?.hasNextPage && fetchResult.nextPage > 0 ? (
                 <ExtensionSlot
                   slot='research-reviews'

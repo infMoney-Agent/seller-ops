@@ -80,7 +80,14 @@ export function AmazonFieldSyncCard({
       setErrorMsg('');
       return;
     }
-    const nextDiffs = fetchResult.pendingDiffs || [];
+    const isEmptyToZero = (d: AmazonSyncFieldDiff) => {
+      const cur = (d.currentDisplay || '').trim();
+      const inc = (d.incomingDisplay || '').trim();
+      const isEmpty = cur === '' || cur === '空' || cur === '-' || cur === '—' || cur === '无';
+      const isZero = inc === '0' || inc === '0.0' || inc === '0.00' || inc === '$0.00';
+      return isEmpty && isZero;
+    };
+    const nextDiffs = (fetchResult.pendingDiffs || []).filter((d) => !isEmptyToZero(d));
     setDiffs(nextDiffs);
     setToken(fetchResult.confirmToken || '');
     const initSel: Record<string, boolean> = {};
@@ -131,6 +138,7 @@ export function AmazonFieldSyncCard({
       setToken('');
       setDialogOpen(false);
       onApplied?.(applied);
+      onDismiss();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '确认更新失败，请重试');
     }

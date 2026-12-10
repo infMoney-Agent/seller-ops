@@ -25,7 +25,8 @@
     "ext:build": "npm --prefix apps/extension run build",
     "ext:pack": "node scripts/pack-extension.mjs",
     "ext:typecheck": "npm --prefix apps/extension run typecheck",
-    "ext:test": "npm --prefix apps/extension run test"
+    "ext:test": "npm --prefix apps/extension run test",
+    "perf:rpc-logs": "node scripts/analyze-rpc-logs.mjs"
   },
   "devDependencies": {
     "husky": "^9.1.7",

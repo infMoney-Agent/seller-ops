@@ -35,7 +35,7 @@ func (s *service) gormAttachFamilies(ctx context.Context, ws uint64, items []Obj
 		for _, m := range members {
 			ids = append(ids, strconv.FormatUint(m.ID, 10))
 			if len(family) < 50 {
-				family = append(family, gormItemToObject(gormrepo.ScreeningItemWithDetails{Item: m}))
+				family = append(family, slimListProductObject(gormItemToObject(gormrepo.ScreeningItemWithDetails{Item: m})))
 			}
 		}
 		if len(ids) == 0 {

@@ -238,12 +238,12 @@ type ProductMonthlyMetric struct {
 	StatMonth                   string         `gorm:"type:char(7);not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:4;index:idx_pm_ws_mkt_month,priority:3"`
 	SellingPrice                float64        `gorm:"type:decimal(12,2);not null;default:0"`
 	Currency                    string         `gorm:"type:varchar(16);not null;default:'USD'"`
-	MonthlySales                int            `gorm:"not null;default:0"`
-	ChildSales                  *int           `gorm:""`
-	ChildRevenueMinor           *int64         `gorm:""`
-	ChildSalesLowerBound        *int64         `gorm:""`
-	ChildRevenueLowerBoundMinor *int64         `gorm:""`
-	MonthlyRevenueMinor         *int64         `gorm:""`
+	MonthlySales             int            `gorm:"not null;default:0"`
+	ChildSales               *int           `gorm:""`
+	ChildSalesIsLowerBound   bool           `gorm:"not null;default:false"`
+	ChildRevenueMinor        *int64         `gorm:""`
+	ChildRevenueIsLowerBound bool           `gorm:"not null;default:false"`
+	MonthlyRevenueMinor      *int64         `gorm:""`
 	BSRRank                     *int           `gorm:""`
 	BSRCategory                 *string        `gorm:"type:varchar(512)"`
 	SourceTaskID                *uint64        `gorm:"index:idx_pm_source_task_id"`

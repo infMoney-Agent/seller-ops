@@ -1,8 +1,6 @@
 import { createHmac } from 'node:crypto';
-import { acceptsGzip, serverTiming } from '@/lib/http-performance';
+import { serverTiming } from '@/lib/http-performance';
 import { isAllowedAppOrigin } from '@/lib/backend';
-import { gzip } from 'node:zlib';
-import { promisify } from 'node:util';
 import { resolveWorkspaceSession } from '@/lib/workspace-session';
 import { connectImportRead, importConnectFailure } from '@/features/screening/import-connect';
 import { connectScreening, screeningRPCRoute } from '@/features/screening/screening-connect';
@@ -263,28 +261,12 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
 }
 export { proxy as GET, proxy as POST, proxy as PUT, proxy as PATCH, proxy as DELETE };
 
-const gzipAsync = promisify(gzip);
-
-async function screeningRPCResponse(
-  request: Request,
+function screeningRPCResponse(
+  _request: Request,
   _path: string,
   body: unknown,
   status: number,
   headers: Record<string, string>
 ) {
-  if (request.method === 'GET') {
-    const jsonBuffer = Buffer.from(JSON.stringify(body), 'utf8');
-    const h = new Headers(headers);
-    h.set('Content-Type', 'application/json');
-    h.set('Vary', 'Accept-Encoding');
-    if (jsonBuffer.byteLength >= 1024 && acceptsGzip(request.headers.get('accept-encoding'))) {
-      const compressed = await gzipAsync(jsonBuffer, { level: 6 });
-      h.set('Content-Encoding', 'gzip');
-      h.set('Content-Length', String(compressed.byteLength));
-      return new Response(new Uint8Array(compressed), { status, headers: h });
-    }
-    h.set('Content-Length', String(jsonBuffer.byteLength));
-    return new Response(new Uint8Array(jsonBuffer), { status, headers: h });
-  }
   return Response.json(body, { status, headers });
 }

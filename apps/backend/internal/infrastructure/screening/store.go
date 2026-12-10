@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"gorm.io/gorm"
 	"seller-ops/backend/internal/application/screening"
@@ -16,8 +17,9 @@ import (
 
 // GORMRepository implements application.Repository backed by GORM MySQL and local file storage.
 type GORMRepository struct {
-	gormStore *gormrepo.Store
-	cfg       domain.Config
+	gormStore      *gormrepo.Store
+	cfg            domain.Config
+	workspaceCache sync.Map // map[int64]uint64: tenantID -> workspaces.id
 }
 
 type service = GORMRepository

@@ -179,6 +179,12 @@ message KeywordLink {
   optional string traffic_as_of = 4;
   bool visible = 5;
   repeated KeywordPoint points = 6;
+  repeated string source_asins = 7;
+}
+
+message SubjectKeywords {
+  string asin = 1;
+  repeated uint64 keyword_ids = 2;
 }
 
 message Competitor {
@@ -268,6 +274,7 @@ message Detail {
   repeated string warnings = 12;
   repeated CostPlan cost_plans = 13;
   repeated ReviewInsight review_insights = 14;
+  repeated SubjectKeywords subject_keywords = 15;
 }
 
 message MutationResult {
@@ -308,6 +315,7 @@ message BatchSetCompetitorsResponse {
 message RemoveCompetitorRequest {
   MutationMeta meta = 1;
   string asin = 2;
+  bool delist_from_library = 3;
 }
 
 message RemoveCompetitorResponse {
@@ -320,6 +328,7 @@ message AttachKeywordRequest {
   optional int32 traffic_share_bp = 3;
   optional string traffic_as_of = 4;
   optional string keyword_text = 5;
+  optional string subject_asin = 6;
 }
 
 message AttachKeywordResponse {
@@ -329,6 +338,7 @@ message AttachKeywordResponse {
 message RemoveKeywordRequest {
   MutationMeta meta = 1;
   uint64 keyword_id = 2;
+  optional string subject_asin = 3;
 }
 
 message RemoveKeywordResponse {
