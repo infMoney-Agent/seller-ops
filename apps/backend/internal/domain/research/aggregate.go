@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 type Status string
 
@@ -165,7 +168,7 @@ func (a *ResearchAggregate) ValidateSetCompetitor(existing []CompetitorRel, asin
 	}, false, nil
 }
 
-// ValidateAttachKeyword 校验核心词关联：最多 5 个；重复关联为 no-op，保留显隐、排序和占比。
+// ValidateAttachKeyword 校验核心词关联：最多 MaxKeywordsPerResearch 个；重复关联为 no-op，保留显隐、排序和占比。
 func (a *ResearchAggregate) ValidateAttachKeyword(existing []KeywordLinkRel, keywordID uint64, trafficShareBP *int32, trafficAsOf *time.Time) (KeywordLinkRel, bool, error) {
 	if keywordID == 0 {
 		return KeywordLinkRel{}, false, InvalidArgument("keyword_id 无效", FieldViolation{Field: "keyword_id", Description: "必须为正整数"})
@@ -180,7 +183,10 @@ func (a *ResearchAggregate) ValidateAttachKeyword(existing []KeywordLinkRel, key
 		}
 	}
 	if len(existing) >= MaxKeywordsPerResearch {
-		return KeywordLinkRel{}, false, InvalidArgument("单条调研最多关联 5 个核心词", FieldViolation{Field: "keyword_id", Description: "已达 5 个上限"})
+		return KeywordLinkRel{}, false, InvalidArgument(
+			fmt.Sprintf("单条调研最多关联 %d 个核心词", MaxKeywordsPerResearch),
+			FieldViolation{Field: "keyword_id", Description: fmt.Sprintf("已达 %d 个上限", MaxKeywordsPerResearch)},
+		)
 	}
 	return KeywordLinkRel{
 		KeywordID:      keywordID,

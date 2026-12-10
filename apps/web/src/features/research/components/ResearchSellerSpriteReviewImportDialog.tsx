@@ -102,6 +102,7 @@ export default function ResearchSellerSpriteReviewImportDialog({
       setStatus(
         `已导入 ${result.insertedCount} 条新评论，跳过 ${skipped} 条已有评论。${result.pendingDiffs.length ? `${result.pendingDiffs.length} 条并发差异未覆盖。` : ''}`
       );
+      onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : '导入评论失败，请重试。');
       setStatus('未完成导入，请查看错误信息。');

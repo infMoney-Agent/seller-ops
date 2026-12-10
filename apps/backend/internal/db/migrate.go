@@ -86,6 +86,9 @@ func Migrate(ctx context.Context, gdb *gorm.DB, opts MigrateOptions) (*MigrateRe
 		if err := gdb.WithContext(ctx).AutoMigrate(model.AllModels()...); err != nil {
 			return nil, fmt.Errorf("gorm automigrate: %w", err)
 		}
+		if err := ConsolidateChildSalesColumns(ctx, gdb); err != nil {
+			return nil, fmt.Errorf("consolidate child sales columns: %w", err)
+		}
 		report.Applied = true
 	}
 

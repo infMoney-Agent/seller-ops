@@ -106,6 +106,12 @@ export interface KeywordLink {
   trafficAsOf?: string;
   visible: boolean;
   points: KeywordPoint[];
+  sourceAsins?: string[];
+}
+
+export interface SubjectKeywords {
+  asin: string;
+  keywordIds: string[];
 }
 
 export interface CompetitorItem {
@@ -445,6 +451,7 @@ export interface ResearchDetail {
   warnings: string[];
   costPlans?: CostPlan[];
   reviewInsights?: ReviewInsight[];
+  subjectKeywords?: SubjectKeywords[];
 }
 
 export interface MutationResult {

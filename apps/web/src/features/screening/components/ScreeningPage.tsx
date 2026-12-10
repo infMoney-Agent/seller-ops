@@ -10,6 +10,7 @@ import {
   useRef,
   useState
 } from 'react';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -22,7 +23,6 @@ import {
   type RowSelectionState
 } from '@tanstack/react-table';
 import PageContainer from '@/components/layout/page-container';
-import ExtensionInstallDialog from '@/components/ExtensionInstallDialog';
 import { Icons } from '@/components/icons';
 import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import DataDialogContent from './DataDialogContent';
@@ -37,19 +37,36 @@ import { useTableTextAlignment } from '../use-table-text-alignment';
 import { countryCode, listingAge, shanghaiToday } from '../product-display';
 import AsinTools, { ParentAsinBadge } from './AsinTools';
 import ProductImagePreview from './ProductImagePreview';
-import ImportDialog from './ImportDialog';
-import ReviewDrawer from './ReviewDrawer';
-import ReviewPanel from './ReviewPanel';
 import BilingualProductTitle from './BilingualProductTitle';
-import BatchReviewDialog from './BatchReviewDialog';
-import ProfitPanel from './ProfitPanel';
-import PolicyPanel from './PolicyPanel';
-import ParentMonthlyPanel from './ParentMonthlyPanel';
 import MonthlyHistory, { periodLabels } from './MonthlyHistory';
-import ResearchWorkspace from '@/features/research/components/ResearchWorkspace';
-import ResearchDetailDrawer from '@/features/research/components/ResearchDetailDrawer';
-import ResearchImportDialog from '@/features/research/components/ResearchImportDialog';
 import { ensureResearch } from '@/features/research/service';
+
+const tabLoadingFallback = () => (
+  <div className='text-muted-foreground flex items-center justify-center py-12 text-sm'>
+    正在加载模块…
+  </div>
+);
+
+const ExtensionInstallDialog = dynamic(() => import('@/components/ExtensionInstallDialog'));
+const ImportDialog = dynamic(() => import('./ImportDialog'));
+const ReviewDrawer = dynamic(() => import('./ReviewDrawer'));
+const ReviewPanel = dynamic(() => import('./ReviewPanel'), { loading: tabLoadingFallback });
+const BatchReviewDialog = dynamic(() => import('./BatchReviewDialog'));
+const ProfitPanel = dynamic(() => import('./ProfitPanel'), { loading: tabLoadingFallback });
+const PolicyPanel = dynamic(() => import('./PolicyPanel'), { loading: tabLoadingFallback });
+const ParentMonthlyPanel = dynamic(() => import('./ParentMonthlyPanel'), {
+  loading: tabLoadingFallback
+});
+const ResearchWorkspace = dynamic(
+  () => import('@/features/research/components/ResearchWorkspace'),
+  { loading: tabLoadingFallback }
+);
+const ResearchDetailDrawer = dynamic(
+  () => import('@/features/research/components/ResearchDetailDrawer')
+);
+const ResearchImportDialog = dynamic(
+  () => import('@/features/research/components/ResearchImportDialog')
+);
 import {
   Badge,
   Button,
@@ -67,6 +84,61 @@ const ChildRowContext = createContext<{ isChild: boolean; index: number }>({
   isChild: false,
   index: 0
 });
+
+const SelectionStateContext = createContext<{
+  selected: RowSelectionState;
+  toggleFamily: (memberIds: string[], checked: boolean) => void;
+}>({
+  selected: {},
+  toggleFamily: () => {}
+});
+
+function RowSelectionCheckbox({
+  product,
+  checked,
+  onToggleSingle
+}: {
+  product: Product;
+  checked: boolean;
+  onToggleSingle: (event: unknown) => void;
+}) {
+  const { isChild } = useContext(ChildRowContext);
+  const { selected, toggleFamily } = useContext(SelectionStateContext);
+
+  const memberIds = useMemo(() => {
+    if (isChild) return [product.id];
+    const ids = new Set<string>([product.id]);
+    for (const id of product.family_member_ids ?? []) {
+      if (id) ids.add(id);
+    }
+    return [...ids];
+  }, [isChild, product.family_member_ids, product.id]);
+
+  if (isChild || memberIds.length <= 1) {
+    return (
+      <input
+        aria-label={`选择 ${product.asin}`}
+        type='checkbox'
+        checked={checked}
+        onChange={onToggleSingle}
+      />
+    );
+  }
+
+  const selectedCount = memberIds.filter((id) => Boolean(selected[id])).length;
+  const allSelected = selectedCount === memberIds.length;
+  const indeterminate = selectedCount > 0 && !allSelected;
+
+  return (
+    <SelectAllCheckbox
+      label={`选择 ${product.asin} 及同父体共 ${memberIds.length} 个商品`}
+      disabled={false}
+      checked={allSelected}
+      indeterminate={indeterminate}
+      onChange={() => toggleFamily(memberIds, !allSelected)}
+    />
+  );
+}
 
 function fixedColumnAlignment(columnId: string): 'left' | 'right' | undefined {
   if (columnId === 'asin' || columnId === 'product_info') return 'left';
@@ -187,6 +259,11 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
   const client = useQueryClient();
   const [tab, setTab] = useState<number>(initialTab);
   const [importOpen, setImportOpen] = useState(false);
+  const [importMounted, setImportMounted] = useState(false);
+  const openImportDialog = () => {
+    setImportMounted(true);
+    setImportOpen(true);
+  };
   const [extDialogOpen, setExtDialogOpen] = useState(false);
   const [batchReviewOpen, setBatchReviewOpen] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -442,6 +519,20 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
       return next;
     });
   }, [allPageSelected, pageSelectionIds]);
+  const toggleFamilySelection = useCallback((memberIds: string[], checked: boolean) => {
+    setSelected((old) => {
+      const next = { ...old };
+      for (const id of memberIds) {
+        if (checked) next[id] = true;
+        else delete next[id];
+      }
+      return next;
+    });
+  }, []);
+  const selectionContextValue = useMemo(
+    () => ({ selected, toggleFamily: toggleFamilySelection }),
+    [selected, toggleFamilySelection]
+  );
   const refresh = async () => {
     await Promise.all([
       client.invalidateQueries({ queryKey: ['screening', session.workspaceId] }),
@@ -480,6 +571,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
     setProfitFocus(null);
     setReviewOpen(false);
     setImportOpen(false);
+    setImportMounted(false);
     setGroup(null);
     setJobs([]);
     setActiveJob(null);
@@ -522,11 +614,10 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
           />
         ),
         cell: ({ row }) => (
-          <input
-            aria-label={`选择 ${row.original.asin}`}
-            type='checkbox'
+          <RowSelectionCheckbox
+            product={row.original}
             checked={row.getIsSelected()}
-            onChange={row.getToggleSelectedHandler()}
+            onToggleSingle={row.getToggleSelectedHandler()}
           />
         )
       },
@@ -807,7 +898,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                   <Icons.download aria-hidden='true' className='size-3.5' />
                   浏览器扩展
                 </Button>
-                <Button size='sm' onClick={() => setImportOpen(true)}>
+                <Button size='sm' onClick={openImportDialog}>
                   <Icons.ecomPlus aria-hidden='true' className='size-3.5' />
                   导入商品
                 </Button>
@@ -1344,37 +1435,39 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                           </tr>
                         ))}
                       </thead>
-                      <tbody inert={products.isPlaceholderData}>
-                        {table.getRowModel().rows.map((row) => (
-                          <Fragment key={row.id}>
-                            <tr className='group/row'>
-                              {row.getVisibleCells().map((cell) => (
-                                <td
-                                  key={cell.id}
-                                  data-fixed-align={fixedColumnAlignment(cell.column.id)}
-                                  className={cn(
-                                    'break-words border-b px-1.5 py-2 align-middle @[1180px]:px-2 [&>*]:min-w-0 [&>*]:max-w-full [&_p]:whitespace-normal',
-                                    row.getIsSelected()
-                                      ? 'bg-muted'
-                                      : 'bg-card group-hover/row:bg-muted'
-                                  )}
-                                >
-                                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                                </td>
-                              ))}
-                            </tr>
-                            {isFamilyExpanded(row.original.id) &&
-                              (row.original.family_count || 1) > 1 && (
-                                <FamilyChildren
-                                  product={row.original}
-                                  columns={columns}
-                                  selected={selected}
-                                  onSelectionChange={setSelected}
-                                />
-                              )}
-                          </Fragment>
-                        ))}
-                      </tbody>
+                      <SelectionStateContext.Provider value={selectionContextValue}>
+                        <tbody inert={products.isPlaceholderData}>
+                          {table.getRowModel().rows.map((row) => (
+                            <Fragment key={row.id}>
+                              <tr className='group/row'>
+                                {row.getVisibleCells().map((cell) => (
+                                  <td
+                                    key={cell.id}
+                                    data-fixed-align={fixedColumnAlignment(cell.column.id)}
+                                    className={cn(
+                                      'break-words border-b px-1.5 py-2 align-middle @[1180px]:px-2 [&>*]:min-w-0 [&>*]:max-w-full [&_p]:whitespace-normal',
+                                      row.getIsSelected()
+                                        ? 'bg-muted'
+                                        : 'bg-card group-hover/row:bg-muted'
+                                    )}
+                                  >
+                                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                  </td>
+                                ))}
+                              </tr>
+                              {isFamilyExpanded(row.original.id) &&
+                                (row.original.family_count || 1) > 1 && (
+                                  <FamilyChildren
+                                    product={row.original}
+                                    columns={columns}
+                                    selected={selected}
+                                    onSelectionChange={setSelected}
+                                  />
+                                )}
+                            </Fragment>
+                          ))}
+                        </tbody>
+                      </SelectionStateContext.Provider>
                     </table>
                     {!products.isError && !products.data?.items.length && (
                       <div className='p-10 text-center'>
@@ -1386,7 +1479,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                         </p>
                         <Button
                           variant='link'
-                          onClick={() => (filterCount ? resetFilters() : setImportOpen(true))}
+                          onClick={() => (filterCount ? resetFilters() : openImportDialog())}
                         >
                           {filterCount ? '重置筛选' : '导入商品文件'}
                         </Button>
@@ -1519,74 +1612,86 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
           {tab === 4 && <PolicyPanel selected={selectedIds} act={act} watch={watch} busy={busy} />}
         </div>
       </PageContainer>
-      <ResearchDetailDrawer
-        key={`library-research-${session.workspaceId}`}
-        open={Boolean(researchRecordId)}
-        marketplace='US'
-        researchId={researchRecordId}
-        months={12}
-        onImportCsvFile={(kind, file) => setResearchImport({ kind, file })}
-        onClose={() => {
-          researchRequestRef.current++;
-          setResearchRecordId(null);
-          void client.invalidateQueries({ queryKey: ['screening', session.workspaceId] });
-        }}
-      />
-      <ResearchImportDialog
-        key={`library-research-import-${session.workspaceId}`}
-        open={Boolean(researchImport)}
-        marketplace='US'
-        initialKind={researchImport?.kind}
-        initialFile={researchImport?.file}
-        onClose={() => setResearchImport(null)}
-      />
-      <ReviewDrawer
-        open={reviewOpen}
-        product={reviewProduct}
-        act={act}
-        busy={busy}
-        onClose={() => setReviewOpen(false)}
-        onChooseFamily={(ids) => {
-          setSelected(Object.fromEntries(ids.map((id) => [id, true])));
-          setTab(2);
-        }}
-        onCalculate={openProfit}
-      />
-      <BatchReviewDialog
-        key={'batch-' + session.workspaceId}
-        open={batchReviewOpen}
-        onClose={() => setBatchReviewOpen(false)}
-        selected={selectedIds}
-        act={act}
-        busy={busy}
-        onApplied={() => setSelected({})}
-      />
-      <ExtensionInstallDialog open={extDialogOpen} onClose={() => setExtDialogOpen(false)} />
-      <ImportDialog
-        key={session.workspaceId}
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        act={act}
-        watch={(id) => watch(id, false)}
-        busy={busy}
-        error={error}
-        message={message}
-        job={showJob ? undefined : job.data}
-        onRemoved={(id) => {
-          setSelected({});
-          setReviewProduct(null);
-          setProfitFocus(null);
-          setReviewOpen(false);
-          setFamilyRows({});
-          setGroup(null);
-          setFilters((old) => {
-            if (old.import_id !== id) return old;
-            const next = { ...old };
-            delete next.import_id;
-            return next;
-          });
-        }}
-      />
+      {Boolean(researchRecordId) && (
+        <ResearchDetailDrawer
+          key={`library-research-${session.workspaceId}`}
+          open={Boolean(researchRecordId)}
+          marketplace='US'
+          researchId={researchRecordId}
+          months={12}
+          onImportCsvFile={(kind, file) => setResearchImport({ kind, file })}
+          onClose={() => {
+            researchRequestRef.current++;
+            setResearchRecordId(null);
+            void client.invalidateQueries({ queryKey: ['screening', session.workspaceId] });
+          }}
+        />
+      )}
+      {Boolean(researchImport) && (
+        <ResearchImportDialog
+          key={`library-research-import-${session.workspaceId}`}
+          open={Boolean(researchImport)}
+          marketplace='US'
+          initialKind={researchImport?.kind}
+          initialFile={researchImport?.file}
+          onClose={() => setResearchImport(null)}
+        />
+      )}
+      {reviewOpen && (
+        <ReviewDrawer
+          open={reviewOpen}
+          product={reviewProduct}
+          act={act}
+          busy={busy}
+          onClose={() => setReviewOpen(false)}
+          onChooseFamily={(ids) => {
+            setSelected(Object.fromEntries(ids.map((id) => [id, true])));
+            setTab(2);
+          }}
+          onCalculate={openProfit}
+        />
+      )}
+      {batchReviewOpen && (
+        <BatchReviewDialog
+          key={'batch-' + session.workspaceId}
+          open={batchReviewOpen}
+          onClose={() => setBatchReviewOpen(false)}
+          selected={selectedIds}
+          act={act}
+          busy={busy}
+          onApplied={() => setSelected({})}
+        />
+      )}
+      {extDialogOpen && (
+        <ExtensionInstallDialog open={extDialogOpen} onClose={() => setExtDialogOpen(false)} />
+      )}
+      {importMounted && (
+        <ImportDialog
+          key={session.workspaceId}
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          act={act}
+          watch={(id) => watch(id, false)}
+          busy={busy}
+          error={error}
+          message={message}
+          job={showJob ? undefined : job.data}
+          onRemoved={(id) => {
+            setSelected({});
+            setReviewProduct(null);
+            setProfitFocus(null);
+            setReviewOpen(false);
+            setFamilyRows({});
+            setGroup(null);
+            setFilters((old) => {
+              if (old.import_id !== id) return old;
+              const next = { ...old };
+              delete next.import_id;
+              return next;
+            });
+          }}
+        />
+      )}
     </div>
   );
 }

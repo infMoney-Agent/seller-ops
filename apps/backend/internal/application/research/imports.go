@@ -278,6 +278,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 			parseMetric("child_revenue", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
 			parseMetric("child_sales_lower_bound", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
 			parseMetric("child_revenue_lower_bound", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
+			c.fields = normalizeChildMetricFields(c.fields)
 			parseMetric("monthly_revenue", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
 			parseMetric("avg_price", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
 			parseMetric("bsr_rank", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
@@ -675,12 +676,6 @@ func snapshotProductMonthlyExistingFields(cur ProductMonthlyFact) map[string]any
 	if cur.ChildRevenueMinor != nil {
 		out["child_revenue"] = *cur.ChildRevenueMinor
 	}
-	if cur.ChildSalesLowerBound != nil {
-		out["child_sales_lower_bound"] = *cur.ChildSalesLowerBound
-	}
-	if cur.ChildRevenueLowerBoundMinor != nil {
-		out["child_revenue_lower_bound"] = *cur.ChildRevenueLowerBoundMinor
-	}
 	if cur.BSRRank != nil {
 		out["bsr_rank"] = *cur.BSRRank
 	}
@@ -708,8 +703,41 @@ func snapshotKeywordMonthlyExistingFields(cur KeywordMonthlyFact) map[string]any
 	return out
 }
 
+// normalizeChildMetricFields 将旧的 child_*_lower_bound 输入列收口到统一的 child_sales / child_revenue 及下限标记。
+func normalizeChildMetricFields(fields map[string]any) map[string]any {
+	if len(fields) == 0 {
+		return fields
+	}
+	out := make(map[string]any, len(fields)+2)
+	for k, v := range fields {
+		out[k] = v
+	}
+	if _, hasExact := out["child_sales"]; hasExact {
+		if _, hasFlag := out["child_sales_is_lower_bound"]; !hasFlag {
+			out["child_sales_is_lower_bound"] = false
+		}
+		delete(out, "child_sales_lower_bound")
+	} else if boundVal, hasBound := out["child_sales_lower_bound"]; hasBound {
+		out["child_sales"] = boundVal
+		out["child_sales_is_lower_bound"] = boundVal != nil
+		delete(out, "child_sales_lower_bound")
+	}
+	if _, hasExact := out["child_revenue"]; hasExact {
+		if _, hasFlag := out["child_revenue_is_lower_bound"]; !hasFlag {
+			out["child_revenue_is_lower_bound"] = false
+		}
+		delete(out, "child_revenue_lower_bound")
+	} else if boundVal, hasBound := out["child_revenue_lower_bound"]; hasBound {
+		out["child_revenue"] = boundVal
+		out["child_revenue_is_lower_bound"] = boundVal != nil
+		delete(out, "child_revenue_lower_bound")
+	}
+	return out
+}
+
 // classifyProductMonthlyDiff 分类判断商品月度时序差异。
-func classifyProductMonthlyDiff(cur ProductMonthlyFact, fields map[string]any, source string, asOf *time.Time) (string, []string) {
+func classifyProductMonthlyDiff(cur ProductMonthlyFact, rawFields map[string]any, source string, asOf *time.Time) (string, []string) {
+	fields := normalizeChildMetricFields(rawFields)
 	changed := false
 	issues := []string{}
 	checkField := func(field string, curVal any, curPresent bool) {
@@ -732,8 +760,12 @@ func classifyProductMonthlyDiff(cur ProductMonthlyFact, fields map[string]any, s
 	checkField("monthly_sales", derefInt64Ptr(cur.MonthlySales), cur.MonthlySales != nil)
 	checkField("child_sales", derefInt64Ptr(cur.ChildSales), cur.ChildSales != nil)
 	checkField("child_revenue", derefInt64Ptr(cur.ChildRevenueMinor), cur.ChildRevenueMinor != nil)
-	checkField("child_sales_lower_bound", derefInt64Ptr(cur.ChildSalesLowerBound), cur.ChildSalesLowerBound != nil)
-	checkField("child_revenue_lower_bound", derefInt64Ptr(cur.ChildRevenueLowerBoundMinor), cur.ChildRevenueLowerBoundMinor != nil)
+	if flag, ok := fields["child_sales_is_lower_bound"].(bool); ok && flag != cur.ChildSalesIsLowerBound {
+		changed = true
+	}
+	if flag, ok := fields["child_revenue_is_lower_bound"].(bool); ok && flag != cur.ChildRevenueIsLowerBound {
+		changed = true
+	}
 	checkField("monthly_revenue", derefInt64Ptr(cur.MonthlyRevenueMinor), cur.MonthlyRevenueMinor != nil)
 	checkField("avg_price", derefInt64Ptr(cur.AvgPriceMinor), cur.AvgPriceMinor != nil)
 	checkField("bsr_rank", derefInt64Ptr(cur.BSRRank), cur.BSRRank != nil)
@@ -1358,43 +1390,45 @@ func applyProductPatch(fact *ProductFact, p parsedRowPayload, batchID uint64, no
 
 // applyProductMonthlyPatch 应用商品月度时序patch。
 func applyProductMonthlyPatch(fact *ProductMonthlyFact, p parsedRowPayload, batchID uint64, now time.Time) {
+	if fact.FieldProvenance == nil {
+		fact.FieldProvenance = FieldProvenanceMap{}
+	}
+	fields := normalizeChildMetricFields(p.Fields)
 	prov := FieldProvenanceEntry{Source: p.Source, SourceAsOf: p.SourceAsOf, BatchID: &batchID, ImportedAt: now}
 	fact.Source = p.Source
 	fact.SourceAsOf = p.SourceAsOf
 	fact.ImportBatchID = &batchID
 	fact.UpdatedAt = now
-	for field, val := range p.Fields {
-		fact.FieldProvenance[field] = prov
+	for field, val := range fields {
 		switch field {
 		case "child_sales":
+			fact.FieldProvenance[field] = prov
 			if val == nil {
 				fact.ChildSales = nil
+				fact.ChildSalesIsLowerBound = false
 			} else {
 				v := jsonInt(val)
 				fact.ChildSales = &v
 			}
+		case "child_sales_is_lower_bound":
+			if b, ok := val.(bool); ok {
+				fact.ChildSalesIsLowerBound = b
+			}
 		case "child_revenue":
+			fact.FieldProvenance[field] = prov
 			if val == nil {
 				fact.ChildRevenueMinor = nil
+				fact.ChildRevenueIsLowerBound = false
 			} else {
 				v := jsonInt(val)
 				fact.ChildRevenueMinor = &v
 			}
-		case "child_sales_lower_bound":
-			if val == nil {
-				fact.ChildSalesLowerBound = nil
-			} else {
-				v := jsonInt(val)
-				fact.ChildSalesLowerBound = &v
-			}
-		case "child_revenue_lower_bound":
-			if val == nil {
-				fact.ChildRevenueLowerBoundMinor = nil
-			} else {
-				v := jsonInt(val)
-				fact.ChildRevenueLowerBoundMinor = &v
+		case "child_revenue_is_lower_bound":
+			if b, ok := val.(bool); ok {
+				fact.ChildRevenueIsLowerBound = b
 			}
 		case "monthly_sales":
+			fact.FieldProvenance[field] = prov
 			if val == nil {
 				fact.MonthlySales = nil
 			} else {
@@ -1402,6 +1436,7 @@ func applyProductMonthlyPatch(fact *ProductMonthlyFact, p parsedRowPayload, batc
 				fact.MonthlySales = &v
 			}
 		case "monthly_revenue":
+			fact.FieldProvenance[field] = prov
 			if val == nil {
 				fact.MonthlyRevenueMinor = nil
 			} else {
@@ -1409,6 +1444,7 @@ func applyProductMonthlyPatch(fact *ProductMonthlyFact, p parsedRowPayload, batc
 				fact.MonthlyRevenueMinor = &v
 			}
 		case "avg_price":
+			fact.FieldProvenance[field] = prov
 			if val == nil {
 				fact.AvgPriceMinor = nil
 			} else {
@@ -1416,6 +1452,7 @@ func applyProductMonthlyPatch(fact *ProductMonthlyFact, p parsedRowPayload, batc
 				fact.AvgPriceMinor = &v
 			}
 		case "bsr_rank":
+			fact.FieldProvenance[field] = prov
 			if val == nil {
 				fact.BSRRank = nil
 			} else {
@@ -1423,6 +1460,7 @@ func applyProductMonthlyPatch(fact *ProductMonthlyFact, p parsedRowPayload, batc
 				fact.BSRRank = &v
 			}
 		case "bsr_category":
+			fact.FieldProvenance[field] = prov
 			if val == nil {
 				fact.BSRCategory = nil
 			} else {
@@ -1430,6 +1468,12 @@ func applyProductMonthlyPatch(fact *ProductMonthlyFact, p parsedRowPayload, batc
 				fact.BSRCategory = &s
 			}
 		}
+	}
+	if fact.ChildSales == nil {
+		fact.ChildSalesIsLowerBound = false
+	}
+	if fact.ChildRevenueMinor == nil {
+		fact.ChildRevenueIsLowerBound = false
 	}
 }
 

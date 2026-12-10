@@ -308,7 +308,8 @@ export async function dispatchResearchRPC(
       RemoveCompetitorRequestSchema,
       {
         meta: buildMutationMeta(String(body.marketplace || mp), m[1], body),
-        asin: decodeURIComponent(m[2])
+        asin: decodeURIComponent(m[2]),
+        delistFromLibrary: body.delistFromLibrary === true
       },
       { ignoreUnknownFields: true }
     );
@@ -337,6 +338,10 @@ export async function dispatchResearchRPC(
     if (body.trafficAsOf !== undefined || body.traffic_as_of !== undefined) {
       payload.trafficAsOf = String(body.trafficAsOf ?? body.traffic_as_of);
     }
+    const subjectAsin = body.subjectAsin ?? body.subject_asin;
+    if (typeof subjectAsin === 'string' && subjectAsin.trim() !== '') {
+      payload.subjectAsin = subjectAsin.trim();
+    }
     const req = fromJson(AttachKeywordRequestSchema, payload, { ignoreUnknownFields: true });
     const res = await client.attachKeyword(
       req,
@@ -349,14 +354,15 @@ export async function dispatchResearchRPC(
   m = method === 'DELETE' ? new RegExp(`^records/${uintId}/keywords/${uintId}$`).exec(path) : null;
   if (m) {
     const body = await readJsonBody(request);
-    const req = fromJson(
-      RemoveKeywordRequestSchema,
-      {
-        meta: buildMutationMeta(String(body.marketplace || mp), m[1], body),
-        keywordId: m[2]
-      },
-      { ignoreUnknownFields: true }
-    );
+    const payload: JsonObject = {
+      meta: buildMutationMeta(String(body.marketplace || mp), m[1], body),
+      keywordId: m[2]
+    };
+    const subjectAsin = body.subjectAsin ?? body.subject_asin;
+    if (typeof subjectAsin === 'string' && subjectAsin.trim() !== '') {
+      payload.subjectAsin = subjectAsin.trim();
+    }
+    const req = fromJson(RemoveKeywordRequestSchema, payload, { ignoreUnknownFields: true });
     const res = await client.removeKeyword(
       req,
       rpcCallOptions('RemoveKeyword', session, secret, signal)

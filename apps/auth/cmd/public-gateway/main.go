@@ -11,10 +11,19 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
-var hashedAsset = regexp.MustCompile("-[A-Za-z0-9_-]{8,}\\.(js|css|svg|png|jpe?g|woff2?)$")
+var (
+	hashedAsset    = regexp.MustCompile("-[A-Za-z0-9_-]{8,}\\.(js|css|svg|png|jpe?g|woff2?)$")
+	gzipWriterPool = sync.Pool{
+		New: func() any {
+			w, _ := gzip.NewWriterLevel(io.Discard, 4)
+			return w
+		},
+	}
+)
 
 func acceptsGzip(value string) bool {
 	wildcard := false
@@ -71,9 +80,12 @@ func optimizeAsset(r *http.Response) {
 	reader, writer := io.Pipe()
 	go func() {
 		defer original.Close()
-		compressed := gzip.NewWriter(writer)
+		compressed := gzipWriterPool.Get().(*gzip.Writer)
+		compressed.Reset(writer)
 		_, err := io.Copy(compressed, original)
 		closeError := compressed.Close()
+		compressed.Reset(io.Discard)
+		gzipWriterPool.Put(compressed)
 		if err == nil {
 			err = closeError
 		}
