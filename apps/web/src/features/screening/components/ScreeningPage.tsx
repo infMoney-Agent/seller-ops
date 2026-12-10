@@ -259,6 +259,11 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
   const client = useQueryClient();
   const [tab, setTab] = useState<number>(initialTab);
   const [importOpen, setImportOpen] = useState(false);
+  const [importMounted, setImportMounted] = useState(false);
+  const openImportDialog = () => {
+    setImportMounted(true);
+    setImportOpen(true);
+  };
   const [extDialogOpen, setExtDialogOpen] = useState(false);
   const [batchReviewOpen, setBatchReviewOpen] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -566,6 +571,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
     setProfitFocus(null);
     setReviewOpen(false);
     setImportOpen(false);
+    setImportMounted(false);
     setGroup(null);
     setJobs([]);
     setActiveJob(null);
@@ -892,7 +898,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                   <Icons.download aria-hidden='true' className='size-3.5' />
                   浏览器扩展
                 </Button>
-                <Button size='sm' onClick={() => setImportOpen(true)}>
+                <Button size='sm' onClick={openImportDialog}>
                   <Icons.ecomPlus aria-hidden='true' className='size-3.5' />
                   导入商品
                 </Button>
@@ -1473,7 +1479,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                         </p>
                         <Button
                           variant='link'
-                          onClick={() => (filterCount ? resetFilters() : setImportOpen(true))}
+                          onClick={() => (filterCount ? resetFilters() : openImportDialog())}
                         >
                           {filterCount ? '重置筛选' : '导入商品文件'}
                         </Button>
@@ -1659,7 +1665,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
       {extDialogOpen && (
         <ExtensionInstallDialog open={extDialogOpen} onClose={() => setExtDialogOpen(false)} />
       )}
-      {importOpen && (
+      {importMounted && (
         <ImportDialog
           key={session.workspaceId}
           open={importOpen}
