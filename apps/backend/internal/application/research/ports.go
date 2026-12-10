@@ -62,10 +62,14 @@ type ResearchRepo interface {
 
 	ListKeywordLinks(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]domain.KeywordLinkRel, error)
 	ListKeywordLinksByResearchIDs(ctx context.Context, wsID uint64, marketplace string, researchIDs []uint64) (map[uint64][]domain.KeywordLinkRel, error)
+	ListKeywordLinksByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (map[string][]domain.KeywordLinkRel, error)
 	CreateKeywordLink(ctx context.Context, wsID uint64, marketplace string, researchID uint64, rel domain.KeywordLinkRel) error
+	CreateKeywordLinkForASIN(ctx context.Context, wsID uint64, marketplace, currency, asin string, rel domain.KeywordLinkRel, now time.Time) error
 	DeleteKeywordLink(ctx context.Context, wsID uint64, marketplace string, researchID uint64, keywordID uint64) (bool, error)
+	DeleteKeywordLinkForASIN(ctx context.Context, wsID uint64, marketplace, asin string, keywordID uint64) (bool, error)
 	UpdateKeywordVisibility(ctx context.Context, wsID uint64, marketplace string, researchID uint64, keywordID uint64, visible bool) (bool, error)
 	UpdateKeywordRanks(ctx context.Context, wsID uint64, marketplace string, researchID uint64, links []domain.KeywordLinkRel) error
+	UpdateKeywordRanksForASIN(ctx context.Context, wsID uint64, marketplace, asin string, links []domain.KeywordLinkRel) error
 
 	ListCostPlans(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]CostPlanDTO, error)
 	ListActiveCostPlanSummaries(ctx context.Context, wsID uint64, marketplace string, researchIDs []uint64) (map[uint64]CostPlanSummaryDTO, error)

@@ -109,21 +109,23 @@ export function useResearchMutations(marketplace: string, researchId: string) {
   const session = useSellerSession();
   const qc = useQueryClient();
 
-  const invalidateDetailAndLogs = () => {
-    void qc.invalidateQueries({
-      queryKey: ['research', session.workspaceId, 'detail', marketplace, researchId]
-    });
-    void qc.invalidateQueries({
-      queryKey: researchKeys.logs(session.workspaceId, marketplace, researchId)
-    });
-  };
+  const invalidateDetailAndLogs = () =>
+    Promise.all([
+      qc.invalidateQueries({
+        queryKey: ['research', session.workspaceId, 'detail', marketplace, researchId]
+      }),
+      qc.invalidateQueries({
+        queryKey: researchKeys.logs(session.workspaceId, marketplace, researchId)
+      })
+    ]);
 
-  const invalidateRecord = () => {
-    invalidateDetailAndLogs();
-    void qc.invalidateQueries({
-      queryKey: researchKeys.lists(session.workspaceId, marketplace)
-    });
-  };
+  const invalidateRecord = () =>
+    Promise.all([
+      invalidateDetailAndLogs(),
+      qc.invalidateQueries({
+        queryKey: researchKeys.lists(session.workspaceId, marketplace)
+      })
+    ]);
 
   return {
     setCompetitor: useMutation({
@@ -136,10 +138,10 @@ export function useResearchMutations(marketplace: string, researchId: string) {
     }),
     removeCompetitor: useMutation({
       mutationFn: removeCompetitor,
-      onSuccess: (_result, variables) => {
-        invalidateRecord();
+      onSuccess: async (_result, variables) => {
+        await invalidateRecord();
         if (variables.delistFromLibrary) {
-          void qc.invalidateQueries({ queryKey: ['screening', session.workspaceId] });
+          await qc.invalidateQueries({ queryKey: ['screening', session.workspaceId] });
         }
       }
     }),

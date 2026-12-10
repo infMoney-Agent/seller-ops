@@ -411,15 +411,38 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 		if err != nil {
 			return err
 		}
-		kwLinks, err := rs.Research.ListKeywordLinks(ctx, actor.WorkspaceID, spec.Code, rec.ID)
-		if err != nil {
-			return err
-		}
-
 		allASINs := make([]string, 0, len(comps)+1)
 		allASINs = append(allASINs, rec.TargetASIN)
 		for _, c := range comps {
 			allASINs = append(allASINs, c.CompetitorASIN)
+		}
+		kwLinksByASIN, err := rs.Research.ListKeywordLinksByASINs(ctx, actor.WorkspaceID, spec.Code, allASINs)
+		if err != nil {
+			return err
+		}
+		// 合并去重全池各主体的关键词（主款优先，其余按竞品排序与各自 rank_order），并保留各主体词集合。
+		kwLinks := make([]domain.KeywordLinkRel, 0)
+		seenKW := make(map[uint64]struct{})
+		sourceASINsByKW := make(map[uint64][]string)
+		subjectKeywords := make([]SubjectKeywordsDTO, 0, len(allASINs))
+		for _, asin := range allASINs {
+			links := kwLinksByASIN[asin]
+			if len(links) == 0 {
+				continue
+			}
+			ids := make([]uint64, 0, len(links))
+			for _, l := range links {
+				ids = append(ids, l.KeywordID)
+				sourceASINsByKW[l.KeywordID] = append(sourceASINsByKW[l.KeywordID], asin)
+				if _, ok := seenKW[l.KeywordID]; !ok {
+					seenKW[l.KeywordID] = struct{}{}
+					kwLinks = append(kwLinks, l)
+				}
+			}
+			subjectKeywords = append(subjectKeywords, SubjectKeywordsDTO{
+				ASIN:       asin,
+				KeywordIDs: ids,
+			})
 		}
 		products, err := rs.Facts.GetProductsByASINs(ctx, actor.WorkspaceID, spec.Code, allASINs)
 		if err != nil {
@@ -495,7 +518,7 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 		}, compSnaps, now)
 
 		kwDetails := make([]KeywordLinkDetailDTO, 0, len(kwLinks))
-		for _, l := range kwLinks {
+		for idx, l := range kwLinks {
 			kw := kwByID[l.KeywordID]
 			pts := kwMonthlyByID[l.KeywordID]
 			summary := KeywordSummaryDTO{ID: kw.ID, Text: kw.Keyword}
@@ -514,11 +537,12 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 			}
 			kwDetails = append(kwDetails, KeywordLinkDetailDTO{
 				Keyword:        summary,
-				RankOrder:      l.RankOrder,
+				RankOrder:      int32(idx + 1),
 				TrafficShareBP: l.TrafficShareBP,
 				TrafficAsOf:    asOfStr,
 				Visible:        l.IsVisible,
 				Points:         pts,
+				SourceASINs:    sourceASINsByKW[l.KeywordID],
 			})
 		}
 
@@ -555,8 +579,9 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 			Comparison:     comparison,
 			RecentLogs:     logs,
 			Warnings:       warnings,
-			CostPlans:      costPlans,
-			ReviewInsights: reviewInsights,
+			CostPlans:       costPlans,
+			ReviewInsights:  reviewInsights,
+			SubjectKeywords: subjectKeywords,
 		}
 		return nil
 	})

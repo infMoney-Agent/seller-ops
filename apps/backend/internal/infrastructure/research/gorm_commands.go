@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"context"
 	"errors"
+	"time"
 
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
@@ -479,6 +480,210 @@ func (r *gormResearchRepo) UpdateKeywordVisibility(ctx context.Context, wsID uin
 // UpdateKeywordRanks 更新关键词排序。
 func (r *gormResearchRepo) UpdateKeywordRanks(ctx context.Context, wsID uint64, marketplace string, researchID uint64, links []domain.KeywordLinkRel) error {
 	eval, err := resolveEvaluationByPublicID(ctx, r.db, wsID, marketplace, researchID, false)
+	if err != nil {
+		return translateErr(err)
+	}
+	for _, l := range links {
+		if err := r.db.WithContext(ctx).
+			Model(&model.ProductEvaluationKeyword{}).
+			Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND keyword_id = ?", wsID, marketplace, eval.ID, l.KeywordID).
+			Updates(map[string]any{"rank_order": l.RankOrder}).Error; err != nil {
+			return translateErr(err)
+		}
+	}
+	return nil
+}
+
+// ListKeywordLinksByASINs 按主体 ASIN 批量读取 product_evaluation_keywords 关联（复用现有表）。
+func (r *gormResearchRepo) ListKeywordLinksByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (map[string][]domain.KeywordLinkRel, error) {
+	out := make(map[string][]domain.KeywordLinkRel, len(asins))
+	if len(asins) == 0 {
+		return out, nil
+	}
+	evalIDToASIN := make(map[uint64]string, len(asins))
+	evalIDs := make([]uint64, 0, len(asins))
+	for _, chunk := range chunkStrings(asins, batchChunkSize) {
+		var evals []struct {
+			ID   uint64
+			ASIN string
+		}
+		if err := r.db.WithContext(ctx).
+			Model(&model.ProductEvaluation{}).
+			Select("id, asin").
+			Where("workspace_id = ? AND marketplace = ? AND asin IN ?", wsID, marketplace, chunk).
+			Find(&evals).Error; err != nil {
+			return nil, translateErr(err)
+		}
+		for _, e := range evals {
+			evalIDToASIN[e.ID] = e.ASIN
+			evalIDs = append(evalIDs, e.ID)
+		}
+	}
+	if len(evalIDs) == 0 {
+		return out, nil
+	}
+	for _, chunk := range chunkUint64s(evalIDs, batchChunkSize) {
+		var rows []model.ProductEvaluationKeyword
+		if err := r.db.WithContext(ctx).
+			Where("workspace_id = ? AND marketplace = ? AND evaluation_id IN ?", wsID, marketplace, chunk).
+			Order("rank_order ASC, id ASC").
+			Find(&rows).Error; err != nil {
+			return nil, translateErr(err)
+		}
+		for _, l := range rows {
+			asin := evalIDToASIN[l.EvaluationID]
+			if asin == "" {
+				continue
+			}
+			out[asin] = append(out[asin], domain.KeywordLinkRel{
+				ID:             l.ID,
+				KeywordID:      l.KeywordID,
+				RankOrder:      l.RankOrder,
+				TrafficShareBP: l.TrafficShareBP,
+				TrafficAsOf:    l.TrafficAsOf,
+				IsVisible:      l.IsVisible,
+			})
+		}
+	}
+	return out, nil
+}
+
+// ensureEvaluationIDForASIN 确保指定 ASIN 存在 product_evaluations 锚点行（不开启 in_screening / has_research）。
+func (r *gormResearchRepo) ensureEvaluationIDForASIN(ctx context.Context, wsID uint64, marketplace, currency, asin string, now time.Time) (uint64, error) {
+	var prod model.Product
+	prodErr := r.db.WithContext(ctx).Unscoped().
+		Where("workspace_id = ? AND marketplace = ? AND asin = ?", wsID, marketplace, asin).
+		First(&prod).Error
+	if errors.Is(prodErr, gorm.ErrRecordNotFound) {
+		if currency == "" {
+			currency = "USD"
+		}
+		placeholder := model.Product{
+			WorkspaceID: wsID,
+			Marketplace: marketplace,
+			ASIN:        asin,
+			InScreening: false,
+			Currency:    currency,
+			CreatedAt:   now,
+			UpdatedAt:   now,
+		}
+		if err := r.db.WithContext(ctx).Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "workspace_id"}, {Name: "marketplace"}, {Name: "asin"}},
+			DoNothing: true,
+		}).Create(&placeholder).Error; err != nil {
+			return 0, translateErr(err)
+		}
+		if err := r.db.WithContext(ctx).Unscoped().
+			Where("workspace_id = ? AND marketplace = ? AND asin = ?", wsID, marketplace, asin).
+			First(&prod).Error; err != nil {
+			return 0, translateErr(err)
+		}
+	} else if prodErr != nil {
+		return 0, translateErr(prodErr)
+	} else if prod.DeletedAt.Valid {
+		if err := r.db.WithContext(ctx).Unscoped().
+			Model(&model.Product{}).
+			Where("id = ?", prod.ID).
+			UpdateColumn("deleted_at", nil).Error; err != nil {
+			return 0, translateErr(err)
+		}
+	}
+
+	var eval model.ProductEvaluation
+	evalErr := r.db.WithContext(ctx).Unscoped().
+		Where("workspace_id = ? AND marketplace = ? AND product_id = ?", wsID, marketplace, prod.ID).
+		First(&eval).Error
+	if errors.Is(evalErr, gorm.ErrRecordNotFound) {
+		placeholderEval := model.ProductEvaluation{
+			WorkspaceID:      wsID,
+			Marketplace:      marketplace,
+			ProductID:        prod.ID,
+			ASIN:             asin,
+			InScreening:      false,
+			HasResearch:      false,
+			ResearchPublicID: nil,
+			MachineResult:    "pending",
+			ManualStatus:     "pending",
+			ProfitCalcStatus: "pending",
+			ResearchStatus:   "pending",
+			CreatedAt:        now,
+			UpdatedAt:        now,
+		}
+		if err := r.db.WithContext(ctx).Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "workspace_id"}, {Name: "marketplace"}, {Name: "product_id"}},
+			DoNothing: true,
+		}).Create(&placeholderEval).Error; err != nil {
+			return 0, translateErr(err)
+		}
+		if err := r.db.WithContext(ctx).Unscoped().
+			Where("workspace_id = ? AND marketplace = ? AND product_id = ?", wsID, marketplace, prod.ID).
+			First(&eval).Error; err != nil {
+			return 0, translateErr(err)
+		}
+	} else if evalErr != nil {
+		return 0, translateErr(evalErr)
+	} else if eval.DeletedAt.Valid {
+		if err := r.db.WithContext(ctx).Unscoped().
+			Model(&model.ProductEvaluation{}).
+			Where("id = ?", eval.ID).
+			UpdateColumn("deleted_at", nil).Error; err != nil {
+			return 0, translateErr(err)
+		}
+	}
+	return eval.ID, nil
+}
+
+// CreateKeywordLinkForASIN 为指定主体 ASIN 创建关键词关联。
+func (r *gormResearchRepo) CreateKeywordLinkForASIN(ctx context.Context, wsID uint64, marketplace, currency, asin string, rel domain.KeywordLinkRel, now time.Time) error {
+	evalID, err := r.ensureEvaluationIDForASIN(ctx, wsID, marketplace, currency, asin, now)
+	if err != nil {
+		return err
+	}
+	row := model.ProductEvaluationKeyword{
+		WorkspaceID:    wsID,
+		Marketplace:    marketplace,
+		EvaluationID:   evalID,
+		KeywordID:      rel.KeywordID,
+		RankOrder:      rel.RankOrder,
+		TrafficShareBP: rel.TrafficShareBP,
+		TrafficAsOf:    rel.TrafficAsOf,
+		IsVisible:      rel.IsVisible,
+	}
+	return translateErr(r.db.WithContext(ctx).Create(&row).Error)
+}
+
+// DeleteKeywordLinkForASIN 移除指定主体 ASIN 的关键词关联。
+func (r *gormResearchRepo) DeleteKeywordLinkForASIN(ctx context.Context, wsID uint64, marketplace, asin string, keywordID uint64) (bool, error) {
+	var eval model.ProductEvaluation
+	err := r.db.WithContext(ctx).
+		Select("id").
+		Where("workspace_id = ? AND marketplace = ? AND asin = ?", wsID, marketplace, asin).
+		First(&eval).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, translateErr(err)
+	}
+	res := r.db.WithContext(ctx).
+		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND keyword_id = ?", wsID, marketplace, eval.ID, keywordID).
+		Delete(&model.ProductEvaluationKeyword{})
+	if res.Error != nil {
+		return false, translateErr(res.Error)
+	}
+	return res.RowsAffected > 0, nil
+}
+
+// UpdateKeywordRanksForASIN 更新指定主体 ASIN 的关键词排序。
+func (r *gormResearchRepo) UpdateKeywordRanksForASIN(ctx context.Context, wsID uint64, marketplace, asin string, links []domain.KeywordLinkRel) error {
+	var eval model.ProductEvaluation
+	err := r.db.WithContext(ctx).
+		Select("id").
+		Where("workspace_id = ? AND marketplace = ? AND asin = ?", wsID, marketplace, asin).
+		First(&eval).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil
+	}
 	if err != nil {
 		return translateErr(err)
 	}

@@ -506,6 +506,7 @@ func (h *ConnectHandler) GetResearch(ctx context.Context, req *connect.Request[r
 			TrafficAsOf:    kl.TrafficAsOf,
 			Visible:        kl.Visible,
 			Points:         kpts,
+			SourceAsins:    kl.SourceASINs,
 		}
 	}
 	comps := make([]*researchv1.Competitor, len(d.Competitors))
@@ -535,22 +536,30 @@ func (h *ConnectHandler) GetResearch(ctx context.Context, req *connect.Request[r
 	for i, ri := range d.ReviewInsights {
 		reviewInsights[i] = toProtoReviewInsight(ri)
 	}
+	subjectKeywords := make([]*researchv1.SubjectKeywords, len(d.SubjectKeywords))
+	for i, sk := range d.SubjectKeywords {
+		subjectKeywords[i] = &researchv1.SubjectKeywords{
+			Asin:       sk.ASIN,
+			KeywordIds: sk.KeywordIDs,
+		}
+	}
 	return connect.NewResponse(&researchv1.GetResearchResponse{
 		Detail: &researchv1.Detail{
-			Record:         toProtoRecord(d.Record),
-			Product:        toProtoProduct(d.Product),
-			Upstream:       toProtoUpstream(d.Upstream),
-			Stats_12M:      toProtoStats(d.Stats12m),
-			Stats_24M:      toProtoStats(d.Stats24m),
-			EndMonth:       d.EndMonth,
-			Points:         pts,
-			Keywords:       kws,
-			Competitors:    comps,
-			Comparison:     toProtoComparison(d.Comparison),
-			RecentLogs:     logs,
-			Warnings:       d.Warnings,
-			CostPlans:      costPlans,
-			ReviewInsights: reviewInsights,
+			Record:          toProtoRecord(d.Record),
+			Product:         toProtoProduct(d.Product),
+			Upstream:        toProtoUpstream(d.Upstream),
+			Stats_12M:       toProtoStats(d.Stats12m),
+			Stats_24M:       toProtoStats(d.Stats24m),
+			EndMonth:        d.EndMonth,
+			Points:          pts,
+			Keywords:        kws,
+			Competitors:     comps,
+			Comparison:      toProtoComparison(d.Comparison),
+			RecentLogs:      logs,
+			Warnings:        d.Warnings,
+			CostPlans:       costPlans,
+			ReviewInsights:  reviewInsights,
+			SubjectKeywords: subjectKeywords,
 		},
 	}), nil
 }
@@ -657,6 +666,7 @@ func (h *ConnectHandler) AttachKeyword(ctx context.Context, req *connect.Request
 		KeywordText:    req.Msg.GetKeywordText(),
 		TrafficShareBP: req.Msg.TrafficShareBp,
 		TrafficAsOf:    req.Msg.TrafficAsOf,
+		SubjectASIN:    req.Msg.GetSubjectAsin(),
 	})
 	if err != nil {
 		return nil, toConnectError(err)
@@ -671,8 +681,9 @@ func (h *ConnectHandler) RemoveKeyword(ctx context.Context, req *connect.Request
 		return nil, toConnectError(err)
 	}
 	res, err := h.svc.RemoveKeyword(ctx, actor, application.RemoveKeywordInput{
-		Meta:      extractMeta(req.Msg.Meta),
-		KeywordID: req.Msg.KeywordId,
+		Meta:        extractMeta(req.Msg.Meta),
+		KeywordID:   req.Msg.KeywordId,
+		SubjectASIN: req.Msg.GetSubjectAsin(),
 	})
 	if err != nil {
 		return nil, toConnectError(err)

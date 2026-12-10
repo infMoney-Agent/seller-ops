@@ -521,10 +521,10 @@ func (r *gormFactRepo) ListProductMonthlyByASINs(ctx context.Context, wsID uint6
 			}
 			out[m.ASIN] = append(out[m.ASIN], domain.MonthlyObservation{
 				StatMonth:           monthTime,
-				MonthlySales:        childObservedSales(m),
-				SalesLowerBound:     m.ChildSales == nil && m.ChildSalesLowerBound != nil,
-				RevenueLowerBound:   m.ChildRevenueMinor == nil && m.ChildRevenueLowerBoundMinor != nil,
-				MonthlyRevenueMinor: childObservedRevenue(m),
+				MonthlySales:        childMonthlyToSalesPtr(m),
+				SalesLowerBound:     m.ChildSales != nil && m.ChildSalesIsLowerBound,
+				RevenueLowerBound:   m.ChildRevenueMinor != nil && m.ChildRevenueIsLowerBound,
+				MonthlyRevenueMinor: m.ChildRevenueMinor,
 				AvgPriceMinor:       screeningMonthlyToPricePtr(m),
 				BSRRank:             screeningMonthlyToBSRPtr(m),
 				BSRCategory:         m.BSRCategory,
@@ -585,12 +585,12 @@ func (r *gormFactRepo) LockProductMonthly(ctx context.Context, wsID uint64, mark
 				ASIN:                        m.ASIN,
 				StatMonth:                   monthTime,
 				Currency:                    m.Currency,
-				MonthlySales:                listingMonthlyToSalesPtr(m),
-				ChildSales:                  childMonthlyToSalesPtr(m),
-				ChildRevenueMinor:           m.ChildRevenueMinor,
-				ChildSalesLowerBound:        m.ChildSalesLowerBound,
-				ChildRevenueLowerBoundMinor: m.ChildRevenueLowerBoundMinor,
-				MonthlyRevenueMinor:         m.MonthlyRevenueMinor,
+				MonthlySales:             listingMonthlyToSalesPtr(m),
+				ChildSales:               childMonthlyToSalesPtr(m),
+				ChildSalesIsLowerBound:   m.ChildSales != nil && m.ChildSalesIsLowerBound,
+				ChildRevenueMinor:        m.ChildRevenueMinor,
+				ChildRevenueIsLowerBound: m.ChildRevenueMinor != nil && m.ChildRevenueIsLowerBound,
+				MonthlyRevenueMinor:      m.MonthlyRevenueMinor,
 				AvgPriceMinor:               screeningMonthlyToPricePtr(m),
 				BSRRank:                     screeningMonthlyToBSRPtr(m),
 				BSRCategory:                 m.BSRCategory,
@@ -662,12 +662,12 @@ func (r *gormFactRepo) SaveProductMonthlyFact(ctx context.Context, wsID uint64, 
 			StatMonth:                   statMonth,
 			SellingPrice:                sellingPrice,
 			Currency:                    fact.Currency,
-			MonthlySales:                monthlySales,
-			ChildSales:                  childSales,
-			ChildRevenueMinor:           fact.ChildRevenueMinor,
-			ChildSalesLowerBound:        fact.ChildSalesLowerBound,
-			ChildRevenueLowerBoundMinor: fact.ChildRevenueLowerBoundMinor,
-			MonthlyRevenueMinor:         fact.MonthlyRevenueMinor,
+			MonthlySales:             monthlySales,
+			ChildSales:               childSales,
+			ChildSalesIsLowerBound:   childSales != nil && fact.ChildSalesIsLowerBound,
+			ChildRevenueMinor:        fact.ChildRevenueMinor,
+			ChildRevenueIsLowerBound: fact.ChildRevenueMinor != nil && fact.ChildRevenueIsLowerBound,
+			MonthlyRevenueMinor:      fact.MonthlyRevenueMinor,
 			BSRRank:                     bsrRank,
 			BSRCategory:                 fact.BSRCategory,
 			Source:                      fact.Source,
@@ -685,12 +685,12 @@ func (r *gormFactRepo) SaveProductMonthlyFact(ctx context.Context, wsID uint64, 
 		Updates(map[string]any{
 			"selling_price":                   sellingPrice,
 			"currency":                        fact.Currency,
-			"monthly_sales":                   monthlySales,
-			"child_sales":                     childSales,
-			"child_revenue_minor":             fact.ChildRevenueMinor,
-			"child_sales_lower_bound":         fact.ChildSalesLowerBound,
-			"child_revenue_lower_bound_minor": fact.ChildRevenueLowerBoundMinor,
-			"monthly_revenue_minor":           fact.MonthlyRevenueMinor,
+			"monthly_sales":               monthlySales,
+			"child_sales":                 childSales,
+			"child_sales_is_lower_bound":  childSales != nil && fact.ChildSalesIsLowerBound,
+			"child_revenue_minor":         fact.ChildRevenueMinor,
+			"child_revenue_is_lower_bound": fact.ChildRevenueMinor != nil && fact.ChildRevenueIsLowerBound,
+			"monthly_revenue_minor":       fact.MonthlyRevenueMinor,
 			"bsr_rank":                        bsrRank,
 			"bsr_category":                    fact.BSRCategory,
 			"source":                          fact.Source,
@@ -1000,21 +1000,4 @@ func (r *gormKeywordRepo) SaveKeywordMonthlyFact(ctx context.Context, wsID uint6
 		return domain.Aborted(domain.ReasonPreviewStale, "关键词月度数据已被并发修改，请重新预览", nil)
 	}
 	return nil
-}
-
-// childObservedSales 优先读取子体精确销量，否则保留子体销量下限；不回填父体销量。
-func childObservedSales(m model.ProductMonthlyMetric) *int64 {
-	if m.ChildSales != nil {
-		v := int64(*m.ChildSales)
-		return &v
-	}
-	return m.ChildSalesLowerBound
-}
-
-// childObservedRevenue 优先读取子体精确销售额，否则保留子体销售额下限。
-func childObservedRevenue(m model.ProductMonthlyMetric) *int64 {
-	if m.ChildRevenueMinor != nil {
-		return m.ChildRevenueMinor
-	}
-	return m.ChildRevenueLowerBoundMinor
 }

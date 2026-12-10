@@ -10,7 +10,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type PointerEvent as ReactPointerEvent
 } from 'react';
 import ExtensionSlot from '@/components/ExtensionSlot';
@@ -30,6 +29,7 @@ import { ResearchCostPlanSection } from './ResearchCostPlanSection';
 import ResearchCompetitorPickerDialog from './ResearchCompetitorPickerDialog';
 import { ResearchBatchFetchPanel, type BatchSubjectItem } from './ResearchBatchFetchPanel';
 import { ResearchReviewSection } from './ResearchReviewSection';
+import { ResearchSalesComparisonChart } from './ResearchSalesComparisonChart';
 import type { BatchCompetitorItemInput } from '../service';
 import {
   COMMAND_LABELS,
@@ -44,7 +44,6 @@ import {
   formatInteger,
   formatMinorUSD,
   formatRating,
-  formatRatioBp,
   newOperationId,
   type AuditLogItem,
   type CompetitorRole,
@@ -69,7 +68,7 @@ const ROLE_ORDER: CompetitorRole[] = [
   'ROLE_OTHER'
 ];
 
-const SIBLING_COLORS = ['#7c3aed', '#e11d48', '#0891b2', '#059669', '#ea580c'];
+const MAX_RESEARCH_KEYWORDS = 30;
 
 const KEYWORD_COLORS = ['#f59e0b', '#3b82f6', '#10b981', '#8b5cf6', '#f43f5e'];
 const KEYWORD_PILL_STYLES = [
@@ -79,6 +78,119 @@ const KEYWORD_PILL_STYLES = [
   'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-800/60 dark:bg-indigo-950/40 dark:text-indigo-200',
   'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-200'
 ];
+
+function countValidMonthlyPoints(points: MonthlyPoint[]): number {
+  return points.filter((p) => p.sales !== undefined || p.avgPriceMinor !== undefined).length;
+}
+
+function parseCsvFields(line: string): string[] {
+  const fields: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      fields.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  fields.push(cur);
+  return fields;
+}
+
+function isEmptyOrZeroCell(raw: string | undefined): boolean {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return true;
+  const num = Number(trimmed.replace(/,/g, ''));
+  return Number.isFinite(num) && num === 0;
+}
+
+function mergeKeywordMonthlyCsvs(csvTexts: string[]): {
+  csvText: string;
+  keptRows: number;
+  droppedZeroRows: number;
+  droppedDupRows: number;
+} {
+  let headerLine = '';
+  let kwIdx = 0;
+  let monthIdx = 1;
+  let svIdx = 2;
+  let pvIdx = 3;
+  let abaIdx = 5;
+  const seenKeys = new Set<string>();
+  const keptLines: string[] = [];
+  let droppedZeroRows = 0;
+  let droppedDupRows = 0;
+
+  for (const raw of csvTexts) {
+    const lines = raw
+      .replace(/^\uFEFF/, '')
+      .split(/\r?\n/)
+      .filter((line) => line.trim().length > 0);
+    if (lines.length <= 1) continue;
+    const headers = parseCsvFields(lines[0]).map((h) => h.trim().toLowerCase());
+    if (!headerLine) {
+      headerLine = lines[0];
+      const findIdx = (names: string[], fallback: number) => {
+        const idx = headers.findIndex((h) => names.includes(h));
+        return idx >= 0 ? idx : fallback;
+      };
+      kwIdx = findIdx(['keyword', '关键词'], 0);
+      monthIdx = findIdx(['stat_month', 'month', '月份'], 1);
+      svIdx = findIdx(['search_volume', '月搜索量'], 2);
+      pvIdx = findIdx(['purchase_volume', '月购买量'], 3);
+      abaIdx = findIdx(['aba_rank', 'aba排名', 'aba 排名'], 5);
+    }
+    for (let i = 1; i < lines.length; i++) {
+      const cols = parseCsvFields(lines[i]);
+      const kw = (cols[kwIdx] || '').trim().toLowerCase();
+      const month = (cols[monthIdx] || '').trim();
+      if (!kw || !month) continue;
+      // 月搜索量为 0（且无购买量/ABA排名）不入库，过滤掉无效 0 值行
+      if (
+        isEmptyOrZeroCell(cols[svIdx]) &&
+        isEmptyOrZeroCell(cols[pvIdx]) &&
+        isEmptyOrZeroCell(cols[abaIdx])
+      ) {
+        droppedZeroRows += 1;
+        continue;
+      }
+      // 按 (keyword, stat_month) 去重，避免不同 ASIN 带不同 source_as_of 导致主键重复报错
+      const key = `${kw}|${month}`;
+      if (seenKeys.has(key)) {
+        droppedDupRows += 1;
+        continue;
+      }
+      seenKeys.add(key);
+      keptLines.push(lines[i]);
+    }
+  }
+
+  if (!headerLine || keptLines.length === 0) {
+    return { csvText: '', keptRows: 0, droppedZeroRows, droppedDupRows };
+  }
+  return {
+    csvText: '\uFEFF' + [headerLine, ...keptLines].join('\n'),
+    keptRows: keptLines.length,
+    droppedZeroRows,
+    droppedDupRows
+  };
+}
 
 function shortMonthLabel(ym: string): string {
   return ym.length === 7 ? ym.slice(2) : ym;
@@ -107,722 +219,35 @@ function buildMonthSlots(endMonth: string, count: number): string[] {
   return out;
 }
 
-function SalesPriceChart({
-  targetAsin,
-  points,
-  endMonth,
-  range,
-  launchDate,
-  yoyBp,
-  peakValleyRatioBp,
-  siblings = []
-}: {
-  targetAsin: string;
-  points: MonthlyPoint[];
-  endMonth: string;
-  range: 12 | 24 | 60;
-  launchDate?: string;
-  yoyBp?: number;
-  peakValleyRatioBp?: string;
-  siblings?: Array<{ asin: string; title?: string; points: MonthlyPoint[] }>;
-}) {
-  const slots = useMemo(() => buildMonthSlots(endMonth, range), [endMonth, range]);
-  const launchMonth = useMemo(
-    () => (launchDate && /^\d{4}-\d{2}/.test(launchDate) ? launchDate.slice(0, 7) : ''),
-    [launchDate]
-  );
-  const byMonth = useMemo(() => {
-    const map = new Map<string, MonthlyPoint>();
-    for (const p of points) map.set(p.month, p);
-    return map;
-  }, [points]);
-  const hasLowerBound = points.some(
-    (p) => slots.includes(p.month) && p.sales !== undefined && p.salesLowerBound
-  );
-  const [hiddenSiblings, setHiddenSiblings] = useState<Record<string, boolean>>({});
-  const [selectedMonth, setSelectedMonth] = useState<string>('');
-  const [tableOpen, setTableOpen] = useState(false);
-  const [secondaryMetric, setSecondaryMetric] = useState<'price' | 'revenue'>('price');
-  const secondaryValue = useCallback(
-    (point?: MonthlyPoint) =>
-      secondaryMetric === 'revenue' ? point?.revenueMinor : point?.avgPriceMinor,
-    [secondaryMetric]
-  );
-
-  const siblingMaps = useMemo(
-    () =>
-      siblings.map((sib, idx) => {
-        const m = new Map<string, MonthlyPoint>();
-        for (const p of sib.points) m.set(p.month, p);
-        return {
-          asin: sib.asin,
-          title: sib.title,
-          color: SIBLING_COLORS[idx % SIBLING_COLORS.length],
-          visible: !hiddenSiblings[sib.asin],
-          byMonth: m
-        };
-      }),
-    [siblings, hiddenSiblings]
-  );
-
-  const maxSales = useMemo(() => {
-    let max = 0;
-    for (const m of slots) {
-      const s = byMonth.get(m)?.sales;
-      if (s !== undefined) {
-        const n = Number(s);
-        if (Number.isFinite(n) && n > max) max = n;
-      }
-      for (const sib of siblingMaps) {
-        if (!sib.visible) continue;
-        const ss = sib.byMonth.get(m)?.sales;
-        if (ss !== undefined) {
-          const n = Number(ss);
-          if (Number.isFinite(n) && n > max) max = n;
-        }
-      }
-    }
-    return max * 1.15;
-  }, [slots, byMonth, siblingMaps]);
-
-  const { minPrice, maxPrice } = useMemo(() => {
-    let min = Infinity;
-    let max = 0;
-    for (const m of slots) {
-      const p = secondaryValue(byMonth.get(m));
-      if (p !== undefined) {
-        const n = Number(p);
-        if (Number.isFinite(n) && n > 0) {
-          if (n < min) min = n;
-          if (n > max) max = n;
-        }
-      }
-    }
-    if (!Number.isFinite(min) || max <= 0) return { minPrice: 0, maxPrice: 0 };
-    const pad = Math.max(Math.round((max - min) * 0.25), Math.round(max * 0.08), 50);
-    return {
-      minPrice: secondaryMetric === 'revenue' ? 0 : Math.max(0, min - pad),
-      maxPrice: max + pad
-    };
-  }, [slots, byMonth, secondaryMetric, secondaryValue]);
-
-  // Summary metrics for the 4 demo cards
-  const summaryCards = useMemo(() => {
-    let peak: { month: string; sales: number; priceMinor?: string } | null = null;
-    let valley: { month: string; sales: number; priceMinor?: string } | null = null;
-    let totalSales = 0;
-    let validCount = 0;
-    for (const m of slots) {
-      const pt = byMonth.get(m);
-      if (pt?.sales !== undefined) {
-        const s = Number(pt.sales);
-        if (Number.isFinite(s)) {
-          totalSales += s;
-          validCount++;
-          if (!peak || s > peak.sales) peak = { month: m, sales: s, priceMinor: pt.avgPriceMinor };
-          if (!valley || s < valley.sales)
-            valley = { month: m, sales: s, priceMinor: pt.avgPriceMinor };
-        }
-      }
-    }
-    return { peak, valley, totalSales, validCount };
-  }, [slots, byMonth]);
-
-  const width = 800;
-  const height = 260;
-  const padLeft = 56;
-  const padRight = 66;
-  const padTop = 24;
-  const padBottom = 34;
-  const innerW = width - padLeft - padRight;
-  const innerH = height - padTop - padBottom;
-  const slotW = slots.length > 0 ? innerW / slots.length : innerW;
-  const barW = Math.max(4, Math.min(24, Math.round(slotW * 0.56)));
-
-  const xCenter = useCallback((idx: number) => padLeft + idx * slotW + slotW / 2, [slotW]);
-  const ySales = useCallback(
-    (v: number) => (maxSales > 0 ? padTop + innerH - (v / maxSales) * innerH : padTop + innerH),
-    [maxSales, innerH]
-  );
-  const yPrice = useCallback(
-    (v: number) =>
-      maxPrice > minPrice
-        ? padTop + innerH - ((v - minPrice) / (maxPrice - minPrice)) * innerH
-        : padTop + innerH / 2,
-    [minPrice, maxPrice, innerH]
-  );
-
-  const priceSegments = useMemo(() => {
-    const segs: string[] = [];
-    let cur = '';
-    slots.forEach((m, idx) => {
-      const p = secondaryValue(byMonth.get(m));
-      if (p === undefined || maxPrice <= 0) {
-        if (cur) {
-          segs.push(cur);
-          cur = '';
-        }
-        return;
-      }
-      const x = xCenter(idx);
-      const y = yPrice(Number(p));
-      cur += cur ? ` L ${x.toFixed(1)} ${y.toFixed(1)}` : `M ${x.toFixed(1)} ${y.toFixed(1)}`;
-    });
-    if (cur) segs.push(cur);
-    return segs;
-  }, [slots, byMonth, maxPrice, xCenter, yPrice, secondaryValue]);
-
-  const siblingSeries = useMemo(
-    () =>
-      siblingMaps
-        .filter((s) => s.visible)
-        .map((s) => {
-          const segs: string[] = [];
-          let cur = '';
-          slots.forEach((m, idx) => {
-            const val = s.byMonth.get(m)?.sales;
-            if (val === undefined || maxSales <= 0) {
-              if (cur) {
-                segs.push(cur);
-                cur = '';
-              }
-              return;
-            }
-            const x = xCenter(idx);
-            const y = ySales(Number(val));
-            cur += cur ? ` L ${x.toFixed(1)} ${y.toFixed(1)}` : `M ${x.toFixed(1)} ${y.toFixed(1)}`;
-          });
-          if (cur) segs.push(cur);
-          return { asin: s.asin, color: s.color, paths: segs };
-        }),
-    [siblingMaps, slots, maxSales, xCenter, ySales]
-  );
-
-  const activeMonth =
-    selectedMonth && slots.includes(selectedMonth) ? selectedMonth : slots[slots.length - 1] || '';
-  const activePoint = activeMonth ? byMonth.get(activeMonth) : undefined;
-  const activeBeforeLaunch = Boolean(launchMonth && activeMonth && activeMonth < launchMonth);
-  const launchSlotIdx = launchMonth ? slots.indexOf(launchMonth) : -1;
-  const preLaunchEndX =
-    launchSlotIdx > 0
-      ? padLeft + launchSlotIdx * slotW
-      : launchMonth && slots.length > 0 && slots[slots.length - 1] < launchMonth
-        ? width - padRight
-        : 0;
-
-  const labelStep = slots.length <= 12 ? 1 : slots.length <= 24 ? 2 : 6;
-  const salesTicks = [0, 0.25, 0.5, 0.75, 1].map((r) => ({
-    y: padTop + innerH * (1 - r),
-    label: maxSales > 0 ? Math.round(maxSales * r).toLocaleString('zh-CN') : '0'
-  }));
-  const priceTicks =
-    maxPrice > minPrice
-      ? [0, 0.25, 0.5, 0.75, 1].map((r) => ({
-          y: padTop + innerH * (1 - r),
-          label:
-            secondaryMetric === 'revenue'
-              ? '$' + formatWanAxis((minPrice + (maxPrice - minPrice) * r) / 100)
-              : '$' + ((minPrice + (maxPrice - minPrice) * r) / 100).toFixed(1)
-        }))
-      : [];
-
-  const ratioNum = peakValleyRatioBp ? Number(peakValleyRatioBp) / 10000 : null;
-
-  if (slots.length === 0) {
-    return <div className='py-6 text-center text-xs text-muted-foreground'>暂无月度数据</div>;
-  }
-
-  return (
-    <div className='space-y-3'>
-      <div className='flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-xl border border-border/50 bg-muted/35 px-3.5 py-3 text-xs'>
-        <div className='flex flex-wrap items-center gap-3'>
-          <span className='inline-flex items-center gap-1.5'>
-            <span className='inline-block h-2.5 w-2.5 rounded-xs bg-blue-500/80 dark:bg-blue-400/85' />
-            {targetAsin} 月销量
-          </span>
-          <span className='inline-flex items-center gap-1.5'>
-            <span className='inline-block h-0.5 w-3 rounded-full bg-amber-600 dark:bg-amber-400' />
-            {secondaryMetric === 'revenue' ? '销售额（$）' : '成交均价（$）'}
-          </span>
-          <div className='inline-flex rounded-lg border border-border/70 bg-card p-0.5'>
-            {(['price', 'revenue'] as const).map((metric) => (
-              <button
-                key={metric}
-                type='button'
-                aria-pressed={secondaryMetric === metric}
-                onClick={() => setSecondaryMetric(metric)}
-                className={cn(
-                  'min-h-6 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors',
-                  secondaryMetric === metric
-                    ? 'bg-amber-500/15 text-amber-800 ring-1 ring-amber-600/25 dark:bg-amber-400/20 dark:text-amber-200 dark:ring-amber-400/35'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                {metric === 'price' ? '均价 ($)' : '销售额 ($)'}
-              </button>
-            ))}
-          </div>
-          {launchDate ? (
-            <span className='inline-flex items-center gap-1 text-teal-700 dark:text-teal-400'>
-              <span className='inline-block h-3 w-0.5 border-l border-dashed border-teal-600/75 dark:border-teal-400/75' />
-              上架 {launchDate}
-            </span>
-          ) : null}
-        </div>
-        <div className='text-muted-foreground'>
-          {activeMonth ? (
-            activePoint ? (
-              <span>
-                {activeMonth}：销量{' '}
-                <strong className='text-foreground'>
-                  {activePoint.sales !== undefined
-                    ? `${activePoint.salesLowerBound ? '≥ ' : ''}${formatInteger(activePoint.sales)}`
-                    : '无数据'}
-                </strong>
-                {' · '}
-                {secondaryMetric === 'revenue' ? '销售额' : '均价'}{' '}
-                <strong className='text-foreground'>
-                  {secondaryValue(activePoint) !== undefined
-                    ? `${secondaryMetric === 'revenue' && activePoint.revenueLowerBound ? '≥ ' : ''}${formatMinorUSD(secondaryValue(activePoint))}`
-                    : '无数据'}
-                </strong>
-                {secondaryMetric === 'price' && activePoint.avgPriceDerived ? '（推算）' : ''}
-                {' · '}BSR{' '}
-                {activePoint.bsrRank === undefined
-                  ? '无数据'
-                  : '#' + formatInteger(activePoint.bsrRank)}
-              </span>
-            ) : activeBeforeLaunch ? (
-              <span>
-                {activeMonth}：尚未上架（上架于 {launchDate}）
-              </span>
-            ) : (
-              <span>{activeMonth}：无数据</span>
-            )
-          ) : null}
-        </div>
-      </div>
-
-      {siblingMaps.length > 0 ? (
-        <div className='flex flex-wrap items-center gap-2 text-[11px]'>
-          <span className='text-muted-foreground'>同父体子体曲线：</span>
-          {siblingMaps.map((sib) => {
-            const mPt = activeMonth ? sib.byMonth.get(activeMonth) : undefined;
-            return (
-              <label
-                key={sib.asin}
-                title={sib.title || sib.asin}
-                style={{ '--sibling-accent': sib.color } as CSSProperties}
-                className={cn(
-                  'sibling-curve-toggle inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors',
-                  sib.visible
-                    ? 'border-border/80 bg-card text-foreground shadow-2xs'
-                    : 'border-border/50 bg-muted/40 text-muted-foreground opacity-75'
-                )}
-              >
-                <input
-                  type='checkbox'
-                  aria-label={'显示子体销量曲线 ' + sib.asin}
-                  checked={sib.visible}
-                  className='sibling-curve-checkbox h-3.5 w-3.5 cursor-pointer rounded-xs'
-                  onChange={() =>
-                    setHiddenSiblings((prev) => ({ ...prev, [sib.asin]: !prev[sib.asin] }))
-                  }
-                />
-                <span className='inline-flex items-center gap-1.5'>
-                  <span
-                    className='inline-block h-2 w-2 rounded-full'
-                    style={{ backgroundColor: sib.color }}
-                  />
-                  <span className='font-mono'>{sib.asin}</span>
-                  {activeMonth && mPt?.sales !== undefined ? (
-                    <span className='text-muted-foreground'>
-                      ({mPt.salesLowerBound ? '≥ ' : ''}
-                      {formatInteger(mPt.sales)})
-                    </span>
-                  ) : null}
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      ) : null}
-
-      <div className='overflow-x-auto'>
-        <svg
-          viewBox={`0 0 ${width} ${height}`}
-          className='h-auto w-full min-w-[560px] select-none'
-          role='img'
-          aria-label='月度销量及价格或销售额双轴图，完整数据见下方逐月明细'
-        >
-          {preLaunchEndX > padLeft ? (
-            <rect
-              x={padLeft}
-              y={padTop}
-              width={preLaunchEndX - padLeft}
-              height={innerH}
-              fill='currentColor'
-              fillOpacity={0.035}
-            />
-          ) : null}
-
-          {salesTicks.map((t, i) => (
-            <g key={`st-${i}`}>
-              <line
-                x1={padLeft}
-                y1={t.y}
-                x2={width - padRight}
-                y2={t.y}
-                stroke='currentColor'
-                strokeOpacity={0.08}
-              />
-              <text
-                x={padLeft - 6}
-                y={t.y + 3}
-                textAnchor='end'
-                fill='currentColor'
-                fillOpacity={0.55}
-                fontSize={10}
-              >
-                {t.label}
-              </text>
-            </g>
-          ))}
-
-          {priceTicks.map((t, i) => (
-            <text
-              key={`pt-${i}`}
-              x={width - padRight + 6}
-              y={t.y + 3}
-              textAnchor='start'
-              className='fill-amber-700 dark:fill-amber-400'
-              fontSize={10}
-            >
-              {t.label}
-            </text>
-          ))}
-
-          {launchSlotIdx >= 0 ? (
-            <g>
-              <line
-                x1={padLeft + launchSlotIdx * slotW}
-                y1={padTop - 4}
-                x2={padLeft + launchSlotIdx * slotW}
-                y2={padTop + innerH}
-                className='stroke-teal-600/75 dark:stroke-teal-400/75'
-                strokeWidth={1.5}
-                strokeDasharray='3 3'
-              />
-              <text
-                x={Math.min(padLeft + launchSlotIdx * slotW + 4, width - padRight - 64)}
-                y={padTop + 9}
-                className='fill-teal-700 dark:fill-teal-300'
-                fontSize={10}
-                fontWeight={600}
-              >
-                上架 {launchMonth}
-              </text>
-            </g>
-          ) : null}
-
-          {/* Target ASIN Sales Bars */}
-          {slots.map((m, idx) => {
-            const pt = byMonth.get(m);
-            const cx = xCenter(idx);
-            const salesVal = pt?.sales !== undefined ? Number(pt.sales) : null;
-            const barTop = salesVal !== null && maxSales > 0 ? ySales(salesVal) : padTop + innerH;
-            const barH = Math.max(0, padTop + innerH - barTop);
-            const isSelected = m === activeMonth;
-            return (
-              <g
-                key={m}
-                className='cursor-pointer'
-                onMouseEnter={() => setSelectedMonth(m)}
-                onClick={() => setSelectedMonth(m)}
-              >
-                <rect
-                  x={padLeft + idx * slotW}
-                  y={padTop}
-                  width={slotW}
-                  height={innerH}
-                  className={
-                    isSelected
-                      ? 'fill-blue-500/[0.06] dark:fill-blue-400/[0.08]'
-                      : 'fill-transparent'
-                  }
-                />
-                {salesVal !== null && barH > 0 ? (
-                  <rect
-                    x={cx - barW / 2}
-                    y={barTop}
-                    width={barW}
-                    height={barH}
-                    rx={Math.min(4, barW / 2)}
-                    className={
-                      isSelected
-                        ? 'fill-blue-600/85 transition-colors dark:fill-blue-400/85'
-                        : 'fill-blue-400/50 transition-colors dark:fill-blue-400/35'
-                    }
-                  />
-                ) : null}
-                {idx % labelStep === 0 || idx === slots.length - 1 ? (
-                  <text
-                    x={cx}
-                    y={height - 7}
-                    textAnchor='middle'
-                    fill='currentColor'
-                    fillOpacity={isSelected ? 0.9 : 0.55}
-                    fontSize={10}
-                    fontWeight={isSelected ? 600 : 400}
-                  >
-                    {shortMonthLabel(m)}
-                  </text>
-                ) : null}
-              </g>
-            );
-          })}
-
-          {/* Sibling Comparison Curves */}
-          {siblingSeries.map((sib) =>
-            sib.paths.map((d, i) => (
-              <path
-                key={`sib-${sib.asin}-${i}`}
-                d={d}
-                fill='none'
-                stroke={sib.color}
-                strokeWidth={1.8}
-                strokeOpacity={0.9}
-                strokeLinecap='round'
-                strokeLinejoin='round'
-              />
-            ))
-          )}
-
-          {/* Monthly Avg Price Line + Nodes */}
-          {priceSegments.map((d, i) => (
-            <path
-              key={`p-${i}`}
-              d={d}
-              fill='none'
-              className='stroke-amber-600 dark:stroke-amber-400'
-              strokeWidth={2.2}
-              strokeLinecap='round'
-              strokeLinejoin='round'
-            />
-          ))}
-          {slots.map((m, idx) => {
-            const p = secondaryValue(byMonth.get(m));
-            if (p === undefined || maxPrice <= 0) return null;
-            const cx = xCenter(idx);
-            const cy = yPrice(Number(p));
-            const isSelected = m === activeMonth;
-            return (
-              <circle
-                key={`pd-${m}`}
-                cx={cx}
-                cy={cy}
-                r={isSelected ? 4.5 : 3.2}
-                className='fill-amber-600 dark:fill-amber-400'
-                stroke='var(--card)'
-                strokeWidth={2}
-                pointerEvents='none'
-              />
-            );
-          })}
-        </svg>
-      </div>
-
-      <label className='flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground'>
-        <span>悬停月份查看读数，也可选择月份查看完整数值</span>
-        <select
-          aria-label='销量图月份'
-          value={activeMonth}
-          onChange={(e) => setSelectedMonth(e.target.value)}
-          className='min-h-7 rounded-lg border bg-card px-2 text-foreground'
-        >
-          {slots.map((month) => (
-            <option key={month} value={month}>
-              {month}
-            </option>
-          ))}
-        </select>
-      </label>
-      {hasLowerBound ? (
-        <p className='text-xs text-amber-700 dark:text-amber-300'>
-          子体销量含下限观测：≥
-          表示至少达到该值。观测峰谷不代表真实峰谷；含下限的同比、环比和峰谷比不作精确判断。
-        </p>
-      ) : null}
-      {/* 4 Summary Cards matching Demo */}
-      <div className='grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4'>
-        <div className='rounded-xl border border-border/50 bg-muted/30 p-3.5'>
-          <div className='text-[11px] text-muted-foreground'>
-            {hasLowerBound ? '最高观测值月份' : '最高销量月份'}
-          </div>
-          <div className='mt-1 text-sm font-semibold'>
-            {summaryCards.peak
-              ? `${summaryCards.peak.month} · ${byMonth.get(summaryCards.peak.month)?.salesLowerBound ? '≥ ' : ''}${formatInteger(summaryCards.peak.sales)} 件`
-              : '暂无'}
-          </div>
-          <div className='mt-0.5 text-[11px] text-muted-foreground'>
-            当月均价 {formatMinorUSD(summaryCards.peak?.priceMinor)}
-          </div>
-        </div>
-        <div className='rounded-xl border border-border/50 bg-muted/30 p-3.5'>
-          <div className='text-[11px] text-muted-foreground'>
-            {hasLowerBound ? '最低观测值月份' : '最低销量月份'}
-          </div>
-          <div className='mt-1 text-sm font-semibold'>
-            {summaryCards.valley
-              ? `${summaryCards.valley.month} · ${byMonth.get(summaryCards.valley.month)?.salesLowerBound ? '≥ ' : ''}${formatInteger(summaryCards.valley.sales)} 件`
-              : '暂无'}
-          </div>
-          <div className='mt-0.5 text-[11px] text-muted-foreground'>
-            当月均价 {formatMinorUSD(summaryCards.valley?.priceMinor)}
-          </div>
-        </div>
-        <div className='rounded-xl border border-border/50 bg-muted/30 p-3.5'>
-          <div className='text-[11px] text-muted-foreground'>旺季 / 淡季峰谷比</div>
-          <div className='mt-1 text-sm font-semibold'>{formatRatioBp(peakValleyRatioBp)}</div>
-          <div className='mt-0.5 text-[11px] text-muted-foreground'>
-            {ratioNum === null
-              ? hasLowerBound
-                ? '含下限，不计算精确比值'
-                : '样本不足'
-              : ratioNum < 1.8
-                ? '全年分布较均衡'
-                : ratioNum < 2.5
-                  ? '有一定季节波动'
-                  : '季节性较明显'}
-          </div>
-        </div>
-        <div className='rounded-xl border border-border/50 bg-muted/30 p-3.5'>
-          <div className='text-[11px] text-muted-foreground'>近12月 vs 前12月同比</div>
-          <div
-            className={cn(
-              'mt-1 text-sm font-semibold',
-              yoyBp !== undefined && yoyBp > 0
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : yoyBp !== undefined && yoyBp < 0
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : ''
-            )}
-          >
-            {formatBpPercent(yoyBp, true)}
-          </div>
-          <div className='mt-0.5 text-[11px] text-muted-foreground'>
-            近{range}M累计{' '}
-            {summaryCards.validCount > 0 ? `${formatInteger(summaryCards.totalSales)} 件` : '暂无'}
-          </div>
-        </div>
-      </div>
-
-      {/* Collapsible Monthly Breakdown Table */}
-      <div className='border-t pt-2'>
-        <button
-          type='button'
-          onClick={() => setTableOpen((v) => !v)}
-          aria-expanded={tableOpen}
-          className='inline-flex items-center gap-1.5 text-xs font-medium text-foreground hover:text-primary'
-        >
-          <span>{tableOpen ? '⌃' : '⌄'}</span>
-          <span>
-            展开查看逐月明细数据表（YYYY-MM / 月销量 / 月销售额 / 成交均价 / BSR排名 / 环比）
-          </span>
-        </button>
-        {tableOpen ? (
-          <div
-            tabIndex={0}
-            role='region'
-            aria-label='逐月明细数据表'
-            className='mt-2 max-h-72 overflow-auto rounded-md border'
-          >
-            <table className='w-full min-w-[560px] border-collapse text-left text-xs'>
-              <thead className='sticky top-0 z-10 bg-muted text-muted-foreground'>
-                <tr>
-                  <th className='px-3 py-2 font-medium'>月份</th>
-                  <th className='px-3 py-2 font-medium'>月销量</th>
-                  <th className='px-3 py-2 font-medium'>月销售额</th>
-                  <th className='px-3 py-2 font-medium'>成交均价</th>
-                  <th className='px-3 py-2 font-medium'>BSR 排名</th>
-                  <th className='px-3 py-2 font-medium'>环比</th>
-                </tr>
-              </thead>
-              <tbody className='divide-y'>
-                {slots.toReversed().map((m) => {
-                  const pt = byMonth.get(m);
-                  const idx = slots.indexOf(m);
-                  const prevPt = idx > 0 ? byMonth.get(slots[idx - 1]) : undefined;
-                  let momText = '—';
-                  let momClass = 'text-muted-foreground';
-                  if (
-                    pt?.sales !== undefined &&
-                    prevPt?.sales !== undefined &&
-                    !pt.salesLowerBound &&
-                    !prevPt.salesLowerBound
-                  ) {
-                    const curS = Number(pt.sales);
-                    const prevS = Number(prevPt.sales);
-                    if (prevS > 0) {
-                      const pct = ((curS - prevS) / prevS) * 100;
-                      momText = `${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`;
-                      momClass =
-                        pct > 0
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : pct < 0
-                            ? 'text-rose-600 dark:text-rose-400'
-                            : 'text-muted-foreground';
-                    }
-                  }
-                  const beforeLaunch = Boolean(launchMonth && m < launchMonth);
-                  return (
-                    <tr key={m} className='hover:bg-muted/30'>
-                      <td className='px-3 py-1.5 font-mono'>{m}</td>
-                      <td className='px-3 py-1.5 font-medium'>
-                        {pt?.sales !== undefined
-                          ? `${pt.salesLowerBound ? '≥ ' : ''}${formatInteger(pt.sales)}`
-                          : beforeLaunch
-                            ? '尚未上架'
-                            : '无数据'}
-                      </td>
-                      <td className='px-3 py-1.5'>
-                        {pt?.revenueMinor !== undefined
-                          ? `${pt.revenueLowerBound ? '≥ ' : ''}${formatMinorUSD(pt.revenueMinor)}`
-                          : '—'}
-                      </td>
-                      <td className='px-3 py-1.5'>
-                        {pt?.avgPriceMinor !== undefined ? formatMinorUSD(pt.avgPriceMinor) : '—'}
-                      </td>
-                      <td className='px-3 py-1.5'>
-                        {pt?.bsrRank !== undefined ? `#${formatInteger(pt.bsrRank)}` : '—'}
-                      </td>
-                      <td className={cn('px-3 py-1.5 font-medium', momClass)}>{momText}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
 function KeywordTrendChart({
   keywords,
   endMonth,
   months,
   onToggleVisible,
-  busy
+  busy,
+  visibleKeywordIds,
+  highlightedKeywordIds,
+  activeSubjectAsin,
+  hasPoolSubjects,
+  onShowOnlySubject,
+  onShowAllKeywords
 }: {
   keywords: KeywordLink[];
   endMonth: string;
   months: 12 | 24 | 60;
   onToggleVisible: (keywordId: string, next: boolean) => void;
   busy: boolean;
+  visibleKeywordIds: Set<string>;
+  highlightedKeywordIds: Set<string>;
+  activeSubjectAsin?: string;
+  hasPoolSubjects?: boolean;
+  onShowOnlySubject?: () => void;
+  onShowAllKeywords?: () => void;
 }) {
-  const visible = useMemo(() => keywords.filter((k) => k.visible), [keywords]);
+  const visible = useMemo(
+    () => keywords.filter((k) => visibleKeywordIds.has(k.keyword.id)),
+    [keywords, visibleKeywordIds]
+  );
   const slots = useMemo(() => buildMonthSlots(endMonth, months), [endMonth, months]);
   const [hoveredMonth, setHoveredMonth] = useState<string>('');
 
@@ -854,33 +279,79 @@ function KeywordTrendChart({
     label: formatWanAxis(maxVol * r)
   }));
 
+  const showSubjectFilterBar =
+    Boolean(hasPoolSubjects) &&
+    highlightedKeywordIds.size > 0 &&
+    keywords.length > highlightedKeywordIds.size;
+
   return (
     <div className='space-y-2.5'>
+      {showSubjectFilterBar ? (
+        <div className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/20 bg-primary/[0.04] px-3 py-1.5 text-xs'>
+          <div className='flex flex-wrap items-center gap-1.5 text-muted-foreground'>
+            <span className='inline-flex items-center rounded bg-primary/15 px-1.5 py-0.5 text-[11px] font-semibold text-primary'>
+              当前主体 {activeSubjectAsin}
+            </span>
+            <span>
+              高亮显示所属核心词{' '}
+              <strong className='text-foreground'>{highlightedKeywordIds.size}</strong> 个，全池共{' '}
+              <strong className='text-foreground'>{keywords.length}</strong> 个去重关键词
+            </span>
+          </div>
+          <div className='flex items-center gap-1.5'>
+            <button
+              type='button'
+              onClick={onShowOnlySubject}
+              className='rounded-md border border-primary/30 bg-background px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10'
+            >
+              仅看当前主体 ({highlightedKeywordIds.size})
+            </button>
+            <button
+              type='button'
+              onClick={onShowAllKeywords}
+              className='rounded-md border bg-background px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-muted'
+            >
+              显示全池 ({keywords.length})
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {/* Interactive colored pill toggles matching Demo */}
       {keywords.length > 0 ? (
         <div className='flex flex-wrap items-center justify-center gap-2 py-1'>
           {keywords.map((kw, idx) => {
             const color = KEYWORD_COLORS[idx % KEYWORD_COLORS.length];
             const pillStyle = KEYWORD_PILL_STYLES[idx % KEYWORD_PILL_STYLES.length];
+            const isVisible = visibleKeywordIds.has(kw.keyword.id);
+            const isHighlighted = highlightedKeywordIds.has(kw.keyword.id);
             return (
               <button
                 key={kw.keyword.id}
                 type='button'
                 disabled={busy}
-                aria-pressed={kw.visible}
-                onClick={() => onToggleVisible(kw.keyword.id, !kw.visible)}
+                aria-pressed={isVisible}
+                onClick={() => onToggleVisible(kw.keyword.id, !isVisible)}
                 className={cn(
                   'inline-flex items-center gap-1.5 min-h-8 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
-                  kw.visible
+                  isVisible
                     ? pillStyle
-                    : 'border-border bg-muted/40 text-muted-foreground line-through'
+                    : isHighlighted
+                      ? 'border-primary/40 bg-primary/[0.06] text-foreground/80 line-through'
+                      : 'border-dashed border-border/80 bg-muted/30 text-muted-foreground/80',
+                  isHighlighted && 'ring-1 ring-primary/45 shadow-xs'
                 )}
               >
                 <span
                   className='inline-block size-2 rounded-full border-2 bg-white'
-                  style={{ borderColor: color }}
+                  style={{ borderColor: isVisible || isHighlighted ? color : 'currentColor' }}
                 />
                 <span>{kw.keyword.text}</span>
+                {isHighlighted && hasPoolSubjects ? (
+                  <span className='rounded bg-primary/15 px-1 py-0.5 text-[10px] leading-none font-semibold text-primary no-underline'>
+                    主体
+                  </span>
+                ) : null}
               </button>
             );
           })}
@@ -1095,7 +566,11 @@ interface ResearchDetailDrawerProps {
   researchId: string | null;
   months: 12 | 24;
   endMonth?: string;
-  onImportCsvFile?: (kind: 'product_monthly' | 'keyword_monthly', file: File) => void;
+  onImportCsvFile?: (
+    kind: 'product_monthly' | 'keyword_monthly',
+    file: File,
+    onCommitted?: () => void
+  ) => void;
   onClose: () => void;
 }
 
@@ -1232,6 +707,70 @@ export default function ResearchDetailDrawer({
     return subjectPool[0];
   }, [activeAsin, subjectPool]);
 
+  const subjectKeywordMap = useMemo(() => {
+    const map = new Map<string, string[]>();
+    if (!detail) return map;
+    if (detail.subjectKeywords && detail.subjectKeywords.length > 0) {
+      for (const sk of detail.subjectKeywords) {
+        map.set(sk.asin, sk.keywordIds);
+      }
+      return map;
+    }
+    // 兼容旧数据：从 sourceAsins 或主款回退构造
+    for (const link of detail.keywords) {
+      const owners =
+        link.sourceAsins && link.sourceAsins.length > 0 ? link.sourceAsins : [detail.product.asin];
+      for (const asin of owners) {
+        const list = map.get(asin) || [];
+        list.push(link.keyword.id);
+        map.set(asin, list);
+      }
+    }
+    return map;
+  }, [detail]);
+
+  const activeSubjectKeywordIds = useMemo(() => {
+    if (!activeSubject) return [];
+    return subjectKeywordMap.get(activeSubject.asin) || [];
+  }, [activeSubject, subjectKeywordMap]);
+
+  const activeSubjectAllSet = useMemo(
+    () => new Set(activeSubjectKeywordIds),
+    [activeSubjectKeywordIds]
+  );
+
+  const activeSubjectHighlightSet = useMemo(
+    () => new Set(activeSubjectKeywordIds.slice(0, 5)),
+    [activeSubjectKeywordIds]
+  );
+
+  // 页面级曲线显隐覆盖，切换主体时不修改持久化 visible
+  const [keywordVisibilityOverrides, setKeywordVisibilityOverrides] = useState<
+    Record<string, boolean>
+  >({});
+
+  useEffect(() => {
+    setKeywordVisibilityOverrides({});
+  }, [activeSubject?.asin, detail?.record.id]);
+
+  const effectiveVisibleKeywordIds = useMemo(() => {
+    const set = new Set<string>();
+    if (!detail) return set;
+    const hasSubjectHighlight = activeSubjectHighlightSet.size > 0;
+    for (const kw of detail.keywords) {
+      const id = kw.keyword.id;
+      const override = keywordVisibilityOverrides[id];
+      if (override !== undefined) {
+        if (override) set.add(id);
+      } else if (hasSubjectHighlight) {
+        if (activeSubjectHighlightSet.has(id)) set.add(id);
+      } else if (kw.visible) {
+        set.add(id);
+      }
+    }
+    return set;
+  }, [detail, activeSubjectHighlightSet, keywordVisibilityOverrides]);
+
   const batchSubjects = useMemo<BatchSubjectItem[]>(
     () =>
       subjectPool.map((s) => ({
@@ -1239,7 +778,7 @@ export default function ResearchDetailDrawer({
         roleLabel: s.roleLabel,
         isPrimary: s.isPrimary,
         product: s.product,
-        monthlyPointCount: s.points.length
+        monthlyPointCount: countValidMonthlyPoints(s.points)
       })),
     [subjectPool]
   );
@@ -1518,6 +1057,7 @@ export default function ResearchDetailDrawer({
       setActionError('请输入要绑定的关键词。');
       return;
     }
+    const targetAsin = activeSubject?.asin || detail.product.asin;
     setActionError('');
     setActionNotice('');
     try {
@@ -1526,17 +1066,24 @@ export default function ResearchDetailDrawer({
         researchId: detail.record.id,
         expectedVersion: detail.record.version,
         operationId: newOperationId(),
-        ...(keywordId ? { keywordId } : { keywordText: text })
+        ...(keywordId ? { keywordId } : { keywordText: text }),
+        subjectAsin: targetAsin
       });
       setKwQuery('');
-      setActionNotice(text ? `已绑定关键词「${text}」。` : '已关联关键词。');
+      setActionNotice(
+        text ? `已为 ${targetAsin} 绑定关键词「${text}」。` : `已为 ${targetAsin} 关联关键词。`
+      );
     } catch (err) {
       handleMutationError(err);
     }
   }
 
-  async function handleBatchAttachKeywords(rawText: string) {
-    if (!detail) return;
+  async function handleBatchAttachKeywords(
+    rawText: string,
+    options?: { subjectAsin?: string; startVersion?: string; silent?: boolean }
+  ): Promise<{ version: string; boundCount: number }> {
+    if (!detail) return { version: options?.startVersion || '', boundCount: 0 };
+    const targetAsin = options?.subjectAsin || activeSubject?.asin || detail.product.asin;
     const parts = Array.from(
       new Set(
         rawText
@@ -1546,26 +1093,43 @@ export default function ResearchDetailDrawer({
       )
     );
     if (parts.length === 0) {
-      setActionError('请输入至少一个关键词（每行一个，最多 5 个）。');
-      return;
+      if (!options?.silent) {
+        setActionError(
+          `请输入至少一个关键词（每行一个，单主体最多 ${MAX_RESEARCH_KEYWORDS} 个）。`
+        );
+      }
+      return { version: options?.startVersion || detail.record.version, boundCount: 0 };
     }
-    const remaining = Math.max(0, 5 - detail.keywords.length);
+    const subjectExistingIds = new Set(subjectKeywordMap.get(targetAsin) || []);
+    const remaining = Math.max(0, MAX_RESEARCH_KEYWORDS - subjectExistingIds.size);
     if (remaining === 0) {
-      setActionError('单条调研最多绑定 5 个关键词，请先移除已有关键词。');
-      return;
+      if (!options?.silent) {
+        setActionError(
+          `主体 ${targetAsin} 最多绑定 ${MAX_RESEARCH_KEYWORDS} 个关键词，请先移除已有关键词。`
+        );
+      }
+      return { version: options?.startVersion || detail.record.version, boundCount: 0 };
     }
-    const existingSet = new Set(detail.keywords.map((k) => k.keyword.text.trim().toLowerCase()));
+    const existingSet = new Set(
+      detail.keywords
+        .filter((k) => subjectExistingIds.has(k.keyword.id))
+        .map((k) => k.keyword.text.trim().toLowerCase())
+    );
     const toBind = parts.filter((p) => !existingSet.has(p.toLowerCase())).slice(0, remaining);
     if (toBind.length === 0) {
-      setActionNotice('输入的关键词均已绑定。');
-      setKwBatchOpen(false);
-      setKwBatchText('');
-      return;
+      if (!options?.silent) {
+        setActionNotice(`输入的关键词均已绑定到 ${targetAsin}。`);
+        setKwBatchOpen(false);
+        setKwBatchText('');
+      }
+      return { version: options?.startVersion || detail.record.version, boundCount: 0 };
     }
-    setActionError('');
-    setActionNotice('');
-    setKwBatchBusy(true);
-    let version = detail.record.version;
+    if (!options?.silent) {
+      setActionError('');
+      setActionNotice('');
+      setKwBatchBusy(true);
+    }
+    let version = options?.startVersion || detail.record.version;
     let boundCount = 0;
     try {
       for (const text of toBind) {
@@ -1574,51 +1138,64 @@ export default function ResearchDetailDrawer({
           researchId: detail.record.id,
           expectedVersion: version,
           operationId: newOperationId(),
-          keywordText: text
+          keywordText: text,
+          subjectAsin: targetAsin
         });
         version = res.version;
         boundCount++;
       }
-      setKwBatchText('');
-      setKwBatchOpen(false);
-      setKwQuery('');
-      const skipped = parts.length - toBind.length;
-      setActionNotice(
-        skipped > 0
-          ? `已批量绑定 ${boundCount} 个关键词（跳过重复或超出上限的 ${skipped} 个）。`
-          : `已批量绑定 ${boundCount} 个关键词。`
-      );
+      if (!options?.silent) {
+        setKwBatchText('');
+        setKwBatchOpen(false);
+        setKwQuery('');
+        const skipped = parts.length - toBind.length;
+        setActionNotice(
+          skipped > 0
+            ? `已为 ${targetAsin} 批量绑定 ${boundCount} 个关键词（跳过重复或超出上限的 ${skipped} 个）。`
+            : `已为 ${targetAsin} 批量绑定 ${boundCount} 个关键词。`
+        );
+      }
     } catch (err) {
       handleMutationError(err);
     } finally {
-      setKwBatchBusy(false);
+      if (!options?.silent) {
+        setKwBatchBusy(false);
+      }
     }
+    return { version, boundCount };
   }
 
-  async function handleToggleKeywordVisible(keywordId: string, next: boolean) {
+  function handleToggleKeywordVisible(keywordId: string, next: boolean) {
+    setKeywordVisibilityOverrides((prev) => ({
+      ...prev,
+      [keywordId]: next
+    }));
+  }
+
+  function handleShowOnlySubjectKeywords() {
+    setKeywordVisibilityOverrides({});
+  }
+
+  function handleShowAllPoolKeywords() {
     if (!detail) return;
-    setActionError('');
-    try {
-      await mutations.setKeywordVisibility.mutateAsync({
-        marketplace,
-        researchId: detail.record.id,
-        expectedVersion: detail.record.version,
-        operationId: newOperationId(),
-        keywordId,
-        visible: next
-      });
-    } catch (err) {
-      handleMutationError(err);
+    const next: Record<string, boolean> = {};
+    for (const kw of detail.keywords) {
+      next[kw.keyword.id] = true;
     }
+    setKeywordVisibilityOverrides(next);
   }
 
   async function handleMoveKeyword(index: number, delta: -1 | 1) {
-    if (!detail) return;
-    const ids = detail.keywords.map((k) => k.keyword.id);
-    const target = index + delta;
-    if (target < 0 || target >= ids.length) return;
-    const next = [...ids];
-    [next[index], next[target]] = [next[target], next[index]];
+    if (!detail || (activeSubject && !activeSubject.isPrimary)) return;
+    const primaryIds = subjectKeywordMap.get(detail.product.asin) || [];
+    const primaryLinks = detail.keywords.filter((k) => primaryIds.includes(k.keyword.id));
+    const link = detail.keywords[index];
+    if (!link) return;
+    const pIdx = primaryLinks.findIndex((k) => k.keyword.id === link.keyword.id);
+    const pTarget = pIdx + delta;
+    if (pIdx < 0 || pTarget < 0 || pTarget >= primaryLinks.length) return;
+    const next = primaryLinks.map((k) => k.keyword.id);
+    [next[pIdx], next[pTarget]] = [next[pTarget], next[pIdx]];
     setActionError('');
     try {
       await mutations.reorderKeywords.mutateAsync({
@@ -1635,6 +1212,7 @@ export default function ResearchDetailDrawer({
 
   async function handleRemoveKeyword(keywordId: string) {
     if (!detail) return;
+    const targetAsin = activeSubject?.asin || detail.product.asin;
     setActionError('');
     try {
       await mutations.removeKeyword.mutateAsync({
@@ -1642,7 +1220,8 @@ export default function ResearchDetailDrawer({
         researchId: detail.record.id,
         expectedVersion: detail.record.version,
         operationId: newOperationId(),
-        keywordId
+        keywordId,
+        subjectAsin: targetAsin
       });
     } catch (err) {
       handleMutationError(err);
@@ -1770,26 +1349,37 @@ export default function ResearchDetailDrawer({
         detail &&
         csvRes.coreKeywords &&
         csvRes.coreKeywords.length > 0 &&
-        detail.keywords.length < 5
+        activeSubjectKeywordIds.length < MAX_RESEARCH_KEYWORDS
       ) {
-        await handleBatchAttachKeywords(csvRes.coreKeywords.map((k) => k.keyword).join('\n'));
+        await handleBatchAttachKeywords(csvRes.coreKeywords.map((k) => k.keyword).join('\n'), {
+          subjectAsin: activeSubject?.asin || detail.product.asin,
+          silent: true
+        });
       }
-      const dataRows = (csvRes.csvText || '')
-        .replace(/^\uFEFF/, '')
-        .split(/\r?\n/)
-        .filter((line) => line.trim().length > 0);
-      if (dataRows.length <= 1) {
-        setActionError(
-          targetKind === 'product_monthly'
-            ? `单子体「${trimmed}」在卖家精灵暂无任何月度销量数据。`
-            : `关键词「${trimmed}」在卖家精灵暂无任何月度趋势数据。`
-        );
-        return;
+      if (targetKind === 'keyword_monthly') {
+        const merged = mergeKeywordMonthlyCsvs([csvRes.csvText || '']);
+        if (merged.keptRows === 0) {
+          setActionError(`关键词「${trimmed}」在卖家精灵暂无有效（月搜索量 > 0）的月度趋势数据。`);
+          return;
+        }
+        const generatedFile = new File([merged.csvText], csvRes.fileName, {
+          type: 'text/csv;charset=utf-8'
+        });
+        onImportCsvFile?.(targetKind, generatedFile);
+      } else {
+        const dataRows = (csvRes.csvText || '')
+          .replace(/^\uFEFF/, '')
+          .split(/\r?\n/)
+          .filter((line) => line.trim().length > 0);
+        if (dataRows.length <= 1) {
+          setActionError(`单子体「${trimmed}」在卖家精灵暂无任何月度销量数据。`);
+          return;
+        }
+        const generatedFile = new File([csvRes.csvText], csvRes.fileName, {
+          type: 'text/csv;charset=utf-8'
+        });
+        onImportCsvFile?.(targetKind, generatedFile);
       }
-      const generatedFile = new File([csvRes.csvText], csvRes.fileName, {
-        type: 'text/csv;charset=utf-8'
-      });
-      onImportCsvFile?.(targetKind, generatedFile);
     } catch (err) {
       if (err instanceof ExtensionBridgeError) {
         setActionError(err.message);
@@ -1810,16 +1400,15 @@ export default function ResearchDetailDrawer({
     ];
     if (orderedSubjects.length === 0) return;
 
+    setBatchFetchOpen(false);
     setActionError('');
     setActionNotice('');
     setExtActionUrl('');
     setMonthlySyncingKey('keyword_monthly:__pool__');
 
-    const headerLines: string[] = [];
-    const dataLines: string[] = [];
-    const seenCsvRows = new Set<string>();
-    const coreKeywords: string[] = [];
-    const seenCoreLower = new Set<string>();
+    const rawCsvs: string[] = [];
+    const coreKeywordsByAsin = new Map<string, string[]>();
+    const coreKeywordsByParent = new Map<string, string[]>();
     const succeededParents = new Set<string>();
     const okAsins: string[] = [];
     const emptyAsins: string[] = [];
@@ -1833,38 +1422,41 @@ export default function ResearchDetailDrawer({
         const subject = orderedSubjects[idx];
         const asin = subject.asin;
         const parentAsin = subject.product.parentAsin?.trim() || '';
-        // 同父体下已有成功拉到关键词的子体时跳过，避免重复查询相同反查词
+        // 同父体下已有成功拉到关键词的子体时跳过重复查询，但复用同父体反查词绑定回当前主体
         if (parentAsin && succeededParents.has(parentAsin)) {
           skippedSameParentAsins.push(asin);
+          const shared = coreKeywordsByParent.get(parentAsin);
+          if (shared && shared.length > 0) {
+            coreKeywordsByAsin.set(asin, shared);
+          }
           continue;
         }
         setActionNotice(`正在同步全池关键词趋势（${idx + 1}/${orderedSubjects.length}：${asin}）…`);
         try {
           const csvRes = await fetchSellerSpriteKeywordMonthlyViaExtension(asin, marketplace);
           if (csvRes.coreKeywords && csvRes.coreKeywords.length > 0) {
+            const seenLower = new Set<string>();
+            const subjectKws: string[] = [];
             for (const item of csvRes.coreKeywords) {
               const kw = item.keyword?.trim();
               const lower = kw?.toLowerCase() || '';
-              if (kw && !seenCoreLower.has(lower)) {
-                seenCoreLower.add(lower);
-                coreKeywords.push(kw);
+              if (kw && !seenLower.has(lower)) {
+                seenLower.add(lower);
+                subjectKws.push(kw);
+              }
+            }
+            if (subjectKws.length > 0) {
+              coreKeywordsByAsin.set(asin, subjectKws);
+              if (parentAsin) {
+                coreKeywordsByParent.set(parentAsin, subjectKws);
               }
             }
           }
-          const lines = (csvRes.csvText || '')
-            .replace(/^\uFEFF/, '')
-            .split(/\r?\n/)
-            .filter((line) => line.trim().length > 0);
-          if (lines.length <= 1) {
+          const single = mergeKeywordMonthlyCsvs([csvRes.csvText || '']);
+          if (single.keptRows === 0) {
             emptyAsins.push(asin);
           } else {
-            if (headerLines.length === 0) headerLines.push(lines[0]);
-            for (let i = 1; i < lines.length; i++) {
-              if (!seenCsvRows.has(lines[i])) {
-                seenCsvRows.add(lines[i]);
-                dataLines.push(lines[i]);
-              }
-            }
+            rawCsvs.push(csvRes.csvText);
             okAsins.push(asin);
             if (parentAsin) succeededParents.add(parentAsin);
           }
@@ -1893,22 +1485,25 @@ export default function ResearchDetailDrawer({
         }
       }
 
-      if (coreKeywords.length > 0 && detail.keywords.length < 5) {
-        const existingLower = new Set(
-          detail.keywords.map((k) => k.keyword.text.trim().toLowerCase())
-        );
-        const toAttach = coreKeywords
-          .filter((kw) => !existingLower.has(kw.toLowerCase()))
-          .slice(0, 5 - detail.keywords.length);
-        if (toAttach.length > 0) {
-          await handleBatchAttachKeywords(toAttach.join('\n'));
+      if (coreKeywordsByAsin.size > 0) {
+        let curVersion = detail.record.version;
+        for (const [asin, kws] of coreKeywordsByAsin.entries()) {
+          if (kws.length === 0) continue;
+          const res = await handleBatchAttachKeywords(kws.join('\n'), {
+            subjectAsin: asin,
+            startVersion: curVersion,
+            silent: true
+          });
+          if (res.version) {
+            curVersion = res.version;
+          }
         }
       }
 
-      if (headerLines.length > 0 && dataLines.length > 0) {
-        const mergedCsv = '\uFEFF' + [headerLines[0], ...dataLines].join('\n');
+      const merged = mergeKeywordMonthlyCsvs(rawCsvs);
+      if (merged.keptRows > 0) {
         const mergedFile = new File(
-          [mergedCsv],
+          [merged.csvText],
           `research-pool-keywords-${detail.record.id}-${okAsins.length}asins.csv`,
           { type: 'text/csv;charset=utf-8' }
         );
@@ -1916,16 +1511,22 @@ export default function ResearchDetailDrawer({
         if (skippedSameParentAsins.length > 0) {
           extras.push(`同父体去重跳过 ${skippedSameParentAsins.length} 款`);
         }
+        if (merged.droppedZeroRows > 0) {
+          extras.push(`已过滤 ${merged.droppedZeroRows} 条月搜索量为 0 的行`);
+        }
+        if (merged.droppedDupRows > 0) {
+          extras.push(`已去重 ${merged.droppedDupRows} 条重复月度行`);
+        }
         if (emptyAsins.length > 0) {
           extras.push(`无数据跳过：${emptyAsins.join('、')}`);
         }
         setActionNotice(
-          `已从 ${okAsins.length} 款商品同步关键词趋势${extras.length > 0 ? `（${extras.join('；')}）` : ''}。`
+          `已从 ${okAsins.length} 款商品同步 ${merged.keptRows} 条有效关键词月度趋势${extras.length > 0 ? `（${extras.join('；')}）` : ''}。`
         );
         onImportCsvFile?.('keyword_monthly', mergedFile);
       } else if (!abortedByAuth) {
         setActionError(
-          `全部 ${orderedSubjects.length} 款商品均未在卖家精灵读取到关键词月度趋势${lastErrorMessage ? `：${lastErrorMessage}` : ''}。`
+          `全部 ${orderedSubjects.length} 款商品均未在卖家精灵读取到有效（月搜索量 > 0）的关键词月度趋势${lastErrorMessage ? `：${lastErrorMessage}` : ''}。`
         );
         if (lastActionUrl) setExtActionUrl(lastActionUrl);
       }
@@ -1950,14 +1551,13 @@ export default function ResearchDetailDrawer({
     }
     if (pendingKeywords.length === 0) return;
 
+    setBatchFetchOpen(false);
     setActionError('');
     setActionNotice('');
     setExtActionUrl('');
     setMonthlySyncingKey('keyword_monthly:__pending__');
 
-    const headerLines: string[] = [];
-    const dataLines: string[] = [];
-    const seenCsvRows = new Set<string>();
+    const rawCsvs: string[] = [];
     const okWords: string[] = [];
     const emptyWords: string[] = [];
     let abortedByAuth = false;
@@ -1968,20 +1568,11 @@ export default function ResearchDetailDrawer({
         setActionNotice(`正在同步待补齐关键词（${i + 1}/${pendingKeywords.length}：${kw}）…`);
         try {
           const csvRes = await fetchSellerSpriteKeywordMonthlyViaExtension(kw, marketplace);
-          const lines = (csvRes.csvText || '')
-            .replace(/^\uFEFF/, '')
-            .split(/\r?\n/)
-            .filter((line) => line.trim().length > 0);
-          if (lines.length <= 1) {
+          const single = mergeKeywordMonthlyCsvs([csvRes.csvText || '']);
+          if (single.keptRows === 0) {
             emptyWords.push(kw);
           } else {
-            if (headerLines.length === 0) headerLines.push(lines[0]);
-            for (let j = 1; j < lines.length; j++) {
-              if (!seenCsvRows.has(lines[j])) {
-                seenCsvRows.add(lines[j]);
-                dataLines.push(lines[j]);
-              }
-            }
+            rawCsvs.push(csvRes.csvText);
             okWords.push(kw);
           }
         } catch (err) {
@@ -2003,22 +1594,22 @@ export default function ResearchDetailDrawer({
         }
       }
 
-      if (headerLines.length > 0 && dataLines.length > 0) {
-        const mergedCsv = '\uFEFF' + [headerLines[0], ...dataLines].join('\n');
+      const merged = mergeKeywordMonthlyCsvs(rawCsvs);
+      if (merged.keptRows > 0) {
         const mergedFile = new File(
-          [mergedCsv],
+          [merged.csvText],
           `research-pending-keywords-${detail.record.id}-${okWords.length}kws.csv`,
           { type: 'text/csv;charset=utf-8' }
         );
         setActionNotice(
           emptyWords.length > 0
-            ? `已同步 ${okWords.length}/${pendingKeywords.length} 个关键词月度趋势（无数据已跳过：${emptyWords.join('、')}）。`
-            : `已同步全部 ${okWords.length} 个待补齐关键词月度趋势。`
+            ? `已同步 ${okWords.length}/${pendingKeywords.length} 个关键词（${merged.keptRows} 条有效月度数据，无数据已跳过：${emptyWords.join('、')}）。`
+            : `已同步全部 ${okWords.length} 个待补齐关键词（${merged.keptRows} 条有效月度数据）。`
         );
         onImportCsvFile?.('keyword_monthly', mergedFile);
       } else if (!abortedByAuth) {
         setActionError(
-          `待补齐关键词（${pendingKeywords.join('、')}）在卖家精灵均暂无月度趋势数据。`
+          `待补齐关键词（${pendingKeywords.join('、')}）在卖家精灵均暂无有效月度趋势数据。`
         );
       }
     } finally {
@@ -2037,7 +1628,7 @@ export default function ResearchDetailDrawer({
     if (!detail) return null;
     switch (key) {
       case 'keywords':
-        return `${detail.keywords.length}/5`;
+        return String(detail.keywords.length);
       case 'competitors':
         return String(detail.competitors.length);
       case 'reviews':
@@ -2329,8 +1920,13 @@ export default function ResearchDetailDrawer({
                   mutations.confirmAmazonProductDiffs.mutateAsync(params)
                 }
                 onImportMonthlyCsv={
-                  onImportCsvFile ? (file) => onImportCsvFile('product_monthly', file) : undefined
+                  onImportCsvFile
+                    ? (file, onCommitted) => onImportCsvFile('product_monthly', file, onCommitted)
+                    : undefined
                 }
+                onMonthlyImportCompleted={(count) => {
+                  setActionNotice(`已导入 ${count} 款商品的月度趋势数据。`);
+                }}
                 onRemoveCompetitor={handleRemoveCompetitorStrict}
                 onReplaceCompetitor={handleReplaceCompetitor}
                 onClose={() => setBatchFetchOpen(false)}
@@ -2514,7 +2110,7 @@ export default function ResearchDetailDrawer({
                       </div>
                     </div>
 
-                    {(activeSubject?.points || detail.points).length === 0 ? (
+                    {countValidMonthlyPoints(activeSubject?.points || detail.points) === 0 ? (
                       <div className='rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-200'>
                         当前单子体{' '}
                         <span className='font-mono font-semibold'>
@@ -2524,9 +2120,15 @@ export default function ResearchDetailDrawer({
                       </div>
                     ) : null}
 
-                    <SalesPriceChart
-                      targetAsin={activeSubject?.asin || detail.record.targetAsin}
-                      points={activeSubject?.points || detail.points}
+                    <ResearchSalesComparisonChart
+                      subjects={subjectPool.map((s) => ({
+                        asin: s.asin,
+                        title: s.product.title,
+                        roleLabel: s.roleLabel,
+                        isPrimary: s.isPrimary,
+                        points: s.points
+                      }))}
+                      activeAsin={activeSubject?.asin || detail.record.targetAsin}
                       endMonth={detail.endMonth}
                       range={chartRange}
                       launchDate={(activeSubject?.product || detail.product).launchDate}
@@ -2536,22 +2138,7 @@ export default function ResearchDetailDrawer({
                           ? (activeSubject?.stats24m || detail.stats24m).peakValleyRatioBp
                           : (activeSubject?.stats12m || detail.stats12m).peakValleyRatioBp
                       }
-                      siblings={subjectPool
-                        .filter((s) => {
-                          const currentAsin = activeSubject?.asin || detail.record.targetAsin;
-                          if (s.asin === currentAsin) return false;
-                          const currentParent = (activeSubject?.product || detail.product)
-                            .parentAsin;
-                          return (
-                            s.roleLabel === ROLE_LABELS.ROLE_SIBLING ||
-                            (Boolean(currentParent) && s.product.parentAsin === currentParent)
-                          );
-                        })
-                        .map((s) => ({
-                          asin: s.asin,
-                          title: s.product.title,
-                          points: s.points
-                        }))}
+                      onSelectSubject={(asin) => setActiveAsin(asin)}
                     />
                   </section>
                 </div>
@@ -2572,7 +2159,9 @@ export default function ResearchDetailDrawer({
                     <div className='flex flex-wrap items-center justify-between gap-2'>
                       <div className='flex flex-wrap items-center gap-2'>
                         <h3 className='text-base font-bold tracking-tight'>
-                          核心关键词搜索趋势（{detail.keywords.length} / 5）
+                          {subjectPool.length > 1
+                            ? `核心关键词搜索趋势（全池 ${detail.keywords.length} 词 · 当前主体 ${activeSubjectKeywordIds.length} / ${MAX_RESEARCH_KEYWORDS}）`
+                            : `核心关键词搜索趋势（${detail.keywords.length} / ${MAX_RESEARCH_KEYWORDS}）`}
                         </h3>
                         {detail.keywords.some((k) => k.points.length === 0) ? (
                           <div className='flex flex-wrap items-center gap-1.5'>
@@ -2619,13 +2208,13 @@ export default function ResearchDetailDrawer({
                               }
                             }}
                             placeholder='输入关键词直接绑定，或直接粘贴多行...'
-                            disabled={detail.keywords.length >= 5}
+                            disabled={activeSubjectKeywordIds.length >= MAX_RESEARCH_KEYWORDS}
                             className='w-full rounded-md border bg-background px-2.5 py-1 text-xs'
                           />
                           {kwQuery.trim() && kwSearch.data ? (
                             <div className='absolute right-0 left-0 z-20 mt-1 max-h-52 overflow-y-auto rounded-md border bg-popover p-1 shadow-lg'>
                               {kwSearch.data.items.map((kw) => {
-                                const already = detail.keywords.some((k) => k.keyword.id === kw.id);
+                                const already = activeSubjectAllSet.has(kw.id);
                                 return (
                                   <button
                                     key={kw.id}
@@ -2637,7 +2226,7 @@ export default function ResearchDetailDrawer({
                                     <span className='truncate font-medium'>{kw.text}</span>
                                     <span className='ml-2 shrink-0 text-[11px] text-muted-foreground'>
                                       {already
-                                        ? '已绑定'
+                                        ? '当前主体已绑定'
                                         : kw.latestSearchVolume
                                           ? `搜 ${formatInteger(kw.latestSearchVolume)}`
                                           : '待导入数据 · 绑定'}
@@ -2669,7 +2258,7 @@ export default function ResearchDetailDrawer({
                           type='button'
                           disabled={
                             !kwQuery.trim() ||
-                            detail.keywords.length >= 5 ||
+                            activeSubjectKeywordIds.length >= MAX_RESEARCH_KEYWORDS ||
                             mutations.attachKeyword.isPending ||
                             kwBatchBusy
                           }
@@ -2705,7 +2294,9 @@ export default function ResearchDetailDrawer({
                         />
                         <button
                           type='button'
-                          disabled={detail.keywords.length >= 5 || kwBatchBusy}
+                          disabled={
+                            activeSubjectKeywordIds.length >= MAX_RESEARCH_KEYWORDS || kwBatchBusy
+                          }
                           onClick={() => setKwBatchOpen((v) => !v)}
                           className='rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50'
                         >
@@ -2718,8 +2309,13 @@ export default function ResearchDetailDrawer({
                       <div className='space-y-2 rounded-md border bg-muted/30 p-3'>
                         <div className='flex items-center justify-between text-xs'>
                           <span className='font-medium'>
-                            批量绑定关键词（每行一个或逗号分隔，还可绑定{' '}
-                            {Math.max(0, 5 - detail.keywords.length)} 个）
+                            批量绑定到 {activeSubject?.asin || detail.product.asin}
+                            （每行一个或逗号分隔，还可绑定{' '}
+                            {Math.max(
+                              0,
+                              MAX_RESEARCH_KEYWORDS - activeSubjectKeywordIds.length
+                            )}{' '}
+                            个）
                           </span>
                           <button
                             type='button'
@@ -2768,14 +2364,27 @@ export default function ResearchDetailDrawer({
                       keywords={detail.keywords}
                       endMonth={detail.endMonth}
                       months={chartRange}
-                      busy={mutations.setKeywordVisibility.isPending}
-                      onToggleVisible={(id, next) => void handleToggleKeywordVisible(id, next)}
+                      busy={false}
+                      visibleKeywordIds={effectiveVisibleKeywordIds}
+                      highlightedKeywordIds={activeSubjectHighlightSet}
+                      activeSubjectAsin={activeSubject?.asin}
+                      hasPoolSubjects={subjectPool.length > 1}
+                      onShowOnlySubject={handleShowOnlySubjectKeywords}
+                      onShowAllKeywords={handleShowAllPoolKeywords}
+                      onToggleVisible={(id, next) => handleToggleKeywordVisible(id, next)}
                     />
 
                     {detail.keywords.length > 0 ? (
-                      <div className='overflow-x-auto rounded-xl border'>
+                      <div
+                        tabIndex={0}
+                        role='region'
+                        aria-labelledby={`${tabBaseId}-keywords-table-caption`}
+                        className='overflow-x-auto rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+                      >
                         <table className='w-full min-w-[700px] text-left text-xs'>
-                          <caption className='sr-only'>核心关键词搜索量与曲线管理</caption>
+                          <caption id={`${tabBaseId}-keywords-table-caption`} className='sr-only'>
+                            核心关键词搜索量与曲线管理
+                          </caption>
                           <thead className='border-b bg-muted/40 text-[11px] text-muted-foreground'>
                             <tr>
                               {[
@@ -2794,6 +2403,15 @@ export default function ResearchDetailDrawer({
                           </thead>
                           <tbody className='divide-y'>
                             {detail.keywords.map((link, idx) => {
+                              const isVisible = effectiveVisibleKeywordIds.has(link.keyword.id);
+                              const isHighlighted = activeSubjectHighlightSet.has(link.keyword.id);
+                              const belongsToActiveSubject = activeSubjectAllSet.has(
+                                link.keyword.id
+                              );
+                              const isPrimarySubject = !activeSubject || activeSubject.isPrimary;
+                              const primaryIds = subjectKeywordMap.get(detail.product.asin) || [];
+                              const primaryIdx = primaryIds.indexOf(link.keyword.id);
+                              const sourceAsins = link.sourceAsins || [];
                               const recent = link.points.filter(
                                 (p) =>
                                   p.month <= detail.endMonth &&
@@ -2811,27 +2429,45 @@ export default function ResearchDetailDrawer({
                                   key={link.keyword.id}
                                   className={cn(
                                     'hover:bg-muted/25',
-                                    !link.visible && 'text-muted-foreground'
+                                    isHighlighted && 'bg-primary/[0.04] dark:bg-primary/[0.08]',
+                                    !isVisible && !isHighlighted && 'text-muted-foreground'
                                   )}
                                 >
                                   <td className='px-3 py-3 font-mono text-muted-foreground'>
                                     #{idx + 1}
                                   </td>
                                   <th scope='row' className='px-3 py-3 font-medium'>
-                                    <span className='inline-flex items-center gap-2'>
-                                      <span
-                                        className='size-2.5 shrink-0 rounded-full'
-                                        style={{
-                                          backgroundColor:
-                                            KEYWORD_COLORS[idx % KEYWORD_COLORS.length]
-                                        }}
-                                      />
-                                      {link.keyword.text}
-                                    </span>
-                                    <div className='mt-1 text-[10px] font-normal text-muted-foreground'>
-                                      {link.points.length
-                                        ? '已有 ' + link.points.length + ' 个月数据'
-                                        : '待导入月度数据'}
+                                    <div className='flex flex-wrap items-center gap-1.5'>
+                                      <span className='inline-flex items-center gap-2'>
+                                        <span
+                                          className='size-2.5 shrink-0 rounded-full'
+                                          style={{
+                                            backgroundColor:
+                                              KEYWORD_COLORS[idx % KEYWORD_COLORS.length]
+                                          }}
+                                        />
+                                        {link.keyword.text}
+                                      </span>
+                                      {isHighlighted && subjectPool.length > 1 ? (
+                                        <span className='inline-flex items-center rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary'>
+                                          当前主体
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <div className='mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-normal text-muted-foreground'>
+                                      <span>
+                                        {link.points.length
+                                          ? '已有 ' + link.points.length + ' 个月数据'
+                                          : '待导入月度数据'}
+                                      </span>
+                                      {subjectPool.length > 1 && sourceAsins.length > 0 ? (
+                                        <span>
+                                          ·{' '}
+                                          {sourceAsins.length > 1
+                                            ? `${sourceAsins.length} 款主体共用`
+                                            : `归属 ${sourceAsins[0]}`}
+                                        </span>
+                                      ) : null}
                                     </div>
                                   </th>
                                   <td className='px-3 py-3 tabular-nums'>
@@ -2873,47 +2509,54 @@ export default function ResearchDetailDrawer({
                                       />
                                       <button
                                         type='button'
-                                        aria-pressed={link.visible}
-                                        disabled={mutations.setKeywordVisibility.isPending}
+                                        aria-pressed={isVisible}
+                                        aria-label={`${isVisible ? '隐藏' : '显示'}关键词 ${link.keyword.text} 曲线`}
                                         onClick={() =>
-                                          void handleToggleKeywordVisible(
-                                            link.keyword.id,
-                                            !link.visible
-                                          )
+                                          handleToggleKeywordVisible(link.keyword.id, !isVisible)
                                         }
                                         className='min-h-7 rounded-md border px-2 text-[11px] hover:bg-muted disabled:opacity-40'
                                       >
-                                        {link.visible ? '已显示' : '已隐藏'}
+                                        {isVisible ? '已显示' : '已隐藏'}
                                       </button>
-                                      <button
-                                        type='button'
-                                        aria-label={'上移关键词 ' + link.keyword.text}
-                                        disabled={idx === 0 || mutations.reorderKeywords.isPending}
-                                        onClick={() => void handleMoveKeyword(idx, -1)}
-                                        className='min-h-7 min-w-7 rounded-md border hover:bg-muted disabled:opacity-40'
-                                      >
-                                        ↑
-                                      </button>
-                                      <button
-                                        type='button'
-                                        aria-label={'下移关键词 ' + link.keyword.text}
-                                        disabled={
-                                          idx === detail.keywords.length - 1 ||
-                                          mutations.reorderKeywords.isPending
-                                        }
-                                        onClick={() => void handleMoveKeyword(idx, 1)}
-                                        className='min-h-7 min-w-7 rounded-md border hover:bg-muted disabled:opacity-40'
-                                      >
-                                        ↓
-                                      </button>
-                                      <button
-                                        type='button'
-                                        disabled={mutations.removeKeyword.isPending}
-                                        onClick={() => void handleRemoveKeyword(link.keyword.id)}
-                                        className='min-h-7 rounded-md px-2 text-[11px] text-destructive hover:bg-destructive/10 disabled:opacity-40'
-                                      >
-                                        移除
-                                      </button>
+                                      {isPrimarySubject && primaryIdx >= 0 ? (
+                                        <>
+                                          <button
+                                            type='button'
+                                            aria-label={'上移关键词 ' + link.keyword.text}
+                                            disabled={
+                                              primaryIdx === 0 ||
+                                              mutations.reorderKeywords.isPending
+                                            }
+                                            onClick={() => void handleMoveKeyword(idx, -1)}
+                                            className='min-h-7 min-w-7 rounded-md border hover:bg-muted disabled:opacity-40'
+                                          >
+                                            ↑
+                                          </button>
+                                          <button
+                                            type='button'
+                                            aria-label={'下移关键词 ' + link.keyword.text}
+                                            disabled={
+                                              primaryIdx === primaryIds.length - 1 ||
+                                              mutations.reorderKeywords.isPending
+                                            }
+                                            onClick={() => void handleMoveKeyword(idx, 1)}
+                                            className='min-h-7 min-w-7 rounded-md border hover:bg-muted disabled:opacity-40'
+                                          >
+                                            ↓
+                                          </button>
+                                        </>
+                                      ) : null}
+                                      {belongsToActiveSubject ? (
+                                        <button
+                                          type='button'
+                                          aria-label={`从当前主体移除关键词 ${link.keyword.text}`}
+                                          disabled={mutations.removeKeyword.isPending}
+                                          onClick={() => void handleRemoveKeyword(link.keyword.id)}
+                                          className='min-h-7 rounded-md px-2 text-[11px] text-destructive hover:bg-destructive/10 disabled:opacity-40'
+                                        >
+                                          移除
+                                        </button>
+                                      ) : null}
                                     </div>
                                   </td>
                                 </tr>

@@ -51,12 +51,12 @@ type ProductMonthlyFact struct {
 	ASIN                        string
 	StatMonth                   time.Time
 	Currency                    string
-	MonthlySales                *int64
-	ChildSales                  *int64
-	ChildRevenueMinor           *int64
-	ChildSalesLowerBound        *int64
-	ChildRevenueLowerBoundMinor *int64
-	MonthlyRevenueMinor         *int64
+	MonthlySales             *int64
+	ChildSales               *int64
+	ChildSalesIsLowerBound   bool
+	ChildRevenueMinor        *int64
+	ChildRevenueIsLowerBound bool
+	MonthlyRevenueMinor      *int64
 	AvgPriceMinor               *int64
 	BSRRank                     *int64
 	BSRCategory                 *string
@@ -182,11 +182,13 @@ type AttachKeywordInput struct {
 	KeywordText    string
 	TrafficShareBP *int32
 	TrafficAsOf    *string
+	SubjectASIN    string
 }
 
 type RemoveKeywordInput struct {
-	Meta      MutationMetaInput
-	KeywordID uint64
+	Meta        MutationMetaInput
+	KeywordID   uint64
+	SubjectASIN string
 }
 
 type SetKeywordVisibilityInput struct {
@@ -277,6 +279,12 @@ type KeywordLinkDetailDTO struct {
 	TrafficAsOf    *string
 	Visible        bool
 	Points         []KeywordMonthlyFact
+	SourceASINs    []string
+}
+
+type SubjectKeywordsDTO struct {
+	ASIN       string
+	KeywordIDs []uint64
 }
 
 type CompetitorDetailDTO struct {
@@ -301,8 +309,9 @@ type ResearchDetailDTO struct {
 	Comparison     domain.PriceComparison
 	RecentLogs     []AuditLogEntry
 	Warnings       []string
-	CostPlans      []CostPlanDTO
-	ReviewInsights []ReviewInsightDTO
+	CostPlans       []CostPlanDTO
+	ReviewInsights  []ReviewInsightDTO
+	SubjectKeywords []SubjectKeywordsDTO
 }
 
 type ReviewInsightDTO struct {

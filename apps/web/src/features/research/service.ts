@@ -227,6 +227,7 @@ export async function attachKeyword(params: {
   keywordText?: string;
   trafficShareBp?: number;
   trafficAsOf?: string;
+  subjectAsin?: string;
 }): Promise<MutationResult> {
   const res = await researchFetch<{ result: MutationResult }>(
     `records/${encodeURIComponent(params.researchId)}/keywords`,
@@ -239,7 +240,8 @@ export async function attachKeyword(params: {
         keywordId: params.keywordId || '0',
         ...(params.keywordText ? { keywordText: params.keywordText } : {}),
         ...(params.trafficShareBp !== undefined ? { trafficShareBp: params.trafficShareBp } : {}),
-        ...(params.trafficAsOf ? { trafficAsOf: params.trafficAsOf } : {})
+        ...(params.trafficAsOf ? { trafficAsOf: params.trafficAsOf } : {}),
+        ...(params.subjectAsin ? { subjectAsin: params.subjectAsin } : {})
       })
     }
   );
@@ -252,6 +254,7 @@ export async function removeKeyword(params: {
   expectedVersion: string;
   operationId: string;
   keywordId: string;
+  subjectAsin?: string;
 }): Promise<MutationResult> {
   const res = await researchFetch<{ result: MutationResult }>(
     `records/${encodeURIComponent(params.researchId)}/keywords/${encodeURIComponent(params.keywordId)}`,
@@ -260,7 +263,8 @@ export async function removeKeyword(params: {
       body: JSON.stringify({
         marketplace: params.marketplace,
         expectedVersion: params.expectedVersion,
-        operationId: params.operationId
+        operationId: params.operationId,
+        ...(params.subjectAsin ? { subjectAsin: params.subjectAsin } : {})
       })
     }
   );

@@ -15,7 +15,7 @@ import (
 
 const (
 	MaxResearchPerScope       = 2000
-	MaxKeywordsPerResearch    = 5
+	MaxKeywordsPerResearch    = 30
 	MaxCompetitorsPerResearch = 50
 	MaxNoteRunes              = 10000
 	MaxKeywordRunes           = 255

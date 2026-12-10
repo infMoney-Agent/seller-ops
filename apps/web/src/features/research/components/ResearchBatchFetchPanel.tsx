@@ -72,7 +72,8 @@ interface Props {
     confirmToken: string;
     selectedFields: string[];
   }) => Promise<ConfirmResearchAmazonProductDiffsResult>;
-  onImportMonthlyCsv?: (file: File) => void;
+  onImportMonthlyCsv?: (file: File, onCommitted?: () => void) => void;
+  onMonthlyImportCompleted?: (count: number) => void;
   onRemoveCompetitor?: (asin: string) => Promise<void>;
   onReplaceCompetitor?: (oldAsin: string, newAsin: string) => Promise<void>;
   onClose: () => void;
@@ -114,6 +115,78 @@ function countCsvDataRows(raw: string): number {
   return Math.max(0, lines.length - 1);
 }
 
+function parseCsvFields(line: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      out.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur);
+  return out;
+}
+
+function mergeProductMonthlyCsvs(csvTexts: string[]): { csvText: string; keptRows: number } {
+  let headerLine = '';
+  let asinIdx = 0;
+  let monthIdx = 1;
+  const seenKeys = new Set<string>();
+  const keptLines: string[] = [];
+
+  for (const raw of csvTexts) {
+    const lines = raw
+      .replace(/^\uFEFF/, '')
+      .split(/\r?\n/)
+      .filter((line) => line.trim().length > 0);
+    if (lines.length <= 1) continue;
+    const headers = parseCsvFields(lines[0]).map((h) => h.trim().toLowerCase());
+    const findIdx = (names: string[], fallback: number) => {
+      const idx = headers.findIndex((h) => names.includes(h));
+      return idx >= 0 ? idx : fallback;
+    };
+    const curAsinIdx = findIdx(['asin'], 0);
+    const curMonthIdx = findIdx(['stat_month', 'month', '月份'], 1);
+    if (!headerLine) {
+      headerLine = lines[0];
+      asinIdx = curAsinIdx;
+      monthIdx = curMonthIdx;
+    }
+    for (let i = 1; i < lines.length; i++) {
+      const cols = parseCsvFields(lines[i]);
+      const asin = (cols[curAsinIdx] ?? cols[asinIdx] ?? '').trim().toUpperCase();
+      const month = (cols[curMonthIdx] ?? cols[monthIdx] ?? '').trim();
+      const dedupKey = asin && month ? `${asin}|${month}` : lines[i];
+      if (seenKeys.has(dedupKey)) continue;
+      seenKeys.add(dedupKey);
+      keptLines.push(lines[i]);
+    }
+  }
+
+  return {
+    csvText: headerLine ? [headerLine, ...keptLines].join('\n') : '',
+    keptRows: keptLines.length
+  };
+}
+
 function isMissingProfile(product: ResearchProduct): boolean {
   return !product.priceMinor || !product.launchDate || product.ratingHundredths === undefined;
 }
@@ -127,6 +200,7 @@ export function ResearchBatchFetchPanel({
   onFetchAmazonToBackend,
   onConfirmAmazonDiffs,
   onImportMonthlyCsv,
+  onMonthlyImportCompleted,
   onRemoveCompetitor,
   onReplaceCompetitor,
   onClose
@@ -164,6 +238,7 @@ export function ResearchBatchFetchPanel({
   const [monthlyItems, setMonthlyItems] = useState<
     Array<{ asin: string; roleLabel: string; csvText: string; dataRows: number }>
   >([]);
+  const [importedMonthlyAsins, setImportedMonthlyAsins] = useState<string[]>([]);
 
   const queueRef = useRef<BatchSubjectItem[]>([]);
   const cursorRef = useRef(0);
@@ -375,6 +450,7 @@ export function ResearchBatchFetchPanel({
     setFailures([]);
     setPendingDiffItems([]);
     setMonthlyItems([]);
+    setImportedMonthlyAsins([]);
     void runLoop();
   };
 
@@ -481,12 +557,43 @@ export function ResearchBatchFetchPanel({
     }
   };
 
+  const importedMonthlySet = new Set(importedMonthlyAsins);
+  const remainingMonthlyItems = monthlyItems.filter((item) => !importedMonthlySet.has(item.asin));
+  const allMonthlyImported = monthlyItems.length > 0 && remainingMonthlyItems.length === 0;
+
+  const markMonthlyImported = (asins: string[]) => {
+    const nextSet = new Set([...importedMonthlyAsins, ...asins]);
+    setImportedMonthlyAsins(Array.from(nextSet));
+    const allDone = monthlyItems.length > 0 && monthlyItems.every((item) => nextSet.has(item.asin));
+    if (allDone) {
+      onMonthlyImportCompleted?.(monthlyItems.length);
+      const hasPendingDiffs = pendingDiffItems.some((p) => !p.confirmed);
+      const hasUnresolvedFailures = failures.some((f) => !f.resolution);
+      if (!hasPendingDiffs && !hasUnresolvedFailures) {
+        onClose();
+      }
+    }
+  };
+
   const handleOpenMonthlyImport = (item: (typeof monthlyItems)[number]) => {
-    if (!onImportMonthlyCsv) return;
+    if (!onImportMonthlyCsv || importedMonthlySet.has(item.asin)) return;
     const file = new File([item.csvText], `research-monthly-${item.asin}.csv`, {
       type: 'text/csv;charset=utf-8'
     });
-    onImportMonthlyCsv(file);
+    onImportMonthlyCsv(file, () => markMonthlyImported([item.asin]));
+  };
+
+  const handleOpenMergedMonthlyImport = () => {
+    if (!onImportMonthlyCsv || remainingMonthlyItems.length === 0) return;
+    const merged = mergeProductMonthlyCsvs(remainingMonthlyItems.map((item) => item.csvText));
+    if (!merged.csvText || merged.keptRows === 0) return;
+    const targetAsins = remainingMonthlyItems.map((item) => item.asin);
+    const file = new File(
+      [merged.csvText],
+      `research-pool-monthly-${researchId}-${targetAsins.length}asins.csv`,
+      { type: 'text/csv;charset=utf-8' }
+    );
+    onImportMonthlyCsv(file, () => markMonthlyImported(targetAsins));
   };
 
   if (!open) return null;
@@ -661,27 +768,63 @@ export function ResearchBatchFetchPanel({
 
           {monthlyItems.length > 0 && status === 'done' && onImportMonthlyCsv ? (
             <div className='space-y-2 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-emerald-900 dark:text-emerald-200'>
-              <p role='status'>
-                已采集 {monthlyItems.length} 款商品的月度趋势，请逐个预览并确认导入。
-              </p>
-              <ul className='space-y-2'>
-                {monthlyItems.map((item) => (
-                  <li key={item.asin} className='flex flex-wrap items-center justify-between gap-2'>
-                    <span>
-                      <span className='font-mono font-semibold'>{item.asin}</span>（{item.roleLabel}
-                      ）· {item.dataRows} 期数据
-                    </span>
-                    <button
-                      type='button'
-                      onClick={() => handleOpenMonthlyImport(item)}
-                      aria-label={`预览并导入 ${item.asin} 的月度趋势`}
-                      className='rounded bg-emerald-600 px-2.5 py-1 font-medium text-white hover:bg-emerald-700'
-                    >
-                      单个导入月度趋势
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <p role='status' className='font-medium'>
+                  {allMonthlyImported
+                    ? `导入完成：全部 ${monthlyItems.length} 款商品的月度趋势已入库。`
+                    : `已采集 ${monthlyItems.length} 款商品的月度趋势（待导入 ${remainingMonthlyItems.length} 款 · 共 ${remainingMonthlyItems.reduce((sum, item) => sum + item.dataRows, 0)} 期数据），支持一键整体导入，也可逐个预览确认。`}
+                </p>
+                {allMonthlyImported ? (
+                  <span className='inline-flex items-center rounded bg-emerald-600/15 px-2.5 py-1 font-semibold text-emerald-800 dark:text-emerald-200'>
+                    导入完成
+                  </span>
+                ) : remainingMonthlyItems.length > 1 ? (
+                  <button
+                    type='button'
+                    onClick={handleOpenMergedMonthlyImport}
+                    className='rounded bg-emerald-600 px-3 py-1 font-semibold text-white shadow-2xs hover:bg-emerald-700'
+                  >
+                    一键整体导入全部（{remainingMonthlyItems.length} 款）
+                  </button>
+                ) : null}
+              </div>
+              {!allMonthlyImported ? (
+                <ul className='space-y-2'>
+                  {monthlyItems.map((item) => {
+                    const isImported = importedMonthlySet.has(item.asin);
+                    return (
+                      <li
+                        key={item.asin}
+                        className='flex flex-wrap items-center justify-between gap-2'
+                      >
+                        <span className={cn(isImported && 'opacity-70')}>
+                          <span className='font-mono font-semibold'>{item.asin}</span>（
+                          {item.roleLabel}）· {item.dataRows} 期数据
+                        </span>
+                        {isImported ? (
+                          <span className='inline-flex items-center rounded border border-emerald-600/30 bg-emerald-500/15 px-2.5 py-1 font-medium text-emerald-800 dark:text-emerald-200'>
+                            导入完成
+                          </span>
+                        ) : (
+                          <button
+                            type='button'
+                            onClick={() => handleOpenMonthlyImport(item)}
+                            aria-label={`预览并导入 ${item.asin} 的月度趋势`}
+                            className={cn(
+                              'rounded px-2.5 py-1 font-medium',
+                              remainingMonthlyItems.length > 1
+                                ? 'border border-emerald-600/40 bg-background text-emerald-800 hover:bg-emerald-500/15 dark:text-emerald-200'
+                                : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                            )}
+                          >
+                            单个导入月度趋势
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
             </div>
           ) : null}
 

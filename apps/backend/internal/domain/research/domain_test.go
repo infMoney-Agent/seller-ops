@@ -157,10 +157,13 @@ func TestAggregateInvariants(t *testing.T) {
 	if err != nil || !noop || link.IsVisible != false {
 		t.Fatalf("expected no-op preserving hidden state, got %+v noop=%v err=%v", link, noop, err)
 	}
-	// 6th keyword rejected
-	five := []KeywordLinkRel{{KeywordID: 1}, {KeywordID: 2}, {KeywordID: 3}, {KeywordID: 4}, {KeywordID: 5}}
-	if _, _, err := agg.ValidateAttachKeyword(five, 6, nil, nil); err == nil {
-		t.Fatal("expected 6th keyword rejected")
+	// Exceeding MaxKeywordsPerResearch rejected
+	full := make([]KeywordLinkRel, MaxKeywordsPerResearch)
+	for i := range full {
+		full[i] = KeywordLinkRel{KeywordID: uint64(i + 1)}
+	}
+	if _, _, err := agg.ValidateAttachKeyword(full, uint64(MaxKeywordsPerResearch+1), nil, nil); err == nil {
+		t.Fatalf("expected %dth keyword rejected", MaxKeywordsPerResearch+1)
 	}
 	// Conclusion allows clearing all 3 notes
 	now := time.Now().UTC()
