@@ -492,7 +492,6 @@ const TrendChartCanvas = memo(function TrendChartCanvas({
   selectedProducts,
   activeProduct,
   metric,
-  overlayMainPrice,
   hoveredAsin,
   focusedMonthIdx,
   launchMonth,
@@ -503,7 +502,6 @@ const TrendChartCanvas = memo(function TrendChartCanvas({
   selectedProducts: ComputedProduct[];
   activeProduct: ComputedProduct;
   metric: MetricKey;
-  overlayMainPrice: boolean;
   hoveredAsin: string | null;
   focusedMonthIdx: number;
   launchMonth: string;
@@ -528,15 +526,10 @@ const TrendChartCanvas = memo(function TrendChartCanvas({
     return () => observer.disconnect();
   }, []);
 
-  const showOverlayPrice = useMemo(() => {
-    if (!overlayMainPrice || metric === 'price') return false;
-    return activeProduct.prices.some((v) => v !== null && v > 0);
-  }, [overlayMainPrice, metric, activeProduct]);
-
   const width = Math.max(540, containerWidth);
   const height = 340;
   const padLeft = 64;
-  const padRight = showOverlayPrice ? 60 : 24;
+  const padRight = 24;
   const padTop = 24;
   const padBottom = 34;
   const plotW = Math.max(120, width - padLeft - padRight);
@@ -568,21 +561,6 @@ const TrendChartCanvas = memo(function TrendChartCanvas({
   const getY = useCallback(
     (v: number) => padTop + plotH - ((v - yMin) / Math.max(1e-6, yMax - yMin)) * plotH,
     [plotH, yMin, yMax]
-  );
-
-  const { pMin, pMax } = useMemo(() => {
-    if (!showOverlayPrice) return { pMin: 0, pMax: 10 };
-    const valid = activeProduct.prices.filter((v): v is number => v !== null && v > 0);
-    if (valid.length === 0) return { pMin: 0, pMax: 10 };
-    const min = Math.max(0, Math.floor(Math.min(...valid) * 0.92 * 10) / 10);
-    let max = Math.ceil(Math.max(...valid) * 1.06 * 10) / 10;
-    if (max <= min) max = min + 1;
-    return { pMin: min, pMax: max };
-  }, [showOverlayPrice, activeProduct]);
-
-  const getPriceY = useCallback(
-    (v: number) => padTop + plotH - ((v - pMin) / Math.max(0.1, pMax - pMin)) * plotH,
-    [plotH, pMin, pMax]
   );
 
   const buildSegments = useCallback(
@@ -626,11 +604,6 @@ const TrendChartCanvas = memo(function TrendChartCanvas({
     });
   }, [selectedProducts, activeProduct.asin, metric, buildSegments, getY]);
 
-  const overlayPriceSegments = useMemo(() => {
-    if (!showOverlayPrice) return [];
-    return buildSegments(activeProduct.prices, getPriceY);
-  }, [showOverlayPrice, activeProduct.prices, buildSegments, getPriceY]);
-
   const yTicks = useMemo(() => {
     const count = 4;
     return Array.from({ length: count + 1 }, (_, t) => {
@@ -643,10 +616,9 @@ const TrendChartCanvas = memo(function TrendChartCanvas({
           : metric === 'revenue'
             ? `$${formatWanAxis(val)}`
             : formatWanAxis(val);
-      const rightLabel = showOverlayPrice ? `$${(pMin + (pMax - pMin) * ratio).toFixed(1)}` : null;
-      return { y, label, rightLabel, isBaseline: t === 0 };
+      return { y, label, isBaseline: t === 0 };
     });
-  }, [yMin, yMax, plotH, metric, showOverlayPrice, pMin, pMax]);
+  }, [yMin, yMax, plotH, metric]);
 
   const launchSlotIdx = launchMonth ? slots.indexOf(launchMonth) : -1;
   const preLaunchEndX =
@@ -751,17 +723,6 @@ const TrendChartCanvas = memo(function TrendChartCanvas({
               >
                 {t.label}
               </text>
-              {t.rightLabel ? (
-                <text
-                  x={width - padRight + 8}
-                  y={t.y + 4}
-                  textAnchor='start'
-                  className='fill-amber-600 font-medium tabular-nums dark:fill-amber-400'
-                  fontSize={11}
-                >
-                  {t.rightLabel}
-                </text>
-              ) : null}
             </g>
           ))}
 
@@ -828,37 +789,6 @@ const TrendChartCanvas = memo(function TrendChartCanvas({
               </g>
             );
           })}
-
-          {showOverlayPrice ? (
-            <g pointerEvents='none'>
-              {overlayPriceSegments.map((d, i) => (
-                <path
-                  key={`overlay-price-${i}`}
-                  d={d}
-                  fill='none'
-                  stroke='#d97706'
-                  strokeWidth={2.5}
-                  strokeDasharray='5 4'
-                  strokeLinecap='round'
-                  strokeLinejoin='round'
-                />
-              ))}
-              {activeProduct.prices.map((v, i) => {
-                if (v === null) return null;
-                return (
-                  <circle
-                    key={`overlay-price-dot-${i}`}
-                    cx={getX(i)}
-                    cy={getPriceY(v)}
-                    r={i === focusedMonthIdx ? 4.5 : 3}
-                    fill={i === focusedMonthIdx ? '#d97706' : 'var(--card)'}
-                    stroke='#d97706'
-                    strokeWidth={2}
-                  />
-                );
-              })}
-            </g>
-          ) : null}
 
           {slots.map((m, i) => {
             const cx = getX(i);
@@ -1078,7 +1008,6 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
   }, [activeAsin]);
 
   const [metric, setMetric] = useState<MetricKey>('sales');
-  const [overlayMainPrice, setOverlayMainPrice] = useState<boolean>(false);
   const [hoveredAsin, setHoveredAsin] = useState<string | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<string>('');
   const [sortBy, setSortBy] = useState<SortField>('avgSales');
@@ -1291,19 +1220,6 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
               ))}
             </div>
 
-            {metric !== 'price' ? (
-              <label className='inline-flex min-h-8 cursor-pointer items-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-900 select-none dark:text-amber-200'>
-                <input
-                  type='checkbox'
-                  aria-label='叠加当前主体均价参考线（虚线）'
-                  checked={overlayMainPrice}
-                  onChange={(e) => setOverlayMainPrice(e.target.checked)}
-                  className='h-3.5 w-3.5 cursor-pointer rounded accent-amber-600'
-                />
-                <span>叠加【当前主体】均价参考线（虚线）</span>
-              </label>
-            ) : null}
-
             {launchDate ? (
               <span className='inline-flex items-center gap-1 text-xs text-teal-700 dark:text-teal-400'>
                 <span className='inline-block h-3 w-0.5 border-l border-dashed border-teal-600/75 dark:border-teal-400/75' />
@@ -1416,7 +1332,6 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
           selectedProducts={selectedProducts}
           activeProduct={activeProduct}
           metric={metric}
-          overlayMainPrice={overlayMainPrice}
           hoveredAsin={hoveredAsin}
           focusedMonthIdx={focusedMonthIdx}
           launchMonth={launchMonth}
