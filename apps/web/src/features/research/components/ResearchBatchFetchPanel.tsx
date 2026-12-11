@@ -53,7 +53,9 @@ interface BatchNoDataItem {
 
 interface Props {
   open: boolean;
-  preset?: 'all' | 'monthly';
+  preset?: 'all' | 'monthly' | 'missing';
+  scopeLabel?: string;
+  targetAsins?: string[];
   marketplace: string;
   researchId: string;
   subjects: BatchSubjectItem[];
@@ -76,6 +78,7 @@ interface Props {
   onMonthlyImportCompleted?: (count: number) => void;
   onRemoveCompetitor?: (asin: string) => Promise<void>;
   onReplaceCompetitor?: (oldAsin: string, newAsin: string) => Promise<void>;
+  onClearScope?: () => void;
   onClose: () => void;
 }
 
@@ -187,13 +190,22 @@ function mergeProductMonthlyCsvs(csvTexts: string[]): { csvText: string; keptRow
   };
 }
 
-function isMissingProfile(product: ResearchProduct): boolean {
+export function isMissingResearchProfile(product: ResearchProduct): boolean {
   return !product.priceMinor || !product.launchDate || product.ratingHundredths === undefined;
+}
+
+export function isMissingBatchSubject(item: {
+  product: ResearchProduct;
+  monthlyPointCount: number;
+}): boolean {
+  return isMissingResearchProfile(item.product) || item.monthlyPointCount < 6;
 }
 
 export function ResearchBatchFetchPanel({
   open,
   preset = 'all',
+  scopeLabel,
+  targetAsins,
   marketplace,
   researchId,
   subjects,
@@ -203,22 +215,37 @@ export function ResearchBatchFetchPanel({
   onMonthlyImportCompleted,
   onRemoveCompetitor,
   onReplaceCompetitor,
+  onClearScope,
   onClose
 }: Props) {
   const [fetchAmazon, setFetchAmazon] = useState(preset !== 'monthly');
   const [fetchMonthly, setFetchMonthly] = useState(true);
-  const [missingOnly, setMissingOnly] = useState(false);
+  const [missingOnly, setMissingOnly] = useState(preset === 'missing');
 
   const [status, setStatus] = useState<'idle' | 'running' | 'paused' | 'done'>('idle');
+
+  const scopedSubjects =
+    targetAsins && targetAsins.length > 0
+      ? (() => {
+          const allowSet = new Set(targetAsins.map((a) => a.toUpperCase()));
+          return subjects.filter((s) => allowSet.has(s.asin.toUpperCase()));
+        })()
+      : subjects;
 
   useEffect(() => {
     if (!open || status !== 'idle') return;
     if (preset === 'monthly') {
       setFetchAmazon(false);
       setFetchMonthly(true);
+      setMissingOnly(false);
+    } else if (preset === 'missing') {
+      setFetchAmazon(true);
+      setFetchMonthly(true);
+      setMissingOnly(true);
     } else {
       setFetchAmazon(true);
       setFetchMonthly(true);
+      setMissingOnly(false);
     }
   }, [open, preset, status]);
   const [currentAsin, setCurrentAsin] = useState('');
@@ -278,7 +305,7 @@ export function ResearchBatchFetchPanel({
       const item = queueRef.current[cursorRef.current];
       setCurrentAsin(item.asin);
 
-      const needAmazon = fetchAmazon && (!missingOnly || isMissingProfile(item.product));
+      const needAmazon = fetchAmazon && (!missingOnly || isMissingResearchProfile(item.product));
       const needMonthly = fetchMonthly && (!missingOnly || item.monthlyPointCount < 6);
 
       if (!needAmazon && !needMonthly) {
@@ -604,13 +631,24 @@ export function ResearchBatchFetchPanel({
   return (
     <div className='mb-5 space-y-3 rounded-xl border border-primary/25 bg-primary/[0.03] p-4 text-xs'>
       <div className='flex flex-wrap items-center justify-between gap-2'>
-        <div className='flex items-center gap-2'>
+        <div className='flex flex-wrap items-center gap-2'>
           <span className='font-semibold text-foreground'>
-            全池批量获取（共 {subjects.length} 款商品）
+            {scopeLabel
+              ? `${scopeLabel}批量补齐（共 ${scopedSubjects.length} 款商品）`
+              : `全池批量获取（共 ${scopedSubjects.length} 款商品）`}
           </span>
           <span className='rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground'>
             串行节流防风控 · 空字段自动入库 · 冲突统一确认
           </span>
+          {targetAsins && targetAsins.length > 0 && onClearScope && status === 'idle' ? (
+            <button
+              type='button'
+              onClick={onClearScope}
+              className='text-[11px] font-medium text-primary hover:underline'
+            >
+              切换为全池 ({subjects.length})
+            </button>
+          ) : null}
         </div>
         <button
           type='button'
@@ -658,11 +696,11 @@ export function ResearchBatchFetchPanel({
           </div>
           <button
             type='button'
-            disabled={(!fetchAmazon && !fetchMonthly) || subjects.length === 0}
-            onClick={() => startBatch(subjects)}
+            disabled={(!fetchAmazon && !fetchMonthly) || scopedSubjects.length === 0}
+            onClick={() => startBatch(scopedSubjects)}
             className='rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
           >
-            开始批量获取
+            {scopeLabel ? `开始补齐 (${scopedSubjects.length})` : '开始批量获取'}
           </button>
         </div>
       ) : (
