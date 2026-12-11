@@ -1959,13 +1959,42 @@ export default function ResearchDetailDrawer({
                 displayProduct?.titleEn && displayProduct.titleEn.trim() !== primaryTitle.trim()
                   ? displayProduct.titleEn
                   : '';
+              const canBackfillTitle =
+                Boolean(detail) &&
+                !displayProduct?.titleZh?.trim() &&
+                Boolean((displayProduct?.titleEn || displayProduct?.title || '').trim());
               return (
                 <>
-                  <p className='mt-1 line-clamp-1 text-xs text-foreground/90' title={primaryTitle}>
-                    {primaryTitle}
-                  </p>
+                  <div className='mt-1 flex items-center gap-2'>
+                    <p className='line-clamp-1 text-xs text-foreground/90' title={primaryTitle}>
+                      {primaryTitle}
+                    </p>
+                    {canBackfillTitle && detail ? (
+                      <button
+                        type='button'
+                        disabled={mutations.translateContent.isPending}
+                        onClick={() =>
+                          void mutations.translateContent.mutateAsync({
+                            marketplace,
+                            researchId: detail.record.id,
+                            includeTitles: true,
+                            includeReviews: false
+                          })
+                        }
+                        className='inline-flex shrink-0 items-center gap-1 rounded border border-border/80 bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-muted disabled:opacity-50'
+                      >
+                        {mutations.translateContent.isPending ? (
+                          <Icons.spinner className='size-2.5 animate-spin' />
+                        ) : (
+                          <Icons.sparkles className='size-2.5 text-amber-500' />
+                        )}
+                        翻译标题
+                      </button>
+                    ) : null}
+                  </div>
                   {secondaryEn ? (
                     <p
+                      lang='en'
                       className='mt-0.5 line-clamp-1 text-[11px] text-muted-foreground'
                       title={secondaryEn}
                     >
@@ -3321,10 +3350,14 @@ export default function ResearchDetailDrawer({
                       onConfirmReviewDiffs={(params) =>
                         mutations.confirmAmazonReviewDiffs.mutateAsync(params)
                       }
+                      onTranslateContent={(params) =>
+                        mutations.translateContent.mutateAsync(params)
+                      }
                       isSaving={mutations.saveReviewInsight.isPending}
                       isDeleting={mutations.deleteReviewInsight.isPending}
                       isFetchingReviews={mutations.fetchReviewsFromAmazon.isPending}
                       isConfirmingReviewDiffs={mutations.confirmAmazonReviewDiffs.isPending}
+                      isTranslatingContent={mutations.translateContent.isPending}
                       onConflict={(err) =>
                         setConflictBanner({
                           message: err.message,

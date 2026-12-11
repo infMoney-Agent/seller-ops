@@ -13,7 +13,8 @@ import {
   type ResearchAmazonReviewDiff,
   type ReviewInsight,
   type ReviewInsightInput,
-  type ReviewInsightType
+  type ReviewInsightType,
+  type TranslateResearchContentResult
 } from '../types';
 
 interface CompetitorOption {
@@ -57,10 +58,18 @@ interface Props {
     confirmToken: string;
     selectedReviewIds: string[];
   }) => Promise<ConfirmResearchAmazonReviewDiffsResult>;
+  onTranslateContent?: (params: {
+    marketplace: string;
+    researchId: string;
+    includeTitles?: boolean;
+    includeReviews?: boolean;
+    reviewIds?: string[];
+  }) => Promise<TranslateResearchContentResult>;
   isSaving: boolean;
   isDeleting: boolean;
   isFetchingReviews?: boolean;
   isConfirmingReviewDiffs?: boolean;
+  isTranslatingContent?: boolean;
   onConflict?: (err: ResearchApiError) => void;
 }
 
@@ -85,10 +94,12 @@ export function ResearchReviewSection({
   onDeleteInsight,
   onFetchReviews,
   onConfirmReviewDiffs,
+  onTranslateContent,
   isSaving,
   isDeleting,
   isFetchingReviews = false,
   isConfirmingReviewDiffs = false,
+  isTranslatingContent = false,
   onConflict
 }: Props) {
   const uid = useId();
@@ -193,7 +204,7 @@ export function ResearchReviewSection({
       }
       if (kw) {
         const hay =
-          `${r.reviewTitle || ''} ${r.sampleQuote || ''} ${r.tag || ''} ${r.actionAdvice || ''} ${r.authorName || ''}`.toLowerCase();
+          `${r.reviewTitle || ''} ${r.reviewTitleZh || ''} ${r.sampleQuote || ''} ${r.sampleQuoteZh || ''} ${r.tag || ''} ${r.actionAdvice || ''} ${r.authorName || ''}`.toLowerCase();
         if (!hay.includes(kw)) return false;
       }
       return true;
@@ -541,6 +552,47 @@ export function ResearchReviewSection({
     }
   };
 
+  const handleTranslateUntranslated = async () => {
+    if (!onTranslateContent || isTranslatingContent) return;
+    setStatusMessage(null);
+    try {
+      const res = await onTranslateContent({
+        marketplace,
+        researchId,
+        includeTitles: true,
+        includeReviews: true
+      });
+      const providerLabel = res.providerUsed ? `（通道：${res.providerUsed}）` : '';
+      if (res.translatedTitlesCount === 0 && res.translatedReviewsCount === 0) {
+        if (res.failedCount > 0) {
+          setStatusMessage({
+            type: 'err',
+            text: `翻译未成功（失败 ${res.failedCount} 项）${res.warnings?.[0] ? `：${res.warnings[0]}` : '，请稍后重试。'}`
+          });
+        } else {
+          setStatusMessage({
+            type: 'ok',
+            text: '当前调研下的英文标题与评论均已翻译，无需重复补翻。'
+          });
+        }
+        return;
+      }
+      const parts: string[] = [];
+      if (res.translatedTitlesCount > 0) parts.push(`${res.translatedTitlesCount} 条商品标题`);
+      if (res.translatedReviewsCount > 0) parts.push(`${res.translatedReviewsCount} 条评论`);
+      const failSuffix = res.failedCount > 0 ? `，另有 ${res.failedCount} 项翻译失败` : '';
+      setStatusMessage({
+        type: 'ok',
+        text: `已翻译 ${parts.join('、')}${providerLabel}${failSuffix}。`
+      });
+    } catch (err) {
+      setStatusMessage({
+        type: 'err',
+        text: err instanceof Error ? err.message : '批量翻译失败，请稍后重试。'
+      });
+    }
+  };
+
   return (
     <section
       id='sec-review-insights'
@@ -608,6 +660,22 @@ export function ResearchReviewSection({
               普通评论 ({counts.review})
             </button>
           </div>
+
+          {onTranslateContent ? (
+            <button
+              type='button'
+              disabled={isTranslatingContent}
+              onClick={() => void handleTranslateUntranslated()}
+              className='inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50'
+            >
+              {isTranslatingContent ? (
+                <Icons.spinner className='size-3.5 animate-spin' />
+              ) : (
+                <Icons.sparkles className='size-3.5 text-amber-500' />
+              )}
+              {isTranslatingContent ? '翻译中…' : '一键翻译'}
+            </button>
+          ) : null}
 
           <button
             type='button'
@@ -1319,8 +1387,25 @@ export function ResearchReviewSection({
                         />
                       </div>
                     </>
-                  ) : item.reviewTitle ? (
-                    <h4 className='text-sm font-semibold leading-snug'>{item.reviewTitle}</h4>
+                  ) : item.reviewTitle || item.reviewTitleZh ? (
+                    <div className='space-y-0.5'>
+                      {item.reviewTitleZh ? (
+                        <h4 className='text-sm font-semibold leading-snug'>{item.reviewTitleZh}</h4>
+                      ) : null}
+                      {item.reviewTitle ? (
+                        <p
+                          lang='en'
+                          className={cn(
+                            'leading-snug',
+                            item.reviewTitleZh
+                              ? 'text-xs text-muted-foreground'
+                              : 'text-sm font-semibold text-foreground'
+                          )}
+                        >
+                          {item.reviewTitle}
+                        </p>
+                      ) : null}
+                    </div>
                   ) : null}
 
                   {/* Review meta (author / date / link) */}
@@ -1344,10 +1429,23 @@ export function ResearchReviewSection({
                     </div>
                   ) : null}
 
-                  {/* Sample quote */}
-                  {item.sampleQuote ? (
-                    <blockquote className='rounded-lg border-l-2 border-muted-foreground/40 bg-background/70 px-2.5 py-1.5 text-[11px] italic text-muted-foreground'>
-                      “{item.sampleQuote}”
+                  {/* Sample quote (bilingual display: Chinese translation above English original) */}
+                  {item.sampleQuote || item.sampleQuoteZh ? (
+                    <blockquote className='space-y-1.5 rounded-lg border-l-2 border-muted-foreground/40 bg-background/70 px-2.5 py-1.5 text-[11px]'>
+                      {item.sampleQuoteZh ? (
+                        <p className='leading-relaxed text-foreground'>{item.sampleQuoteZh}</p>
+                      ) : null}
+                      {item.sampleQuote ? (
+                        <p
+                          lang='en'
+                          className={cn(
+                            'italic leading-relaxed text-muted-foreground',
+                            item.sampleQuoteZh ? 'border-t border-border/50 pt-1 text-[10.5px]' : ''
+                          )}
+                        >
+                          “{item.sampleQuote}”
+                        </p>
+                      ) : null}
                     </blockquote>
                   ) : null}
                 </div>

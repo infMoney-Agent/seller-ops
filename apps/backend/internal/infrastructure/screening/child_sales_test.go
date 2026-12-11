@@ -1,6 +1,10 @@
 package infrastructure
 
-import "testing"
+import (
+	"testing"
+
+	spreadsheetacl "seller-ops/backend/internal/infrastructure/acl/spreadsheet"
+)
 
 func TestChildSalesKinds(t *testing.T) {
 	for _, tc := range []struct {
@@ -13,7 +17,7 @@ func TestChildSalesKinds(t *testing.T) {
 		{"0", "lower_bound", 0},
 		{"—", "missing", 0},
 	} {
-		n, err := normalizeRow(Object{"ASIN": "B000000001", "商品标题": "manual tool", "父ASIN": "PARENT0001", "月销量": "68329", "子体销量": tc.raw}, Object{})
+		n, err := spreadsheetacl.NormalizeRow(Object{"ASIN": "B000000001", "商品标题": "manual tool", "父ASIN": "PARENT0001", "月销量": "68329", "子体销量": tc.raw}, Object{})
 		if len(err) > 0 || n["sales_quantity_kind"] != tc.kind {
 			t.Fatal(tc, n, err)
 		}

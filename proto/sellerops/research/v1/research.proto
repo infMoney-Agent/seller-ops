@@ -32,6 +32,7 @@ service ResearchService {
   rpc FetchReviewsFromAmazon(FetchReviewsFromAmazonRequest) returns (FetchReviewsFromAmazonResponse);
   rpc ConfirmAmazonReviewDiffs(ConfirmAmazonReviewDiffsRequest) returns (ConfirmAmazonReviewDiffsResponse);
   rpc ListReviews(ListReviewsRequest) returns (ListReviewsResponse);
+  rpc TranslateResearchContent(TranslateResearchContentRequest) returns (TranslateResearchContentResponse);
 }
 
 enum Status {
@@ -675,6 +676,8 @@ message ReviewInsight {
   string review_url = 19;
   string source = 20;
   optional google.protobuf.Timestamp observed_at = 21;
+  string review_title_zh = 22;
+  string sample_quote_zh = 23;
 }
 
 message SaveReviewInsightRequest {
@@ -832,4 +835,20 @@ message ReviewSampleStats {
 message ListReviewsResponse {
   repeated ReviewInsight reviews = 1;
   ReviewSampleStats stats = 2;
+}
+
+message TranslateResearchContentRequest {
+  RecordKey key = 1;
+  optional bool include_titles = 2;
+  optional bool include_reviews = 3;
+  repeated uint64 review_ids = 4;
+}
+
+message TranslateResearchContentResponse {
+  int32 translated_titles_count = 1;
+  int32 translated_reviews_count = 2;
+  int32 skipped_count = 3;
+  int32 failed_count = 4;
+  string provider_used = 5;
+  repeated string warnings = 6;
 }

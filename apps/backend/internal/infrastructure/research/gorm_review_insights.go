@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"context"
 	"errors"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -31,8 +32,10 @@ func reviewInsightRowToDTO(row model.ProductEvaluationReview) application.Review
 		MentionCount:     row.MentionCount,
 		MentionRatioPct:  row.MentionRatioPct,
 		SampleQuote:      row.SampleQuote,
+		SampleQuoteZh:    row.SampleQuoteZh,
 		ActionAdvice:     row.ActionAdvice,
 		ReviewTitle:      row.ReviewTitle,
+		ReviewTitleZh:    row.ReviewTitleZh,
 		Rating:           ratingPtr,
 		AuthorName:       row.AuthorName,
 		ReviewDate:       row.ReviewDate,
@@ -143,9 +146,11 @@ func (r *gormResearchRepo) SaveReviewInsight(ctx context.Context, wsID uint64, m
 			MentionCount:     insight.MentionCount,
 			MentionRatioPct:  insight.MentionRatioPct,
 			SampleQuote:      insight.SampleQuote,
+			SampleQuoteZh:    insight.SampleQuoteZh,
 			ActionAdvice:     insight.ActionAdvice,
 			SortOrder:        insight.SortOrder,
 			ReviewTitle:      insight.ReviewTitle,
+			ReviewTitleZh:    insight.ReviewTitleZh,
 			Rating:           ratingPtr,
 			AuthorName:       insight.AuthorName,
 			ReviewDate:       insight.ReviewDate,
@@ -203,8 +208,10 @@ func (r *gormResearchRepo) OverwriteReviewInsightFromScrape(ctx context.Context,
 			"mention_count":      insight.MentionCount,
 			"mention_ratio_pct":  insight.MentionRatioPct,
 			"sample_quote":       insight.SampleQuote,
+			"sample_quote_zh":    insight.SampleQuoteZh,
 			"action_advice":      insight.ActionAdvice,
 			"review_title":       insight.ReviewTitle,
+			"review_title_zh":    insight.ReviewTitleZh,
 			"rating":             ratingPtr,
 			"author_name":        insight.AuthorName,
 			"review_date":        insight.ReviewDate,
@@ -216,6 +223,33 @@ func (r *gormResearchRepo) OverwriteReviewInsightFromScrape(ctx context.Context,
 			"observed_at":        insight.ObservedAt,
 			"updated_at":         insight.UpdatedAt,
 		})
+	if res.Error != nil {
+		return translateErr(res.Error)
+	}
+	return nil
+}
+
+// UpdateReviewTranslations 仅更新评论标题与正文的中文译文，不影响人工分类、标签与行动建议。
+func (r *gormResearchRepo) UpdateReviewTranslations(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insightID uint64, reviewTitleZh, sampleQuoteZh string, updatedAt time.Time) error {
+	eval, err := resolveEvaluationByPublicID(ctx, r.db, wsID, marketplace, researchID, false)
+	if err != nil {
+		return translateErr(err)
+	}
+	updates := map[string]any{
+		"updated_at": updatedAt,
+	}
+	if reviewTitleZh != "" {
+		updates["review_title_zh"] = reviewTitleZh
+	}
+	if sampleQuoteZh != "" {
+		updates["sample_quote_zh"] = sampleQuoteZh
+	}
+	if len(updates) == 1 {
+		return nil
+	}
+	res := r.db.WithContext(ctx).Model(&model.ProductEvaluationReview{}).
+		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND id = ?", wsID, marketplace, eval.ID, insightID).
+		Updates(updates)
 	if res.Error != nil {
 		return translateErr(res.Error)
 	}

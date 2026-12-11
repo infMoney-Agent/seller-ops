@@ -11,6 +11,7 @@ import (
 
 	"seller-ops/backend/internal/domain/amazon"
 	"seller-ops/backend/internal/domain/research"
+	domaintranslate "seller-ops/backend/internal/domain/translate"
 )
 
 const MaxImportFileBytes = 10 * 1024 * 1024 // 10 MiB
@@ -23,6 +24,7 @@ type Service struct {
 	tableParser   ImportTableParser
 	amazonSource  amazon.SourcePort
 	confirmSecret string
+	translator    domaintranslate.Translator
 }
 
 // NewService 创建应用服务实例。
@@ -42,6 +44,11 @@ func (s *Service) SetTableParser(parser ImportTableParser) {
 func (s *Service) SetAmazonSource(source amazon.SourcePort, confirmSecret string) {
 	s.amazonSource = source
 	s.confirmSecret = confirmSecret
+}
+
+// SetTranslator 注入英文标题与评论的中文翻译端口。
+func (s *Service) SetTranslator(t domaintranslate.Translator) {
+	s.translator = t
 }
 
 // ParseImportTable 调用已注入的解析器解析上传表格文件。

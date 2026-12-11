@@ -8,6 +8,7 @@ import (
 
 	"seller-ops/backend/internal/domain/amazon"
 	"seller-ops/backend/internal/domain/research"
+	domaintranslate "seller-ops/backend/internal/domain/translate"
 )
 
 // 本文件承接卖家精灵原始评论快照，与亚马逊单品基础信息同步分离。
@@ -111,6 +112,44 @@ func (s *Service) FetchReviewsFromAmazonWithSnapshot(ctx context.Context, actor 
 		return nil, mapResearchAmazonError(err)
 	}
 
+	// 在数据库事务之外批量翻译英文评论标题与正文（失败时静默降级并保留原文，不阻断导入）
+	translatedTitles := make([]string, len(pageObs.Reviews))
+	translatedBodies := make([]string, len(pageObs.Reviews))
+	var translateWarnings []string
+	if s.translator != nil && len(pageObs.Reviews) > 0 {
+		batchInputs := make([]string, 0, len(pageObs.Reviews)*2)
+		type slotRef struct {
+			idx     int
+			isTitle bool
+		}
+		slots := make([]slotRef, 0, len(pageObs.Reviews)*2)
+		for i, rev := range pageObs.Reviews {
+			if t := strings.TrimSpace(rev.Title); domaintranslate.NeedsZhTranslation(t) {
+				batchInputs = append(batchInputs, t)
+				slots = append(slots, slotRef{idx: i, isTitle: true})
+			}
+			if b := amazon.NormalizeReviewBodyExact(rev.Body); domaintranslate.NeedsZhTranslation(b) {
+				batchInputs = append(batchInputs, b)
+				slots = append(slots, slotRef{idx: i, isTitle: false})
+			}
+		}
+		if len(batchInputs) > 0 {
+			if results, tErr := s.translator.TranslateBatchToZh(ctx, batchInputs); tErr != nil {
+				translateWarnings = append(translateWarnings, "部分或全部评论自动翻译未成功，已保留英文原文，可稍后点击「一键翻译」补翻")
+			} else {
+				for k, slot := range slots {
+					if k < len(results) && strings.TrimSpace(results[k].Text) != "" {
+						if slot.isTitle {
+							translatedTitles[slot.idx] = strings.TrimSpace(results[k].Text)
+						} else {
+							translatedBodies[slot.idx] = strings.TrimSpace(results[k].Text)
+						}
+					}
+				}
+			}
+		}
+	}
+
 	now := s.clock.Now().UTC()
 	var (
 		insertedCount          int32
@@ -132,7 +171,7 @@ func (s *Service) FetchReviewsFromAmazonWithSnapshot(ctx context.Context, actor 
 			}
 		}
 
-		for _, rev := range pageObs.Reviews {
+		for revIdx, rev := range pageObs.Reviews {
 			inBody := amazon.NormalizeReviewBodyExact(rev.Body)
 			if strings.TrimSpace(inBody) == "" {
 				continue
@@ -154,8 +193,10 @@ func (s *Service) FetchReviewsFromAmazonWithSnapshot(ctx context.Context, actor 
 					MentionCount:     0,
 					MentionRatioPct:  0,
 					SampleQuote:      inBody,
+					SampleQuoteZh:    translatedBodies[revIdx],
 					ActionAdvice:     "",
 					ReviewTitle:      strings.TrimSpace(rev.Title),
+					ReviewTitleZh:    translatedTitles[revIdx],
 					Rating:           intPtrToInt32Ptr(rev.Rating),
 					AuthorName:       strings.TrimSpace(rev.Author),
 					ReviewDate:       strings.TrimSpace(rev.ReviewDate),
@@ -186,6 +227,14 @@ func (s *Service) FetchReviewsFromAmazonWithSnapshot(ctx context.Context, actor 
 				if obsAt.IsZero() {
 					obsAt = pageObs.ObservedAt.UTC()
 				}
+				nextQuoteZh := cur.SampleQuoteZh
+				if strings.TrimSpace(nextQuoteZh) == "" {
+					nextQuoteZh = translatedBodies[revIdx]
+				}
+				nextTitleZh := cur.ReviewTitleZh
+				if strings.TrimSpace(nextTitleZh) == "" {
+					nextTitleZh = translatedTitles[revIdx]
+				}
 				updated := ReviewInsightDTO{
 					ID:               cur.ID,
 					SortOrder:        cur.SortOrder,
@@ -195,8 +244,10 @@ func (s *Service) FetchReviewsFromAmazonWithSnapshot(ctx context.Context, actor 
 					MentionCount:     0,
 					MentionRatioPct:  0,
 					SampleQuote:      inBody,
+					SampleQuoteZh:    nextQuoteZh,
 					ActionAdvice:     "",
 					ReviewTitle:      strings.TrimSpace(rev.Title),
+					ReviewTitleZh:    nextTitleZh,
 					Rating:           intPtrToInt32Ptr(rev.Rating),
 					AuthorName:       strings.TrimSpace(rev.Author),
 					ReviewDate:       strings.TrimSpace(rev.ReviewDate),
@@ -275,6 +326,9 @@ func (s *Service) FetchReviewsFromAmazonWithSnapshot(ctx context.Context, actor 
 		token = signed
 	}
 
+	warnings := append([]string(nil), pageObs.Warnings...)
+	warnings = append(warnings, translateWarnings...)
+
 	return &FetchResearchReviewsResult{
 		Page:                     int32(pageObs.Page),
 		HasNextPage:              pageObs.HasNextPage,
@@ -286,7 +340,7 @@ func (s *Service) FetchReviewsFromAmazonWithSnapshot(ctx context.Context, actor 
 		OverwrittenManualReviews: overwrittenManuals,
 		PendingDiffs:             pendingDiffs,
 		ConfirmToken:             token,
-		Warnings:                 pageObs.Warnings,
+		Warnings:                 warnings,
 		Source:                   pageObs.Source,
 		ObservedAt:               pageObs.ObservedAt.UTC(),
 	}, nil
@@ -332,6 +386,42 @@ func (s *Service) ConfirmAmazonReviewDiffs(ctx context.Context, actor Actor, mar
 	}
 	if len(ordered) == 0 {
 		return nil, domain.InvalidArgument("请至少选择一条需要覆盖的评论")
+	}
+
+	// 在数据库事务外预先翻译将要覆盖的新评论标题与正文（失败时静默降级）
+	confirmTitleZh := make(map[uint64]string, len(ordered))
+	confirmBodyZh := make(map[uint64]string, len(ordered))
+	if s.translator != nil {
+		type slotRef struct {
+			reviewID uint64
+			isTitle  bool
+		}
+		batchInputs := make([]string, 0, len(ordered)*2)
+		slots := make([]slotRef, 0, len(ordered)*2)
+		for _, id := range ordered {
+			diff := diffByID[id]
+			if t := strings.TrimSpace(diff.IncomingTitle); domaintranslate.NeedsZhTranslation(t) {
+				batchInputs = append(batchInputs, t)
+				slots = append(slots, slotRef{reviewID: id, isTitle: true})
+			}
+			if b := strings.TrimSpace(diff.IncomingBody); domaintranslate.NeedsZhTranslation(b) {
+				batchInputs = append(batchInputs, b)
+				slots = append(slots, slotRef{reviewID: id, isTitle: false})
+			}
+		}
+		if len(batchInputs) > 0 {
+			if results, tErr := s.translator.TranslateBatchToZh(ctx, batchInputs); tErr == nil {
+				for k, slot := range slots {
+					if k < len(results) && strings.TrimSpace(results[k].Text) != "" {
+						if slot.isTitle {
+							confirmTitleZh[slot.reviewID] = strings.TrimSpace(results[k].Text)
+						} else {
+							confirmBodyZh[slot.reviewID] = strings.TrimSpace(results[k].Text)
+						}
+					}
+				}
+			}
+		}
 	}
 
 	var (
@@ -400,8 +490,10 @@ func (s *Service) ConfirmAmazonReviewDiffs(ctx context.Context, actor Actor, mar
 				MentionCount:     0,
 				MentionRatioPct:  0,
 				SampleQuote:      diff.IncomingBody,
+				SampleQuoteZh:    confirmBodyZh[diff.ReviewID],
 				ActionAdvice:     "",
 				ReviewTitle:      diff.IncomingTitle,
+				ReviewTitleZh:    confirmTitleZh[diff.ReviewID],
 				Rating:           intPtrToInt32Ptr(diff.IncomingRating),
 				AuthorName:       diff.IncomingAuthor,
 				ReviewDate:       diff.IncomingReviewDate,
@@ -504,7 +596,7 @@ func (s *Service) ListReviews(ctx context.Context, actor Actor, marketplace stri
 			}
 		}
 		if kwLower != "" {
-			haystack := strings.ToLower(r.ReviewTitle + " " + r.SampleQuote + " " + r.Tag + " " + r.ActionAdvice + " " + r.AuthorName)
+			haystack := strings.ToLower(r.ReviewTitle + " " + r.ReviewTitleZh + " " + r.SampleQuote + " " + r.SampleQuoteZh + " " + r.Tag + " " + r.ActionAdvice + " " + r.AuthorName)
 			if !strings.Contains(haystack, kwLower) {
 				continue
 			}

@@ -55,7 +55,9 @@ import {
   SetCompetitorRequestSchema,
   SetCompetitorResponseSchema,
   SetKeywordVisibilityRequestSchema,
-  SetKeywordVisibilityResponseSchema
+  SetKeywordVisibilityResponseSchema,
+  TranslateResearchContentRequestSchema,
+  TranslateResearchContentResponseSchema
 } from '@/gen/sellerops/research/v1/research_pb';
 import { ErrorDetailSchema } from '@/gen/sellerops/common/v1/error_pb';
 import { getInternalConnectClient } from '@/lib/connect-transport';
@@ -744,6 +746,32 @@ export async function dispatchResearchRPC(
       rpcCallOptions('ListReviews', session, secret, signal)
     );
     return { status: 200, body: toJson(ListReviewsResponseSchema, res, TO_JSON_OPTS) };
+  }
+
+  // POST records/{id}/translate
+  m = method === 'POST' ? new RegExp(`^records/${uintId}/translate$`).exec(path) : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const req = fromJson(
+      TranslateResearchContentRequestSchema,
+      {
+        key: { marketplace: String(body.marketplace || mp).toUpperCase(), researchId: m[1] },
+        ...(typeof body.includeTitles === 'boolean' ? { includeTitles: body.includeTitles } : {}),
+        ...(typeof body.includeReviews === 'boolean'
+          ? { includeReviews: body.includeReviews }
+          : {}),
+        ...(Array.isArray(body.reviewIds) ? { reviewIds: body.reviewIds.map(String) } : {})
+      },
+      { ignoreUnknownFields: true }
+    );
+    const res = await client.translateResearchContent(
+      req,
+      rpcCallOptions('TranslateResearchContent', session, secret, signal)
+    );
+    return {
+      status: 200,
+      body: toJson(TranslateResearchContentResponseSchema, res, TO_JSON_OPTS)
+    };
   }
 
   return null;
