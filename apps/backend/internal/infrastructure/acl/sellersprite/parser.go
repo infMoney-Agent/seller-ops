@@ -498,8 +498,13 @@ func parseSellerSpriteSingleProductMonthly(sheetName string, grid [][]string, cf
 		month := cellAt(rec, idxMonth)
 		sales := cleanIntCell(cellAt(rec, idxSales))
 		rev := cleanMoneyCell(cellAt(rec, idxRev), false)
-		price := cleanMoneyCell(cellAt(rec, idxPrice), true)
+		price, zeroPriceIgnored := cleanMoneyCellWithStatus(cellAt(rec, idxPrice), true)
 		cur := currencyFromSite(cellAt(rec, idxSite), defaultCurrency)
+
+		var warnings []string
+		if zeroPriceIgnored {
+			warnings = []string{application.IssueZeroAvgPriceIgnored}
+		}
 
 		rawRows = append(rawRows, application.RawTableRow{
 			Sheet:     sheetName,
@@ -512,6 +517,7 @@ func parseSellerSpriteSingleProductMonthly(sheetName string, grid [][]string, cf
 				"monthly_revenue": rev,
 				"avg_price":       price,
 			},
+			Warnings: warnings,
 		})
 	}
 
@@ -619,10 +625,11 @@ func parseSellerSpriteWideMonthly(sheetName string, grid [][]string, cfg ImportM
 		month string
 	}
 	type mergedCell struct {
-		rowNum int
-		sales  string
-		rev    string
-		price  string
+		rowNum           int
+		sales            string
+		rev              string
+		price            string
+		zeroPriceIgnored bool
 	}
 	order := make([]mergedKey, 0)
 	merged := make(map[mergedKey]*mergedCell)
@@ -670,13 +677,17 @@ func parseSellerSpriteWideMonthly(sheetName string, grid [][]string, cfg ImportM
 				continue
 			}
 			for _, col := range sec.cols {
-				val := cleanMoneyCell(cellAt(row.rec, col.idx), isPriceBlock)
-				if val == "" {
+				val, zeroIgnored := cleanMoneyCellWithStatus(cellAt(row.rec, col.idx), isPriceBlock)
+				if val == "" && !zeroIgnored {
 					continue
 				}
 				c := ensure(asin, col.month, row.rowNum)
 				if isPriceBlock {
-					c.price = val
+					if zeroIgnored {
+						c.zeroPriceIgnored = true
+					} else {
+						c.price = val
+					}
 				} else if mIdx == 0 || c.rev == "" {
 					c.rev = val
 				}
@@ -692,8 +703,12 @@ func parseSellerSpriteWideMonthly(sheetName string, grid [][]string, cfg ImportM
 	rawRows := make([]application.RawTableRow, 0, len(order))
 	for i, k := range order {
 		c := merged[k]
-		if c.sales == "" && c.rev == "" && c.price == "" {
+		if c.sales == "" && c.rev == "" && c.price == "" && !c.zeroPriceIgnored {
 			continue
+		}
+		var warnings []string
+		if c.zeroPriceIgnored {
+			warnings = []string{application.IssueZeroAvgPriceIgnored}
 		}
 		rawRows = append(rawRows, application.RawTableRow{
 			Sheet:     sheetName,
@@ -706,6 +721,7 @@ func parseSellerSpriteWideMonthly(sheetName string, grid [][]string, cfg ImportM
 				"monthly_revenue": c.rev,
 				"avg_price":       c.price,
 			},
+			Warnings: warnings,
 		})
 	}
 
@@ -774,24 +790,34 @@ func cleanIntCell(raw string) string {
 // cleanMoneyCell 清理金额字符串（去 $ 和千分位逗号），若小数位超过 2 位则用精确有理数四舍五入到 2 位。
 // ignoreZero 为 true 时（如平均单价为 0），视为无数据返回空串。
 func cleanMoneyCell(raw string, ignoreZero bool) string {
+	val, _ := cleanMoneyCellWithStatus(raw, ignoreZero)
+	return val
+}
+
+// cleanMoneyCellWithStatus 清理金额字符串，并在 ignoreZero 触发时返回 zeroIgnored=true 供上层记录非阻断告警。
+func cleanMoneyCellWithStatus(raw string, ignoreZero bool) (string, bool) {
 	v := strings.TrimSpace(raw)
 	if v == "" || v == "-" || strings.EqualFold(v, "n/a") || strings.EqualFold(v, "null") {
-		return ""
+		return "", false
 	}
 	v = strings.TrimPrefix(v, "$")
 	v = strings.ReplaceAll(v, ",", "")
 	v = strings.TrimSpace(v)
 	if v == "" {
-		return ""
+		return "", false
 	}
 	r, ok := new(big.Rat).SetString(v)
 	if !ok {
-		return v
+		return v, false
 	}
-	if ignoreZero && r.Sign() == 0 {
-		return ""
+	if r.Sign() < 0 {
+		return r.FloatString(2), false
 	}
-	return r.FloatString(2)
+	formatted := r.FloatString(2)
+	if ignoreZero && (r.Sign() == 0 || formatted == "0.00") {
+		return "", true
+	}
+	return formatted, false
 }
 
 // isAllBlank 判断是否全部blank。

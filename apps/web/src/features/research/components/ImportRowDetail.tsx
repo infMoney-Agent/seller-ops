@@ -42,6 +42,11 @@ const ISSUE_REASON_LABELS: Record<string, string> = {
   BSR_CATEGORY_CONFLICT: 'BSR 类目来源冲突'
 };
 
+const ISSUE_WARNING_LABELS: Record<string, string> = {
+  ZERO_AVG_PRICE_IGNORED: '平均单价为 0，已按缺失处理（不覆盖已有价格）',
+  ZERO_PRICE_IGNORED: '售价为 0，已按缺失处理（不覆盖已有价格）'
+};
+
 function formatFieldValue(field: string, value: unknown): string {
   if (value === null || value === undefined || value === '') return '空';
   const suffix = LOWER_BOUND_FIELDS.has(field) ? '+' : '';
@@ -84,7 +89,7 @@ function parseIssueMeta(issues: string[]): {
         continue;
       }
     }
-    otherIssues.push(raw);
+    otherIssues.push(ISSUE_WARNING_LABELS[raw] || raw);
   }
   return { conflictByField, otherIssues };
 }
@@ -241,22 +246,27 @@ export default function ImportRowDetail({ action, issues, normalizedJson }: Impo
   }
 
   return (
-    <div className='flex flex-wrap items-center gap-1.5 text-[11px]'>
-      {entries.length > 0 ? (
-        entries.map(([field, val]) => (
-          <span
-            key={field}
-            className='inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 text-muted-foreground'
-          >
-            <span>{FIELD_LABELS[field] || field}</span>
-            <span className='font-mono font-medium text-foreground'>
-              {formatFieldValue(field, val)}
+    <div className='space-y-1.5 text-[11px]'>
+      {otherIssues.length > 0 ? (
+        <div className='text-amber-700 dark:text-amber-300'>{otherIssues.join('；')}</div>
+      ) : null}
+      <div className='flex flex-wrap items-center gap-1.5'>
+        {entries.length > 0 ? (
+          entries.map(([field, val]) => (
+            <span
+              key={field}
+              className='inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 text-muted-foreground'
+            >
+              <span>{FIELD_LABELS[field] || field}</span>
+              <span className='font-mono font-medium text-foreground'>
+                {formatFieldValue(field, val)}
+              </span>
             </span>
-          </span>
-        ))
-      ) : (
-        <span className='text-muted-foreground'>无变更字段</span>
-      )}
+          ))
+        ) : (
+          <span className='text-muted-foreground'>无变更字段</span>
+        )}
+      </div>
     </div>
   );
 }

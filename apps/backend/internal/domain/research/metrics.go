@@ -120,15 +120,17 @@ func BuildMonthlySeries(obs []MonthlyObservation, endMonth time.Time, months int
 			pt.SalesLowerBound = o.SalesLowerBound
 			pt.RevenueLowerBound = o.RevenueLowerBound
 			pt.RevenueMinor = o.MonthlyRevenueMinor
-			pt.AvgPriceMinor = o.AvgPriceMinor
+			if o.AvgPriceMinor != nil && *o.AvgPriceMinor > 0 {
+				pt.AvgPriceMinor = o.AvgPriceMinor
+			}
 			pt.BSRRank = o.BSRRank
 			pt.BSRCategory = o.BSRCategory
 			pt.ImportedAt = o.ImportedAt
 			pt.SourceAsOf = o.SourceAsOf
 			pt.Source = o.Source
-			if !pt.SalesLowerBound && !pt.RevenueLowerBound && pt.AvgPriceMinor == nil && pt.Sales != nil && *pt.Sales > 0 && pt.RevenueMinor != nil {
+			if !pt.SalesLowerBound && !pt.RevenueLowerBound && pt.AvgPriceMinor == nil && pt.Sales != nil && *pt.Sales > 0 && pt.RevenueMinor != nil && *pt.RevenueMinor > 0 {
 				derived, err := roundRatToInt64(new(big.Rat).SetFrac(big.NewInt(*pt.RevenueMinor), big.NewInt(*pt.Sales)))
-				if err == nil {
+				if err == nil && derived > 0 {
 					pt.AvgPriceMinor = &derived
 					pt.AvgPriceDerived = true
 				}

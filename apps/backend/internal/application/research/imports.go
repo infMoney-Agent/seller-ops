@@ -19,6 +19,8 @@ const (
 	ImportKindProductMonthly = "product_monthly"
 	ImportKindKeywordMonthly = "keyword_monthly"
 	ClearSentinel            = "__NULL__"
+	IssueZeroAvgPriceIgnored = "ZERO_AVG_PRICE_IGNORED"
+	IssueZeroPriceIgnored    = "ZERO_PRICE_IGNORED"
 )
 
 type RawTableRow struct {
@@ -26,6 +28,7 @@ type RawTableRow struct {
 	RowNumber   int32
 	Cells       map[string]string
 	FormulaCols []string
+	Warnings    []string
 }
 
 type ParsedTable struct {
@@ -83,6 +86,29 @@ func isBlankOrNA(s string) bool {
 	return u == "" || u == "--" || u == "N/A" || u == "NA" || u == "-"
 }
 
+// appendUniqueIssue 向问题列表追加去重后的告警或错误码。
+func appendUniqueIssue(issues *[]string, issue string) {
+	if issue == "" {
+		return
+	}
+	for _, existing := range *issues {
+		if existing == issue {
+			return
+		}
+	}
+	*issues = append(*issues, issue)
+}
+
+// hasIssue 判断问题列表中是否包含指定代码。
+func hasIssue(issues []string, target string) bool {
+	for _, existing := range issues {
+		if existing == target {
+			return true
+		}
+	}
+	return false
+}
+
 // PreviewImport 校验解析后的表行、对比现有事实生成预览差异并持久化批次和明细。
 func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImportInput) (*ImportPreviewResult, error) {
 	if err := requireWriteAccess(actor); err != nil {
@@ -127,6 +153,9 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 			fields:    map[string]any{},
 			cleared:   map[string]bool{},
 			issues:    []string{},
+		}
+		for _, w := range r.Warnings {
+			appendUniqueIssue(&c.issues, w)
 		}
 		if len(r.FormulaCols) > 0 {
 			c.issues = append(c.issues, "FORMULA_CELL_FORBIDDEN:"+strings.Join(r.FormulaCols, ","))
@@ -189,8 +218,16 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 				}
 				return s, nil
 			})
+			zeroProfilePriceIgnored := hasIssue(c.issues, IssueZeroPriceIgnored)
 			parseOptionalField("parent_asin", func(s string) (any, error) { return domain.NormalizeASIN(s) })
 			parseOptionalField("price", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
+			if in.Table.Source == "sellersprite" {
+				if v, ok := c.fields["price"].(int64); ok && v == 0 {
+					delete(c.fields, "price")
+					zeroProfilePriceIgnored = true
+					appendUniqueIssue(&c.issues, IssueZeroPriceIgnored)
+				}
+			}
 			parseOptionalField("price_as_of", func(s string) (any, error) {
 				t, err := time.Parse(time.RFC3339, s)
 				if err != nil {
@@ -211,7 +248,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 			})
 			parseOptionalField("rating", func(s string) (any, error) { return domain.ParseRatingHundredths(s) })
 			parseOptionalField("review_count", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
-			if !c.isError && len(c.fields) == 0 {
+			if !c.isError && len(c.fields) == 0 && !zeroProfilePriceIgnored {
 				c.issues = append(c.issues, "EMPTY_PROFILE_ROW")
 				c.isError = true
 			}
@@ -279,8 +316,14 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 			parseMetric("child_sales_lower_bound", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
 			parseMetric("child_revenue_lower_bound", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
 			c.fields = normalizeChildMetricFields(c.fields)
+			zeroAvgPriceIgnored := hasIssue(c.issues, IssueZeroAvgPriceIgnored)
 			parseMetric("monthly_revenue", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
 			parseMetric("avg_price", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
+			if v, ok := c.fields["avg_price"].(int64); ok && v == 0 {
+				delete(c.fields, "avg_price")
+				zeroAvgPriceIgnored = true
+				appendUniqueIssue(&c.issues, IssueZeroAvgPriceIgnored)
+			}
 			parseMetric("bsr_rank", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
 			parseMetric("bsr_category", func(s string) (any, error) {
 				if len(s) > 512 {
@@ -288,7 +331,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 				}
 				return s, nil
 			})
-			if !c.isError && len(c.fields) == 0 {
+			if !c.isError && len(c.fields) == 0 && !zeroAvgPriceIgnored {
 				c.issues = append(c.issues, "EMPTY_METRIC_ROW")
 				c.isError = true
 			}
@@ -459,6 +502,23 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 			if c.isError {
 				action = "error"
 				errorCount++
+			} else if len(c.fields) == 0 {
+				action = "noop"
+				switch in.Kind {
+				case ImportKindProductProfile:
+					if cur, ok := existingProds[c.asin]; ok {
+						rev := cur.Revision
+						baseRev = &rev
+						existingFields = snapshotProductExistingFields(cur)
+					}
+				case ImportKindProductMonthly:
+					if cur, ok := existingPM[ProductMonthlyKey{ASIN: c.asin, StatMonth: c.statMonth}]; ok {
+						rev := cur.Revision
+						baseRev = &rev
+						existingFields = snapshotProductMonthlyExistingFields(cur)
+					}
+				}
+				noopCount++
 			} else {
 				switch in.Kind {
 				case ImportKindProductProfile:
@@ -1444,12 +1504,15 @@ func applyProductMonthlyPatch(fact *ProductMonthlyFact, p parsedRowPayload, batc
 				fact.MonthlyRevenueMinor = &v
 			}
 		case "avg_price":
-			fact.FieldProvenance[field] = prov
 			if val == nil {
+				fact.FieldProvenance[field] = prov
 				fact.AvgPriceMinor = nil
 			} else {
 				v := jsonInt(val)
-				fact.AvgPriceMinor = &v
+				if v > 0 {
+					fact.FieldProvenance[field] = prov
+					fact.AvgPriceMinor = &v
+				}
 			}
 		case "bsr_rank":
 			fact.FieldProvenance[field] = prov

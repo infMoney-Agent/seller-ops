@@ -1,5 +1,6 @@
 import { normalizeASIN } from '../../protocol/validators.js';
 import type { ProductMonthlyRow } from './csv-builder.js';
+import { isZeroMoneyValue, ZERO_AVG_PRICE_WARNING } from './money.js';
 
 export interface ChartCell {
   text: string;
@@ -55,18 +56,28 @@ export function parseChartMonthly(
     }
     return number;
   };
-  return months.map(({ month, index }) => ({
-    asin,
-    statMonth: month,
-    currency: 'USD',
-    monthlySales: read(sales[index], true, month, '月销量'),
-    monthlyRevenue: read(revenue[index], false, month, '月销售额'),
-    avgPrice: read(price[index], false, month, '平均单价'),
-    salesLowerBound: allowLowerBounds && /\+$/.test(sales[index].text.trim()),
-    revenueLowerBound: allowLowerBounds && /\+$/.test(revenue[index].text.trim()),
-    warnings: [sales[index], revenue[index], price[index]].some((c) => c.warning)
-      ? ['原页面有警示标记，请核对该月份'] : []
-  }));
+  return months.map(({ month, index }) => {
+    const rawAvgPrice = read(price[index], false, month, '平均单价');
+    const zeroAvgPrice = isZeroMoneyValue(rawAvgPrice);
+    const warnings: string[] = [];
+    if ([sales[index], revenue[index], price[index]].some((c) => c.warning)) {
+      warnings.push('原页面有警示标记，请核对该月份');
+    }
+    if (zeroAvgPrice) {
+      warnings.push(ZERO_AVG_PRICE_WARNING);
+    }
+    return {
+      asin,
+      statMonth: month,
+      currency: 'USD',
+      monthlySales: read(sales[index], true, month, '月销量'),
+      monthlyRevenue: read(revenue[index], false, month, '月销售额'),
+      avgPrice: zeroAvgPrice ? null : rawAvgPrice,
+      salesLowerBound: allowLowerBounds && /\+$/.test(sales[index].text.trim()),
+      revenueLowerBound: allowLowerBounds && /\+$/.test(revenue[index].text.trim()),
+      warnings
+    };
+  });
 }
 
 export function readChartMonthly(pane: HTMLElement, allowLowerBounds = false): { asin: string; title: string; rows: ChartMonthlyRow[] } {

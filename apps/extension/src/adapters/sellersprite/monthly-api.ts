@@ -1,4 +1,5 @@
 import type { ProductMonthlyRow } from './csv-builder.js';
+import { normalizePositivePrice } from './money.js';
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('响应结构无效');
@@ -33,7 +34,7 @@ export function parseMonthlyApiResponses(asin: string, parentPayload: unknown, c
     if (item.asin != null && item.asin !== asin) throw new Error('父体月份 ASIN 不一致');
     rows.set(month, { asin, statMonth: month, currency: 'USD',
       monthlySales: metric(item.totalUnits, true), monthlyRevenue: metric(item.totalAmount),
-      avgPrice: metric(item.averagePrice), bsrRank: metric(item.bsrRank, true),
+      avgPrice: normalizePositivePrice(metric(item.averagePrice)), bsrRank: metric(item.bsrRank, true),
       bsrCategory: typeof item.bsrLabel === 'string' ? item.bsrLabel : '' });
   }
   if (!rows.size) throw new Error('父体月度数据为空');
