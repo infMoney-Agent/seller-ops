@@ -1,5 +1,8 @@
 import {
   ResearchApiError,
+  type AnalyzeResearchReviewsResult,
+  type ApplyReviewAnalysisCandidateInput,
+  type ApplyReviewAnalysisInsightsResult,
   type AuditLogItem,
   type CommitImportResult,
   type CompetitorRole,
@@ -20,6 +23,7 @@ import {
   type ResearchListResponse,
   type ResearchRecord,
   type ResearchStatus,
+  type ReviewAnalysisReport,
   type ReviewInsight,
   type ReviewInsightInput,
   type TranslateResearchContentResult
@@ -217,6 +221,33 @@ export async function removeCompetitor(params: {
     }
   );
   return res.result;
+}
+
+export interface SwitchPrimarySubjectResponse {
+  result: MutationResult;
+  targetAsin: string;
+  previousTargetAsin: string;
+}
+
+export async function switchPrimarySubject(params: {
+  marketplace: string;
+  researchId: string;
+  expectedVersion: string;
+  operationId: string;
+  targetAsin: string;
+}): Promise<SwitchPrimarySubjectResponse> {
+  return researchFetch<SwitchPrimarySubjectResponse>(
+    `records/${encodeURIComponent(params.researchId)}/primary-subject`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        marketplace: params.marketplace,
+        expectedVersion: params.expectedVersion,
+        operationId: params.operationId,
+        targetAsin: params.targetAsin
+      })
+    }
+  );
 }
 
 export async function attachKeyword(params: {
@@ -705,6 +736,69 @@ export async function translateResearchContent(params: {
         ...(params.includeTitles !== undefined ? { includeTitles: params.includeTitles } : {}),
         ...(params.includeReviews !== undefined ? { includeReviews: params.includeReviews } : {}),
         ...(params.reviewIds?.length ? { reviewIds: params.reviewIds } : {})
+      })
+    }
+  );
+}
+
+export async function analyzeResearchReviews(params: {
+  marketplace: string;
+  researchId: string;
+  asin: string;
+  minRating?: number;
+  maxRating?: number;
+  requestId: string;
+}): Promise<AnalyzeResearchReviewsResult> {
+  return researchFetch<AnalyzeResearchReviewsResult>(
+    `records/${encodeURIComponent(params.researchId)}/review-analysis`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        marketplace: params.marketplace,
+        asin: params.asin,
+        requestId: params.requestId,
+        ...(params.minRating !== undefined ? { minRating: params.minRating } : {}),
+        ...(params.maxRating !== undefined ? { maxRating: params.maxRating } : {})
+      })
+    }
+  );
+}
+
+export async function getLatestReviewAnalysis(
+  marketplace: string,
+  researchId: string,
+  asin: string,
+  signal?: AbortSignal
+): Promise<ReviewAnalysisReport | null> {
+  const qs = new URLSearchParams({
+    marketplace: marketplace || 'US',
+    asin
+  });
+  const res = await researchFetch<{ report?: ReviewAnalysisReport }>(
+    `records/${encodeURIComponent(researchId)}/review-analysis/latest?${qs.toString()}`,
+    { method: 'GET', signal }
+  );
+  return res.report ?? null;
+}
+
+export async function applyReviewAnalysisInsights(params: {
+  marketplace: string;
+  researchId: string;
+  expectedVersion: string;
+  operationId: string;
+  analysisId: string;
+  candidates: ApplyReviewAnalysisCandidateInput[];
+}): Promise<ApplyReviewAnalysisInsightsResult> {
+  return researchFetch<ApplyReviewAnalysisInsightsResult>(
+    `records/${encodeURIComponent(params.researchId)}/review-analysis/apply`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        marketplace: params.marketplace,
+        expectedVersion: params.expectedVersion,
+        operationId: params.operationId,
+        analysisId: params.analysisId,
+        candidates: params.candidates
       })
     }
   );

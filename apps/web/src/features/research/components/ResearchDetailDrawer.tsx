@@ -657,6 +657,9 @@ export default function ResearchDetailDrawer({
   const pressedOutsideRef = useRef(false);
   const titleId = useId();
   const tabBaseId = useId();
+  const switchPrimaryDialogRef = useRef<HTMLDialogElement>(null);
+  const switchPrimaryCancelBtnRef = useRef<HTMLButtonElement>(null);
+  const switchPrimaryTitleId = useId();
 
   const [activeTab, setActiveTab] = useState<DetailTabKey>('overview');
   const [chartRange, setChartRange] = useState<12 | 24 | 60>(months);
@@ -726,7 +729,24 @@ export default function ResearchDetailDrawer({
     useState<FetchResearchProductFromAmazonResult | null>(null);
   const [amazonFetchingAsin, setAmazonFetchingAsin] = useState('');
   const [activeAsin, setActiveAsin] = useState('');
+  const [pendingPrimarySwitchAsin, setPendingPrimarySwitchAsin] = useState<string | null>(null);
+  const [switchingPrimaryAsin, setSwitchingPrimaryAsin] = useState<string | null>(null);
+  const [switchPrimaryError, setSwitchPrimaryError] = useState('');
   const session = useSellerSession();
+  const canWriteResearch = session.role === 'owner' || session.role === 'member';
+
+  useEffect(() => {
+    const dlg = switchPrimaryDialogRef.current;
+    if (!dlg) return;
+    if (pendingPrimarySwitchAsin) {
+      if (!dlg.open) {
+        dlg.showModal();
+        switchPrimaryCancelBtnRef.current?.focus();
+      }
+    } else if (dlg.open) {
+      dlg.close();
+    }
+  }, [pendingPrimarySwitchAsin]);
   const [batchFetchOpen, setBatchFetchOpen] = useState(false);
   const [batchFetchPreset, setBatchFetchPreset] = useState<'all' | 'monthly' | 'missing'>('all');
   const [batchFetchTargetAsins, setBatchFetchTargetAsins] = useState<string[]>([]);
@@ -852,6 +872,11 @@ export default function ResearchDetailDrawer({
     startTransition(() => {
       setActiveAsin(asin);
     });
+  }, []);
+
+  const handleRequestSwitchPrimarySubject = useCallback((asin: string) => {
+    setSwitchPrimaryError('');
+    setPendingPrimarySwitchAsin(asin);
   }, []);
 
   const salesChartSubjects = useMemo(
@@ -1257,6 +1282,35 @@ export default function ResearchDetailDrawer({
       });
     } catch (err) {
       handleMutationError(err);
+    }
+  }
+
+  async function handleConfirmSwitchPrimarySubject() {
+    if (!detail || !pendingPrimarySwitchAsin) return;
+    const targetAsin = pendingPrimarySwitchAsin;
+    setSwitchPrimaryError('');
+    setActionError('');
+    setActionNotice('');
+    setSwitchingPrimaryAsin(targetAsin);
+    try {
+      const res = await mutations.switchPrimarySubject.mutateAsync({
+        marketplace,
+        researchId: detail.record.id,
+        expectedVersion: detail.record.version,
+        operationId: newOperationId(),
+        targetAsin
+      });
+      setActiveAsin(res.targetAsin);
+      setPendingPrimarySwitchAsin(null);
+      setActionNotice(
+        `已将调研主款切换为 ${res.targetAsin}，原主款 ${res.previousTargetAsin} 已保留在竞品池中。`
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '切换调研主款失败';
+      setSwitchPrimaryError(msg);
+      handleMutationError(err);
+    } finally {
+      setSwitchingPrimaryAsin(null);
     }
   }
 
@@ -2514,6 +2568,10 @@ export default function ResearchDetailDrawer({
                           : (activeSubject?.stats12m || detail.stats12m).peakValleyRatioBp
                       }
                       onSelectSubject={handleSelectSubject}
+                      switchingPrimaryAsin={switchingPrimaryAsin}
+                      onSwitchPrimarySubject={
+                        canWriteResearch ? handleRequestSwitchPrimarySubject : undefined
+                      }
                     />
                   </section>
                 </div>
@@ -3432,17 +3490,24 @@ export default function ResearchDetailDrawer({
                       onTranslateContent={(params) =>
                         mutations.translateContent.mutateAsync(params)
                       }
+                      onAnalyzeReviews={(params) => mutations.analyzeReviews.mutateAsync(params)}
+                      onApplyReviewAnalysisInsights={(params) =>
+                        mutations.applyReviewAnalysisInsights.mutateAsync(params)
+                      }
                       isSaving={mutations.saveReviewInsight.isPending}
                       isDeleting={mutations.deleteReviewInsight.isPending}
                       isFetchingReviews={mutations.fetchReviewsFromAmazon.isPending}
                       isConfirmingReviewDiffs={mutations.confirmAmazonReviewDiffs.isPending}
                       isTranslatingContent={mutations.translateContent.isPending}
-                      onConflict={(err) =>
+                      isAnalyzingReviews={mutations.analyzeReviews.isPending}
+                      isApplyingReviewAnalysis={mutations.applyReviewAnalysisInsights.isPending}
+                      onConflict={(err) => {
+                        void detailQuery.refetch();
                         setConflictBanner({
                           message: err.message,
                           currentVersion: err.currentVersion
-                        })
-                      }
+                        });
+                      }}
                     />
                   </div>
                 ) : null}
@@ -3659,6 +3724,70 @@ export default function ResearchDetailDrawer({
           onConfirm={handleBatchAddCompetitors}
         />
       ) : null}
+      <dialog
+        ref={switchPrimaryDialogRef}
+        aria-labelledby={switchPrimaryTitleId}
+        onClose={(e) => {
+          e.currentTarget.returnValue = '';
+          if (!switchingPrimaryAsin) {
+            setPendingPrimarySwitchAsin(null);
+            setSwitchPrimaryError('');
+          }
+        }}
+        className='m-auto w-[min(92vw,440px)] rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl overscroll-contain backdrop:overflow-hidden backdrop:bg-black/45 backdrop:overscroll-contain'
+      >
+        <div className='space-y-4'>
+          <div className='space-y-1.5'>
+            <h3 id={switchPrimaryTitleId} className='text-sm font-semibold text-foreground'>
+              确认切换调研主款
+            </h3>
+            <p className='text-xs leading-relaxed text-muted-foreground'>
+              确定将{' '}
+              <span className='font-mono font-semibold text-foreground'>
+                {pendingPrimarySwitchAsin}
+              </span>{' '}
+              设为当前调研的持久化主款吗？原主款{' '}
+              <span className='font-mono font-semibold text-foreground'>
+                {detail?.record.targetAsin}
+              </span>{' '}
+              将自动退回竞品池保留。
+            </p>
+            <p className='text-[11px] leading-relaxed text-muted-foreground'>
+              竞品池、月度销量、评论分析、各主体关键词与成本方案均会保留，双方原有的初筛状态与利润记录不受影响。
+            </p>
+          </div>
+          {switchPrimaryError ? (
+            <div
+              role='alert'
+              className='rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive'
+            >
+              {switchPrimaryError}
+            </div>
+          ) : null}
+          <div className='flex items-center justify-end gap-2'>
+            <button
+              ref={switchPrimaryCancelBtnRef}
+              type='button'
+              disabled={Boolean(switchingPrimaryAsin)}
+              onClick={() => {
+                setPendingPrimarySwitchAsin(null);
+                setSwitchPrimaryError('');
+              }}
+              className='min-h-8 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted disabled:opacity-50'
+            >
+              取消
+            </button>
+            <button
+              type='button'
+              disabled={Boolean(switchingPrimaryAsin)}
+              onClick={() => void handleConfirmSwitchPrimarySubject()}
+              className='min-h-8 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50'
+            >
+              {switchingPrimaryAsin ? '切换中...' : '确认切换为主款'}
+            </button>
+          </div>
+        </div>
+      </dialog>
     </dialog>
   );
 }

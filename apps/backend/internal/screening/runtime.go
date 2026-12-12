@@ -11,6 +11,7 @@ import (
 	"seller-ops/backend/internal/db"
 	"seller-ops/backend/internal/domain/screening"
 	amazonacl "seller-ops/backend/internal/infrastructure/acl/amazon"
+	llmacl "seller-ops/backend/internal/infrastructure/acl/llm"
 	sellerspriteacl "seller-ops/backend/internal/infrastructure/acl/sellersprite"
 	researchinfra "seller-ops/backend/internal/infrastructure/research"
 	"seller-ops/backend/internal/infrastructure/screening"
@@ -76,6 +77,7 @@ func newWiredRuntime(store *gormrepo.Store, cfg domain.Config) *Runtime {
 		researchSvc.SetTableParser(sellerspriteacl.ParseImportTable)
 		researchSvc.SetAmazonSource(amazonAdapter, cfg.Secret)
 		researchSvc.SetTranslator(translator)
+		researchSvc.SetLLMClient(llmacl.NewReviewAnalysisFromEnv())
 	}
 	handler := interfaces.NewHandler(app, cfg, researchSvc)
 	return &Runtime{repo: repo, app: app, handler: handler}

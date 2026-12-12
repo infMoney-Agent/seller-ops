@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSellerSession } from '@/features/auth/session';
 import {
+  analyzeResearchReviews,
+  applyReviewAnalysisInsights,
   attachKeyword,
   batchSetCompetitors,
   commitImport,
@@ -11,6 +13,7 @@ import {
   ensureResearch,
   fetchResearchProductFromAmazon,
   fetchResearchReviewsFromAmazon,
+  getLatestReviewAnalysis,
   getResearchDetail,
   listLogs,
   listResearch,
@@ -26,6 +29,7 @@ import {
   setActiveCostPlan,
   setCompetitor,
   setKeywordVisibility,
+  switchPrimarySubject,
   translateResearchContent
 } from './service';
 import type { ListResearchFilters } from './types';
@@ -47,7 +51,16 @@ export const researchKeys = {
   logs: (workspaceId: number, marketplace: string, researchId: string) =>
     ['research', workspaceId, 'logs', marketplace, researchId] as const,
   keywords: (workspaceId: number, marketplace: string, query: string) =>
-    ['research', workspaceId, 'keywords', marketplace, query] as const
+    ['research', workspaceId, 'keywords', marketplace, query] as const,
+  reviewAnalysis: (workspaceId: number, marketplace: string, researchId: string, asin: string) =>
+    [
+      'research',
+      workspaceId,
+      'review-analysis',
+      marketplace,
+      researchId,
+      asin.toUpperCase()
+    ] as const
 };
 
 export function useResearchList(filters: ListResearchFilters, enabled = true) {
@@ -89,6 +102,23 @@ export function useKeywordSearch(marketplace: string, query: string, enabled: bo
     queryFn: ({ signal }) => searchKeywords(marketplace, query, undefined, 20, signal),
     enabled: enabled && query.trim().length > 0,
     staleTime: 30_000
+  });
+}
+
+export function useLatestReviewAnalysis(
+  marketplace: string,
+  researchId: string,
+  asin: string,
+  enabled: boolean
+) {
+  const session = useSellerSession();
+  const normAsin = asin.trim().toUpperCase();
+  return useQuery({
+    queryKey: researchKeys.reviewAnalysis(session.workspaceId, marketplace, researchId, normAsin),
+    queryFn: ({ signal }) => getLatestReviewAnalysis(marketplace, researchId, normAsin, signal),
+    enabled: enabled && Boolean(researchId) && normAsin.length > 0,
+    staleTime: 30_000,
+    refetchOnWindowFocus: false
   });
 }
 
@@ -145,6 +175,10 @@ export function useResearchMutations(marketplace: string, researchId: string) {
           await qc.invalidateQueries({ queryKey: ['screening', session.workspaceId] });
         }
       }
+    }),
+    switchPrimarySubject: useMutation({
+      mutationFn: switchPrimarySubject,
+      onSuccess: invalidateRecord
     }),
     attachKeyword: useMutation({
       mutationFn: attachKeyword,
@@ -205,6 +239,30 @@ export function useResearchMutations(marketplace: string, researchId: string) {
     translateContent: useMutation({
       mutationFn: translateResearchContent,
       onSuccess: invalidateRecord
+    }),
+    analyzeReviews: useMutation({
+      mutationFn: analyzeResearchReviews,
+      onSuccess: async (_result, variables) => {
+        await qc.invalidateQueries({
+          queryKey: researchKeys.reviewAnalysis(
+            session.workspaceId,
+            variables.marketplace,
+            variables.researchId,
+            variables.asin
+          )
+        });
+      }
+    }),
+    applyReviewAnalysisInsights: useMutation({
+      mutationFn: applyReviewAnalysisInsights,
+      onSuccess: async () => {
+        await Promise.all([
+          invalidateDetailAndLogs(),
+          qc.invalidateQueries({
+            queryKey: ['research', session.workspaceId, 'review-analysis', marketplace, researchId]
+          })
+        ]);
+      }
     })
   };
 }

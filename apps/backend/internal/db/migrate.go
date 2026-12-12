@@ -54,6 +54,8 @@ func expectedSchema() []requiredIndexes {
 		{&model.ProductEvaluationLog{}, "product_evaluation_logs", []string{"uk_eval_log_ws_mkt_eval_op", "idx_eval_log_ws_mkt_eval_id", "idx_eval_log_ws_prod", "idx_eval_log_scope", "uk_eval_log_research_public_id"}},
 		{&model.ProductEvaluationCompetitor{}, "product_evaluation_competitors", []string{"uk_eval_comp_ws_mkt_eval_asin", "idx_eval_comp_ws_mkt_eval_sort"}},
 		{&model.ProductEvaluationReview{}, "product_evaluation_reviews", []string{"idx_eval_rev_ws_mkt_eval", "idx_eval_rev_ws_asin_ext"}},
+		{&model.ProductEvaluationReviewAnalysis{}, "product_evaluation_review_analyses", []string{"uk_eval_ra_ws_req", "uk_eval_ra_active_dedupe", "idx_eval_ra_latest"}},
+		{&model.ProductEvaluationReviewAnalysisAdoption{}, "product_evaluation_review_analysis_adoptions", []string{"uk_eval_raa_analysis_cand", "idx_eval_raa_ws_eval_analysis"}},
 		{&model.ProductEvaluationKeyword{}, "product_evaluation_keywords", []string{"uk_eval_kwl_ws_mkt_eval_kw", "idx_eval_kwl_ws_mkt_eval_rank"}},
 		{&model.Keyword{}, "keywords", []string{"uk_kw_ws_mkt_norm", "uk_kw_ws_mkt_id"}},
 		{&model.KeywordMonthlyMetric{}, "keyword_monthly_metrics", []string{"uk_km_ws_mkt_kw_month", "idx_km_ws_mkt_month"}},

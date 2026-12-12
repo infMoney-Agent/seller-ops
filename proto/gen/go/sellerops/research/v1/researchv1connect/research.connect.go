@@ -54,6 +54,9 @@ const (
 	// ResearchServiceRemoveCompetitorProcedure is the fully-qualified name of the ResearchService's
 	// RemoveCompetitor RPC.
 	ResearchServiceRemoveCompetitorProcedure = "/sellerops.research.v1.ResearchService/RemoveCompetitor"
+	// ResearchServiceSwitchPrimarySubjectProcedure is the fully-qualified name of the ResearchService's
+	// SwitchPrimarySubject RPC.
+	ResearchServiceSwitchPrimarySubjectProcedure = "/sellerops.research.v1.ResearchService/SwitchPrimarySubject"
 	// ResearchServiceAttachKeywordProcedure is the fully-qualified name of the ResearchService's
 	// AttachKeyword RPC.
 	ResearchServiceAttachKeywordProcedure = "/sellerops.research.v1.ResearchService/AttachKeyword"
@@ -114,6 +117,15 @@ const (
 	// ResearchServiceTranslateResearchContentProcedure is the fully-qualified name of the
 	// ResearchService's TranslateResearchContent RPC.
 	ResearchServiceTranslateResearchContentProcedure = "/sellerops.research.v1.ResearchService/TranslateResearchContent"
+	// ResearchServiceAnalyzeResearchReviewsProcedure is the fully-qualified name of the
+	// ResearchService's AnalyzeResearchReviews RPC.
+	ResearchServiceAnalyzeResearchReviewsProcedure = "/sellerops.research.v1.ResearchService/AnalyzeResearchReviews"
+	// ResearchServiceGetLatestReviewAnalysisProcedure is the fully-qualified name of the
+	// ResearchService's GetLatestReviewAnalysis RPC.
+	ResearchServiceGetLatestReviewAnalysisProcedure = "/sellerops.research.v1.ResearchService/GetLatestReviewAnalysis"
+	// ResearchServiceApplyReviewAnalysisInsightsProcedure is the fully-qualified name of the
+	// ResearchService's ApplyReviewAnalysisInsights RPC.
+	ResearchServiceApplyReviewAnalysisInsightsProcedure = "/sellerops.research.v1.ResearchService/ApplyReviewAnalysisInsights"
 )
 
 // ResearchServiceClient is a client for the sellerops.research.v1.ResearchService service.
@@ -125,6 +137,7 @@ type ResearchServiceClient interface {
 	SetCompetitor(context.Context, *connect.Request[v1.SetCompetitorRequest]) (*connect.Response[v1.SetCompetitorResponse], error)
 	BatchSetCompetitors(context.Context, *connect.Request[v1.BatchSetCompetitorsRequest]) (*connect.Response[v1.BatchSetCompetitorsResponse], error)
 	RemoveCompetitor(context.Context, *connect.Request[v1.RemoveCompetitorRequest]) (*connect.Response[v1.RemoveCompetitorResponse], error)
+	SwitchPrimarySubject(context.Context, *connect.Request[v1.SwitchPrimarySubjectRequest]) (*connect.Response[v1.SwitchPrimarySubjectResponse], error)
 	AttachKeyword(context.Context, *connect.Request[v1.AttachKeywordRequest]) (*connect.Response[v1.AttachKeywordResponse], error)
 	RemoveKeyword(context.Context, *connect.Request[v1.RemoveKeywordRequest]) (*connect.Response[v1.RemoveKeywordResponse], error)
 	SetKeywordVisibility(context.Context, *connect.Request[v1.SetKeywordVisibilityRequest]) (*connect.Response[v1.SetKeywordVisibilityResponse], error)
@@ -145,6 +158,9 @@ type ResearchServiceClient interface {
 	ConfirmAmazonReviewDiffs(context.Context, *connect.Request[v1.ConfirmAmazonReviewDiffsRequest]) (*connect.Response[v1.ConfirmAmazonReviewDiffsResponse], error)
 	ListReviews(context.Context, *connect.Request[v1.ListReviewsRequest]) (*connect.Response[v1.ListReviewsResponse], error)
 	TranslateResearchContent(context.Context, *connect.Request[v1.TranslateResearchContentRequest]) (*connect.Response[v1.TranslateResearchContentResponse], error)
+	AnalyzeResearchReviews(context.Context, *connect.Request[v1.AnalyzeResearchReviewsRequest]) (*connect.Response[v1.AnalyzeResearchReviewsResponse], error)
+	GetLatestReviewAnalysis(context.Context, *connect.Request[v1.GetLatestReviewAnalysisRequest]) (*connect.Response[v1.GetLatestReviewAnalysisResponse], error)
+	ApplyReviewAnalysisInsights(context.Context, *connect.Request[v1.ApplyReviewAnalysisInsightsRequest]) (*connect.Response[v1.ApplyReviewAnalysisInsightsResponse], error)
 }
 
 // NewResearchServiceClient constructs a client for the sellerops.research.v1.ResearchService
@@ -198,6 +214,12 @@ func NewResearchServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			httpClient,
 			baseURL+ResearchServiceRemoveCompetitorProcedure,
 			connect.WithSchema(researchServiceMethods.ByName("RemoveCompetitor")),
+			connect.WithClientOptions(opts...),
+		),
+		switchPrimarySubject: connect.NewClient[v1.SwitchPrimarySubjectRequest, v1.SwitchPrimarySubjectResponse](
+			httpClient,
+			baseURL+ResearchServiceSwitchPrimarySubjectProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("SwitchPrimarySubject")),
 			connect.WithClientOptions(opts...),
 		),
 		attachKeyword: connect.NewClient[v1.AttachKeywordRequest, v1.AttachKeywordResponse](
@@ -320,38 +342,60 @@ func NewResearchServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(researchServiceMethods.ByName("TranslateResearchContent")),
 			connect.WithClientOptions(opts...),
 		),
+		analyzeResearchReviews: connect.NewClient[v1.AnalyzeResearchReviewsRequest, v1.AnalyzeResearchReviewsResponse](
+			httpClient,
+			baseURL+ResearchServiceAnalyzeResearchReviewsProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("AnalyzeResearchReviews")),
+			connect.WithClientOptions(opts...),
+		),
+		getLatestReviewAnalysis: connect.NewClient[v1.GetLatestReviewAnalysisRequest, v1.GetLatestReviewAnalysisResponse](
+			httpClient,
+			baseURL+ResearchServiceGetLatestReviewAnalysisProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("GetLatestReviewAnalysis")),
+			connect.WithClientOptions(opts...),
+		),
+		applyReviewAnalysisInsights: connect.NewClient[v1.ApplyReviewAnalysisInsightsRequest, v1.ApplyReviewAnalysisInsightsResponse](
+			httpClient,
+			baseURL+ResearchServiceApplyReviewAnalysisInsightsProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("ApplyReviewAnalysisInsights")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // researchServiceClient implements ResearchServiceClient.
 type researchServiceClient struct {
-	ensureResearch            *connect.Client[v1.EnsureResearchRequest, v1.EnsureResearchResponse]
-	listResearch              *connect.Client[v1.ListResearchRequest, v1.ListResearchResponse]
-	getResearch               *connect.Client[v1.GetResearchRequest, v1.GetResearchResponse]
-	searchKeywords            *connect.Client[v1.SearchKeywordsRequest, v1.SearchKeywordsResponse]
-	setCompetitor             *connect.Client[v1.SetCompetitorRequest, v1.SetCompetitorResponse]
-	batchSetCompetitors       *connect.Client[v1.BatchSetCompetitorsRequest, v1.BatchSetCompetitorsResponse]
-	removeCompetitor          *connect.Client[v1.RemoveCompetitorRequest, v1.RemoveCompetitorResponse]
-	attachKeyword             *connect.Client[v1.AttachKeywordRequest, v1.AttachKeywordResponse]
-	removeKeyword             *connect.Client[v1.RemoveKeywordRequest, v1.RemoveKeywordResponse]
-	setKeywordVisibility      *connect.Client[v1.SetKeywordVisibilityRequest, v1.SetKeywordVisibilityResponse]
-	reorderKeywords           *connect.Client[v1.ReorderKeywordsRequest, v1.ReorderKeywordsResponse]
-	saveConclusion            *connect.Client[v1.SaveConclusionRequest, v1.SaveConclusionResponse]
-	listLogs                  *connect.Client[v1.ListLogsRequest, v1.ListLogsResponse]
-	getImportPreview          *connect.Client[v1.GetImportPreviewRequest, v1.GetImportPreviewResponse]
-	resolveImportConflicts    *connect.Client[v1.ResolveImportConflictsRequest, v1.ResolveImportConflictsResponse]
-	commitImport              *connect.Client[v1.CommitImportRequest, v1.CommitImportResponse]
-	saveCostPlan              *connect.Client[v1.SaveCostPlanRequest, v1.SaveCostPlanResponse]
-	deleteCostPlan            *connect.Client[v1.DeleteCostPlanRequest, v1.DeleteCostPlanResponse]
-	setActiveCostPlan         *connect.Client[v1.SetActiveCostPlanRequest, v1.SetActiveCostPlanResponse]
-	saveReviewInsight         *connect.Client[v1.SaveReviewInsightRequest, v1.SaveReviewInsightResponse]
-	deleteReviewInsight       *connect.Client[v1.DeleteReviewInsightRequest, v1.DeleteReviewInsightResponse]
-	fetchProductFromAmazon    *connect.Client[v1.FetchProductFromAmazonRequest, v1.FetchProductFromAmazonResponse]
-	confirmAmazonProductDiffs *connect.Client[v1.ConfirmAmazonProductDiffsRequest, v1.ConfirmAmazonProductDiffsResponse]
-	fetchReviewsFromAmazon    *connect.Client[v1.FetchReviewsFromAmazonRequest, v1.FetchReviewsFromAmazonResponse]
-	confirmAmazonReviewDiffs  *connect.Client[v1.ConfirmAmazonReviewDiffsRequest, v1.ConfirmAmazonReviewDiffsResponse]
-	listReviews               *connect.Client[v1.ListReviewsRequest, v1.ListReviewsResponse]
-	translateResearchContent  *connect.Client[v1.TranslateResearchContentRequest, v1.TranslateResearchContentResponse]
+	ensureResearch              *connect.Client[v1.EnsureResearchRequest, v1.EnsureResearchResponse]
+	listResearch                *connect.Client[v1.ListResearchRequest, v1.ListResearchResponse]
+	getResearch                 *connect.Client[v1.GetResearchRequest, v1.GetResearchResponse]
+	searchKeywords              *connect.Client[v1.SearchKeywordsRequest, v1.SearchKeywordsResponse]
+	setCompetitor               *connect.Client[v1.SetCompetitorRequest, v1.SetCompetitorResponse]
+	batchSetCompetitors         *connect.Client[v1.BatchSetCompetitorsRequest, v1.BatchSetCompetitorsResponse]
+	removeCompetitor            *connect.Client[v1.RemoveCompetitorRequest, v1.RemoveCompetitorResponse]
+	switchPrimarySubject        *connect.Client[v1.SwitchPrimarySubjectRequest, v1.SwitchPrimarySubjectResponse]
+	attachKeyword               *connect.Client[v1.AttachKeywordRequest, v1.AttachKeywordResponse]
+	removeKeyword               *connect.Client[v1.RemoveKeywordRequest, v1.RemoveKeywordResponse]
+	setKeywordVisibility        *connect.Client[v1.SetKeywordVisibilityRequest, v1.SetKeywordVisibilityResponse]
+	reorderKeywords             *connect.Client[v1.ReorderKeywordsRequest, v1.ReorderKeywordsResponse]
+	saveConclusion              *connect.Client[v1.SaveConclusionRequest, v1.SaveConclusionResponse]
+	listLogs                    *connect.Client[v1.ListLogsRequest, v1.ListLogsResponse]
+	getImportPreview            *connect.Client[v1.GetImportPreviewRequest, v1.GetImportPreviewResponse]
+	resolveImportConflicts      *connect.Client[v1.ResolveImportConflictsRequest, v1.ResolveImportConflictsResponse]
+	commitImport                *connect.Client[v1.CommitImportRequest, v1.CommitImportResponse]
+	saveCostPlan                *connect.Client[v1.SaveCostPlanRequest, v1.SaveCostPlanResponse]
+	deleteCostPlan              *connect.Client[v1.DeleteCostPlanRequest, v1.DeleteCostPlanResponse]
+	setActiveCostPlan           *connect.Client[v1.SetActiveCostPlanRequest, v1.SetActiveCostPlanResponse]
+	saveReviewInsight           *connect.Client[v1.SaveReviewInsightRequest, v1.SaveReviewInsightResponse]
+	deleteReviewInsight         *connect.Client[v1.DeleteReviewInsightRequest, v1.DeleteReviewInsightResponse]
+	fetchProductFromAmazon      *connect.Client[v1.FetchProductFromAmazonRequest, v1.FetchProductFromAmazonResponse]
+	confirmAmazonProductDiffs   *connect.Client[v1.ConfirmAmazonProductDiffsRequest, v1.ConfirmAmazonProductDiffsResponse]
+	fetchReviewsFromAmazon      *connect.Client[v1.FetchReviewsFromAmazonRequest, v1.FetchReviewsFromAmazonResponse]
+	confirmAmazonReviewDiffs    *connect.Client[v1.ConfirmAmazonReviewDiffsRequest, v1.ConfirmAmazonReviewDiffsResponse]
+	listReviews                 *connect.Client[v1.ListReviewsRequest, v1.ListReviewsResponse]
+	translateResearchContent    *connect.Client[v1.TranslateResearchContentRequest, v1.TranslateResearchContentResponse]
+	analyzeResearchReviews      *connect.Client[v1.AnalyzeResearchReviewsRequest, v1.AnalyzeResearchReviewsResponse]
+	getLatestReviewAnalysis     *connect.Client[v1.GetLatestReviewAnalysisRequest, v1.GetLatestReviewAnalysisResponse]
+	applyReviewAnalysisInsights *connect.Client[v1.ApplyReviewAnalysisInsightsRequest, v1.ApplyReviewAnalysisInsightsResponse]
 }
 
 // EnsureResearch calls sellerops.research.v1.ResearchService.EnsureResearch.
@@ -387,6 +431,11 @@ func (c *researchServiceClient) BatchSetCompetitors(ctx context.Context, req *co
 // RemoveCompetitor calls sellerops.research.v1.ResearchService.RemoveCompetitor.
 func (c *researchServiceClient) RemoveCompetitor(ctx context.Context, req *connect.Request[v1.RemoveCompetitorRequest]) (*connect.Response[v1.RemoveCompetitorResponse], error) {
 	return c.removeCompetitor.CallUnary(ctx, req)
+}
+
+// SwitchPrimarySubject calls sellerops.research.v1.ResearchService.SwitchPrimarySubject.
+func (c *researchServiceClient) SwitchPrimarySubject(ctx context.Context, req *connect.Request[v1.SwitchPrimarySubjectRequest]) (*connect.Response[v1.SwitchPrimarySubjectResponse], error) {
+	return c.switchPrimarySubject.CallUnary(ctx, req)
 }
 
 // AttachKeyword calls sellerops.research.v1.ResearchService.AttachKeyword.
@@ -489,6 +538,22 @@ func (c *researchServiceClient) TranslateResearchContent(ctx context.Context, re
 	return c.translateResearchContent.CallUnary(ctx, req)
 }
 
+// AnalyzeResearchReviews calls sellerops.research.v1.ResearchService.AnalyzeResearchReviews.
+func (c *researchServiceClient) AnalyzeResearchReviews(ctx context.Context, req *connect.Request[v1.AnalyzeResearchReviewsRequest]) (*connect.Response[v1.AnalyzeResearchReviewsResponse], error) {
+	return c.analyzeResearchReviews.CallUnary(ctx, req)
+}
+
+// GetLatestReviewAnalysis calls sellerops.research.v1.ResearchService.GetLatestReviewAnalysis.
+func (c *researchServiceClient) GetLatestReviewAnalysis(ctx context.Context, req *connect.Request[v1.GetLatestReviewAnalysisRequest]) (*connect.Response[v1.GetLatestReviewAnalysisResponse], error) {
+	return c.getLatestReviewAnalysis.CallUnary(ctx, req)
+}
+
+// ApplyReviewAnalysisInsights calls
+// sellerops.research.v1.ResearchService.ApplyReviewAnalysisInsights.
+func (c *researchServiceClient) ApplyReviewAnalysisInsights(ctx context.Context, req *connect.Request[v1.ApplyReviewAnalysisInsightsRequest]) (*connect.Response[v1.ApplyReviewAnalysisInsightsResponse], error) {
+	return c.applyReviewAnalysisInsights.CallUnary(ctx, req)
+}
+
 // ResearchServiceHandler is an implementation of the sellerops.research.v1.ResearchService service.
 type ResearchServiceHandler interface {
 	EnsureResearch(context.Context, *connect.Request[v1.EnsureResearchRequest]) (*connect.Response[v1.EnsureResearchResponse], error)
@@ -498,6 +563,7 @@ type ResearchServiceHandler interface {
 	SetCompetitor(context.Context, *connect.Request[v1.SetCompetitorRequest]) (*connect.Response[v1.SetCompetitorResponse], error)
 	BatchSetCompetitors(context.Context, *connect.Request[v1.BatchSetCompetitorsRequest]) (*connect.Response[v1.BatchSetCompetitorsResponse], error)
 	RemoveCompetitor(context.Context, *connect.Request[v1.RemoveCompetitorRequest]) (*connect.Response[v1.RemoveCompetitorResponse], error)
+	SwitchPrimarySubject(context.Context, *connect.Request[v1.SwitchPrimarySubjectRequest]) (*connect.Response[v1.SwitchPrimarySubjectResponse], error)
 	AttachKeyword(context.Context, *connect.Request[v1.AttachKeywordRequest]) (*connect.Response[v1.AttachKeywordResponse], error)
 	RemoveKeyword(context.Context, *connect.Request[v1.RemoveKeywordRequest]) (*connect.Response[v1.RemoveKeywordResponse], error)
 	SetKeywordVisibility(context.Context, *connect.Request[v1.SetKeywordVisibilityRequest]) (*connect.Response[v1.SetKeywordVisibilityResponse], error)
@@ -518,6 +584,9 @@ type ResearchServiceHandler interface {
 	ConfirmAmazonReviewDiffs(context.Context, *connect.Request[v1.ConfirmAmazonReviewDiffsRequest]) (*connect.Response[v1.ConfirmAmazonReviewDiffsResponse], error)
 	ListReviews(context.Context, *connect.Request[v1.ListReviewsRequest]) (*connect.Response[v1.ListReviewsResponse], error)
 	TranslateResearchContent(context.Context, *connect.Request[v1.TranslateResearchContentRequest]) (*connect.Response[v1.TranslateResearchContentResponse], error)
+	AnalyzeResearchReviews(context.Context, *connect.Request[v1.AnalyzeResearchReviewsRequest]) (*connect.Response[v1.AnalyzeResearchReviewsResponse], error)
+	GetLatestReviewAnalysis(context.Context, *connect.Request[v1.GetLatestReviewAnalysisRequest]) (*connect.Response[v1.GetLatestReviewAnalysisResponse], error)
+	ApplyReviewAnalysisInsights(context.Context, *connect.Request[v1.ApplyReviewAnalysisInsightsRequest]) (*connect.Response[v1.ApplyReviewAnalysisInsightsResponse], error)
 }
 
 // NewResearchServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -567,6 +636,12 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 		ResearchServiceRemoveCompetitorProcedure,
 		svc.RemoveCompetitor,
 		connect.WithSchema(researchServiceMethods.ByName("RemoveCompetitor")),
+		connect.WithHandlerOptions(opts...),
+	)
+	researchServiceSwitchPrimarySubjectHandler := connect.NewUnaryHandler(
+		ResearchServiceSwitchPrimarySubjectProcedure,
+		svc.SwitchPrimarySubject,
+		connect.WithSchema(researchServiceMethods.ByName("SwitchPrimarySubject")),
 		connect.WithHandlerOptions(opts...),
 	)
 	researchServiceAttachKeywordHandler := connect.NewUnaryHandler(
@@ -689,6 +764,24 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 		connect.WithSchema(researchServiceMethods.ByName("TranslateResearchContent")),
 		connect.WithHandlerOptions(opts...),
 	)
+	researchServiceAnalyzeResearchReviewsHandler := connect.NewUnaryHandler(
+		ResearchServiceAnalyzeResearchReviewsProcedure,
+		svc.AnalyzeResearchReviews,
+		connect.WithSchema(researchServiceMethods.ByName("AnalyzeResearchReviews")),
+		connect.WithHandlerOptions(opts...),
+	)
+	researchServiceGetLatestReviewAnalysisHandler := connect.NewUnaryHandler(
+		ResearchServiceGetLatestReviewAnalysisProcedure,
+		svc.GetLatestReviewAnalysis,
+		connect.WithSchema(researchServiceMethods.ByName("GetLatestReviewAnalysis")),
+		connect.WithHandlerOptions(opts...),
+	)
+	researchServiceApplyReviewAnalysisInsightsHandler := connect.NewUnaryHandler(
+		ResearchServiceApplyReviewAnalysisInsightsProcedure,
+		svc.ApplyReviewAnalysisInsights,
+		connect.WithSchema(researchServiceMethods.ByName("ApplyReviewAnalysisInsights")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/sellerops.research.v1.ResearchService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ResearchServiceEnsureResearchProcedure:
@@ -705,6 +798,8 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 			researchServiceBatchSetCompetitorsHandler.ServeHTTP(w, r)
 		case ResearchServiceRemoveCompetitorProcedure:
 			researchServiceRemoveCompetitorHandler.ServeHTTP(w, r)
+		case ResearchServiceSwitchPrimarySubjectProcedure:
+			researchServiceSwitchPrimarySubjectHandler.ServeHTTP(w, r)
 		case ResearchServiceAttachKeywordProcedure:
 			researchServiceAttachKeywordHandler.ServeHTTP(w, r)
 		case ResearchServiceRemoveKeywordProcedure:
@@ -745,6 +840,12 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 			researchServiceListReviewsHandler.ServeHTTP(w, r)
 		case ResearchServiceTranslateResearchContentProcedure:
 			researchServiceTranslateResearchContentHandler.ServeHTTP(w, r)
+		case ResearchServiceAnalyzeResearchReviewsProcedure:
+			researchServiceAnalyzeResearchReviewsHandler.ServeHTTP(w, r)
+		case ResearchServiceGetLatestReviewAnalysisProcedure:
+			researchServiceGetLatestReviewAnalysisHandler.ServeHTTP(w, r)
+		case ResearchServiceApplyReviewAnalysisInsightsProcedure:
+			researchServiceApplyReviewAnalysisInsightsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -780,6 +881,10 @@ func (UnimplementedResearchServiceHandler) BatchSetCompetitors(context.Context, 
 
 func (UnimplementedResearchServiceHandler) RemoveCompetitor(context.Context, *connect.Request[v1.RemoveCompetitorRequest]) (*connect.Response[v1.RemoveCompetitorResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.RemoveCompetitor is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) SwitchPrimarySubject(context.Context, *connect.Request[v1.SwitchPrimarySubjectRequest]) (*connect.Response[v1.SwitchPrimarySubjectResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.SwitchPrimarySubject is not implemented"))
 }
 
 func (UnimplementedResearchServiceHandler) AttachKeyword(context.Context, *connect.Request[v1.AttachKeywordRequest]) (*connect.Response[v1.AttachKeywordResponse], error) {
@@ -860,4 +965,16 @@ func (UnimplementedResearchServiceHandler) ListReviews(context.Context, *connect
 
 func (UnimplementedResearchServiceHandler) TranslateResearchContent(context.Context, *connect.Request[v1.TranslateResearchContentRequest]) (*connect.Response[v1.TranslateResearchContentResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.TranslateResearchContent is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) AnalyzeResearchReviews(context.Context, *connect.Request[v1.AnalyzeResearchReviewsRequest]) (*connect.Response[v1.AnalyzeResearchReviewsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.AnalyzeResearchReviews is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) GetLatestReviewAnalysis(context.Context, *connect.Request[v1.GetLatestReviewAnalysisRequest]) (*connect.Response[v1.GetLatestReviewAnalysisResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.GetLatestReviewAnalysis is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) ApplyReviewAnalysisInsights(context.Context, *connect.Request[v1.ApplyReviewAnalysisInsightsRequest]) (*connect.Response[v1.ApplyReviewAnalysisInsightsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.ApplyReviewAnalysisInsights is not implemented"))
 }

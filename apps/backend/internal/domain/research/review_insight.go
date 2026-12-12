@@ -6,13 +6,16 @@ import (
 )
 
 const (
-	MaxReviewInsightsPerResearch = 500
+	MaxRawReviewsPerResearch      = 500
+	MaxCuratedInsightsPerResearch = 100
+	MaxReviewInsightsPerResearch  = MaxRawReviewsPerResearch
 
 	InsightTypeReview       = "review"
 	InsightTypePainPoint    = "pain_point"
 	InsightTypeDelightPoint = "delight_point"
 
 	ReviewSourceManual = "manual"
+	ReviewSourceLLM    = "llm"
 )
 
 type ReviewInsightInput struct {

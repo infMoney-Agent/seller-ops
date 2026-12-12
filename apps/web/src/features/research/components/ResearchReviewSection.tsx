@@ -8,6 +8,9 @@ import { cn } from '@/lib/utils';
 import {
   ResearchApiError,
   newOperationId,
+  type AnalyzeResearchReviewsResult,
+  type ApplyReviewAnalysisCandidateInput,
+  type ApplyReviewAnalysisInsightsResult,
   type ConfirmResearchAmazonReviewDiffsResult,
   type FetchResearchReviewsFromAmazonResult,
   type ResearchAmazonReviewDiff,
@@ -16,6 +19,7 @@ import {
   type ReviewInsightType,
   type TranslateResearchContentResult
 } from '../types';
+import { ResearchReviewAnalysisDrawer } from './ResearchReviewAnalysisDrawer';
 
 interface CompetitorOption {
   asin: string;
@@ -65,11 +69,29 @@ interface Props {
     includeReviews?: boolean;
     reviewIds?: string[];
   }) => Promise<TranslateResearchContentResult>;
+  onAnalyzeReviews?: (params: {
+    marketplace: string;
+    researchId: string;
+    asin: string;
+    minRating?: number;
+    maxRating?: number;
+    requestId: string;
+  }) => Promise<AnalyzeResearchReviewsResult>;
+  onApplyReviewAnalysisInsights?: (params: {
+    marketplace: string;
+    researchId: string;
+    expectedVersion: string;
+    operationId: string;
+    analysisId: string;
+    candidates: ApplyReviewAnalysisCandidateInput[];
+  }) => Promise<ApplyReviewAnalysisInsightsResult>;
   isSaving: boolean;
   isDeleting: boolean;
   isFetchingReviews?: boolean;
   isConfirmingReviewDiffs?: boolean;
   isTranslatingContent?: boolean;
+  isAnalyzingReviews?: boolean;
+  isApplyingReviewAnalysis?: boolean;
   onConflict?: (err: ResearchApiError) => void;
 }
 
@@ -95,11 +117,15 @@ export function ResearchReviewSection({
   onFetchReviews,
   onConfirmReviewDiffs,
   onTranslateContent,
+  onAnalyzeReviews,
+  onApplyReviewAnalysisInsights,
   isSaving,
   isDeleting,
   isFetchingReviews = false,
   isConfirmingReviewDiffs = false,
   isTranslatingContent = false,
+  isAnalyzingReviews = false,
+  isApplyingReviewAnalysis = false,
   onConflict
 }: Props) {
   const uid = useId();
@@ -144,6 +170,8 @@ export function ResearchReviewSection({
   const [confirmingBatchDiffs, setConfirmingBatchDiffs] = useState(false);
 
   const [formOpen, setFormOpen] = useState(false);
+  const [analysisDrawerOpen, setAnalysisDrawerOpen] = useState(false);
+  const [highlightedReviewId, setHighlightedReviewId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [form, setForm] = useState<ReviewInsightInput>(EMPTY_FORM);
   const [tagError, setTagError] = useState<string | null>(null);
@@ -778,6 +806,17 @@ export function ResearchReviewSection({
               普通评论 ({counts.review})
             </button>
           </div>
+
+          {onAnalyzeReviews && onApplyReviewAnalysisInsights ? (
+            <button
+              type='button'
+              onClick={() => setAnalysisDrawerOpen(true)}
+              className='inline-flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300'
+            >
+              <Icons.sparkles className='size-3.5' />
+              AI 分析评论
+            </button>
+          ) : null}
 
           {onTranslateContent ? (
             <button
@@ -1423,8 +1462,11 @@ export function ResearchReviewSection({
             return (
               <article
                 key={item.id}
+                id={`review-item-${item.id}`}
                 className={cn(
                   'flex flex-col justify-between gap-2.5 rounded-xl border p-3.5 text-xs transition-colors',
+                  highlightedReviewId === item.id &&
+                    'ring-2 ring-indigo-500 ring-offset-2 ring-offset-background',
                   isPain
                     ? 'border-rose-500/25 bg-rose-500/[0.03]'
                     : isDelight
@@ -1468,7 +1510,12 @@ export function ResearchReviewSection({
                           VP
                         </span>
                       ) : null}
-                      {item.source ? (
+                      {item.source === 'llm' ? (
+                        <span className='inline-flex items-center gap-0.5 rounded-full bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300'>
+                          <Icons.sparkles className='size-2.5' />
+                          AI
+                        </span>
+                      ) : item.source ? (
                         <span className='text-[10px] text-muted-foreground'>
                           {item.source === 'manual' ? '人工' : '亚马逊采集'}
                         </span>
@@ -1625,6 +1672,38 @@ export function ResearchReviewSection({
           })}
         </div>
       )}
+
+      {onAnalyzeReviews && onApplyReviewAnalysisInsights ? (
+        <ResearchReviewAnalysisDrawer
+          open={analysisDrawerOpen}
+          onClose={() => setAnalysisDrawerOpen(false)}
+          marketplace={marketplace}
+          researchId={researchId}
+          recordVersion={recordVersion}
+          insights={insights}
+          productOptions={competitorOptions}
+          initialAsin={asinFilter || undefined}
+          initialRating={ratingFilter >= 1 && ratingFilter <= 5 ? ratingFilter : undefined}
+          onAnalyze={onAnalyzeReviews}
+          onApplyInsights={onApplyReviewAnalysisInsights}
+          isAnalyzing={isAnalyzingReviews}
+          isApplying={isApplyingReviewAnalysis}
+          onLocateReview={(reviewId) => {
+            setFilter('all');
+            setRatingFilter(0);
+            setKeywordFilter('');
+            setHighlightedReviewId(reviewId);
+            window.setTimeout(() => {
+              const el = document.getElementById(`review-item-${reviewId}`);
+              el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 60);
+            window.setTimeout(() => {
+              setHighlightedReviewId((prev) => (prev === reviewId ? null : prev));
+            }, 3500);
+          }}
+          onConflict={onConflict}
+        />
+      ) : null}
     </section>
   );
 }

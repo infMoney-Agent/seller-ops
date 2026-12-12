@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"seller-ops/backend/internal/domain/amazon"
+	domainllm "seller-ops/backend/internal/domain/llm"
 	"seller-ops/backend/internal/domain/research"
 	domaintranslate "seller-ops/backend/internal/domain/translate"
 )
@@ -19,12 +20,14 @@ const MaxImportFileBytes = 10 * 1024 * 1024 // 10 MiB
 type ImportTableParser func(fileName string, data []byte, mappingJSON string) (ParsedTable, error)
 
 type Service struct {
-	uow           UnitOfWork
-	clock         Clock
-	tableParser   ImportTableParser
-	amazonSource  amazon.SourcePort
-	confirmSecret string
-	translator    domaintranslate.Translator
+	uow                  UnitOfWork
+	clock                Clock
+	tableParser          ImportTableParser
+	amazonSource         amazon.SourcePort
+	confirmSecret        string
+	translator           domaintranslate.Translator
+	llmClient            domainllm.Client
+	reviewPromptMaxChars int
 }
 
 // NewService 创建应用服务实例。
@@ -49,6 +52,11 @@ func (s *Service) SetAmazonSource(source amazon.SourcePort, confirmSecret string
 // SetTranslator 注入英文标题与评论的中文翻译端口。
 func (s *Service) SetTranslator(t domaintranslate.Translator) {
 	s.translator = t
+}
+
+// SetLLMClient 注入评论 AI 分析使用的大模型 JSON 补全客户端。
+func (s *Service) SetLLMClient(c domainllm.Client) {
+	s.llmClient = c
 }
 
 // ParseImportTable 调用已注入的解析器解析上传表格文件。
@@ -495,6 +503,93 @@ func (s *Service) RemoveCompetitor(ctx context.Context, actor Actor, in RemoveCo
 			}
 			return map[string]any{"asin": normASIN, "existed": deleted}, map[string]any{"removed": deleted, "delisted_from_library": in.DelistFromLibrary}, nil
 		})
+}
+
+// SwitchPrimarySubject 持久化切换调研主款 ASIN（将竞品池内指定 ASIN 升为主款，原主款退回竞品池）。
+func (s *Service) SwitchPrimarySubject(ctx context.Context, actor Actor, in SwitchPrimarySubjectInput) (*SwitchPrimarySubjectResultDTO, error) {
+	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
+	if err != nil {
+		return nil, err
+	}
+	normASIN, err := domain.NormalizeASIN(in.TargetASIN)
+	if err != nil {
+		return nil, err
+	}
+
+	var prevTargetASIN string
+	res, err := s.runRootMutation(ctx, actor, in.Meta, "SwitchPrimarySubject", map[string]any{
+		"target_asin": normASIN,
+	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+		if normASIN == rec.TargetASIN {
+			return nil, nil, domain.InvalidArgument("目标 ASIN 已是当前调研主款", domain.FieldViolation{Field: "target_asin", Description: "不能与当前主款相同"})
+		}
+		existing, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		var matched *domain.CompetitorRel
+		for i := range existing {
+			if existing[i].CompetitorASIN == normASIN {
+				matched = &existing[i]
+				break
+			}
+		}
+		if matched == nil {
+			return nil, nil, domain.InvalidArgument("目标 ASIN 不在当前调研竞品池中", domain.FieldViolation{Field: "target_asin", Description: "须为已添加的竞品 ASIN"})
+		}
+
+		otherRec, err := st.Research.GetByASIN(ctx, actor.WorkspaceID, spec.Code, normASIN)
+		if err != nil {
+			return nil, nil, err
+		}
+		if otherRec != nil && otherRec.ID != rec.ID {
+			return nil, nil, domain.AlreadyExists(
+				"TARGET_ASIN_ALREADY_HAS_RESEARCH",
+				fmt.Sprintf("商品 %s 已存在独立深度调研记录（#%d），无法切换为主款", normASIN, otherRec.ID),
+			)
+		}
+
+		oldPrimaryRole := domain.RoleDirect
+		if matched.Role == domain.RoleSibling {
+			oldPrimaryRole = domain.RoleSibling
+		}
+		oldPrimarySortOrder := matched.SortOrder
+		if oldPrimarySortOrder < 1 {
+			oldPrimarySortOrder = 1
+		}
+
+		prevTargetASIN = rec.TargetASIN
+		if err := st.Research.SwitchTargetASIN(
+			ctx,
+			actor.WorkspaceID,
+			spec.Code,
+			spec.Currency,
+			rec.ID,
+			normASIN,
+			oldPrimaryRole,
+			oldPrimarySortOrder,
+			now,
+		); err != nil {
+			return nil, nil, err
+		}
+
+		rec.TargetASIN = normASIN
+		return map[string]any{
+				"target_asin": prevTargetASIN,
+			}, map[string]any{
+				"target_asin":          normASIN,
+				"previous_target_asin": prevTargetASIN,
+				"previous_target_role": oldPrimaryRole,
+			}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &SwitchPrimarySubjectResultDTO{
+		Result:             *res,
+		TargetASIN:         normASIN,
+		PreviousTargetASIN: prevTargetASIN,
+	}, nil
 }
 
 // AttachKeyword 关联关键词。

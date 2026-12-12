@@ -13,6 +13,7 @@ service ResearchService {
   rpc SetCompetitor(SetCompetitorRequest) returns (SetCompetitorResponse);
   rpc BatchSetCompetitors(BatchSetCompetitorsRequest) returns (BatchSetCompetitorsResponse);
   rpc RemoveCompetitor(RemoveCompetitorRequest) returns (RemoveCompetitorResponse);
+  rpc SwitchPrimarySubject(SwitchPrimarySubjectRequest) returns (SwitchPrimarySubjectResponse);
   rpc AttachKeyword(AttachKeywordRequest) returns (AttachKeywordResponse);
   rpc RemoveKeyword(RemoveKeywordRequest) returns (RemoveKeywordResponse);
   rpc SetKeywordVisibility(SetKeywordVisibilityRequest) returns (SetKeywordVisibilityResponse);
@@ -33,6 +34,9 @@ service ResearchService {
   rpc ConfirmAmazonReviewDiffs(ConfirmAmazonReviewDiffsRequest) returns (ConfirmAmazonReviewDiffsResponse);
   rpc ListReviews(ListReviewsRequest) returns (ListReviewsResponse);
   rpc TranslateResearchContent(TranslateResearchContentRequest) returns (TranslateResearchContentResponse);
+  rpc AnalyzeResearchReviews(AnalyzeResearchReviewsRequest) returns (AnalyzeResearchReviewsResponse);
+  rpc GetLatestReviewAnalysis(GetLatestReviewAnalysisRequest) returns (GetLatestReviewAnalysisResponse);
+  rpc ApplyReviewAnalysisInsights(ApplyReviewAnalysisInsightsRequest) returns (ApplyReviewAnalysisInsightsResponse);
 }
 
 enum Status {
@@ -322,6 +326,17 @@ message RemoveCompetitorRequest {
 
 message RemoveCompetitorResponse {
   MutationResult result = 1;
+}
+
+message SwitchPrimarySubjectRequest {
+  MutationMeta meta = 1;
+  string target_asin = 2;
+}
+
+message SwitchPrimarySubjectResponse {
+  MutationResult result = 1;
+  string target_asin = 2;
+  string previous_target_asin = 3;
 }
 
 message AttachKeywordRequest {
@@ -852,4 +867,113 @@ message TranslateResearchContentResponse {
   int32 failed_count = 4;
   string provider_used = 5;
   repeated string warnings = 6;
+}
+
+message ReviewAnalysisFilter {
+  optional int32 min_rating = 1;
+  optional int32 max_rating = 2;
+}
+
+message ReviewAnalysisRatingBucket {
+  int32 rating = 1;
+  int32 count = 2;
+}
+
+message ReviewAnalysisSummary {
+  string overview = 1;
+  string user_profile_and_scenarios = 2;
+  string differentiation_advice = 3;
+  repeated ReviewAnalysisRatingBucket rating_distribution = 4;
+}
+
+message ReviewAnalysisEvidence {
+  uint64 review_id = 1;
+  string quote = 2;
+  string quote_lang = 3;
+  optional int32 rating = 4;
+  string review_date = 5;
+  bool deleted = 6;
+}
+
+message ReviewAnalysisCandidate {
+  string candidate_id = 1;
+  string insight_type = 2;
+  string tag = 3;
+  int32 mention_count = 4;
+  double mention_ratio_pct = 5;
+  string sample_quote = 6;
+  string sample_quote_lang = 7;
+  uint64 representative_review_id = 8;
+  bool representative_review_deleted = 9;
+  repeated uint64 evidence_review_ids = 10;
+  repeated ReviewAnalysisEvidence evidences = 11;
+  string action_advice = 12;
+  bool adopted = 13;
+  optional uint64 adopted_insight_id = 14;
+  bool adopted_insight_deleted = 15;
+  optional google.protobuf.Timestamp adopted_at = 16;
+}
+
+message ReviewAnalysisReport {
+  uint64 id = 1;
+  string asin = 2;
+  string request_id = 3;
+  string status = 4;
+  ReviewAnalysisFilter filter = 5;
+  int32 total_review_count = 6;
+  int32 eligible_review_count = 7;
+  int32 analyzed_review_count = 8;
+  string sampling_note = 9;
+  ReviewAnalysisSummary summary = 10;
+  repeated ReviewAnalysisCandidate pain_points = 11;
+  repeated ReviewAnalysisCandidate delight_points = 12;
+  string provider = 13;
+  string model = 14;
+  optional int32 prompt_tokens = 15;
+  optional int32 completion_tokens = 16;
+  string error_message = 17;
+  google.protobuf.Timestamp created_at = 18;
+}
+
+message AnalyzeResearchReviewsRequest {
+  RecordKey key = 1;
+  string asin = 2;
+  optional int32 min_rating = 3;
+  optional int32 max_rating = 4;
+  string request_id = 5;
+}
+
+message AnalyzeResearchReviewsResponse {
+  ReviewAnalysisReport report = 1;
+  bool in_progress = 2;
+  bool deduplicated = 3;
+}
+
+message GetLatestReviewAnalysisRequest {
+  RecordKey key = 1;
+  string asin = 2;
+}
+
+message GetLatestReviewAnalysisResponse {
+  optional ReviewAnalysisReport report = 1;
+}
+
+message ApplyReviewAnalysisCandidateInput {
+  string candidate_id = 1;
+  optional string tag = 2;
+  optional string sample_quote = 3;
+  optional string action_advice = 4;
+}
+
+message ApplyReviewAnalysisInsightsRequest {
+  MutationMeta meta = 1;
+  uint64 analysis_id = 2;
+  repeated ApplyReviewAnalysisCandidateInput candidates = 3;
+}
+
+message ApplyReviewAnalysisInsightsResponse {
+  MutationResult result = 1;
+  repeated uint64 insight_ids = 2;
+  repeated string already_adopted_candidate_ids = 3;
+  repeated ReviewInsight insights = 4;
 }

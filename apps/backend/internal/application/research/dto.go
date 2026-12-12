@@ -176,6 +176,17 @@ type RemoveCompetitorInput struct {
 	DelistFromLibrary bool
 }
 
+type SwitchPrimarySubjectInput struct {
+	Meta       MutationMetaInput
+	TargetASIN string
+}
+
+type SwitchPrimarySubjectResultDTO struct {
+	Result             MutationResultDTO
+	TargetASIN         string
+	PreviousTargetASIN string
+}
+
 type AttachKeywordInput struct {
 	Meta           MutationMetaInput
 	KeywordID      uint64

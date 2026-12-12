@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"gorm.io/datatypes"
@@ -248,6 +249,165 @@ func (r *gormResearchRepo) UpdateRecordVersioned(ctx context.Context, rec *domai
 	if res.RowsAffected == 0 {
 		return domain.Aborted(domain.ReasonVersionConflict, "数据版本冲突，请刷新后重试", nil)
 	}
+	return nil
+}
+
+// SwitchTargetASIN 在同一事务内将调研主档从旧主款迁移至新主款 ASIN，保留双方初筛列与按 ASIN 绑定的关键词，并迁移竞品、评论、成本方案与调研日志。
+func (r *gormResearchRepo) SwitchTargetASIN(
+	ctx context.Context,
+	wsID uint64,
+	marketplace, currency string,
+	researchID uint64,
+	newTargetASIN string,
+	oldPrimaryRole domain.Role,
+	oldPrimarySortOrder int32,
+	now time.Time,
+) error {
+	oldEval, err := resolveEvaluationByPublicID(ctx, r.db, wsID, marketplace, researchID, true)
+	if err != nil {
+		return translateErr(err)
+	}
+	if oldEval.ASIN == newTargetASIN {
+		return domain.InvalidArgument("目标 ASIN 已是当前调研主款", domain.FieldViolation{Field: "target_asin", Description: "不能与当前主款相同"})
+	}
+	if oldEval.ResearchPublicID == nil {
+		return domain.Internal("调研公开 ID 缺失", nil)
+	}
+	pubID := *oldEval.ResearchPublicID
+
+	newEvalID, err := r.ensureEvaluationIDForASIN(ctx, wsID, marketplace, currency, newTargetASIN, now)
+	if err != nil {
+		return err
+	}
+	var newEval model.ProductEvaluation
+	if err := r.db.WithContext(ctx).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ?", newEvalID).
+		First(&newEval).Error; err != nil {
+		return translateErr(err)
+	}
+	if newEval.HasResearch && newEval.ID != oldEval.ID {
+		otherID := uint64(0)
+		if newEval.ResearchPublicID != nil {
+			otherID = *newEval.ResearchPublicID
+		}
+		return domain.AlreadyExists(
+			"TARGET_ASIN_ALREADY_HAS_RESEARCH",
+			fmt.Sprintf("商品 %s 已存在独立深度调研记录（#%d），无法切换为主款", newTargetASIN, otherID),
+		)
+	}
+
+	// 1. 先释放旧主款行的 research_public_id 唯一约束并清空调研列（绝不触碰初筛列与 updated_at）
+	if err := r.db.WithContext(ctx).
+		Model(&model.ProductEvaluation{}).
+		Where("id = ?", oldEval.ID).
+		UpdateColumns(map[string]any{
+			"has_research":        false,
+			"research_public_id":  nil,
+			"research_status":     string(domain.StatusPending),
+			"note_trend":          "",
+			"note_diff":           "",
+			"note_summary":        "",
+			"research_version":    uint64(1),
+			"research_updated_by": "",
+			"last_concluded_at":   nil,
+			"research_created_at": nil,
+			"research_updated_at": nil,
+		}).Error; err != nil {
+		return translateErr(err)
+	}
+
+	// 2. 将调研主档列完整迁入新主款行（保留旧版本号，由上层 runRootMutation 统一递增）
+	if err := r.db.WithContext(ctx).Unscoped().
+		Model(&model.ProductEvaluation{}).
+		Where("id = ?", newEval.ID).
+		UpdateColumns(map[string]any{
+			"deleted_at":          nil,
+			"has_research":        true,
+			"research_public_id":  pubID,
+			"research_status":     oldEval.ResearchStatus,
+			"note_trend":          oldEval.NoteTrend,
+			"note_diff":           oldEval.NoteDiff,
+			"note_summary":        oldEval.NoteSummary,
+			"research_version":    oldEval.ResearchVersion,
+			"research_updated_by": oldEval.ResearchUpdatedBy,
+			"last_concluded_at":   oldEval.LastConcludedAt,
+			"research_created_at": oldEval.ResearchCreatedAt,
+			"research_updated_at": oldEval.ResearchUpdatedAt,
+		}).Error; err != nil {
+		return translateErr(err)
+	}
+
+	// 3. 迁移竞品池：移除新主款自身、将剩余竞品改挂到新主款、把旧主款放入竞品池
+	if err := r.db.WithContext(ctx).
+		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND competitor_asin = ?", wsID, marketplace, oldEval.ID, newTargetASIN).
+		Delete(&model.ProductEvaluationCompetitor{}).Error; err != nil {
+		return translateErr(err)
+	}
+	if err := r.db.WithContext(ctx).
+		Model(&model.ProductEvaluationCompetitor{}).
+		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ?", wsID, marketplace, oldEval.ID).
+		UpdateColumn("evaluation_id", newEval.ID).Error; err != nil {
+		return translateErr(err)
+	}
+	oldCompRow := model.ProductEvaluationCompetitor{
+		WorkspaceID:    wsID,
+		Marketplace:    marketplace,
+		EvaluationID:   newEval.ID,
+		CompetitorASIN: oldEval.ASIN,
+		Role:           string(oldPrimaryRole),
+		IsSelected:     true,
+		SortOrder:      oldPrimarySortOrder,
+	}
+	if err := r.db.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns: []clause.Column{
+			{Name: "workspace_id"}, {Name: "marketplace"}, {Name: "evaluation_id"}, {Name: "competitor_asin"},
+		},
+		DoUpdates: clause.AssignmentColumns([]string{"role", "is_selected", "sort_order", "updated_at"}),
+	}).Create(&oldCompRow).Error; err != nil {
+		return translateErr(err)
+	}
+
+	// 4. 迁移评论与人工洞察、评论 AI 分析与采纳记录
+	if err := r.db.WithContext(ctx).
+		Model(&model.ProductEvaluationReview{}).
+		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ?", wsID, marketplace, oldEval.ID).
+		UpdateColumn("evaluation_id", newEval.ID).Error; err != nil {
+		return translateErr(err)
+	}
+	if err := r.db.WithContext(ctx).
+		Model(&model.ProductEvaluationReviewAnalysis{}).
+		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ?", wsID, marketplace, oldEval.ID).
+		UpdateColumn("evaluation_id", newEval.ID).Error; err != nil {
+		return translateErr(err)
+	}
+	if err := r.db.WithContext(ctx).
+		Model(&model.ProductEvaluationReviewAnalysisAdoption{}).
+		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ?", wsID, marketplace, oldEval.ID).
+		UpdateColumn("evaluation_id", newEval.ID).Error; err != nil {
+		return translateErr(err)
+	}
+
+	// 5. 仅迁移调研成本方案（calc_kind = research_cost_plan），绝不触碰初筛利润测算
+	if err := r.db.WithContext(ctx).
+		Model(&model.ProfitCalculation{}).
+		Where("workspace_id = ? AND marketplace = ? AND calc_kind = ? AND evaluation_id = ?", wsID, marketplace, model.CalcKindResearchCostPlan, oldEval.ID).
+		UpdateColumns(map[string]any{
+			"evaluation_id": newEval.ID,
+			"asin":          newEval.ASIN,
+		}).Error; err != nil {
+		return translateErr(err)
+	}
+
+	// 6. 仅迁移调研命令审计日志（log_scope = research_command），绝不触碰初筛复核日志
+	if err := r.db.WithContext(ctx).
+		Model(&model.ProductEvaluationLog{}).
+		Where("log_scope = ? AND workspace_id = ? AND marketplace = ? AND evaluation_id = ?", model.LogScopeResearchCommand, wsID, marketplace, oldEval.ID).
+		UpdateColumn("evaluation_id", newEval.ID).Error; err != nil {
+		return translateErr(err)
+	}
+
+	// 注意：product_evaluation_keywords 按主体 ASIN 各自挂在其 product_evaluations.id 下，无需迁移。
 	return nil
 }
 

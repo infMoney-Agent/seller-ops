@@ -352,6 +352,92 @@ export interface TranslateResearchContentResult {
   warnings: string[];
 }
 
+export interface ReviewAnalysisFilter {
+  minRating?: number;
+  maxRating?: number;
+}
+
+export interface ReviewAnalysisRatingBucket {
+  rating: number;
+  count: number;
+}
+
+export interface ReviewAnalysisSummary {
+  overview: string;
+  userProfileAndScenarios: string;
+  differentiationAdvice: string;
+  ratingDistribution?: ReviewAnalysisRatingBucket[];
+}
+
+export interface ReviewAnalysisEvidence {
+  reviewId: string;
+  quote: string;
+  quoteLang: string;
+  rating?: number;
+  reviewDate?: string;
+  deleted?: boolean;
+}
+
+export interface ReviewAnalysisCandidate {
+  candidateId: string;
+  insightType: 'pain_point' | 'delight_point' | string;
+  tag: string;
+  mentionCount: number;
+  mentionRatioPct: number;
+  sampleQuote: string;
+  sampleQuoteLang: string;
+  representativeReviewId: string;
+  representativeReviewDeleted?: boolean;
+  evidenceReviewIds: string[];
+  evidences: ReviewAnalysisEvidence[];
+  actionAdvice: string;
+  adopted: boolean;
+  adoptedInsightId?: string;
+  adoptedInsightDeleted?: boolean;
+  adoptedAt?: string;
+}
+
+export interface ReviewAnalysisReport {
+  id: string;
+  asin: string;
+  requestId: string;
+  status: 'running' | 'succeeded' | 'failed' | 'unknown' | string;
+  filter?: ReviewAnalysisFilter;
+  totalReviewCount: number;
+  eligibleReviewCount: number;
+  analyzedReviewCount: number;
+  samplingNote?: string;
+  summary?: ReviewAnalysisSummary;
+  painPoints: ReviewAnalysisCandidate[];
+  delightPoints: ReviewAnalysisCandidate[];
+  provider?: string;
+  model?: string;
+  promptTokens?: number;
+  completionTokens?: number;
+  errorMessage?: string;
+  createdAt?: string;
+}
+
+export interface AnalyzeResearchReviewsResult {
+  report: ReviewAnalysisReport;
+  inProgress: boolean;
+  deduplicated: boolean;
+}
+
+export interface ApplyReviewAnalysisCandidateInput {
+  candidateId: string;
+  tag?: string;
+  sampleQuote?: string;
+  actionAdvice?: string;
+}
+
+export interface ApplyReviewAnalysisInsightsResult {
+  result: MutationResult;
+  insightIds: string[];
+  alreadyAdoptedCandidateIds: string[];
+  insights: ReviewInsight[];
+}
+
 export interface ResearchAmazonFieldChange {
   field: string;
   label: string;
@@ -587,6 +673,7 @@ export const COMMAND_LABELS: Record<string, string> = {
   set_competitor: '更新竞品',
   BatchSetCompetitors: '批量添加竞品',
   remove_competitor: '移除竞品',
+  SwitchPrimarySubject: '切换调研主款',
   attach_keyword: '关联关键词',
   remove_keyword: '移除关键词',
   set_keyword_visibility: '切换关键词显隐',
@@ -596,6 +683,7 @@ export const COMMAND_LABELS: Record<string, string> = {
   DeleteCostPlan: '删除详细成本方案',
   SetActiveCostPlan: '切换主推成本方案',
   SaveReviewInsight: '保存评论洞察',
+  ApplyReviewAnalysisInsights: '批量采纳 AI 评论洞察',
   DeleteReviewInsight: '删除评论洞察'
 };
 

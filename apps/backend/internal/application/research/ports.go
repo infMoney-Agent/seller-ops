@@ -54,6 +54,7 @@ type ResearchRepo interface {
 	ListAll(ctx context.Context, wsID uint64, marketplace string) ([]domain.ResearchAggregate, error)
 	CreateRecord(ctx context.Context, rec *domain.ResearchAggregate) error
 	UpdateRecordVersioned(ctx context.Context, rec *domain.ResearchAggregate, expectedVersion uint64) error
+	SwitchTargetASIN(ctx context.Context, wsID uint64, marketplace, currency string, researchID uint64, newTargetASIN string, oldPrimaryRole domain.Role, oldPrimarySortOrder int32, now time.Time) error
 
 	ListCompetitors(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]domain.CompetitorRel, error)
 	ListCompetitorsByResearchIDs(ctx context.Context, wsID uint64, marketplace string, researchIDs []uint64) (map[uint64][]domain.CompetitorRel, error)
@@ -85,6 +86,14 @@ type ResearchRepo interface {
 	OverwriteReviewInsightFromScrape(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insight *ReviewInsightDTO) error
 	UpdateReviewTranslations(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insightID uint64, reviewTitleZh, sampleQuoteZh string, updatedAt time.Time) error
 	DeleteReviewInsight(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insightID uint64) (bool, error)
+
+	GetReviewAnalysisByRequestID(ctx context.Context, wsID uint64, marketplace string, researchID uint64, requestID string) (*ReviewAnalysisRecordDTO, error)
+	GetReviewAnalysisByID(ctx context.Context, wsID uint64, marketplace string, researchID uint64, analysisID uint64) (*ReviewAnalysisRecordDTO, error)
+	GetLatestSucceededReviewAnalysis(ctx context.Context, wsID uint64, marketplace string, researchID uint64, asin string) (*ReviewAnalysisRecordDTO, error)
+	AcquireReviewAnalysisSlot(ctx context.Context, wsID uint64, marketplace string, researchID uint64, rec *ReviewAnalysisRecordDTO, staleBefore time.Time) (*ReviewAnalysisRecordDTO, bool, error)
+	CompleteReviewAnalysis(ctx context.Context, wsID uint64, marketplace string, researchID uint64, analysisID uint64, update ReviewAnalysisCompletionUpdate) error
+	ListReviewAnalysisAdoptions(ctx context.Context, wsID uint64, marketplace string, researchID uint64, analysisID uint64) ([]ReviewAnalysisAdoptionDTO, error)
+	CreateReviewAnalysisAdoption(ctx context.Context, wsID uint64, marketplace string, researchID uint64, adoption *ReviewAnalysisAdoptionDTO) (bool, error)
 }
 
 type FactRepo interface {
