@@ -28,15 +28,23 @@ import { listLogs, useKeywordSearch, useResearchDetail, useResearchMutations } f
 import { AmazonFieldSyncCard } from '@/features/screening/components/AmazonFieldSyncCard';
 import { ResearchCostPlanSection } from './ResearchCostPlanSection';
 import ResearchCompetitorPickerDialog from './ResearchCompetitorPickerDialog';
+import { useSellerSession } from '@/features/auth/session';
+import {
+  deleteBatchFetchTask,
+  hasResumableWork,
+  loadBatchFetchTask,
+  purgeForeignOrExpiredBatchFetchTasks
+} from '../batch-fetch-store';
 import {
   ResearchBatchFetchPanel,
   isMissingBatchSubject,
   isMissingResearchProfile,
-  type BatchSubjectItem
+  type BatchSubjectItem,
+  type MonthlyImportLifecycleCallbacks
 } from './ResearchBatchFetchPanel';
 import { ResearchReviewSection } from './ResearchReviewSection';
 import { ResearchSalesComparisonChart } from './ResearchSalesComparisonChart';
-import type { BatchCompetitorItemInput } from '../service';
+import { getImportPreview, type BatchCompetitorItemInput } from '../service';
 import {
   COMMAND_LABELS,
   ROLE_LABELS,
@@ -627,7 +635,8 @@ interface ResearchDetailDrawerProps {
   onImportCsvFile?: (
     kind: 'product_monthly' | 'keyword_monthly',
     file: File,
-    onCommitted?: () => void
+    onCommitted?: () => void,
+    lifecycle?: MonthlyImportLifecycleCallbacks
   ) => void;
   onClose: () => void;
 }
@@ -717,10 +726,12 @@ export default function ResearchDetailDrawer({
     useState<FetchResearchProductFromAmazonResult | null>(null);
   const [amazonFetchingAsin, setAmazonFetchingAsin] = useState('');
   const [activeAsin, setActiveAsin] = useState('');
+  const session = useSellerSession();
   const [batchFetchOpen, setBatchFetchOpen] = useState(false);
   const [batchFetchPreset, setBatchFetchPreset] = useState<'all' | 'monthly' | 'missing'>('all');
   const [batchFetchTargetAsins, setBatchFetchTargetAsins] = useState<string[]>([]);
   const [batchFetchScopeLabel, setBatchFetchScopeLabel] = useState('');
+  const [hasSavedBatchTask, setHasSavedBatchTask] = useState(false);
 
   const openBatchFetch = useCallback(
     (
@@ -744,6 +755,24 @@ export default function ResearchDetailDrawer({
     setBatchFetchTargetAsins([]);
     setBatchFetchScopeLabel('');
   }, [researchId]);
+
+  useEffect(() => {
+    if (!open || !researchId) {
+      setHasSavedBatchTask(false);
+      return;
+    }
+    purgeForeignOrExpiredBatchFetchTasks({
+      workspaceId: session.workspaceId,
+      userId: session.id
+    });
+    const saved = loadBatchFetchTask({
+      workspaceId: session.workspaceId,
+      userId: session.id,
+      marketplace,
+      researchId
+    });
+    setHasSavedBatchTask(Boolean(saved && hasResumableWork(saved)));
+  }, [marketplace, open, researchId, session.id, session.workspaceId]);
 
   const subjectPool = useMemo(() => {
     if (!detail) return [];
@@ -2198,11 +2227,48 @@ export default function ResearchDetailDrawer({
                 </div>
               ) : null}
 
+              {hasSavedBatchTask && !batchFetchOpen ? (
+                <div
+                  role='status'
+                  className='mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/35 bg-primary/[0.04] px-3.5 py-2.5 text-xs'
+                >
+                  <span className='font-medium text-foreground'>
+                    检测到本调研存在未完成的批量采集任务，可从上次中断步骤继续（已完成步骤将自动跳过）。
+                  </span>
+                  <div className='flex items-center gap-1.5'>
+                    <button
+                      type='button'
+                      onClick={() => openBatchFetch('all')}
+                      className='rounded-md bg-primary px-2.5 py-1 font-medium text-primary-foreground hover:bg-primary/90'
+                    >
+                      恢复批量采集任务
+                    </button>
+                    <button
+                      type='button'
+                      onClick={() => {
+                        deleteBatchFetchTask({
+                          workspaceId: session.workspaceId,
+                          userId: session.id,
+                          marketplace,
+                          researchId: detail.record.id
+                        });
+                        setHasSavedBatchTask(false);
+                      }}
+                      className='rounded-md border bg-background px-2.5 py-1 text-destructive hover:bg-destructive/10'
+                    >
+                      放弃任务
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
               <ResearchBatchFetchPanel
                 open={batchFetchOpen}
                 preset={batchFetchPreset}
                 scopeLabel={batchFetchScopeLabel || undefined}
                 targetAsins={batchFetchTargetAsins.length > 0 ? batchFetchTargetAsins : undefined}
+                workspaceId={session.workspaceId}
+                userId={session.id}
                 marketplace={marketplace}
                 researchId={detail.record.id}
                 subjects={batchSubjects}
@@ -2214,12 +2280,24 @@ export default function ResearchDetailDrawer({
                 }
                 onImportMonthlyCsv={
                   onImportCsvFile
-                    ? (file, onCommitted) => onImportCsvFile('product_monthly', file, onCommitted)
+                    ? (file, onCommitted, lifecycle) =>
+                        onImportCsvFile('product_monthly', file, onCommitted, lifecycle)
                     : undefined
                 }
                 onMonthlyImportCompleted={(count) => {
                   setActionNotice(`已导入 ${count} 款商品的月度趋势数据。`);
                   setActionNoticeFetchAsins([]);
+                }}
+                onRefreshDetail={async () => {
+                  await detailQuery.refetch();
+                }}
+                onCheckImportBatchStatus={async (batchId) => {
+                  try {
+                    const preview = await getImportPreview(marketplace, batchId, 1, 1);
+                    return preview.status || null;
+                  } catch {
+                    return null;
+                  }
                 }}
                 onRemoveCompetitor={handleRemoveCompetitorStrict}
                 onReplaceCompetitor={handleReplaceCompetitor}
@@ -2227,6 +2305,7 @@ export default function ResearchDetailDrawer({
                   setBatchFetchTargetAsins([]);
                   setBatchFetchScopeLabel('');
                 }}
+                onTaskStateChange={setHasSavedBatchTask}
                 onClose={() => {
                   setBatchFetchOpen(false);
                   setBatchFetchTargetAsins([]);
