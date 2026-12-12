@@ -372,9 +372,67 @@ test('chart and bundle treat zero avgPrice as missing with warning while preserv
   assert.equal(domZero[0].avgPrice, null);
 });
 
+test('chart parser refuses lower-bound plus suffix on parent table and fractional sales', () => {
+  const headers = ['月份', '2026-10'];
+  const lowerBoundParent = [
+    [{ text: '月销量' }, { text: '10,000+' }],
+    [{ text: '月销售额' }, { text: '$95,300+' }],
+    [{ text: '平均单价' }, { text: '$9.53' }]
+  ];
+  assert.throws(() => parseChartMonthly('B07XT288Y5', headers, lowerBoundParent, false), /不是精确数值/);
+  const fractionalSales = [
+    [{ text: '月销量' }, { text: '12.5' }],
+    [{ text: '月销售额' }, { text: '$125.00' }],
+    [{ text: '平均单价' }, { text: '$10.00' }]
+  ];
+  assert.throws(() => parseChartMonthly('B07XT288Y5', headers, fractionalSales, false), /数值无效/);
+});
+
+test('joint bundle separates exact child metrics, omits child when disabled, and keeps child-only months', () => {
+  const parent = parseChartMonthly('B07XT288Y5', ['月份', '2026-10'], [
+    [{ text: '月销量' }, { text: '1,200' }],
+    [{ text: '月销售额' }, { text: '$24,000.00' }],
+    [{ text: '平均单价' }, { text: '$20.00' }]
+  ])[0];
+  const exactChild = parseChartMonthly('B07XT288Y5', ['月份', '2026-10'], [
+    [{ text: '月销量' }, { text: '350' }],
+    [{ text: '月销售额' }, { text: '$7,000.00' }],
+    [{ text: '平均单价' }, { text: '$20.00' }]
+  ], true)[0];
+  const childOnly = parseChartMonthly('B07XT288Y5', ['月份', '2026-11'], [
+    [{ text: '月销量' }, { text: '400+' }],
+    [{ text: '月销售额' }, { text: '$8,000+' }],
+    [{ text: '平均单价' }, { text: '$20.00' }]
+  ], true)[0];
+  const bundle = {
+    asin: 'B07XT288Y5',
+    title: 'Test',
+    parentAsin: 'B0DN7RTMHR',
+    rows: [
+      { ...parent, child: exactChild },
+      { asin: 'B07XT288Y5', statMonth: '2026-11', currency: 'USD', warnings: [], child: childOnly },
+      { asin: 'B07XT288Y5', statMonth: '2026-12', currency: 'USD', warnings: [] }
+    ],
+    keywords: [],
+    keywordRows: []
+  };
+
+  const withChild = buildBundleFiles(bundle, new Set(['2026-10', '2026-11', '2026-12']), true, false);
+  assert.equal(withChild.length, 2);
+  assert.equal(withChild[1].rowCount, 2);
+  assert.ok(withChild[1].csvText.includes('B07XT288Y5,2026-10,USD,1200,24000.00,20.00,350,7000.00,,,'));
+  assert.ok(withChild[1].csvText.includes('B07XT288Y5,2026-11,USD,,,20.00,,,400,8000.00,'));
+
+  const withoutChild = buildBundleFiles(bundle, new Set(['2026-10', '2026-11']), false, false);
+  assert.equal(withoutChild[1].rowCount, 1);
+  assert.ok(withoutChild[1].csvText.includes('B07XT288Y5,2026-10,USD,1200,24000.00,20.00,,,,,'));
+});
+
 import './monthly-api.test.js';
 
 import './production-settings.test.js';
+let workerMessageListener: ((...args: any[]) => unknown) | null = null;
+
 test('active worker refuses archived commands and pushes while retaining SellerSprite pending imports', async () => {
   const key = 'sellerops_pending_push_queue_v1';
   const originalChrome = globalThis.chrome;
@@ -387,7 +445,7 @@ test('active worker refuses archived commands and pushes while retaining SellerS
     runtime: {
       id:'test', getManifest:()=>({version:'0.1.17'}),
       onInstalled:{addListener(){}}, onStartup:{addListener(){}},
-      onMessage:{addListener(fn: typeof listener){listener=fn;}}
+      onMessage:{addListener(fn: typeof listener){listener=fn;workerMessageListener=fn;}}
     },
     storage:{session:{get:async()=>({[key]:saved}),set:async(value:unknown)=>{persisted=value;}}}
   } as unknown as typeof chrome;
@@ -412,4 +470,86 @@ test('active worker refuses archived commands and pushes while retaining SellerS
     assert.deepEqual((persisted as Record<string,unknown[]>)[key],[]);
     assert.equal(networkCalls,0);
   } finally {globalThis.chrome=originalChrome;globalThis.fetch=originalFetch;}
+});
+
+test('pending push consume is idempotent per pushId and bundle push rejects untrusted origin or duplicate file kinds', async () => {
+  assert.ok(workerMessageListener, 'service worker listener must be registered');
+  const key = 'sellerops_pending_push_queue_v1';
+  const originalChrome = globalThis.chrome;
+  let queue: Array<Record<string, unknown>> = [
+    { id: 'push-1', type: 'sellersprite_csv', asin: 'B0TEST1234' },
+    { id: 'push-2', type: 'sellersprite_bundle', asin: 'B0TEST5678' }
+  ];
+  globalThis.chrome = {
+    runtime: { id: 'test' },
+    storage: {
+      session: {
+        get: async () => ({ [key]: [...queue] }),
+        set: async (value: Record<string, unknown>) => {
+          queue = [...(value[key] as Array<Record<string, unknown>>)];
+        }
+      }
+    }
+  } as unknown as typeof chrome;
+
+  const send = (message: unknown, sender: Record<string, unknown> = {}) =>
+    new Promise<any>((resolve) => {
+      workerMessageListener!(message, sender, resolve);
+    });
+
+  try {
+    const first = await send({
+      type: 'SELLEROPS_POPUP_REQUEST',
+      request: { action: 'CONSUME_PENDING_PUSH', payload: { pushId: 'push-1' } }
+    });
+    assert.equal(first.ok, true);
+    assert.equal(first.data.item?.id, 'push-1');
+    assert.deepEqual(queue.map((i) => i.id), ['push-2']);
+
+    // Re-consuming the same pushId must return null without consuming other queued pushes.
+    const duplicate = await send({
+      type: 'SELLEROPS_POPUP_REQUEST',
+      request: { action: 'CONSUME_PENDING_PUSH', payload: { pushId: 'push-1' } }
+    });
+    assert.equal(duplicate.ok, true);
+    assert.equal(duplicate.data.item, null);
+    assert.deepEqual(queue.map((i) => i.id), ['push-2']);
+
+    const validBundlePayload = {
+      id: 'ss_chart_11111111-2222-3333-4444-555555555555',
+      type: 'sellersprite_bundle',
+      marketplace: 'US',
+      asin: 'B0TEST1234',
+      files: [
+        { kind: 'product_profile', fileName: 'B0TEST1234_profile.csv', csvText: 'asin\nB0TEST1234\n', rowCount: 1 },
+        { kind: 'product_monthly', fileName: 'B0TEST1234_monthly.csv', csvText: 'asin\nB0TEST1234\n', rowCount: 1 }
+      ],
+      coreKeywords: []
+    };
+
+    const badOrigin = await send(
+      { type: 'SELLEROPS_CHART_BUNDLE_PUSH', payload: validBundlePayload },
+      { id: 'test', frameId: 0, url: 'https://evil.example.com/chart' }
+    );
+    assert.equal(badOrigin.ok, false);
+    assert.deepEqual(queue.map((i) => i.id), ['push-2']);
+
+    const duplicateKind = await send(
+      {
+        type: 'SELLEROPS_CHART_BUNDLE_PUSH',
+        payload: {
+          ...validBundlePayload,
+          files: [
+            { kind: 'product_monthly', fileName: 'B0TEST1234_monthly.csv', csvText: 'asin\nB0TEST1234\n', rowCount: 1 },
+            { kind: 'product_monthly', fileName: 'B0TEST1234_monthly.csv', csvText: 'asin\nB0TEST1234\n', rowCount: 1 }
+          ]
+        }
+      },
+      { id: 'test', frameId: 0, url: 'https://www.sellersprite.com/v3/product-research' }
+    );
+    assert.equal(duplicateKind.ok, false);
+    assert.deepEqual(queue.map((i) => i.id), ['push-2']);
+  } finally {
+    globalThis.chrome = originalChrome;
+  }
 });
