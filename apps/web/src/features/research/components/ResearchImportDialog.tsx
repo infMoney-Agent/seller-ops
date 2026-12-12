@@ -13,7 +13,11 @@ import {
   type ResearchImportKind,
   type ResearchImportPreview
 } from '../types';
-import ImportRowDetail, { isEmptyToZeroOnlyRow } from './ImportRowDetail';
+import ImportRowDetail, {
+  IMPORT_ACTION_BADGES,
+  isEmptyToZeroOnlyRow,
+  isSkippableEmptyMetricRow
+} from './ImportRowDetail';
 
 const KIND_OPTIONS: Array<{
   value: ResearchImportKind;
@@ -56,13 +60,7 @@ const KIND_OPTIONS: Array<{
   }
 ];
 
-const ACTION_BADGES: Record<string, { label: string; className: string }> = {
-  insert: { label: '新增', className: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' },
-  update: { label: '更新', className: 'bg-sky-500/15 text-sky-700 dark:text-sky-300' },
-  noop: { label: '无变化', className: 'bg-muted text-muted-foreground' },
-  conflict: { label: '冲突', className: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' },
-  error: { label: '错误', className: 'bg-destructive/15 text-destructive' }
-};
+const ACTION_BADGES = IMPORT_ACTION_BADGES;
 
 interface ResearchImportDialogProps {
   open: boolean;
@@ -96,6 +94,8 @@ export default function ResearchImportDialog({
   const [choices, setChoices] = useState<Record<number, ConflictChoice>>({});
   const [commitResult, setCommitResult] = useState<CommitImportResult | null>(null);
   const [error, setError] = useState('');
+  const [statusMessage, setStatusMessage] = useState('');
+  const [skippingRow, setSkippingRow] = useState<number | null>(null);
   const [rowFilter, setRowFilter] = useState<'all' | 'changed' | 'conflict' | 'error'>('all');
   const autoPreviewedRef = useRef<File | null>(null);
 
@@ -119,6 +119,8 @@ export default function ResearchImportDialog({
     setChoices({});
     setCommitResult(null);
     setError('');
+    setStatusMessage('');
+    setSkippingRow(null);
     autoPreviewedRef.current = null;
   }
 
@@ -131,6 +133,7 @@ export default function ResearchImportDialog({
   const runPreview = useCallback(
     async (targetKind: ResearchImportKind, targetFile: File) => {
       setError('');
+      setStatusMessage('');
       setUploading(true);
       setCommitResult(null);
       try {
@@ -185,6 +188,7 @@ export default function ResearchImportDialog({
       return;
     }
     setError('');
+    setStatusMessage('');
     try {
       const updated = await resolveMutation.mutateAsync({
         marketplace,
@@ -195,6 +199,29 @@ export default function ResearchImportDialog({
       setPreview({ ...updated, previewToken });
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存冲突处理失败。');
+    }
+  }
+
+  async function handleSkipEmptyRow(rowNumber: number, entityKey: string) {
+    if (!preview || !previewToken) return;
+    setError('');
+    setStatusMessage('');
+    setSkippingRow(rowNumber);
+    try {
+      const updated = await resolveMutation.mutateAsync({
+        marketplace,
+        batchId: preview.batchId,
+        previewToken,
+        resolutions: [{ rowNumber, choice: 'CONFLICT_CHOICE_SKIP_EMPTY_ROW' }]
+      });
+      setPreview({ ...updated, previewToken });
+      setStatusMessage(
+        `已跳过第 ${rowNumber} 行${entityKey ? `（${entityKey}）` : ''}，提交时不会写入数据库。`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '跳过空指标行失败。');
+    } finally {
+      setSkippingRow(null);
     }
   }
 
@@ -224,12 +251,23 @@ export default function ResearchImportDialog({
   }
 
   const currentKind = KIND_OPTIONS.find((k) => k.value === kind) || KIND_OPTIONS[0];
-  const conflictRows = (preview?.rows || []).filter((r) => r.action === 'conflict');
-  const visibleRows = (preview?.rows || []).filter((r) => {
-    if (isEmptyToZeroOnlyRow(r.action, r.issues, r.normalizedJson)) return false;
+  const allLoadedRows = preview?.rows || [];
+  const displayableRows = allLoadedRows.filter(
+    (r) => !isEmptyToZeroOnlyRow(r.action, r.issues, r.normalizedJson)
+  );
+  const hiddenEmptyToZeroCount = allLoadedRows.length - displayableRows.length;
+  const conflictRows = allLoadedRows.filter((r) => r.action === 'conflict');
+  const errorRows = allLoadedRows.filter((r) => r.action === 'error');
+  const changedDisplayableCount = displayableRows.filter(
+    (r) => r.action !== 'noop' && r.action !== 'skipped'
+  ).length;
+  const allErrorsSkippable =
+    errorRows.length > 0 && errorRows.every((r) => isSkippableEmptyMetricRow(r.action, r.issues));
+  const hasSkippableErrors = errorRows.some((r) => isSkippableEmptyMetricRow(r.action, r.issues));
+  const visibleRows = displayableRows.filter((r) => {
     if (rowFilter === 'conflict') return r.action === 'conflict';
     if (rowFilter === 'error') return r.action === 'error';
-    if (rowFilter === 'changed') return r.action !== 'noop';
+    if (rowFilter === 'changed') return r.action !== 'noop' && r.action !== 'skipped';
     return true;
   });
   const unresolvedCount = conflictRows.filter((r) => !r.resolution).length;
@@ -286,11 +324,23 @@ export default function ResearchImportDialog({
 
         <div className='flex-1 space-y-4 overflow-y-auto px-5 py-4'>
           {error ? (
-            <div className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive'>
+            <div
+              role='alert'
+              className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive'
+            >
               <div className='flex items-start gap-2'>
                 <Icons.alertCircle className='mt-0.5 size-4 shrink-0' />
                 <span>{error}</span>
               </div>
+            </div>
+          ) : null}
+
+          {statusMessage ? (
+            <div
+              role='status'
+              className='rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-foreground'
+            >
+              {statusMessage}
             </div>
           ) : null}
 
@@ -492,11 +542,8 @@ export default function ResearchImportDialog({
                 <div className='flex flex-wrap items-center gap-1.5'>
                   {(
                     [
-                      ['all', `全部 (${preview.rows.length})`],
-                      [
-                        'changed',
-                        `仅看变化 (${preview.rows.filter((r) => r.action !== 'noop').length})`
-                      ],
+                      ['all', `全部 (${displayableRows.length})`],
+                      ['changed', `仅看变化 (${changedDisplayableCount})`],
                       ['conflict', `仅看冲突 (${conflictRows.length})`],
                       ['error', `仅看错误 (${preview.errorCount})`]
                     ] as const
@@ -517,7 +564,9 @@ export default function ResearchImportDialog({
                   ))}
                 </div>
                 <span className='text-[11px] text-muted-foreground'>
-                  冲突行高亮展示「现有值 → 本次值」
+                  {hiddenEmptyToZeroCount > 0
+                    ? `已折叠 ${hiddenEmptyToZeroCount} 行仅空值变 0 的更新；冲突行高亮展示「现有值 → 本次值」`
+                    : '冲突行高亮展示「现有值 → 本次值」'}
                 </span>
               </div>
 
@@ -531,11 +580,21 @@ export default function ResearchImportDialog({
                 <table className='w-full min-w-[720px] border-collapse text-left text-xs'>
                   <thead className='sticky top-0 z-10 bg-muted text-muted-foreground'>
                     <tr>
-                      <th className='px-3 py-2 font-medium'>行号</th>
-                      <th className='px-3 py-2 font-medium'>对象键</th>
-                      <th className='px-3 py-2 font-medium'>动作</th>
-                      <th className='px-3 py-2 font-medium'>详情 / 差异对比</th>
-                      <th className='px-3 py-2 font-medium'>冲突处理</th>
+                      <th scope='col' className='px-3 py-2 font-medium'>
+                        行号
+                      </th>
+                      <th scope='col' className='px-3 py-2 font-medium'>
+                        对象键
+                      </th>
+                      <th scope='col' className='px-3 py-2 font-medium'>
+                        动作
+                      </th>
+                      <th scope='col' className='px-3 py-2 font-medium'>
+                        详情 / 差异对比
+                      </th>
+                      <th scope='col' className='px-3 py-2 font-medium'>
+                        冲突处理
+                      </th>
                     </tr>
                   </thead>
                   <tbody className='divide-y'>
@@ -572,6 +631,17 @@ export default function ResearchImportDialog({
                               action={row.action}
                               issues={row.issues}
                               normalizedJson={row.normalizedJson}
+                              rowNumber={row.rowNumber}
+                              entityKey={row.entityKey}
+                              onSkipEmptyRow={
+                                isSkippableEmptyMetricRow(row.action, row.issues) &&
+                                previewToken &&
+                                !commitResult
+                                  ? () => void handleSkipEmptyRow(row.rowNumber, row.entityKey)
+                                  : undefined
+                              }
+                              skipping={skippingRow === row.rowNumber}
+                              skipDisabled={resolveMutation.isPending || commitMutation.isPending}
                             />
                           </td>
                           <td className='px-3 py-2'>
@@ -629,7 +699,11 @@ export default function ResearchImportDialog({
         <div className='flex items-center justify-between border-t px-5 py-3'>
           <div className='text-xs text-muted-foreground'>
             {preview && preview.errorCount > 0
-              ? '存在错误行，请修正文件后重新上传。'
+              ? allErrorsSkippable
+                ? '存在空指标错误行，核对源数据确认无指标后可点击「确认无数据，跳过此行」，或修正后重新预览。'
+                : hasSkippableErrors
+                  ? '存在错误行，请修正文件后重新上传（空指标行可确认无数据后跳过）。'
+                  : '存在错误行，请修正文件后重新上传。'
               : preview && (unresolvedCount > 0 || hasUnsavedChoices)
                 ? '请先保存所有冲突行的处理方式。'
                 : ''}

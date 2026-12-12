@@ -13,7 +13,10 @@ export type CompetitorRole =
   | 'ROLE_OTHER'
   | 'ROLE_SIBLING';
 
-export type ConflictChoice = 'CONFLICT_CHOICE_KEEP_EXISTING' | 'CONFLICT_CHOICE_USE_INCOMING';
+export type ConflictChoice =
+  | 'CONFLICT_CHOICE_KEEP_EXISTING'
+  | 'CONFLICT_CHOICE_USE_INCOMING'
+  | 'CONFLICT_CHOICE_SKIP_EMPTY_ROW';
 
 export type ResearchImportKind = 'product_profile' | 'product_monthly' | 'keyword_monthly';
 
@@ -473,7 +476,7 @@ export interface MutationResult {
 export interface ResearchImportRow {
   rowNumber: number;
   entityKey: string;
-  action: 'insert' | 'update' | 'noop' | 'conflict' | 'error' | string;
+  action: 'insert' | 'update' | 'noop' | 'skipped' | 'conflict' | 'error' | string;
   normalizedJson: string;
   issues: string[];
   resolution?: string;

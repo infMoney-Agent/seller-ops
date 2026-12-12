@@ -798,6 +798,8 @@ func (h *ConnectHandler) ResolveImportConflicts(ctx context.Context, req *connec
 			choice = "keep_existing"
 		case researchv1.ConflictChoice_CONFLICT_CHOICE_USE_INCOMING:
 			choice = "use_incoming"
+		case researchv1.ConflictChoice_CONFLICT_CHOICE_SKIP_EMPTY_ROW:
+			choice = "skip_empty_row"
 		}
 		resolutions[i] = application.ConflictResolutionInput{RowNumber: r.RowNumber, Choice: choice}
 	}

@@ -193,9 +193,10 @@ func (Role) EnumDescriptor() ([]byte, []int) {
 type ConflictChoice int32
 
 const (
-	ConflictChoice_CONFLICT_CHOICE_UNSPECIFIED   ConflictChoice = 0
-	ConflictChoice_CONFLICT_CHOICE_KEEP_EXISTING ConflictChoice = 1
-	ConflictChoice_CONFLICT_CHOICE_USE_INCOMING  ConflictChoice = 2
+	ConflictChoice_CONFLICT_CHOICE_UNSPECIFIED    ConflictChoice = 0
+	ConflictChoice_CONFLICT_CHOICE_KEEP_EXISTING  ConflictChoice = 1
+	ConflictChoice_CONFLICT_CHOICE_USE_INCOMING   ConflictChoice = 2
+	ConflictChoice_CONFLICT_CHOICE_SKIP_EMPTY_ROW ConflictChoice = 3
 )
 
 // Enum value maps for ConflictChoice.
@@ -204,11 +205,13 @@ var (
 		0: "CONFLICT_CHOICE_UNSPECIFIED",
 		1: "CONFLICT_CHOICE_KEEP_EXISTING",
 		2: "CONFLICT_CHOICE_USE_INCOMING",
+		3: "CONFLICT_CHOICE_SKIP_EMPTY_ROW",
 	}
 	ConflictChoice_value = map[string]int32{
-		"CONFLICT_CHOICE_UNSPECIFIED":   0,
-		"CONFLICT_CHOICE_KEEP_EXISTING": 1,
-		"CONFLICT_CHOICE_USE_INCOMING":  2,
+		"CONFLICT_CHOICE_UNSPECIFIED":    0,
+		"CONFLICT_CHOICE_KEEP_EXISTING":  1,
+		"CONFLICT_CHOICE_USE_INCOMING":   2,
+		"CONFLICT_CHOICE_SKIP_EMPTY_ROW": 3,
 	}
 )
 
@@ -8312,11 +8315,12 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\vROLE_BUDGET\x10\x03\x12\x0e\n" +
 	"\n" +
 	"ROLE_OTHER\x10\x04\x12\x10\n" +
-	"\fROLE_SIBLING\x10\x05*v\n" +
+	"\fROLE_SIBLING\x10\x05*\x9a\x01\n" +
 	"\x0eConflictChoice\x12\x1f\n" +
 	"\x1bCONFLICT_CHOICE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dCONFLICT_CHOICE_KEEP_EXISTING\x10\x01\x12 \n" +
-	"\x1cCONFLICT_CHOICE_USE_INCOMING\x10\x022\x83\x19\n" +
+	"\x1cCONFLICT_CHOICE_USE_INCOMING\x10\x02\x12\"\n" +
+	"\x1eCONFLICT_CHOICE_SKIP_EMPTY_ROW\x10\x032\x83\x19\n" +
 	"\x0fResearchService\x12m\n" +
 	"\x0eEnsureResearch\x12,.sellerops.research.v1.EnsureResearchRequest\x1a-.sellerops.research.v1.EnsureResearchResponse\x12g\n" +
 	"\fListResearch\x12*.sellerops.research.v1.ListResearchRequest\x1a+.sellerops.research.v1.ListResearchResponse\x12d\n" +

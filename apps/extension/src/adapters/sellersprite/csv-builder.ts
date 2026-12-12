@@ -26,6 +26,12 @@ export interface KeywordMonthlyRow {
 
 const FORMULA_PREFIX_RE = /^[=+\-@]/;
 
+export function isBlankOrNAMetric(value: unknown): boolean {
+  if (value === null || value === undefined) return true;
+  const u = String(value).trim().toUpperCase();
+  return u === '' || u === '--' || u === '-' || u === 'N/A' || u === 'NA';
+}
+
 export function escapeCsvCell(value: unknown): string {
   if (value === null || value === undefined) return '';
   let text = String(value).replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
@@ -87,14 +93,14 @@ export function buildProductMonthlyCsv(rows: ProductMonthlyRow[]): {
     const avgPrice = priceForCsv(row.avgPrice);
     const childRevenueLowerBound = includeChild ? moneyForCsv(row.childRevenueLowerBound) : '';
     const hasMetric =
-      (row.monthlySales !== null && row.monthlySales !== undefined && row.monthlySales !== '') ||
-      monthlyRevenue !== '' ||
-      avgPrice !== '' ||
-      (row.bsrRank !== null && row.bsrRank !== undefined && row.bsrRank !== '') ||
-      Boolean(row.bsrCategory && String(row.bsrCategory).trim()) ||
+      !isBlankOrNAMetric(row.monthlySales) ||
+      !isBlankOrNAMetric(monthlyRevenue) ||
+      !isBlankOrNAMetric(avgPrice) ||
+      !isBlankOrNAMetric(row.bsrRank) ||
+      !isBlankOrNAMetric(row.bsrCategory) ||
       (includeChild &&
-        ((row.childSalesLowerBound !== null && row.childSalesLowerBound !== undefined) ||
-          childRevenueLowerBound !== ''));
+        (!isBlankOrNAMetric(row.childSalesLowerBound) ||
+          !isBlankOrNAMetric(childRevenueLowerBound)));
     if (!hasMetric) continue;
 
     lines.push(
@@ -143,6 +149,13 @@ export function buildKeywordMonthlyCsv(rows: KeywordMonthlyRow[]): {
     const keyword = String(row.keyword || '').trim();
     const statMonth = normalizeStatMonth(row.statMonth);
     if (!keyword || !statMonth) continue;
+
+    const hasMetric =
+      !isBlankOrNAMetric(row.searchVolume) ||
+      !isBlankOrNAMetric(row.purchaseVolume) ||
+      !isBlankOrNAMetric(row.purchaseRate) ||
+      !isBlankOrNAMetric(row.abaRank);
+    if (!hasMetric) continue;
 
     lines.push(
       [

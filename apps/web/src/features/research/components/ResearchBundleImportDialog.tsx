@@ -6,12 +6,14 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ExtensionPendingPush } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
-import ImportRowDetail from './ImportRowDetail';
+import ImportRowDetail, {
+  IMPORT_ACTION_BADGES,
+  isSkippableEmptyMetricRow
+} from './ImportRowDetail';
 import {
   attachKeyword,
   commitImport,
   ensureResearch,
-  getImportPreview,
   getResearchDetail,
   previewImportFile,
   removeKeyword,
@@ -26,19 +28,6 @@ const labels = {
 };
 type FileEntry = NonNullable<ExtensionPendingPush['files']>[number];
 type Batch = { file: FileEntry; preview: ResearchImportPreview };
-
-async function allRows(
-  marketplace: string,
-  preview: ResearchImportPreview
-): Promise<ResearchImportPreview> {
-  const rows = [...preview.rows];
-  for (let page = 2; rows.length < preview.rowCount; page++) {
-    const next = await getImportPreview(marketplace, preview.batchId, page, 200);
-    if (!next.rows.length) throw new Error('导入预览分页不完整，请重新生成预览。');
-    rows.push(...next.rows);
-  }
-  return { ...preview, rows };
-}
 
 export default function ResearchBundleImportDialog({
   item,
@@ -57,6 +46,7 @@ export default function ResearchBundleImportDialog({
   const [status, setStatus] = useState('正在生成全部数据的服务端预览，尚未导入…');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [skippingKey, setSkippingKey] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [replaceLinks, setReplaceLinks] = useState(false);
   const [committedIds, setCommittedIds] = useState<string[]>([]);
@@ -78,7 +68,7 @@ export default function ResearchBundleImportDialog({
             file: new File([file.csvText], file.fileName, { type: 'text/csv;charset=utf-8' }),
             source: 'sellersprite'
           });
-          loaded.push({ file, preview: await allRows(marketplace, preview) });
+          loaded.push({ file, preview });
         }
         if (alive) {
           setBatches(loaded);
@@ -134,10 +124,10 @@ export default function ResearchBundleImportDialog({
         previewToken: batch.preview.previewToken!,
         resolutions
       });
-      const preview = await allRows(marketplace, {
+      const preview = {
         ...next,
         previewToken: batch.preview.previewToken
-      });
+      };
       setBatches((old) =>
         old.map((b) => (b.preview.batchId === preview.batchId ? { ...b, preview } : b))
       );
@@ -145,6 +135,37 @@ export default function ResearchBundleImportDialog({
       setError(err instanceof Error ? err.message : '保存冲突处理失败。');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function skipEmptyRow(batch: Batch, rowNumber: number, entityKey: string) {
+    if (!batch.preview.previewToken || busy || done) return;
+    const key = `${batch.preview.batchId}:${rowNumber}`;
+    setBusy(true);
+    setSkippingKey(key);
+    setError('');
+    try {
+      const next = await resolveImportConflicts({
+        marketplace,
+        batchId: batch.preview.batchId,
+        previewToken: batch.preview.previewToken,
+        resolutions: [{ rowNumber, choice: 'CONFLICT_CHOICE_SKIP_EMPTY_ROW' }]
+      });
+      const preview = {
+        ...next,
+        previewToken: batch.preview.previewToken
+      };
+      setBatches((old) =>
+        old.map((b) => (b.preview.batchId === preview.batchId ? { ...b, preview } : b))
+      );
+      setStatus(
+        `已跳过「${labels[batch.file.kind]}」第 ${rowNumber} 行${entityKey ? `（${entityKey}）` : ''}，提交时不会写入数据库。`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '跳过空指标行失败。');
+    } finally {
+      setBusy(false);
+      setSkippingKey(null);
     }
   }
 
@@ -307,56 +328,85 @@ export default function ResearchBundleImportDialog({
               <thead className='sticky top-0 bg-muted'>
                 <tr>
                   {['对象', '动作', '标准化字段 / 问题', '冲突处理'].map((label) => (
-                    <th key={label} className='p-2'>
+                    <th key={label} scope='col' className='p-2'>
                       {label}
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {batch.preview.rows.map((row) => (
-                  <tr key={row.rowNumber} className='border-t'>
-                    <td className='p-2 font-mono'>{row.entityKey}</td>
-                    <td className='p-2'>{row.action}</td>
-                    <td className='min-w-[280px] max-w-[500px] p-2'>
-                      <ImportRowDetail
-                        action={row.action}
-                        issues={row.issues}
-                        normalizedJson={row.normalizedJson}
-                      />
-                    </td>
-                    <td className='p-2'>
-                      {row.action === 'conflict' ? (
-                        <select
-                          aria-label={`批次 ${batch.preview.batchId} 第 ${row.rowNumber} 行冲突处理`}
-                          disabled={busy || done || committedIds.includes(batch.preview.batchId)}
-                          value={
-                            choices[`${batch.preview.batchId}:${row.rowNumber}`] ||
-                            (row.resolution === 'keep_existing'
-                              ? 'CONFLICT_CHOICE_KEEP_EXISTING'
-                              : row.resolution === 'use_incoming'
-                                ? 'CONFLICT_CHOICE_USE_INCOMING'
-                                : '')
-                          }
-                          onChange={(e) =>
-                            setChoices((old) => ({
-                              ...old,
-                              [`${batch.preview.batchId}:${row.rowNumber}`]: e.target
-                                .value as ConflictChoice
-                            }))
-                          }
-                          className='rounded border bg-background p-1'
+                {batch.preview.rows.map((row) => {
+                  const badge = IMPORT_ACTION_BADGES[row.action] || {
+                    label: row.action,
+                    className: 'bg-muted text-muted-foreground'
+                  };
+                  const rowKey = `${batch.preview.batchId}:${row.rowNumber}`;
+                  const canSkipRow =
+                    isSkippableEmptyMetricRow(row.action, row.issues) &&
+                    Boolean(batch.preview.previewToken) &&
+                    !done &&
+                    !committedIds.includes(batch.preview.batchId);
+                  return (
+                    <tr key={row.rowNumber} className='border-t align-top'>
+                      <td className='p-2 font-mono whitespace-nowrap'>{row.entityKey}</td>
+                      <td className='p-2 whitespace-nowrap'>
+                        <span
+                          className={cn(
+                            'inline-flex rounded px-1.5 py-0.5 text-[11px] font-medium',
+                            badge.className
+                          )}
                         >
-                          <option value=''>请选择</option>
-                          <option value='CONFLICT_CHOICE_KEEP_EXISTING'>保留现有</option>
-                          <option value='CONFLICT_CHOICE_USE_INCOMING'>使用本次值</option>
-                        </select>
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                          {badge.label}
+                        </span>
+                      </td>
+                      <td className='min-w-[280px] max-w-[500px] p-2'>
+                        <ImportRowDetail
+                          action={row.action}
+                          issues={row.issues}
+                          normalizedJson={row.normalizedJson}
+                          rowNumber={row.rowNumber}
+                          entityKey={row.entityKey}
+                          onSkipEmptyRow={
+                            canSkipRow
+                              ? () => void skipEmptyRow(batch, row.rowNumber, row.entityKey)
+                              : undefined
+                          }
+                          skipping={skippingKey === rowKey}
+                          skipDisabled={busy || done}
+                        />
+                      </td>
+                      <td className='p-2'>
+                        {row.action === 'conflict' ? (
+                          <select
+                            aria-label={`批次 ${batch.preview.batchId} 第 ${row.rowNumber} 行冲突处理`}
+                            disabled={busy || done || committedIds.includes(batch.preview.batchId)}
+                            value={
+                              choices[rowKey] ||
+                              (row.resolution === 'keep_existing'
+                                ? 'CONFLICT_CHOICE_KEEP_EXISTING'
+                                : row.resolution === 'use_incoming'
+                                  ? 'CONFLICT_CHOICE_USE_INCOMING'
+                                  : '')
+                            }
+                            onChange={(e) =>
+                              setChoices((old) => ({
+                                ...old,
+                                [rowKey]: e.target.value as ConflictChoice
+                              }))
+                            }
+                            className='rounded border bg-background p-1'
+                          >
+                            <option value=''>请选择</option>
+                            <option value='CONFLICT_CHOICE_KEEP_EXISTING'>保留现有</option>
+                            <option value='CONFLICT_CHOICE_USE_INCOMING'>使用本次值</option>
+                          </select>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

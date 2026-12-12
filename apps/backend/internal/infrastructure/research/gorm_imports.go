@@ -243,6 +243,7 @@ func (r *gormImportRepo) UpdateRowsAndBatchCounts(ctx context.Context, batch *ap
 		Model(&model.ImportTask{}).
 		Where("id = ?", task.ID).
 		Updates(map[string]any{
+			"failed_rows":    int(batch.ErrorCount),
 			"conflict_count": batch.ConflictCount,
 			"summary_json":   datatypes.JSON(batch.SummaryJSON),
 			"updated_at":     batch.UpdatedAt,

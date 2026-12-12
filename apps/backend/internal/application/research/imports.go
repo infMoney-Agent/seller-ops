@@ -19,6 +19,7 @@ const (
 	ImportKindProductMonthly = "product_monthly"
 	ImportKindKeywordMonthly = "keyword_monthly"
 	ClearSentinel            = "__NULL__"
+	IssueEmptyMetricRow      = "EMPTY_METRIC_ROW"
 	IssueZeroAvgPriceIgnored = "ZERO_AVG_PRICE_IGNORED"
 	IssueZeroPriceIgnored    = "ZERO_PRICE_IGNORED"
 )
@@ -107,6 +108,24 @@ func hasIssue(issues []string, target string) bool {
 		}
 	}
 	return false
+}
+
+// isSkippableEmptyMetricRow 判断预览行是否仅因空指标（EMPTY_METRIC_ROW）报错而允许人工确认跳过。
+func isSkippableEmptyMetricRow(action string, issues []string) bool {
+	if action != "error" || !hasIssue(issues, IssueEmptyMetricRow) {
+		return false
+	}
+	for _, issue := range issues {
+		if issue != IssueEmptyMetricRow && issue != IssueZeroAvgPriceIgnored && issue != IssueZeroPriceIgnored {
+			return false
+		}
+	}
+	return true
+}
+
+// isNoWriteRow 判断预览行在提交时是否无需写入数据库。
+func isNoWriteRow(action string) bool {
+	return action == "noop" || action == "skipped"
 }
 
 // PreviewImport 校验解析后的表行、对比现有事实生成预览差异并持久化批次和明细。
@@ -332,7 +351,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 				return s, nil
 			})
 			if !c.isError && len(c.fields) == 0 && !zeroAvgPriceIgnored {
-				c.issues = append(c.issues, "EMPTY_METRIC_ROW")
+				c.issues = append(c.issues, IssueEmptyMetricRow)
 				c.isError = true
 			}
 
@@ -394,7 +413,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 			parseKM("purchase_rate", func(s string) (any, error) { return domain.ParsePercentBP(s, true) })
 			parseKM("aba_rank", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
 			if !c.isError && len(c.fields) == 0 {
-				c.issues = append(c.issues, "EMPTY_METRIC_ROW")
+				c.issues = append(c.issues, IssueEmptyMetricRow)
 				c.isError = true
 			}
 		}
@@ -1010,21 +1029,46 @@ func (s *Service) ResolveImportConflicts(ctx context.Context, actor Actor, marke
 			choice := res.Choice
 			switch choice {
 			case "keep_existing":
+				isResolvedConflict := row.Resolution != nil && (*row.Resolution == "keep_existing" || *row.Resolution == "use_incoming")
+				if row.Action != "conflict" && !isResolvedConflict {
+					return domain.InvalidArgument("仅冲突行可选择保留现有或使用本次值")
+				}
 				row.Action = "noop"
 				row.Resolution = &choice
 			case "use_incoming":
+				isResolvedConflict := row.Resolution != nil && (*row.Resolution == "keep_existing" || *row.Resolution == "use_incoming")
+				if row.Action != "conflict" && !isResolvedConflict {
+					return domain.InvalidArgument("仅冲突行可选择保留现有或使用本次值")
+				}
 				row.Action = "update"
 				row.Resolution = &choice
+			case "skip_empty_row":
+				alreadySkipped := row.Action == "skipped" && row.Resolution != nil && *row.Resolution == "skip_empty_row"
+				if !alreadySkipped {
+					var issues []string
+					_ = json.Unmarshal(row.IssuesJSON, &issues)
+					if !isSkippableEmptyMetricRow(row.Action, issues) {
+						return domain.InvalidArgument("仅允许跳过空指标错误行（EMPTY_METRIC_ROW）")
+					}
+					row.Action = "skipped"
+					row.Resolution = &choice
+				}
 			default:
-				return domain.InvalidArgument("冲突选择仅支持 keep_existing 或 use_incoming")
+				return domain.InvalidArgument("冲突处理仅支持 keep_existing、use_incoming 或 skip_empty_row")
 			}
 			updated = append(updated, *row)
 		}
 
-		var unresolved, kept, overwritten int32
+		var unresolved, errorCount, skippedCount, kept, overwritten int32
 		for _, r := range allRows {
 			if r.Action == "conflict" {
 				unresolved++
+			}
+			if r.Action == "error" {
+				errorCount++
+			}
+			if r.Action == "skipped" {
+				skippedCount++
 			}
 			if r.Resolution != nil {
 				if *r.Resolution == "keep_existing" {
@@ -1036,9 +1080,12 @@ func (s *Service) ResolveImportConflicts(ctx context.Context, actor Actor, marke
 		}
 		summary := map[string]any{}
 		_ = json.Unmarshal(batch.SummaryJSON, &summary)
+		summary["error"] = errorCount
+		summary["skipped"] = skippedCount
 		summary["resolved"] = kept + overwritten
 		summary["kept"] = kept
 		summary["overwritten"] = overwritten
+		batch.ErrorCount = errorCount
 		batch.ConflictCount = unresolved
 		batch.SummaryJSON = marshalJSON(summary)
 		batch.UpdatedAt = now
@@ -1140,7 +1187,7 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 		case ImportKindProductProfile:
 			asins := make([]string, 0, len(rows))
 			for _, r := range rows {
-				if r.Action != "noop" && r.EntityKey != "" {
+				if !isNoWriteRow(r.Action) && r.EntityKey != "" {
 					asins = append(asins, r.EntityKey)
 				}
 			}
@@ -1149,7 +1196,7 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 				return err
 			}
 			for _, r := range rows {
-				if r.Action == "noop" {
+				if isNoWriteRow(r.Action) {
 					unchanged++
 					continue
 				}
@@ -1192,7 +1239,7 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 		case ImportKindProductMonthly:
 			keys := make([]ProductMonthlyKey, 0, len(rows))
 			for _, r := range rows {
-				if r.Action == "noop" {
+				if isNoWriteRow(r.Action) {
 					continue
 				}
 				var p parsedRowPayload
@@ -1204,7 +1251,7 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 				return err
 			}
 			for _, r := range rows {
-				if r.Action == "noop" {
+				if isNoWriteRow(r.Action) {
 					unchanged++
 					continue
 				}
@@ -1253,7 +1300,7 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 		case ImportKindKeywordMonthly:
 			norms := make([]string, 0, len(rows))
 			for _, r := range rows {
-				if r.Action == "noop" {
+				if isNoWriteRow(r.Action) {
 					continue
 				}
 				var p parsedRowPayload
@@ -1266,7 +1313,7 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 			}
 			// 确保所有新关键词已入库并拿到持久化 ID
 			for _, r := range rows {
-				if r.Action == "noop" {
+				if isNoWriteRow(r.Action) {
 					continue
 				}
 				var p parsedRowPayload
@@ -1281,7 +1328,7 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 			}
 			keys := make([]KeywordMonthlyKey, 0, len(rows))
 			for _, r := range rows {
-				if r.Action == "noop" {
+				if isNoWriteRow(r.Action) {
 					continue
 				}
 				var p parsedRowPayload
@@ -1293,7 +1340,7 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 				return err
 			}
 			for _, r := range rows {
-				if r.Action == "noop" {
+				if isNoWriteRow(r.Action) {
 					unchanged++
 					continue
 				}

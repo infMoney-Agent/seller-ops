@@ -478,14 +478,30 @@ interface RawPreviewHTTP {
   status: string;
 }
 
+export async function loadAllImportPreviewRows(
+  marketplace: string,
+  preview: ResearchImportPreview
+): Promise<ResearchImportPreview> {
+  const rows = [...preview.rows];
+  for (let page = 2; rows.length < preview.rowCount; page++) {
+    const next = await getImportPreview(marketplace, preview.batchId, page, 100);
+    if (!next.rows.length) {
+      throw new Error('导入预览分页不完整，请重新生成预览。');
+    }
+    rows.push(...next.rows);
+  }
+  return { ...preview, rows };
+}
+
 export async function previewImportFile(params: {
   marketplace: string;
   kind: ResearchImportKind;
   file: File;
   source?: string;
 }): Promise<ResearchImportPreview> {
+  const marketplace = params.marketplace || 'US';
   const form = new FormData();
-  form.set('marketplace', params.marketplace || 'US');
+  form.set('marketplace', marketplace);
   form.set('kind', params.kind);
   form.set('source', params.source || 'sellersprite');
   form.set('file', params.file);
@@ -494,7 +510,8 @@ export async function previewImportFile(params: {
     body: form
   });
   const batchId = String(raw.batch_id);
-  const preview = await getImportPreview(params.marketplace || 'US', batchId, 1, 200);
+  const firstPage = await getImportPreview(marketplace, batchId, 1, 100);
+  const preview = await loadAllImportPreviewRows(marketplace, firstPage);
   return {
     ...preview,
     batchId,
@@ -527,18 +544,28 @@ export async function resolveImportConflicts(params: {
   previewToken: string;
   resolutions: Array<{ rowNumber: number; choice: ConflictChoice }>;
 }): Promise<ResearchImportPreview> {
-  const res = await researchFetch<{ preview: ResearchImportPreview }>(
-    `imports/${encodeURIComponent(params.batchId)}/resolve`,
-    {
-      method: 'POST',
-      body: JSON.stringify({
-        marketplace: params.marketplace,
-        previewToken: params.previewToken,
-        resolutions: params.resolutions
-      })
-    }
-  );
-  return res.preview;
+  const marketplace = params.marketplace || 'US';
+  const chunkSize = 100;
+  let latestPreview: ResearchImportPreview | null = null;
+  for (let i = 0; i < params.resolutions.length; i += chunkSize) {
+    const chunk = params.resolutions.slice(i, i + chunkSize);
+    const res = await researchFetch<{ preview: ResearchImportPreview }>(
+      `imports/${encodeURIComponent(params.batchId)}/resolve`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          marketplace,
+          previewToken: params.previewToken,
+          resolutions: chunk
+        })
+      }
+    );
+    latestPreview = res.preview;
+  }
+  if (!latestPreview) {
+    throw new Error('请先选择需要处理的预览行。');
+  }
+  return loadAllImportPreviewRows(marketplace, latestPreview);
 }
 
 export async function commitImport(params: {
