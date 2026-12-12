@@ -357,4 +357,97 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 	if err != nil || commResolved.Unchanged != 1 {
 		t.Fatalf("expected 1 unchanged after keep_existing, got %+v %v", commResolved, err)
 	}
+
+	// 7. 零平均单价语义（MySQL 隔离集成）：原生卖家精灵文件与插件规范 CSV 均不覆盖已有 19.99，
+	// 新月份仅含零价不落库，真实零销量/零销售额保留为 0。
+	zeroAsin := "B0ZERO0001"
+	zeroRec, err := svc.EnsureResearch(ctx, actor1, "US", zeroAsin)
+	if err != nil {
+		t.Fatalf("EnsureResearch zeroAsin failed: %v", err)
+	}
+	seedMonthly := strings.Join([]string{
+		"asin,stat_month,currency,monthly_sales,monthly_revenue,avg_price,source_as_of",
+		fmt.Sprintf("%s,2026-10,USD,100,1999.00,19.99,%s", zeroAsin, olderTime),
+	}, "\n")
+	_, commSeed := importCSV(actor1, application.ImportKindProductMonthly, "seed_zero.csv", seedMonthly)
+	if commSeed.Inserted != 1 {
+		t.Fatalf("expected 1 seeded monthly row, got %+v", commSeed)
+	}
+
+	// 7a. 插件规范 CSV：已有月份 2026-10 传入 avg_price=0.00，2026-09 仅传 avg_price=0.00，2026-08 传销量0/销售额0/均价0.00
+	pluginZeroCSV := strings.Join([]string{
+		"asin,stat_month,currency,monthly_sales,monthly_revenue,avg_price,source_as_of",
+		fmt.Sprintf("%s,2026-10,USD,100,1999.00,0.00,%s", zeroAsin, nowStr),
+		fmt.Sprintf("%s,2026-09,USD,,,0.00,%s", zeroAsin, nowStr),
+		fmt.Sprintf("%s,2026-08,USD,0,0.00,0.00,%s", zeroAsin, nowStr),
+	}, "\n")
+	prevPluginZero, commPluginZero := importCSV(actor1, application.ImportKindProductMonthly, "plugin_zero.csv", pluginZeroCSV)
+	if commPluginZero.Inserted != 1 || commPluginZero.Unchanged != 2 {
+		t.Fatalf("expected plugin zero import 1 inserted + 2 unchanged, got %+v", commPluginZero)
+	}
+	dtoPluginZero, err := svc.GetImportPreview(ctx, actor1, "US", prevPluginZero.BatchID, 1, 50)
+	if err != nil || dtoPluginZero.ErrorCount != 0 {
+		t.Fatalf("GetImportPreview(plugin zero) failed: %+v %v", dtoPluginZero, err)
+	}
+	for _, r := range dtoPluginZero.Rows {
+		if !strings.Contains(string(r.IssuesJSON), application.IssueZeroAvgPriceIgnored) {
+			t.Fatalf("expected %s warning on plugin row %s, got %s", application.IssueZeroAvgPriceIgnored, r.EntityKey, string(r.IssuesJSON))
+		}
+	}
+
+	// 7b. 原生卖家精灵单品 CSV：同样对 2026-10/2026-09/2026-08 传入零均价
+	nativeZeroCSV := strings.Join([]string{
+		"站点,最近几月,ASIN,商品,所属类目,月销量,月销售额($),平均单价($)",
+		fmt.Sprintf("US,2026-10,%s,\"Zero Test\",Health,100,1999.00,0", zeroAsin),
+		fmt.Sprintf("US,2026-09,%s,\"Zero Test\",Health,,,$0.00", zeroAsin),
+		fmt.Sprintf("US,2026-08,%s,\"Zero Test\",Health,0,0.00,0.00", zeroAsin),
+	}, "\n")
+	prevNativeZero, commNativeZero := importCSV(actor1, application.ImportKindProductMonthly, "native_zero.csv", nativeZeroCSV)
+	if commNativeZero.Inserted != 0 || commNativeZero.Unchanged != 3 {
+		t.Fatalf("expected native zero import 0 inserted + 3 unchanged, got %+v", commNativeZero)
+	}
+	dtoNativeZero, err := svc.GetImportPreview(ctx, actor1, "US", prevNativeZero.BatchID, 1, 50)
+	if err != nil || dtoNativeZero.ErrorCount != 0 {
+		t.Fatalf("GetImportPreview(native zero) failed: %+v %v", dtoNativeZero, err)
+	}
+	for _, r := range dtoNativeZero.Rows {
+		if !strings.Contains(string(r.IssuesJSON), application.IssueZeroAvgPriceIgnored) {
+			t.Fatalf("expected %s warning on native row %s, got %s", application.IssueZeroAvgPriceIgnored, r.EntityKey, string(r.IssuesJSON))
+		}
+	}
+
+	zeroDetail, err := svc.GetResearch(ctx, actor1, application.GetResearchInput{Marketplace: "US", ResearchID: zeroRec.ID, WindowMonths: 12, EndMonth: &endM})
+	if err != nil {
+		t.Fatalf("GetResearch(zeroAsin) failed: %v", err)
+	}
+	byMonth := map[string]domain.MonthlyPointView{}
+	for _, pt := range zeroDetail.Points {
+		byMonth[pt.Month] = pt
+	}
+	if pt := byMonth["2026-10"]; pt.AvgPriceMinor == nil || *pt.AvgPriceMinor != 1999 {
+		t.Fatalf("2026-10 existing avg_price 1999 must be preserved, got %+v", pt)
+	}
+	if pt := byMonth["2026-09"]; pt.Sales != nil || pt.RevenueMinor != nil || pt.AvgPriceMinor != nil {
+		t.Fatalf("2026-09 zero-price-only month must stay empty, got %+v", pt)
+	}
+	if pt := byMonth["2026-08"]; pt.AvgPriceMinor != nil {
+		t.Fatalf("2026-08 must keep avg_price=nil, got %+v", pt)
+	}
+	var persistedMetrics []model.ProductMonthlyMetric
+	if err := gdb.Where("workspace_id = ? AND marketplace = ? AND asin = ? AND deleted_at IS NULL", actor1.WorkspaceID, "US", zeroAsin).Find(&persistedMetrics).Error; err != nil {
+		t.Fatalf("query persisted zeroAsin metrics: %v", err)
+	}
+	persistedByMonth := map[string]model.ProductMonthlyMetric{}
+	for _, m := range persistedMetrics {
+		persistedByMonth[m.StatMonth] = m
+	}
+	if _, exists := persistedByMonth["2026-09"]; exists {
+		t.Fatalf("2026-09 zero-price-only month must not be persisted in MySQL, got %+v", persistedByMonth["2026-09"])
+	}
+	if m, ok := persistedByMonth["2026-10"]; !ok || m.SellingPrice != 19.99 {
+		t.Fatalf("2026-10 must preserve SellingPrice=19.99 in MySQL, got ok=%v row=%+v", ok, m)
+	}
+	if m, ok := persistedByMonth["2026-08"]; !ok || m.MonthlySales != 0 || m.MonthlyRevenueMinor == nil || *m.MonthlyRevenueMinor != 0 || m.SellingPrice != 0 {
+		t.Fatalf("2026-08 must persist MonthlySales=0, MonthlyRevenueMinor=0, SellingPrice=0 in MySQL, got ok=%v row=%+v", ok, m)
+	}
 }

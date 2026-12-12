@@ -111,6 +111,9 @@ const (
 	// ResearchServiceListReviewsProcedure is the fully-qualified name of the ResearchService's
 	// ListReviews RPC.
 	ResearchServiceListReviewsProcedure = "/sellerops.research.v1.ResearchService/ListReviews"
+	// ResearchServiceTranslateResearchContentProcedure is the fully-qualified name of the
+	// ResearchService's TranslateResearchContent RPC.
+	ResearchServiceTranslateResearchContentProcedure = "/sellerops.research.v1.ResearchService/TranslateResearchContent"
 )
 
 // ResearchServiceClient is a client for the sellerops.research.v1.ResearchService service.
@@ -141,6 +144,7 @@ type ResearchServiceClient interface {
 	FetchReviewsFromAmazon(context.Context, *connect.Request[v1.FetchReviewsFromAmazonRequest]) (*connect.Response[v1.FetchReviewsFromAmazonResponse], error)
 	ConfirmAmazonReviewDiffs(context.Context, *connect.Request[v1.ConfirmAmazonReviewDiffsRequest]) (*connect.Response[v1.ConfirmAmazonReviewDiffsResponse], error)
 	ListReviews(context.Context, *connect.Request[v1.ListReviewsRequest]) (*connect.Response[v1.ListReviewsResponse], error)
+	TranslateResearchContent(context.Context, *connect.Request[v1.TranslateResearchContentRequest]) (*connect.Response[v1.TranslateResearchContentResponse], error)
 }
 
 // NewResearchServiceClient constructs a client for the sellerops.research.v1.ResearchService
@@ -310,6 +314,12 @@ func NewResearchServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(researchServiceMethods.ByName("ListReviews")),
 			connect.WithClientOptions(opts...),
 		),
+		translateResearchContent: connect.NewClient[v1.TranslateResearchContentRequest, v1.TranslateResearchContentResponse](
+			httpClient,
+			baseURL+ResearchServiceTranslateResearchContentProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("TranslateResearchContent")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -341,6 +351,7 @@ type researchServiceClient struct {
 	fetchReviewsFromAmazon    *connect.Client[v1.FetchReviewsFromAmazonRequest, v1.FetchReviewsFromAmazonResponse]
 	confirmAmazonReviewDiffs  *connect.Client[v1.ConfirmAmazonReviewDiffsRequest, v1.ConfirmAmazonReviewDiffsResponse]
 	listReviews               *connect.Client[v1.ListReviewsRequest, v1.ListReviewsResponse]
+	translateResearchContent  *connect.Client[v1.TranslateResearchContentRequest, v1.TranslateResearchContentResponse]
 }
 
 // EnsureResearch calls sellerops.research.v1.ResearchService.EnsureResearch.
@@ -473,6 +484,11 @@ func (c *researchServiceClient) ListReviews(ctx context.Context, req *connect.Re
 	return c.listReviews.CallUnary(ctx, req)
 }
 
+// TranslateResearchContent calls sellerops.research.v1.ResearchService.TranslateResearchContent.
+func (c *researchServiceClient) TranslateResearchContent(ctx context.Context, req *connect.Request[v1.TranslateResearchContentRequest]) (*connect.Response[v1.TranslateResearchContentResponse], error) {
+	return c.translateResearchContent.CallUnary(ctx, req)
+}
+
 // ResearchServiceHandler is an implementation of the sellerops.research.v1.ResearchService service.
 type ResearchServiceHandler interface {
 	EnsureResearch(context.Context, *connect.Request[v1.EnsureResearchRequest]) (*connect.Response[v1.EnsureResearchResponse], error)
@@ -501,6 +517,7 @@ type ResearchServiceHandler interface {
 	FetchReviewsFromAmazon(context.Context, *connect.Request[v1.FetchReviewsFromAmazonRequest]) (*connect.Response[v1.FetchReviewsFromAmazonResponse], error)
 	ConfirmAmazonReviewDiffs(context.Context, *connect.Request[v1.ConfirmAmazonReviewDiffsRequest]) (*connect.Response[v1.ConfirmAmazonReviewDiffsResponse], error)
 	ListReviews(context.Context, *connect.Request[v1.ListReviewsRequest]) (*connect.Response[v1.ListReviewsResponse], error)
+	TranslateResearchContent(context.Context, *connect.Request[v1.TranslateResearchContentRequest]) (*connect.Response[v1.TranslateResearchContentResponse], error)
 }
 
 // NewResearchServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -666,6 +683,12 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 		connect.WithSchema(researchServiceMethods.ByName("ListReviews")),
 		connect.WithHandlerOptions(opts...),
 	)
+	researchServiceTranslateResearchContentHandler := connect.NewUnaryHandler(
+		ResearchServiceTranslateResearchContentProcedure,
+		svc.TranslateResearchContent,
+		connect.WithSchema(researchServiceMethods.ByName("TranslateResearchContent")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/sellerops.research.v1.ResearchService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ResearchServiceEnsureResearchProcedure:
@@ -720,6 +743,8 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 			researchServiceConfirmAmazonReviewDiffsHandler.ServeHTTP(w, r)
 		case ResearchServiceListReviewsProcedure:
 			researchServiceListReviewsHandler.ServeHTTP(w, r)
+		case ResearchServiceTranslateResearchContentProcedure:
+			researchServiceTranslateResearchContentHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -831,4 +856,8 @@ func (UnimplementedResearchServiceHandler) ConfirmAmazonReviewDiffs(context.Cont
 
 func (UnimplementedResearchServiceHandler) ListReviews(context.Context, *connect.Request[v1.ListReviewsRequest]) (*connect.Response[v1.ListReviewsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.ListReviews is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) TranslateResearchContent(context.Context, *connect.Request[v1.TranslateResearchContentRequest]) (*connect.Response[v1.TranslateResearchContentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.TranslateResearchContent is not implemented"))
 }

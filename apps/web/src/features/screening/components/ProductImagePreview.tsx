@@ -1,15 +1,24 @@
 'use client';
 import Image from 'next/image';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Icons } from '@/components/icons';
-import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import DataDialogContent from './DataDialogContent';
+import { Button } from './shared';
 
 function normalizeImageUrl(url?: string | null): string | null {
   if (!url) return null;
   const trimmed = url.trim();
   return trimmed.startsWith('https://') || trimmed.startsWith('http://') ? trimmed : null;
+}
+
+function isPointerOutside(event: ReactPointerEvent<HTMLDialogElement>, dialog: HTMLDialogElement) {
+  const rect = dialog.getBoundingClientRect();
+  return (
+    event.clientX < rect.left ||
+    event.clientX > rect.right ||
+    event.clientY < rect.top ||
+    event.clientY > rect.bottom
+  );
 }
 
 export default function ProductImagePreview({
@@ -35,12 +44,29 @@ export default function ProductImagePreview({
 }) {
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const pressedOutsideRef = useRef(false);
+  const titleId = useId();
+  const descId = useId();
   const safeUrl = normalizeImageUrl(imageUrl);
   const caption = (title && title.trim()) || asin;
 
   useEffect(() => {
     setFailed(false);
   }, [safeUrl]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!open || !dialog) return;
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+    return () => {
+      if (dialog.open) {
+        dialog.close();
+      }
+    };
+  }, [open]);
 
   if (!safeUrl || failed) {
     return (
@@ -64,12 +90,18 @@ export default function ProductImagePreview({
     );
   }
 
+  const dialogTitle = '商品主图 · ' + asin;
+
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
+    <>
+      <button
         type='button'
         aria-label={`查看大图 ${asin}`}
         title='点击查看大图'
+        onClick={(event) => {
+          event.stopPropagation();
+          setOpen(true);
+        }}
         className={cn(
           'group/img relative block shrink-0 cursor-zoom-in rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
           triggerClassName
@@ -89,20 +121,91 @@ export default function ProductImagePreview({
             className || 'size-14'
           )}
         />
-      </DialogTrigger>
-      <DataDialogContent title={'商品主图 · ' + asin} description={caption}>
-        <div className='flex min-h-full items-center justify-center'>
-          <Image
-            unoptimized
-            width={800}
-            height={800}
-            src={safeUrl}
-            alt={caption}
-            className='max-h-[65vh] w-auto max-w-full rounded-lg border bg-white object-contain'
-            referrerPolicy='no-referrer'
-          />
-        </div>
-      </DataDialogContent>
-    </Dialog>
+      </button>
+
+      {open ? (
+        <dialog
+          ref={dialogRef}
+          aria-labelledby={titleId}
+          aria-describedby={descId}
+          {...({ closedby: 'any' } as Record<string, string>)}
+          onCancel={(event) => {
+            event.stopPropagation();
+            event.preventDefault();
+            setOpen(false);
+          }}
+          onClose={(event) => {
+            event.stopPropagation();
+            if (dialogRef.current) dialogRef.current.returnValue = '';
+            setOpen(false);
+          }}
+          onPointerDown={(event) => {
+            if (
+              typeof HTMLDialogElement !== 'undefined' &&
+              'closedBy' in HTMLDialogElement.prototype
+            ) {
+              return;
+            }
+            const dialog = dialogRef.current;
+            pressedOutsideRef.current = Boolean(dialog && isPointerOutside(event, dialog));
+          }}
+          onPointerUp={(event) => {
+            if (
+              typeof HTMLDialogElement !== 'undefined' &&
+              'closedBy' in HTMLDialogElement.prototype
+            ) {
+              return;
+            }
+            const dialog = dialogRef.current;
+            if (pressedOutsideRef.current && dialog && isPointerOutside(event, dialog)) {
+              setOpen(false);
+            }
+            pressedOutsideRef.current = false;
+          }}
+          className={cn(
+            'm-auto h-[min(80dvh,48rem)] w-[calc(100%-2rem)] max-w-2xl flex-col overflow-hidden rounded-xl border bg-background p-0 text-foreground shadow-2xl',
+            'overscroll-contain backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-black/50',
+            'open:flex'
+          )}
+        >
+          <header className='flex shrink-0 items-start justify-between gap-4 border-b px-5 py-4'>
+            <div className='min-w-0 space-y-1'>
+              <h2 id={titleId} className='text-base leading-none font-medium'>
+                {dialogTitle}
+              </h2>
+              <p id={descId} className='line-clamp-2 break-words text-sm text-muted-foreground'>
+                {caption}
+              </p>
+            </div>
+            <Button
+              type='button'
+              size='sm'
+              variant='ghost'
+              className='shrink-0'
+              aria-label={'关闭' + dialogTitle}
+              onClick={() => setOpen(false)}
+            >
+              关闭
+            </Button>
+          </header>
+          <div
+            data-data-dialog-body
+            className='min-h-0 flex-1 overflow-auto overscroll-contain p-5 [scrollbar-gutter:stable]'
+          >
+            <div className='flex min-h-full items-center justify-center'>
+              <Image
+                unoptimized
+                width={800}
+                height={800}
+                src={safeUrl}
+                alt={caption}
+                className='max-h-[65vh] w-auto max-w-full rounded-lg border bg-white object-contain'
+                referrerPolicy='no-referrer'
+              />
+            </div>
+          </div>
+        </dialog>
+      ) : null}
+    </>
   );
 }

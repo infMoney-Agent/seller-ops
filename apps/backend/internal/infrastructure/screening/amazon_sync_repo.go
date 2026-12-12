@@ -130,6 +130,18 @@ func (s *GORMRepository) ApplyAmazonProductAutoFill(
 			})
 		}
 
+		// 1b. 中文标题自动补齐（仅在现有 title_zh 为空时写入，不覆盖已有中文标题）
+		if strings.TrimSpace(item.TitleZh) == "" && obs.TitleZh != nil && strings.TrimSpace(*obs.TitleZh) != "" {
+			zhVal := strings.TrimSpace(*obs.TitleZh)
+			updates["title_zh"] = zhVal
+			filled = append(filled, domain.AmazonFieldChange{
+				Field:      "title_zh",
+				Label:      "中文标题（自动翻译）",
+				OldDisplay: "空",
+				NewDisplay: zhVal,
+			})
+		}
+
 		// 2. 品牌
 		{
 			cur := strings.TrimSpace(item.Brand)

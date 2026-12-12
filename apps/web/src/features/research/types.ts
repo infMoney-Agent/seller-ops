@@ -325,6 +325,8 @@ export interface ReviewInsight extends ReviewInsightInput {
   id: string;
   sortOrder: number;
   reviewTitle?: string;
+  reviewTitleZh?: string;
+  sampleQuoteZh?: string;
   rating?: number;
   authorName?: string;
   reviewDate?: string;
@@ -336,6 +338,15 @@ export interface ReviewInsight extends ReviewInsightInput {
   observedAt?: string;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface TranslateResearchContentResult {
+  translatedTitlesCount: number;
+  translatedReviewsCount: number;
+  skippedCount: number;
+  failedCount: number;
+  providerUsed: string;
+  warnings: string[];
 }
 
 export interface ResearchAmazonFieldChange {

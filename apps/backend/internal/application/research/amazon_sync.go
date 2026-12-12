@@ -10,6 +10,7 @@ import (
 
 	"seller-ops/backend/internal/domain/amazon"
 	"seller-ops/backend/internal/domain/research"
+	domaintranslate "seller-ops/backend/internal/domain/translate"
 )
 
 // ResearchAmazonFieldChange 表示调研商品资料采集补齐或确认更新的字段变更。
@@ -131,6 +132,19 @@ func (s *Service) FetchProductFromAmazonWithSnapshot(ctx context.Context, actor 
 		return nil, mapResearchAmazonError(err)
 	}
 
+	// 若拿到英文标题且已配置翻译器，在事务外先尝试翻译中文标题（失败时静默降级并附带提示，不阻断采集）
+	var (
+		translatedTitleZh string
+		extraWarnings     []string
+	)
+	if s.translator != nil && obs.Title != nil && domaintranslate.NeedsZhTranslation(*obs.Title) {
+		if res, tErr := s.translator.TranslateToZh(ctx, strings.TrimSpace(*obs.Title)); tErr == nil && strings.TrimSpace(res.Text) != "" {
+			translatedTitleZh = strings.TrimSpace(res.Text)
+		} else if tErr != nil {
+			extraWarnings = append(extraWarnings, "英文标题自动翻译未成功，可稍后点击「一键翻译」补翻")
+		}
+	}
+
 	now := s.clock.Now().UTC()
 	var (
 		finalFact   ProductFact
@@ -247,6 +261,31 @@ func (s *Service) FetchProductFromAmazonWithSnapshot(ctx context.Context, actor 
 				v := newVal
 				fact.TitleEn = &v
 			})
+		}
+
+		// 1b. 中文标题自动补齐（仅在现有 title_zh 为空且自动翻译成功时写入，绝不覆盖已有中文标题）
+		if translatedTitleZh != "" {
+			effTitleZh := fact.TitleZh
+			if effTitleZh == nil || strings.TrimSpace(*effTitleZh) == "" {
+				effTitleZh = displayFact.TitleZh
+			}
+			if effTitleZh == nil || strings.TrimSpace(*effTitleZh) == "" {
+				v := translatedTitleZh
+				fact.TitleZh = &v
+				obsAt := obs.ObservedAt.UTC()
+				fact.FieldProvenance["title_zh"] = FieldProvenanceEntry{
+					Source:     "translate",
+					SourceAsOf: &obsAt,
+					ImportedAt: now,
+				}
+				changed = true
+				filled = append(filled, ResearchAmazonFieldChange{
+					Field:      "title_zh",
+					Label:      "中文标题（自动翻译）",
+					OldDisplay: "空",
+					NewDisplay: v,
+				})
+			}
 		}
 
 		// 2. 售价（单位：分）
@@ -385,6 +424,9 @@ func (s *Service) FetchProductFromAmazonWithSnapshot(ctx context.Context, actor 
 		token = signed
 	}
 
+	warnings := append([]string(nil), obs.Warnings...)
+	warnings = append(warnings, extraWarnings...)
+
 	return &FetchResearchProductResult{
 		Product:           finalFact,
 		FilledFields:      filled,
@@ -392,7 +434,7 @@ func (s *Service) FetchProductFromAmazonWithSnapshot(ctx context.Context, actor 
 		PendingDiffs:      pending,
 		UnavailableFields: unavailable,
 		ConfirmToken:      token,
-		Warnings:          obs.Warnings,
+		Warnings:          warnings,
 		Source:            obs.Source,
 		ObservedAt:        obs.ObservedAt.UTC(),
 	}, nil

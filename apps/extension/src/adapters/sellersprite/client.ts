@@ -1,4 +1,5 @@
 import { parseMonthlyApiResponses } from './monthly-api.js';
+import { normalizePositivePrice } from './money.js';
 import type { CoreKeywordCapture, SellerSpriteCsvResult } from '../../protocol/messages.js';
 import { normalizeASIN, normalizeMarketplace } from '../../protocol/validators.js';
 import { AdapterError, waitForTabComplete } from '../amazon/client.js';
@@ -71,7 +72,7 @@ export function extractProductMonthlyRowsFromJson(
             currency: String(obj.currency || 'USD'),
             monthlySales: Array.isArray(salesArr) ? parseNumeric(salesArr[i]) : null,
             monthlyRevenue: Array.isArray(revArr) ? parseNumeric(revArr[i]) : null,
-            avgPrice: Array.isArray(priceArr) ? parseNumeric(priceArr[i]) : null,
+            avgPrice: Array.isArray(priceArr) ? normalizePositivePrice(parseNumeric(priceArr[i])) : null,
             bsrRank: Array.isArray(bsrArr) ? parseNumeric(bsrArr[i]) : null
           });
         });
@@ -105,7 +106,7 @@ export function extractProductMonthlyRowsFromJson(
         monthlyRevenue: parseNumeric(
           item.monthly_revenue ?? item.monthlyRevenue ?? item.revenue ?? item.amt ?? item.salesAmount
         ),
-        avgPrice: parseNumeric(item.avg_price ?? item.avgPrice ?? item.price),
+        avgPrice: normalizePositivePrice(parseNumeric(item.avg_price ?? item.avgPrice ?? item.price)),
         bsrRank: parseNumeric(item.bsr_rank ?? item.bsrRank ?? item.bsr ?? item.rank)
       });
     }
@@ -159,7 +160,7 @@ export function extractProductMonthlyRowsFromJson(
       monthlyRevenue: parseNumeric(
         item.monthly_revenue ?? item.monthlyRevenue ?? item.revenue ?? item.amt ?? item.salesAmount
       ),
-      avgPrice: parseNumeric(item.avg_price ?? item.avgPrice ?? item.price),
+      avgPrice: normalizePositivePrice(parseNumeric(item.avg_price ?? item.avgPrice ?? item.price)),
       bsrRank: parseNumeric(item.bsr_rank ?? item.bsrRank ?? item.bsr ?? item.rank),
       bsrCategory:
         typeof (item.bsr_category ?? item.bsrCategory ?? item.category) === 'string'
@@ -392,7 +393,7 @@ export function mapDomTableToProductMonthlyRows(
       currency: 'USD',
       monthlySales: salesIdx >= 0 ? parseNumeric(r[salesIdx]) : null,
       monthlyRevenue: revIdx >= 0 ? parseNumeric(r[revIdx]) : null,
-      avgPrice: priceIdx >= 0 ? parseNumeric(r[priceIdx]) : null,
+      avgPrice: priceIdx >= 0 ? normalizePositivePrice(parseNumeric(r[priceIdx])) : null,
       bsrRank: bsrIdx >= 0 ? parseNumeric(r[bsrIdx]) : null
     });
   }

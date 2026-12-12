@@ -21,7 +21,8 @@ import {
   type ResearchRecord,
   type ResearchStatus,
   type ReviewInsight,
-  type ReviewInsightInput
+  type ReviewInsightInput,
+  type TranslateResearchContentResult
 } from './types';
 
 async function researchFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -658,5 +659,26 @@ export async function listResearchReviews(params: {
   return researchFetch<ListResearchReviewsResult>(
     `records/${encodeURIComponent(params.researchId)}/reviews?${qs.toString()}`,
     { method: 'GET' }
+  );
+}
+
+export async function translateResearchContent(params: {
+  marketplace: string;
+  researchId: string;
+  includeTitles?: boolean;
+  includeReviews?: boolean;
+  reviewIds?: string[];
+}): Promise<TranslateResearchContentResult> {
+  return researchFetch<TranslateResearchContentResult>(
+    `records/${encodeURIComponent(params.researchId)}/translate`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        marketplace: params.marketplace,
+        ...(params.includeTitles !== undefined ? { includeTitles: params.includeTitles } : {}),
+        ...(params.includeReviews !== undefined ? { includeReviews: params.includeReviews } : {}),
+        ...(params.reviewIds?.length ? { reviewIds: params.reviewIds } : {})
+      })
+    }
   );
 }

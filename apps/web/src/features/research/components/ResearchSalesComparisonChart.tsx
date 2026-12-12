@@ -3,6 +3,7 @@
 /* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- Named scroll regions require keyboard scrolling. */
 
 import {
+  memo,
   useCallback,
   useEffect,
   useId,
@@ -136,6 +137,7 @@ function formatUsdPrice(val: number): string {
 }
 
 interface ComputedProduct {
+  index: number;
   asin: string;
   title?: string;
   roleLabel: string;
@@ -175,27 +177,342 @@ function computeDefaultSelection(
   return next;
 }
 
-export function ResearchSalesComparisonChart({
-  subjects,
+function getSeriesData(p: ComputedProduct, m: MetricKey): Array<number | null> {
+  if (m === 'sales') return p.sales;
+  if (m === 'price') return p.prices;
+  return p.revenues;
+}
+
+/** 模块一：独立 memo 化的多商品横向指标对比矩阵（图表悬停/切指标时不重渲染） */
+const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
+  sortedProducts,
+  totalCount,
   activeAsin,
-  endMonth,
+  selectedMap,
+  activeMonth,
+  focusedMonthIdx,
   range,
-  launchDate,
-  yoyBp,
-  peakValleyRatioBp,
-  onSelectSubject
-}: ResearchSalesComparisonChartProps) {
-  const matrixHeadingId = useId();
-  const chartContainerRef = useRef<HTMLDivElement | null>(null);
-  const [containerWidth, setContainerWidth] = useState<number>(860);
+  maxAvgSales,
+  sortBy,
+  sortAsc,
+  sortStatusMessage,
+  matrixHeadingId,
+  onToggleProduct,
+  onSelectMain,
+  onHoverAsin,
+  onSortTable,
+  onSelectPreset
+}: {
+  sortedProducts: ComputedProduct[];
+  totalCount: number;
+  activeAsin: string;
+  selectedMap: Record<string, boolean>;
+  activeMonth: string;
+  focusedMonthIdx: number;
+  range: 12 | 24 | 60;
+  maxAvgSales: number;
+  sortBy: SortField;
+  sortAsc: boolean;
+  sortStatusMessage: string;
+  matrixHeadingId: string;
+  onToggleProduct: (asin: string) => void;
+  onSelectMain: (asin: string) => void;
+  onHoverAsin: (asin: string | null) => void;
+  onSortTable: (field: SortField, label: string) => void;
+  onSelectPreset: (preset: 'top3' | 'onlyMain' | 'all') => void;
+}) {
+  const top3Count = Math.min(3, totalCount);
 
-  const slots = useMemo(() => buildMonthSlots(endMonth, range), [endMonth, range]);
-  const launchMonth = useMemo(
-    () => (launchDate && /^\d{4}-\d{2}/.test(launchDate) ? launchDate.slice(0, 7) : ''),
-    [launchDate]
+  return (
+    <div className='space-y-3 rounded-xl border border-border/70 bg-muted/20 p-3.5'>
+      <div className='flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between'>
+        <div className='flex flex-wrap items-center gap-2'>
+          <h4 id={matrixHeadingId} className='text-xs font-bold text-foreground'>
+            多商品横向指标对比矩阵
+          </h4>
+          <span className='text-[11px] text-muted-foreground'>
+            点击行可设为对比主款（顺序稳定不跳动）· 勾选框控制下方趋势图显示
+          </span>
+        </div>
+        <div className='flex flex-wrap items-center gap-1.5'>
+          {totalCount > 3 ? (
+            <button
+              type='button'
+              onClick={() => onSelectPreset('top3')}
+              className='min-h-7 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground transition hover:bg-muted'
+            >
+              推荐：主体 + Top2竞品 ({top3Count}款)
+            </button>
+          ) : null}
+          <button
+            type='button'
+            onClick={() => onSelectPreset('onlyMain')}
+            className='min-h-7 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground transition hover:bg-muted'
+          >
+            仅看当前主体 (1款)
+          </button>
+          <button
+            type='button'
+            onClick={() => onSelectPreset('all')}
+            className='min-h-7 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground transition hover:bg-muted'
+          >
+            显示全池 ({totalCount}款)
+          </button>
+        </div>
+      </div>
+
+      <div
+        tabIndex={0}
+        role='region'
+        aria-labelledby={matrixHeadingId}
+        className='overflow-x-auto rounded-xl border border-border/80 bg-card'
+      >
+        <table className='w-full min-w-[760px] border-collapse text-left text-xs'>
+          <caption className='sr-only'>
+            多商品横向指标对比矩阵，支持按周期月均销量、成交均价与月均销售额排序
+          </caption>
+          <thead>
+            <tr className='border-b border-border/80 bg-muted/45 text-muted-foreground'>
+              <th scope='col' className='w-12 px-2.5 py-2 text-center font-semibold'>
+                对比
+              </th>
+              <th scope='col' className='px-3 py-2 font-semibold'>
+                ASIN / 角色定位
+              </th>
+              <th
+                scope='col'
+                aria-sort={
+                  sortBy === 'avgSales' ? (sortAsc ? 'ascending' : 'descending') : undefined
+                }
+                className='p-0 font-semibold'
+              >
+                <button
+                  type='button'
+                  onClick={() => onSortTable('avgSales', `${range}月月均销量`)}
+                  className='inline-flex min-h-8 w-full items-center gap-1 px-3 py-2 text-left font-semibold text-muted-foreground transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
+                >
+                  <span>{range}月月均销量</span>
+                  {sortBy === 'avgSales' ? (
+                    <span aria-hidden='true' className='text-foreground'>
+                      {sortAsc ? '↑' : '↓'}
+                    </span>
+                  ) : null}
+                </button>
+              </th>
+              <th scope='col' className='w-28 px-3 py-2 font-semibold'>
+                销量体量条
+              </th>
+              <th
+                scope='col'
+                aria-sort={
+                  sortBy === 'avgPrice' ? (sortAsc ? 'ascending' : 'descending') : undefined
+                }
+                className='p-0 font-semibold'
+              >
+                <button
+                  type='button'
+                  onClick={() => onSortTable('avgPrice', `${range}月成交均价`)}
+                  className='inline-flex min-h-8 w-full items-center gap-1 px-3 py-2 text-left font-semibold text-muted-foreground transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
+                >
+                  <span>{range}月成交均价</span>
+                  {sortBy === 'avgPrice' ? (
+                    <span aria-hidden='true' className='text-foreground'>
+                      {sortAsc ? '↑' : '↓'}
+                    </span>
+                  ) : null}
+                </button>
+              </th>
+              <th
+                scope='col'
+                aria-sort={
+                  sortBy === 'avgRevenue' ? (sortAsc ? 'ascending' : 'descending') : undefined
+                }
+                className='p-0 font-semibold'
+              >
+                <button
+                  type='button'
+                  onClick={() => onSortTable('avgRevenue', `${range}月月均销售额`)}
+                  className='inline-flex min-h-8 w-full items-center gap-1 px-3 py-2 text-left font-semibold text-muted-foreground transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
+                >
+                  <span>{range}月月均销售额</span>
+                  {sortBy === 'avgRevenue' ? (
+                    <span aria-hidden='true' className='text-foreground'>
+                      {sortAsc ? '↑' : '↓'}
+                    </span>
+                  ) : null}
+                </button>
+              </th>
+              <th scope='col' className='px-3 py-2 font-semibold'>
+                聚焦月 ({shortMonthLabel(activeMonth)}) 销量 / 均价 / 销售额
+              </th>
+              <th scope='col' className='px-3 py-2 text-right font-semibold'>
+                操作
+              </th>
+            </tr>
+          </thead>
+          <tbody className='divide-y divide-border/60'>
+            {sortedProducts.map((p) => {
+              const isMain = p.asin === activeAsin;
+              const isSelected = Boolean(selectedMap[p.asin]);
+              const barPct =
+                maxAvgSales > 0 && p.avgSales !== null
+                  ? Math.max(3, Math.round((p.avgSales / maxAvgSales) * 100))
+                  : 0;
+              const curSales = p.sales[focusedMonthIdx];
+              const curPrice = p.prices[focusedMonthIdx];
+              const curRev = p.revenues[focusedMonthIdx];
+              const curSalesLb = p.salesLowerBound[focusedMonthIdx];
+              const curRevLb = p.revenueLowerBound[focusedMonthIdx];
+
+              const roleBadgeClass = p.isPrimary
+                ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900 font-medium'
+                : p.roleLabel === '同父体子体'
+                  ? 'border border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-800 dark:bg-purple-950/50 dark:text-purple-200'
+                  : 'bg-muted text-muted-foreground';
+
+              return (
+                <tr
+                  key={p.asin}
+                  onClick={() => onSelectMain(p.asin)}
+                  onMouseEnter={() => onHoverAsin(p.asin)}
+                  onMouseLeave={() => onHoverAsin(null)}
+                  className={cn(
+                    'cursor-pointer transition-colors',
+                    isMain
+                      ? 'bg-blue-50/70 hover:bg-blue-50 dark:bg-blue-950/35 dark:hover:bg-blue-950/50'
+                      : 'hover:bg-muted/40'
+                  )}
+                >
+                  <td
+                    className='px-2.5 py-2 text-center'
+                    onClick={(e) => {
+                      e.stopPropagation();
+                    }}
+                  >
+                    <input
+                      type='checkbox'
+                      aria-label={`在趋势图中显示 ${p.asin}`}
+                      checked={isSelected}
+                      onChange={() => onToggleProduct(p.asin)}
+                      style={{ '--sibling-accent': p.color } as CSSProperties}
+                      className='sibling-curve-checkbox h-4 w-4 cursor-pointer rounded border-border align-middle'
+                    />
+                  </td>
+                  <th scope='row' className='px-3 py-2 font-normal'>
+                    <div className='flex flex-wrap items-center gap-1.5'>
+                      <span
+                        className='h-2.5 w-2.5 shrink-0 rounded-full'
+                        style={{ backgroundColor: p.color }}
+                      />
+                      <span className='font-mono font-bold text-foreground'>{p.asin}</span>
+                      <span className={cn('rounded px-1.5 py-0.5 text-[11px]', roleBadgeClass)}>
+                        {p.roleLabel}
+                      </span>
+                      {isMain ? (
+                        <span className='rounded bg-blue-600 px-1.5 py-0.5 text-[11px] font-semibold text-white'>
+                          当前主体
+                        </span>
+                      ) : null}
+                    </div>
+                  </th>
+                  <td className='px-3 py-2 font-semibold text-foreground tabular-nums'>
+                    {p.avgSales !== null
+                      ? `${p.hasLowerBoundSales ? '≥ ' : ''}${formatInteger(p.avgSales)} 件/月`
+                      : '—'}
+                  </td>
+                  <td className='px-3 py-2'>
+                    <span className='sr-only'>相对销量占比 {barPct}%</span>
+                    <div
+                      aria-hidden='true'
+                      className='h-2 w-full overflow-hidden rounded-full bg-muted'
+                    >
+                      <div
+                        className='h-full rounded-full transition-all'
+                        style={{ width: `${barPct}%`, backgroundColor: p.color }}
+                      />
+                    </div>
+                  </td>
+                  <td className='px-3 py-2 font-semibold text-amber-700 tabular-nums dark:text-amber-400'>
+                    {p.avgPrice !== null ? formatUsdPrice(p.avgPrice) : '—'}
+                  </td>
+                  <td className='px-3 py-2 font-semibold text-emerald-700 tabular-nums dark:text-emerald-400'>
+                    {p.avgRevenue !== null
+                      ? `${p.hasLowerBoundRevenue ? '≥ ' : ''}${formatUsdWhole(p.avgRevenue)}/月`
+                      : '—'}
+                  </td>
+                  <td className='px-3 py-2 text-muted-foreground tabular-nums'>
+                    <span className='font-semibold text-foreground'>
+                      {curSales !== null
+                        ? `${curSalesLb ? '≥ ' : ''}${formatInteger(curSales)} 件`
+                        : '—'}
+                    </span>
+                    <span className='mx-1'>·</span>
+                    <span className='font-medium text-amber-700 dark:text-amber-400'>
+                      {curPrice !== null ? formatUsdPrice(curPrice) : '—'}
+                    </span>
+                    <span className='mx-1'>·</span>
+                    <span className='font-medium text-emerald-700 dark:text-emerald-400'>
+                      {curRev !== null ? `${curRevLb ? '≥ ' : ''}${formatUsdWhole(curRev)}` : '—'}
+                    </span>
+                  </td>
+                  <td className='px-3 py-2 text-right'>
+                    {isMain ? (
+                      <span className='text-[11px] font-semibold text-blue-600 dark:text-blue-400'>
+                        对比基准
+                      </span>
+                    ) : (
+                      <button
+                        type='button'
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectMain(p.asin);
+                        }}
+                        className='min-h-6 rounded border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-foreground transition hover:bg-muted'
+                      >
+                        设为主体
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div role='status' className='sr-only'>
+        {sortStatusMessage}
+      </div>
+    </div>
   );
+});
 
-  // Measure SVG container width for crisp rendering without text distortion
+/** 模块二画布：SVG 路径预计算 + 零重渲染 Tooltip 位移（避免每像素触发整页重绘） */
+const TrendChartCanvas = memo(function TrendChartCanvas({
+  slots,
+  selectedProducts,
+  activeProduct,
+  metric,
+  hoveredAsin,
+  focusedMonthIdx,
+  launchMonth,
+  hasLowerBound,
+  onSelectMonth
+}: {
+  slots: string[];
+  selectedProducts: ComputedProduct[];
+  activeProduct: ComputedProduct;
+  metric: MetricKey;
+  hoveredAsin: string | null;
+  focusedMonthIdx: number;
+  launchMonth: string;
+  hasLowerBound: boolean;
+  onSelectMonth: (month: string) => void;
+}) {
+  const chartContainerRef = useRef<HTMLDivElement | null>(null);
+  const tooltipRef = useRef<HTMLDivElement | null>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(860);
+  const [hoveredMonthIdx, setHoveredMonthIdx] = useState<number | null>(null);
+
   useEffect(() => {
     const el = chartContainerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -208,6 +525,402 @@ export function ResearchSalesComparisonChart({
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+
+  const width = Math.max(540, containerWidth);
+  const height = 340;
+  const padLeft = 64;
+  const padRight = 24;
+  const padTop = 24;
+  const padBottom = 34;
+  const plotW = Math.max(120, width - padLeft - padRight);
+  const plotH = Math.max(120, height - padTop - padBottom);
+  const xStep = slots.length > 0 ? plotW / slots.length : plotW;
+
+  const getX = useCallback((idx: number) => padLeft + xStep * idx + xStep / 2, [xStep]);
+
+  const { yMin, yMax } = useMemo(() => {
+    const vals: number[] = [];
+    for (const p of selectedProducts) {
+      for (const v of getSeriesData(p, metric)) {
+        if (v !== null && Number.isFinite(v)) vals.push(v);
+      }
+    }
+    if (vals.length === 0) return { yMin: 0, yMax: 100 };
+    const rawMin = Math.min(...vals);
+    const rawMax = Math.max(...vals);
+    if (metric === 'price') {
+      const min = Math.max(0, Math.floor(rawMin * 0.92 * 10) / 10);
+      let max = Math.ceil(rawMax * 1.08 * 10) / 10;
+      if (max <= min) max = min + 1;
+      return { yMin: min, yMax: max };
+    }
+    const max = rawMax > 0 ? rawMax * 1.12 : 10;
+    return { yMin: 0, yMax: max };
+  }, [selectedProducts, metric]);
+
+  const getY = useCallback(
+    (v: number) => padTop + plotH - ((v - yMin) / Math.max(1e-6, yMax - yMin)) * plotH,
+    [plotH, yMin, yMax]
+  );
+
+  const buildSegments = useCallback(
+    (series: Array<number | null>, yFn: (v: number) => number): string[] => {
+      const segs: string[] = [];
+      let cur = '';
+      series.forEach((v, idx) => {
+        if (v === null) {
+          if (cur) {
+            segs.push(cur);
+            cur = '';
+          }
+          return;
+        }
+        const x = getX(idx);
+        const y = yFn(v);
+        cur += cur ? ` L ${x.toFixed(1)} ${y.toFixed(1)}` : `M ${x.toFixed(1)} ${y.toFixed(1)}`;
+      });
+      if (cur) segs.push(cur);
+      return segs;
+    },
+    [getX]
+  );
+
+  // 预计算每条折线的 SVG path 与点坐标，hover 高亮与悬停浮窗不再重算几何路径
+  const precomputedSeries = useMemo(() => {
+    const mainKey = activeProduct.asin;
+    const ordered = selectedProducts.toSorted((a, b) => {
+      if (a.asin === mainKey) return 1;
+      if (b.asin === mainKey) return -1;
+      return 0;
+    });
+    return ordered.map((p) => {
+      const series = getSeriesData(p, metric);
+      return {
+        product: p,
+        isMain: p.asin === mainKey,
+        series,
+        segments: buildSegments(series, getY)
+      };
+    });
+  }, [selectedProducts, activeProduct.asin, metric, buildSegments, getY]);
+
+  const yTicks = useMemo(() => {
+    const count = 4;
+    return Array.from({ length: count + 1 }, (_, t) => {
+      const ratio = t / count;
+      const val = yMin + (yMax - yMin) * ratio;
+      const y = padTop + plotH - plotH * ratio;
+      const label =
+        metric === 'price'
+          ? `$${val.toFixed(1)}`
+          : metric === 'revenue'
+            ? `$${formatWanAxis(val)}`
+            : formatWanAxis(val);
+      return { y, label, isBaseline: t === 0 };
+    });
+  }, [yMin, yMax, plotH, metric]);
+
+  const launchSlotIdx = launchMonth ? slots.indexOf(launchMonth) : -1;
+  const preLaunchEndX =
+    launchSlotIdx > 0
+      ? padLeft + launchSlotIdx * xStep
+      : launchMonth && slots.length > 0 && slots[slots.length - 1] < launchMonth
+        ? width - padRight
+        : 0;
+
+  const labelStep = slots.length <= 12 ? 1 : slots.length <= 24 ? 2 : 6;
+
+  // 位移通过 ref 直接写 transform，仅在跨月列时更新 hoveredMonthIdx 状态
+  const positionTooltip = useCallback(
+    (clientX: number, clientY: number) => {
+      const container = chartContainerRef.current;
+      const tooltipEl = tooltipRef.current;
+      if (!container || !tooltipEl) return;
+      const rect = container.getBoundingClientRect();
+      const tooltipW = 296;
+      const tooltipH = Math.min(260, 56 + selectedProducts.length * 34);
+      let left = clientX - rect.left + 16;
+      if (left + tooltipW > rect.width) {
+        left = Math.max(8, clientX - rect.left - tooltipW - 12);
+      }
+      const top = Math.max(8, Math.min(rect.height - tooltipH, clientY - rect.top - 20));
+      tooltipEl.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+    },
+    [selectedProducts.length]
+  );
+
+  const handleColumnEnter = useCallback(
+    (event: ReactMouseEvent<SVGRectElement>, monthIdx: number) => {
+      setHoveredMonthIdx((prev) => (prev === monthIdx ? prev : monthIdx));
+      positionTooltip(event.clientX, event.clientY);
+    },
+    [positionTooltip]
+  );
+
+  const handleColumnMove = useCallback(
+    (event: ReactMouseEvent<SVGRectElement>) => {
+      positionTooltip(event.clientX, event.clientY);
+    },
+    [positionTooltip]
+  );
+
+  const handleChartLeave = useCallback(() => {
+    setHoveredMonthIdx(null);
+  }, []);
+
+  return (
+    <div className='relative'>
+      <div
+        ref={chartContainerRef}
+        onMouseLeave={handleChartLeave}
+        className='relative h-[340px] w-full overflow-x-auto select-none'
+      >
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className='h-full w-full min-w-[540px] overflow-visible'
+          role='img'
+          aria-label={`多商品${metric === 'sales' ? '月销量' : metric === 'price' ? '成交均价' : '月销售额'}纯折线对比趋势图，完整数据见下方逐月明细`}
+        >
+          {preLaunchEndX > padLeft ? (
+            <rect
+              x={padLeft}
+              y={padTop}
+              width={preLaunchEndX - padLeft}
+              height={plotH}
+              fill='currentColor'
+              fillOpacity={0.035}
+            />
+          ) : null}
+
+          <rect
+            x={padLeft + xStep * focusedMonthIdx + Math.min(4, xStep * 0.1)}
+            y={padTop}
+            width={Math.max(4, xStep - Math.min(8, xStep * 0.2))}
+            height={plotH}
+            rx={6}
+            className='fill-blue-500/[0.07] dark:fill-blue-400/[0.10]'
+          />
+
+          {yTicks.map((t, i) => (
+            <g key={`yt-${i}`}>
+              <line
+                x1={padLeft}
+                y1={t.y}
+                x2={width - padRight}
+                y2={t.y}
+                stroke='currentColor'
+                strokeOpacity={t.isBaseline ? 0.16 : 0.08}
+                strokeDasharray={t.isBaseline ? undefined : '3 3'}
+              />
+              <text
+                x={padLeft - 8}
+                y={t.y + 4}
+                textAnchor='end'
+                fill='currentColor'
+                fillOpacity={0.58}
+                fontSize={11}
+                className='tabular-nums'
+              >
+                {t.label}
+              </text>
+            </g>
+          ))}
+
+          {launchSlotIdx >= 0 ? (
+            <g>
+              <line
+                x1={padLeft + launchSlotIdx * xStep}
+                y1={padTop - 4}
+                x2={padLeft + launchSlotIdx * xStep}
+                y2={padTop + plotH}
+                className='stroke-teal-600/75 dark:stroke-teal-400/75'
+                strokeWidth={1.5}
+                strokeDasharray='3 3'
+              />
+              <text
+                x={Math.min(padLeft + launchSlotIdx * xStep + 4, width - padRight - 64)}
+                y={padTop + 10}
+                className='fill-teal-700 dark:fill-teal-300'
+                fontSize={10}
+                fontWeight={600}
+              >
+                上架 {launchMonth}
+              </text>
+            </g>
+          ) : null}
+
+          {precomputedSeries.map(({ product: p, isMain, series, segments }) => {
+            const isHighlighted = hoveredAsin === p.asin || (isMain && !hoveredAsin);
+            const isDimmed = Boolean(hoveredAsin && hoveredAsin !== p.asin);
+            const strokeW = isMain ? (isHighlighted ? 3.5 : 3) : isHighlighted ? 2.8 : 1.8;
+            const opacity = isDimmed ? 0.16 : isMain ? 1 : 0.88;
+
+            return (
+              <g key={`series-${p.asin}`} style={{ opacity }} className='transition-opacity'>
+                {segments.map((d, segIdx) => (
+                  <path
+                    key={`seg-${p.asin}-${segIdx}`}
+                    d={d}
+                    fill='none'
+                    stroke={p.color}
+                    strokeWidth={strokeW}
+                    strokeLinecap='round'
+                    strokeLinejoin='round'
+                  />
+                ))}
+                {series.map((v, i) => {
+                  if (v === null) return null;
+                  if (i !== focusedMonthIdx && !isMain && !isHighlighted) return null;
+                  const r = i === focusedMonthIdx ? (isMain ? 5 : 4) : isMain ? 3.2 : 2.8;
+                  const fill = i === focusedMonthIdx && isMain ? p.color : 'var(--card)';
+                  return (
+                    <circle
+                      key={`dot-${p.asin}-${i}`}
+                      cx={getX(i)}
+                      cy={getY(v)}
+                      r={r}
+                      fill={fill}
+                      stroke={p.color}
+                      strokeWidth={2.2}
+                      pointerEvents='none'
+                    />
+                  );
+                })}
+              </g>
+            );
+          })}
+
+          {slots.map((m, i) => {
+            const cx = getX(i);
+            const isFocus = i === focusedMonthIdx;
+            return (
+              <g key={`x-${m}`}>
+                {i % labelStep === 0 || i === slots.length - 1 || isFocus ? (
+                  <text
+                    x={cx}
+                    y={height - 10}
+                    textAnchor='middle'
+                    fill='currentColor'
+                    fillOpacity={isFocus ? 0.95 : 0.55}
+                    fontSize={11}
+                    fontWeight={isFocus ? 700 : 400}
+                    className='tabular-nums'
+                  >
+                    {shortMonthLabel(m)}
+                  </text>
+                ) : null}
+                <rect
+                  x={padLeft + xStep * i}
+                  y={padTop}
+                  width={xStep}
+                  height={plotH + 24}
+                  fill='transparent'
+                  className='cursor-pointer'
+                  onMouseEnter={(e) => handleColumnEnter(e, i)}
+                  onMouseMove={handleColumnMove}
+                  onClick={() => onSelectMonth(m)}
+                />
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      {/* 悬停浮窗：位置由 ref transform 更新，内容仅在切换月份列时重渲染 */}
+      <div
+        ref={tooltipRef}
+        className={cn(
+          'pointer-events-none absolute top-0 left-0 z-20 min-w-[276px] rounded-xl border border-slate-700 bg-slate-900/95 p-3 text-xs text-white shadow-xl backdrop-blur-xs will-change-transform',
+          hoveredMonthIdx === null ? 'hidden' : 'block'
+        )}
+      >
+        {hoveredMonthIdx !== null && slots[hoveredMonthIdx] ? (
+          <>
+            <div className='mb-1.5 flex items-center justify-between border-b border-slate-700 pb-1.5'>
+              <span className='font-bold text-slate-100'>
+                {slots[hoveredMonthIdx]} 月度全指标明细
+              </span>
+              <span className='text-[10px] text-slate-400'>销量 · 均价 · 销售额</span>
+            </div>
+            <div className='divide-y divide-slate-800'>
+              {selectedProducts.map((p) => {
+                const isMain = p.asin === activeProduct.asin;
+                const s = p.sales[hoveredMonthIdx];
+                const pr = p.prices[hoveredMonthIdx];
+                const rev = p.revenues[hoveredMonthIdx];
+                const sLb = p.salesLowerBound[hoveredMonthIdx];
+                const rLb = p.revenueLowerBound[hoveredMonthIdx];
+                return (
+                  <div
+                    key={`tt-${p.asin}`}
+                    className={cn(
+                      'flex items-center justify-between gap-3 py-1.5',
+                      isMain && '-mx-1.5 rounded-lg bg-white/10 px-1.5'
+                    )}
+                  >
+                    <div className='flex items-center gap-1.5'>
+                      <span
+                        className='h-2 w-2 shrink-0 rounded-full'
+                        style={{ backgroundColor: p.color }}
+                      />
+                      <span className='font-mono font-semibold text-white'>{p.asin}</span>
+                      {isMain ? (
+                        <span className='rounded bg-blue-500 px-1 text-[10px] text-white'>主</span>
+                      ) : null}
+                    </div>
+                    <div className='text-right text-[11px] tabular-nums'>
+                      <span className='font-semibold text-blue-300'>
+                        {s !== null ? `${sLb ? '≥ ' : ''}${formatInteger(s)}件` : '—'}
+                      </span>
+                      <span className='mx-1 text-slate-500'>·</span>
+                      <span className='font-semibold text-amber-300'>
+                        {pr !== null ? formatUsdPrice(pr) : '—'}
+                      </span>
+                      <span className='mx-1 text-slate-500'>·</span>
+                      <span className='font-semibold text-emerald-300'>
+                        {rev !== null ? `${rLb ? '≥ ' : ''}${formatUsdWhole(rev)}` : '—'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        ) : null}
+      </div>
+
+      <div className='mt-2 flex flex-col justify-between gap-1.5 border-t border-border/50 pt-2.5 text-[11px] text-muted-foreground sm:flex-row sm:items-center'>
+        <div>
+          全部商品统一采用纯折线展示（当前主体为加粗主线），悬停任意月份可同时查看「销量 + 均价 +
+          销售额」完整数值；悬停上方图例或表格行可单独高亮某款商品。
+        </div>
+        {hasLowerBound ? (
+          <div className='shrink-0 text-amber-700 dark:text-amber-300'>
+            注：含下限观测值（≥）不作精确同比/峰谷判断
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+});
+
+export const ResearchSalesComparisonChart = memo(function ResearchSalesComparisonChart({
+  subjects,
+  activeAsin,
+  endMonth,
+  range,
+  launchDate,
+  yoyBp,
+  peakValleyRatioBp,
+  onSelectSubject
+}: ResearchSalesComparisonChartProps) {
+  const matrixHeadingId = useId();
+
+  const slots = useMemo(() => buildMonthSlots(endMonth, range), [endMonth, range]);
+  const launchMonth = useMemo(
+    () => (launchDate && /^\d{4}-\d{2}/.test(launchDate) ? launchDate.slice(0, 7) : ''),
+    [launchDate]
+  );
 
   const products = useMemo<ComputedProduct[]>(() => {
     return subjects.map((subj, idx) => {
@@ -254,6 +967,7 @@ export function ResearchSalesComparisonChart({
       }
 
       return {
+        index: idx,
         asin: subj.asin,
         title: subj.title,
         roleLabel: subj.roleLabel || (subj.isPrimary ? '主款' : '竞品'),
@@ -281,7 +995,6 @@ export function ResearchSalesComparisonChart({
   );
   const prevSubjectKeyRef = useRef(subjectKey);
 
-  // Reset default selection only when the underlying subject pool changes (e.g. another research item)
   useEffect(() => {
     if (prevSubjectKeyRef.current !== subjectKey) {
       prevSubjectKeyRef.current = subjectKey;
@@ -289,7 +1002,6 @@ export function ResearchSalesComparisonChart({
     }
   }, [subjectKey, products, activeAsin]);
 
-  // Always keep activeAsin selected when user switches main subject
   useEffect(() => {
     if (!activeAsin) return;
     setSelectedMap((prev) => (prev[activeAsin] ? prev : { ...prev, [activeAsin]: true }));
@@ -302,18 +1014,12 @@ export function ResearchSalesComparisonChart({
   const [sortAsc, setSortAsc] = useState<boolean>(false);
   const [sortStatusMessage, setSortStatusMessage] = useState<string>('');
   const [tableOpen, setTableOpen] = useState<boolean>(false);
-  const [tooltipState, setTooltipState] = useState<{
-    monthIdx: number;
-    left: number;
-    top: number;
-  } | null>(null);
 
   const activeProduct = useMemo(
     () => products.find((p) => p.asin === activeAsin) || products[0],
     [products, activeAsin]
   );
 
-  // Pick a sensible default focused month: latest month with any data for activeProduct, else last slot
   const defaultFocusMonth = useMemo(() => {
     if (slots.length === 0) return '';
     if (activeProduct) {
@@ -374,7 +1080,7 @@ export function ResearchSalesComparisonChart({
 
   const handleSelectMain = useCallback(
     (asin: string) => {
-      setSelectedMap((prev) => ({ ...prev, [asin]: true }));
+      setSelectedMap((prev) => (prev[asin] ? prev : { ...prev, [asin]: true }));
       onSelectSubject?.(asin);
     },
     [onSelectSubject]
@@ -392,19 +1098,18 @@ export function ResearchSalesComparisonChart({
     [sortBy, sortAsc, products.length]
   );
 
+  // 保持表格行顺序稳定：严格按当前排序字段排列，点击切换主体时整行不跳动
   const sortedProducts = useMemo(() => {
-    const mainKey = activeProduct?.asin || activeAsin;
     return products.toSorted((a, b) => {
-      if (a.asin === mainKey) return -1;
-      if (b.asin === mainKey) return 1;
       const va = a[sortBy];
       const vb = b[sortBy];
-      if (va === null && vb === null) return 0;
+      if (va === null && vb === null) return a.index - b.index;
       if (va === null) return 1;
       if (vb === null) return -1;
-      return sortAsc ? va - vb : vb - va;
+      if (va !== vb) return sortAsc ? va - vb : vb - va;
+      return a.index - b.index;
     });
-  }, [products, activeProduct, activeAsin, sortBy, sortAsc]);
+  }, [products, sortBy, sortAsc]);
 
   const maxAvgSales = useMemo(() => {
     let max = 0;
@@ -414,110 +1119,6 @@ export function ResearchSalesComparisonChart({
     return max;
   }, [products]);
 
-  const getSeriesData = useCallback((p: ComputedProduct, m: MetricKey) => {
-    if (m === 'sales') return p.sales;
-    if (m === 'price') return p.prices;
-    return p.revenues;
-  }, []);
-
-  // Chart geometry & scales
-  const width = Math.max(540, containerWidth);
-  const height = 340;
-  const padLeft = 64;
-  const padRight = 24;
-  const padTop = 24;
-  const padBottom = 34;
-  const plotW = Math.max(120, width - padLeft - padRight);
-  const plotH = Math.max(120, height - padTop - padBottom);
-  const xStep = slots.length > 0 ? plotW / slots.length : plotW;
-
-  const getX = useCallback((idx: number) => padLeft + xStep * idx + xStep / 2, [xStep]);
-
-  const { yMin, yMax } = useMemo(() => {
-    const vals: number[] = [];
-    for (const p of selectedProducts) {
-      for (const v of getSeriesData(p, metric)) {
-        if (v !== null && Number.isFinite(v)) vals.push(v);
-      }
-    }
-    if (vals.length === 0) return { yMin: 0, yMax: 100 };
-    const rawMin = Math.min(...vals);
-    const rawMax = Math.max(...vals);
-    if (metric === 'price') {
-      const min = Math.max(0, Math.floor(rawMin * 0.92 * 10) / 10);
-      let max = Math.ceil(rawMax * 1.08 * 10) / 10;
-      if (max <= min) max = min + 1;
-      return { yMin: min, yMax: max };
-    }
-    const max = rawMax > 0 ? rawMax * 1.12 : 10;
-    return { yMin: 0, yMax: max };
-  }, [selectedProducts, metric, getSeriesData]);
-
-  const getY = useCallback(
-    (v: number) => padTop + plotH - ((v - yMin) / Math.max(1e-6, yMax - yMin)) * plotH,
-    [plotH, yMin, yMax]
-  );
-
-  // Build segmented SVG paths (breaks on missing months instead of bridging across gaps)
-  const buildSegments = useCallback(
-    (series: Array<number | null>, yFn: (v: number) => number): string[] => {
-      const segs: string[] = [];
-      let cur = '';
-      series.forEach((v, idx) => {
-        if (v === null) {
-          if (cur) {
-            segs.push(cur);
-            cur = '';
-          }
-          return;
-        }
-        const x = getX(idx);
-        const y = yFn(v);
-        cur += cur ? ` L ${x.toFixed(1)} ${y.toFixed(1)}` : `M ${x.toFixed(1)} ${y.toFixed(1)}`;
-      });
-      if (cur) segs.push(cur);
-      return segs;
-    },
-    [getX]
-  );
-
-  // Order selected series so main subject is always drawn on top
-  const orderedSelectedProducts = useMemo(() => {
-    const mainKey = activeProduct?.asin || activeAsin;
-    return selectedProducts.toSorted((a, b) => {
-      if (a.asin === mainKey) return 1;
-      if (b.asin === mainKey) return -1;
-      return 0;
-    });
-  }, [selectedProducts, activeProduct, activeAsin]);
-
-  const yTicks = useMemo(() => {
-    const count = 4;
-    return Array.from({ length: count + 1 }, (_, t) => {
-      const ratio = t / count;
-      const val = yMin + (yMax - yMin) * ratio;
-      const y = padTop + plotH - plotH * ratio;
-      const label =
-        metric === 'price'
-          ? `$${val.toFixed(1)}`
-          : metric === 'revenue'
-            ? `$${formatWanAxis(val)}`
-            : formatWanAxis(val);
-      return { y, label, isBaseline: t === 0 };
-    });
-  }, [yMin, yMax, plotH, metric]);
-
-  const launchSlotIdx = launchMonth ? slots.indexOf(launchMonth) : -1;
-  const preLaunchEndX =
-    launchSlotIdx > 0
-      ? padLeft + launchSlotIdx * xStep
-      : launchMonth && slots.length > 0 && slots[slots.length - 1] < launchMonth
-        ? width - padRight
-        : 0;
-
-  const labelStep = slots.length <= 12 ? 1 : slots.length <= 24 ? 2 : 6;
-
-  // Active subject summary cards & monthly table data
   const activeByMonth = activeProduct?.byMonth;
   const activePoint = activeMonth && activeByMonth ? activeByMonth.get(activeMonth) : undefined;
   const activeBeforeLaunch = Boolean(launchMonth && activeMonth && activeMonth < launchMonth);
@@ -552,27 +1153,6 @@ export function ResearchSalesComparisonChart({
 
   const ratioNum = peakValleyRatioBp ? Number(peakValleyRatioBp) / 10000 : null;
 
-  const handleChartColumnMove = useCallback(
-    (event: ReactMouseEvent<SVGRectElement>, monthIdx: number) => {
-      const container = chartContainerRef.current;
-      if (!container) return;
-      const rect = container.getBoundingClientRect();
-      const tooltipW = 296;
-      const tooltipH = Math.min(260, 56 + selectedProducts.length * 34);
-      let left = event.clientX - rect.left + 16;
-      if (left + tooltipW > rect.width) {
-        left = Math.max(8, event.clientX - rect.left - tooltipW - 12);
-      }
-      const top = Math.max(8, Math.min(rect.height - tooltipH, event.clientY - rect.top - 20));
-      setTooltipState({ monthIdx, left, top });
-    },
-    [selectedProducts.length]
-  );
-
-  const handleChartColumnLeave = useCallback(() => {
-    setTooltipState(null);
-  }, []);
-
   if (slots.length === 0 || !activeProduct) {
     return <div className='py-6 text-center text-xs text-muted-foreground'>暂无月度数据</div>;
   }
@@ -582,281 +1162,35 @@ export function ResearchSalesComparisonChart({
   const activeFocusedRevenue = activeProduct.revenues[focusedMonthIdx];
   const activeFocusedSalesLb = activeProduct.salesLowerBound[focusedMonthIdx];
   const activeFocusedRevLb = activeProduct.revenueLowerBound[focusedMonthIdx];
-  const top3Count = Math.min(3, products.length);
 
   return (
     <div className='space-y-4'>
-      {/* 模块一：多商品横向指标对比矩阵（多商品池时展示） */}
       {products.length > 1 ? (
-        <div className='space-y-3 rounded-xl border border-border/70 bg-muted/20 p-3.5'>
-          <div className='flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between'>
-            <div className='flex flex-wrap items-center gap-2'>
-              <h4 id={matrixHeadingId} className='text-xs font-bold text-foreground'>
-                多商品横向指标对比矩阵
-              </h4>
-              <span className='text-[11px] text-muted-foreground'>
-                点击行可设为对比主款 · 勾选框控制下方趋势图显示
-              </span>
-            </div>
-            <div className='flex flex-wrap items-center gap-1.5'>
-              {products.length > 3 ? (
-                <button
-                  type='button'
-                  onClick={() => handleSelectPreset('top3')}
-                  className='min-h-7 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground transition hover:bg-muted'
-                >
-                  推荐：主体 + Top2竞品 ({top3Count}款)
-                </button>
-              ) : null}
-              <button
-                type='button'
-                onClick={() => handleSelectPreset('onlyMain')}
-                className='min-h-7 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground transition hover:bg-muted'
-              >
-                仅看当前主体 (1款)
-              </button>
-              <button
-                type='button'
-                onClick={() => handleSelectPreset('all')}
-                className='min-h-7 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground transition hover:bg-muted'
-              >
-                显示全池 ({products.length}款)
-              </button>
-            </div>
-          </div>
-
-          <div
-            tabIndex={0}
-            role='region'
-            aria-labelledby={matrixHeadingId}
-            className='overflow-x-auto rounded-xl border border-border/80 bg-card'
-          >
-            <table className='w-full min-w-[760px] border-collapse text-left text-xs'>
-              <caption className='sr-only'>
-                多商品横向指标对比矩阵，支持按周期月均销量、成交均价与月均销售额排序
-              </caption>
-              <thead>
-                <tr className='border-b border-border/80 bg-muted/45 text-muted-foreground'>
-                  <th scope='col' className='w-12 px-2.5 py-2 text-center font-semibold'>
-                    对比
-                  </th>
-                  <th scope='col' className='px-3 py-2 font-semibold'>
-                    ASIN / 角色定位
-                  </th>
-                  <th
-                    scope='col'
-                    aria-sort={
-                      sortBy === 'avgSales' ? (sortAsc ? 'ascending' : 'descending') : undefined
-                    }
-                    className='p-0 font-semibold'
-                  >
-                    <button
-                      type='button'
-                      onClick={() => handleSortTable('avgSales', `${range}月月均销量`)}
-                      className='inline-flex min-h-8 w-full items-center gap-1 px-3 py-2 text-left font-semibold text-muted-foreground transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
-                    >
-                      <span>{range}月月均销量</span>
-                      {sortBy === 'avgSales' ? (
-                        <span aria-hidden='true' className='text-foreground'>
-                          {sortAsc ? '↑' : '↓'}
-                        </span>
-                      ) : null}
-                    </button>
-                  </th>
-                  <th scope='col' className='w-28 px-3 py-2 font-semibold'>
-                    销量体量条
-                  </th>
-                  <th
-                    scope='col'
-                    aria-sort={
-                      sortBy === 'avgPrice' ? (sortAsc ? 'ascending' : 'descending') : undefined
-                    }
-                    className='p-0 font-semibold'
-                  >
-                    <button
-                      type='button'
-                      onClick={() => handleSortTable('avgPrice', `${range}月成交均价`)}
-                      className='inline-flex min-h-8 w-full items-center gap-1 px-3 py-2 text-left font-semibold text-muted-foreground transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
-                    >
-                      <span>{range}月成交均价</span>
-                      {sortBy === 'avgPrice' ? (
-                        <span aria-hidden='true' className='text-foreground'>
-                          {sortAsc ? '↑' : '↓'}
-                        </span>
-                      ) : null}
-                    </button>
-                  </th>
-                  <th
-                    scope='col'
-                    aria-sort={
-                      sortBy === 'avgRevenue' ? (sortAsc ? 'ascending' : 'descending') : undefined
-                    }
-                    className='p-0 font-semibold'
-                  >
-                    <button
-                      type='button'
-                      onClick={() => handleSortTable('avgRevenue', `${range}月月均销售额`)}
-                      className='inline-flex min-h-8 w-full items-center gap-1 px-3 py-2 text-left font-semibold text-muted-foreground transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
-                    >
-                      <span>{range}月月均销售额</span>
-                      {sortBy === 'avgRevenue' ? (
-                        <span aria-hidden='true' className='text-foreground'>
-                          {sortAsc ? '↑' : '↓'}
-                        </span>
-                      ) : null}
-                    </button>
-                  </th>
-                  <th scope='col' className='px-3 py-2 font-semibold'>
-                    聚焦月 ({shortMonthLabel(activeMonth)}) 销量 / 均价 / 销售额
-                  </th>
-                  <th scope='col' className='px-3 py-2 text-right font-semibold'>
-                    操作
-                  </th>
-                </tr>
-              </thead>
-              <tbody className='divide-y divide-border/60'>
-                {sortedProducts.map((p) => {
-                  const isMain = p.asin === activeProduct.asin;
-                  const isSelected = Boolean(selectedMap[p.asin]);
-                  const barPct =
-                    maxAvgSales > 0 && p.avgSales !== null
-                      ? Math.max(3, Math.round((p.avgSales / maxAvgSales) * 100))
-                      : 0;
-                  const curSales = p.sales[focusedMonthIdx];
-                  const curPrice = p.prices[focusedMonthIdx];
-                  const curRev = p.revenues[focusedMonthIdx];
-                  const curSalesLb = p.salesLowerBound[focusedMonthIdx];
-                  const curRevLb = p.revenueLowerBound[focusedMonthIdx];
-
-                  const roleBadgeClass = p.isPrimary
-                    ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900 font-medium'
-                    : p.roleLabel === '同父体子体'
-                      ? 'border border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-800 dark:bg-purple-950/50 dark:text-purple-200'
-                      : 'bg-muted text-muted-foreground';
-
-                  return (
-                    <tr
-                      key={p.asin}
-                      onClick={() => handleSelectMain(p.asin)}
-                      onMouseEnter={() => setHoveredAsin(p.asin)}
-                      onMouseLeave={() => setHoveredAsin(null)}
-                      className={cn(
-                        'cursor-pointer transition-colors',
-                        isMain
-                          ? 'bg-blue-50/70 hover:bg-blue-50 dark:bg-blue-950/35 dark:hover:bg-blue-950/50'
-                          : 'hover:bg-muted/40'
-                      )}
-                    >
-                      <td
-                        className='px-2.5 py-2 text-center'
-                        onClick={(e) => {
-                          e.stopPropagation();
-                        }}
-                      >
-                        <input
-                          type='checkbox'
-                          aria-label={`在趋势图中显示 ${p.asin}`}
-                          checked={isSelected}
-                          onChange={() => handleToggleProduct(p.asin)}
-                          style={{ '--sibling-accent': p.color } as CSSProperties}
-                          className='sibling-curve-checkbox h-4 w-4 cursor-pointer rounded border-border align-middle'
-                        />
-                      </td>
-                      <th scope='row' className='px-3 py-2 font-normal'>
-                        <div className='flex flex-wrap items-center gap-1.5'>
-                          <span
-                            className='h-2.5 w-2.5 shrink-0 rounded-full'
-                            style={{ backgroundColor: p.color }}
-                          />
-                          <span className='font-mono font-bold text-foreground'>{p.asin}</span>
-                          <span className={cn('rounded px-1.5 py-0.5 text-[11px]', roleBadgeClass)}>
-                            {p.roleLabel}
-                          </span>
-                          {isMain ? (
-                            <span className='rounded bg-blue-600 px-1.5 py-0.5 text-[11px] font-semibold text-white'>
-                              当前主体
-                            </span>
-                          ) : null}
-                        </div>
-                      </th>
-                      <td className='px-3 py-2 font-semibold text-foreground tabular-nums'>
-                        {p.avgSales !== null
-                          ? `${p.hasLowerBoundSales ? '≥ ' : ''}${formatInteger(p.avgSales)} 件/月`
-                          : '—'}
-                      </td>
-                      <td className='px-3 py-2'>
-                        <span className='sr-only'>相对销量占比 {barPct}%</span>
-                        <div
-                          aria-hidden='true'
-                          className='h-2 w-full overflow-hidden rounded-full bg-muted'
-                        >
-                          <div
-                            className='h-full rounded-full transition-all'
-                            style={{ width: `${barPct}%`, backgroundColor: p.color }}
-                          />
-                        </div>
-                      </td>
-                      <td className='px-3 py-2 font-semibold text-amber-700 tabular-nums dark:text-amber-400'>
-                        {p.avgPrice !== null ? formatUsdPrice(p.avgPrice) : '—'}
-                      </td>
-                      <td className='px-3 py-2 font-semibold text-emerald-700 tabular-nums dark:text-emerald-400'>
-                        {p.avgRevenue !== null
-                          ? `${p.hasLowerBoundRevenue ? '≥ ' : ''}${formatUsdWhole(p.avgRevenue)}/月`
-                          : '—'}
-                      </td>
-                      <td className='px-3 py-2 text-muted-foreground tabular-nums'>
-                        <span className='font-semibold text-foreground'>
-                          {curSales !== null
-                            ? `${curSalesLb ? '≥ ' : ''}${formatInteger(curSales)} 件`
-                            : '—'}
-                        </span>
-                        <span className='mx-1'>·</span>
-                        <span className='font-medium text-amber-700 dark:text-amber-400'>
-                          {curPrice !== null ? formatUsdPrice(curPrice) : '—'}
-                        </span>
-                        <span className='mx-1'>·</span>
-                        <span className='font-medium text-emerald-700 dark:text-emerald-400'>
-                          {curRev !== null
-                            ? `${curRevLb ? '≥ ' : ''}${formatUsdWhole(curRev)}`
-                            : '—'}
-                        </span>
-                      </td>
-                      <td className='px-3 py-2 text-right'>
-                        {isMain ? (
-                          <span className='text-[11px] font-semibold text-blue-600 dark:text-blue-400'>
-                            对比基准
-                          </span>
-                        ) : (
-                          <button
-                            type='button'
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleSelectMain(p.asin);
-                            }}
-                            className='min-h-6 rounded border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-foreground transition hover:bg-muted'
-                          >
-                            设为主体
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <div role='status' className='sr-only'>
-            {sortStatusMessage}
-          </div>
-        </div>
+        <ComparisonMatrixTable
+          sortedProducts={sortedProducts}
+          totalCount={products.length}
+          activeAsin={activeProduct.asin}
+          selectedMap={selectedMap}
+          activeMonth={activeMonth}
+          focusedMonthIdx={focusedMonthIdx}
+          range={range}
+          maxAvgSales={maxAvgSales}
+          sortBy={sortBy}
+          sortAsc={sortAsc}
+          sortStatusMessage={sortStatusMessage}
+          matrixHeadingId={matrixHeadingId}
+          onToggleProduct={handleToggleProduct}
+          onSelectMain={handleSelectMain}
+          onHoverAsin={setHoveredAsin}
+          onSortTable={handleSortTable}
+          onSelectPreset={handleSelectPreset}
+        />
       ) : null}
 
       {/* 模块二：纯折线主图趋势对比区 */}
       <div className='space-y-3 rounded-xl border border-border/70 bg-card p-4'>
-        {/* 图表控制栏 */}
         <div className='flex flex-col gap-3 border-b border-border/60 pb-3 lg:flex-row lg:items-center lg:justify-between'>
           <div className='flex flex-wrap items-center gap-2.5'>
-            {/* 核心三选一指标切换 */}
             <div className='inline-flex rounded-xl border border-border/80 bg-muted/60 p-1'>
               {(
                 [
@@ -894,7 +1228,6 @@ export function ResearchSalesComparisonChart({
             ) : null}
           </div>
 
-          {/* 右侧聚焦月份选择器与摘要 */}
           <div className='flex flex-wrap items-center gap-2 text-xs'>
             <label className='inline-flex items-center gap-1.5 text-muted-foreground'>
               <span>聚焦月份：</span>
@@ -944,7 +1277,6 @@ export function ResearchSalesComparisonChart({
           </div>
         </div>
 
-        {/* 图例胶囊区（支持悬停高亮单条线、点击显隐） */}
         {products.length > 1 ? (
           <div className='flex flex-wrap items-center gap-2'>
             {products.map((p) => {
@@ -995,245 +1327,17 @@ export function ResearchSalesComparisonChart({
           </div>
         ) : null}
 
-        {/* 纯折线主图 SVG 容器 + 悬停三指标 Tooltip */}
-        <div className='relative'>
-          <div
-            ref={chartContainerRef}
-            className='relative h-[340px] w-full overflow-x-auto select-none'
-          >
-            <svg
-              viewBox={`0 0 ${width} ${height}`}
-              className='h-full w-full min-w-[540px] overflow-visible'
-              role='img'
-              aria-label={`多商品${metric === 'sales' ? '月销量' : metric === 'price' ? '成交均价' : '月销售额'}纯折线对比趋势图，完整数据见下方逐月明细`}
-            >
-              {/* 上架前阴影区间 */}
-              {preLaunchEndX > padLeft ? (
-                <rect
-                  x={padLeft}
-                  y={padTop}
-                  width={preLaunchEndX - padLeft}
-                  height={plotH}
-                  fill='currentColor'
-                  fillOpacity={0.035}
-                />
-              ) : null}
-
-              {/* 聚焦月份高亮背景列 */}
-              <rect
-                x={padLeft + xStep * focusedMonthIdx + Math.min(4, xStep * 0.1)}
-                y={padTop}
-                width={Math.max(4, xStep - Math.min(8, xStep * 0.2))}
-                height={plotH}
-                rx={6}
-                className='fill-blue-500/[0.07] dark:fill-blue-400/[0.10]'
-              />
-
-              {/* 水平网格线 & 纵轴刻度 */}
-              {yTicks.map((t, i) => (
-                <g key={`yt-${i}`}>
-                  <line
-                    x1={padLeft}
-                    y1={t.y}
-                    x2={width - padRight}
-                    y2={t.y}
-                    stroke='currentColor'
-                    strokeOpacity={t.isBaseline ? 0.16 : 0.08}
-                    strokeDasharray={t.isBaseline ? undefined : '3 3'}
-                  />
-                  <text
-                    x={padLeft - 8}
-                    y={t.y + 4}
-                    textAnchor='end'
-                    fill='currentColor'
-                    fillOpacity={0.58}
-                    fontSize={11}
-                    className='tabular-nums'
-                  >
-                    {t.label}
-                  </text>
-                </g>
-              ))}
-
-              {/* 上架时间参考线 */}
-              {launchSlotIdx >= 0 ? (
-                <g>
-                  <line
-                    x1={padLeft + launchSlotIdx * xStep}
-                    y1={padTop - 4}
-                    x2={padLeft + launchSlotIdx * xStep}
-                    y2={padTop + plotH}
-                    className='stroke-teal-600/75 dark:stroke-teal-400/75'
-                    strokeWidth={1.5}
-                    strokeDasharray='3 3'
-                  />
-                  <text
-                    x={Math.min(padLeft + launchSlotIdx * xStep + 4, width - padRight - 64)}
-                    y={padTop + 10}
-                    className='fill-teal-700 dark:fill-teal-300'
-                    fontSize={10}
-                    fontWeight={600}
-                  >
-                    上架 {launchMonth}
-                  </text>
-                </g>
-              ) : null}
-
-              {/* 纯折线绘制所有已选商品（当前主体加粗实线 + 节点，竞品较细实线） */}
-              {orderedSelectedProducts.map((p) => {
-                const isMain = p.asin === activeProduct.asin;
-                const series = getSeriesData(p, metric);
-                const segments = buildSegments(series, getY);
-                const isHighlighted = hoveredAsin === p.asin || (isMain && !hoveredAsin);
-                const isDimmed = Boolean(hoveredAsin && hoveredAsin !== p.asin);
-                const strokeW = isMain ? (isHighlighted ? 3.5 : 3) : isHighlighted ? 2.8 : 1.8;
-                const opacity = isDimmed ? 0.16 : isMain ? 1 : 0.88;
-
-                return (
-                  <g key={`series-${p.asin}`} style={{ opacity }} className='transition-opacity'>
-                    {segments.map((d, segIdx) => (
-                      <path
-                        key={`seg-${p.asin}-${segIdx}`}
-                        d={d}
-                        fill='none'
-                        stroke={p.color}
-                        strokeWidth={strokeW}
-                        strokeLinecap='round'
-                        strokeLinejoin='round'
-                      />
-                    ))}
-                    {series.map((v, i) => {
-                      if (v === null) return null;
-                      if (i !== focusedMonthIdx && !isMain && !isHighlighted) return null;
-                      const r = i === focusedMonthIdx ? (isMain ? 5 : 4) : isMain ? 3.2 : 2.8;
-                      const fill = i === focusedMonthIdx && isMain ? p.color : 'var(--card)';
-                      return (
-                        <circle
-                          key={`dot-${p.asin}-${i}`}
-                          cx={getX(i)}
-                          cy={getY(v)}
-                          r={r}
-                          fill={fill}
-                          stroke={p.color}
-                          strokeWidth={2.2}
-                          pointerEvents='none'
-                        />
-                      );
-                    })}
-                  </g>
-                );
-              })}
-
-              {/* X 轴月份标签与交互热区 */}
-              {slots.map((m, i) => {
-                const cx = getX(i);
-                const isFocus = i === focusedMonthIdx;
-                return (
-                  <g key={`x-${m}`}>
-                    {i % labelStep === 0 || i === slots.length - 1 || isFocus ? (
-                      <text
-                        x={cx}
-                        y={height - 10}
-                        textAnchor='middle'
-                        fill='currentColor'
-                        fillOpacity={isFocus ? 0.95 : 0.55}
-                        fontSize={11}
-                        fontWeight={isFocus ? 700 : 400}
-                        className='tabular-nums'
-                      >
-                        {shortMonthLabel(m)}
-                      </text>
-                    ) : null}
-                    <rect
-                      x={padLeft + xStep * i}
-                      y={padTop}
-                      width={xStep}
-                      height={plotH + 24}
-                      fill='transparent'
-                      className='cursor-pointer'
-                      onMouseMove={(e) => handleChartColumnMove(e, i)}
-                      onMouseLeave={handleChartColumnLeave}
-                      onClick={() => setSelectedMonth(m)}
-                    />
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
-
-          {/* 悬停浮窗 Tooltip：始终同时展示所有已选商品的 销量 + 均价 + 销售额 */}
-          {tooltipState !== null && slots[tooltipState.monthIdx] ? (
-            <div
-              style={{ left: tooltipState.left, top: tooltipState.top }}
-              className='pointer-events-none absolute z-20 min-w-[276px] rounded-xl border border-slate-700 bg-slate-900/95 p-3 text-xs text-white shadow-xl backdrop-blur-xs'
-            >
-              <div className='mb-1.5 flex items-center justify-between border-b border-slate-700 pb-1.5'>
-                <span className='font-bold text-slate-100'>
-                  {slots[tooltipState.monthIdx]} 月度全指标明细
-                </span>
-                <span className='text-[10px] text-slate-400'>销量 · 均价 · 销售额</span>
-              </div>
-              <div className='divide-y divide-slate-800'>
-                {selectedProducts.map((p) => {
-                  const isMain = p.asin === activeProduct.asin;
-                  const idx = tooltipState.monthIdx;
-                  const s = p.sales[idx];
-                  const pr = p.prices[idx];
-                  const rev = p.revenues[idx];
-                  const sLb = p.salesLowerBound[idx];
-                  const rLb = p.revenueLowerBound[idx];
-                  return (
-                    <div
-                      key={`tt-${p.asin}`}
-                      className={cn(
-                        'flex items-center justify-between gap-3 py-1.5',
-                        isMain && '-mx-1.5 rounded-lg bg-white/10 px-1.5'
-                      )}
-                    >
-                      <div className='flex items-center gap-1.5'>
-                        <span
-                          className='h-2 w-2 shrink-0 rounded-full'
-                          style={{ backgroundColor: p.color }}
-                        />
-                        <span className='font-mono font-semibold text-white'>{p.asin}</span>
-                        {isMain ? (
-                          <span className='rounded bg-blue-500 px-1 text-[10px] text-white'>
-                            主
-                          </span>
-                        ) : null}
-                      </div>
-                      <div className='text-right text-[11px] tabular-nums'>
-                        <span className='font-semibold text-blue-300'>
-                          {s !== null ? `${sLb ? '≥ ' : ''}${formatInteger(s)}件` : '—'}
-                        </span>
-                        <span className='mx-1 text-slate-500'>·</span>
-                        <span className='font-semibold text-amber-300'>
-                          {pr !== null ? formatUsdPrice(pr) : '—'}
-                        </span>
-                        <span className='mx-1 text-slate-500'>·</span>
-                        <span className='font-semibold text-emerald-300'>
-                          {rev !== null ? `${rLb ? '≥ ' : ''}${formatUsdWhole(rev)}` : '—'}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-
-          <div className='mt-2 flex flex-col justify-between gap-1.5 border-t border-border/50 pt-2.5 text-[11px] text-muted-foreground sm:flex-row sm:items-center'>
-            <div>
-              全部商品统一采用纯折线展示（当前主体为加粗主线），悬停任意月份可同时查看「销量 + 均价
-              + 销售额」完整数值；悬停上方图例或表格行可单独高亮某款商品。
-            </div>
-            {hasLowerBound ? (
-              <div className='shrink-0 text-amber-700 dark:text-amber-300'>
-                注：含下限观测值（≥）不作精确同比/峰谷判断
-              </div>
-            ) : null}
-          </div>
-        </div>
+        <TrendChartCanvas
+          slots={slots}
+          selectedProducts={selectedProducts}
+          activeProduct={activeProduct}
+          metric={metric}
+          hoveredAsin={hoveredAsin}
+          focusedMonthIdx={focusedMonthIdx}
+          launchMonth={launchMonth}
+          hasLowerBound={hasLowerBound}
+          onSelectMonth={setSelectedMonth}
+        />
       </div>
 
       {/* 4 Summary Cards for active subject */}
@@ -1406,4 +1510,4 @@ export function ResearchSalesComparisonChart({
       </div>
     </div>
   );
-}
+});

@@ -55,7 +55,9 @@ import {
   SetCompetitorRequestSchema,
   SetCompetitorResponseSchema,
   SetKeywordVisibilityRequestSchema,
-  SetKeywordVisibilityResponseSchema
+  SetKeywordVisibilityResponseSchema,
+  TranslateResearchContentRequestSchema,
+  TranslateResearchContentResponseSchema
 } from '@/gen/sellerops/research/v1/research_pb';
 import { ErrorDetailSchema } from '@/gen/sellerops/common/v1/error_pb';
 import { getInternalConnectClient } from '@/lib/connect-transport';
@@ -746,13 +748,59 @@ export async function dispatchResearchRPC(
     return { status: 200, body: toJson(ListReviewsResponseSchema, res, TO_JSON_OPTS) };
   }
 
+  // POST records/{id}/translate
+  m = method === 'POST' ? new RegExp(`^records/${uintId}/translate$`).exec(path) : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const req = fromJson(
+      TranslateResearchContentRequestSchema,
+      {
+        key: { marketplace: String(body.marketplace || mp).toUpperCase(), researchId: m[1] },
+        ...(typeof body.includeTitles === 'boolean' ? { includeTitles: body.includeTitles } : {}),
+        ...(typeof body.includeReviews === 'boolean'
+          ? { includeReviews: body.includeReviews }
+          : {}),
+        ...(Array.isArray(body.reviewIds) ? { reviewIds: body.reviewIds.map(String) } : {})
+      },
+      { ignoreUnknownFields: true }
+    );
+    const res = await client.translateResearchContent(
+      req,
+      rpcCallOptions('TranslateResearchContent', session, secret, signal)
+    );
+    return {
+      status: 200,
+      body: toJson(TranslateResearchContentResponseSchema, res, TO_JSON_OPTS)
+    };
+  }
+
   return null;
+}
+
+function isTimeoutLike(err: unknown): boolean {
+  if (err instanceof ConnectError) {
+    if (err.code === Code.DeadlineExceeded) return true;
+    if (err.code === Code.Canceled && /timeout/i.test(err.rawMessage || err.message)) return true;
+  }
+  if (err instanceof Error) {
+    return err.name === 'TimeoutError' || /aborted due to timeout/i.test(err.message);
+  }
+  return false;
 }
 
 export function researchConnectFailure(error: unknown): {
   status: number;
   body: Record<string, unknown>;
 } {
+  if (isTimeoutLike(error)) {
+    return {
+      status: 504,
+      body: {
+        reason: 'REQUEST_TIMEOUT',
+        message: '请求处理超时，已翻译或已处理的内容可刷新页面查看，请稍后重试剩余条目。'
+      }
+    };
+  }
   if (!(error instanceof ConnectError)) {
     return {
       status: 502,
@@ -768,6 +816,7 @@ export function researchConnectFailure(error: unknown): {
     [Code.FailedPrecondition]: 412,
     [Code.ResourceExhausted]: 413,
     [Code.InvalidArgument]: 422,
+    [Code.DeadlineExceeded]: 504,
     [Code.Internal]: 500
   };
   const status = statusMap[error.code] ?? 502;
