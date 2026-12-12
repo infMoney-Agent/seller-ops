@@ -273,7 +273,7 @@ export default function ResearchWorkspace({
   const importCallbacksRef = useRef<{
     onSubmitting?: (meta?: { batchId?: string }) => void;
     onCommitted?: () => void;
-    onCommitFailed?: (message: string) => void;
+    onCommitFailed?: (message: string, meta?: { batchId?: string }) => void;
   }>({});
   const [reviewImport, setReviewImport] = useState<ExtensionPendingPush | null>(null);
   const [importBundle, setImportBundle] = useState<ExtensionPendingPush | null>(null);
@@ -1017,8 +1017,8 @@ export default function ResearchWorkspace({
           importCallbacksRef.current = {};
           cb?.();
         }}
-        onCommitFailed={(message) => {
-          importCallbacksRef.current.onCommitFailed?.(message);
+        onCommitFailed={(message, meta) => {
+          importCallbacksRef.current.onCommitFailed?.(message, meta);
         }}
         onClose={() => {
           importCallbacksRef.current = {};

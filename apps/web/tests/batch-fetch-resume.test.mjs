@@ -21,6 +21,7 @@ import {
   parseConfirmTokenExpiryMs,
   purgeForeignOrExpiredBatchFetchTasks,
   reconcileMonthlySubmittingBatches,
+  resolveMonthlyCommitFailure,
   sanitizeTaskForStorage,
   saveBatchFetchTask
 } from '../src/features/research/batch-fetch-store.ts';
@@ -434,6 +435,126 @@ describe('batch-fetch-store persistence and resume', () => {
 
     expect(reconciled.task.items[3].monthly.status).toBe('submitting');
     expect(reconciled.task.items[3].monthly.error).toContain('缺少批次编号');
+  });
+
+  test('onCommitFailed callback verifies importBatchId when server committed but client fetch threw', async () => {
+    const storage = createMemoryStorage();
+    const now = 1_700_000_000_000;
+    const csv = 'asin,stat_month,sales\nB000000025,2026-01,100';
+
+    const makeCollectedTask = () => {
+      const t = createBatchFetchTask(
+        baseScope,
+        { fetchAmazon: false, fetchMonthly: true, missingOnly: false, preset: 'monthly' },
+        [makeSubject('B000000025')],
+        now
+      );
+      t.items[0].monthly = {
+        status: 'collected',
+        csvText: csv,
+        dataRows: 1,
+        updatedAt: now
+      };
+      t.status = 'done';
+      return t;
+    };
+
+    // Simulate ResearchImportDialog.handleCommit -> onSubmitting -> fetch throws -> onCommitFailed
+    async function runDialogCommitCallbackFlow({ batchId, serverStatusAfterThrow, throwOnCheck }) {
+      let currentTask = makeCollectedTask();
+      const checkedBatchIds = [];
+
+      const onSubmitting = (meta) => {
+        currentTask = {
+          ...currentTask,
+          items: currentTask.items.map((item) => ({
+            ...item,
+            monthly: {
+              ...item.monthly,
+              status: 'submitting',
+              importBatchId: meta?.batchId,
+              updatedAt: now + 10
+            }
+          }))
+        };
+        saveBatchFetchTask(currentTask, storage, now + 10);
+      };
+
+      const onCommitFailed = async (message, meta) => {
+        const res = await resolveMonthlyCommitFailure({
+          task: currentTask,
+          asins: ['B000000025'],
+          errorMessage: message,
+          batchIdFallback: meta?.batchId,
+          checkImportBatchStatus: async (id) => {
+            checkedBatchIds.push(id);
+            if (throwOnCheck) throw new Error('network timeout');
+            return serverStatusAfterThrow;
+          },
+          now: now + 20
+        });
+        currentTask = res.task;
+        saveBatchFetchTask(currentTask, storage, now + 20);
+        return res;
+      };
+
+      onSubmitting({ batchId });
+      // Client fetch throws (e.g., response dropped after server already committed)
+      let failureRes;
+      try {
+        throw new TypeError('Failed to fetch');
+      } catch (err) {
+        failureRes = await onCommitFailed(err instanceof Error ? err.message : '提交导入失败', {
+          batchId
+        });
+      }
+      return { currentTask, failureRes, checkedBatchIds };
+    }
+
+    // Case 1: Server committed, client fetch threw -> MUST verify committed and mark persisted (NOT collected)
+    const committedFlow = await runDialogCommitCallbackFlow({
+      batchId: 'batch-lost-response',
+      serverStatusAfterThrow: 'committed',
+      throwOnCheck: false
+    });
+    expect(committedFlow.checkedBatchIds).toEqual(['batch-lost-response']);
+    expect(committedFlow.failureRes.verifiedAsins).toEqual(['B000000025']);
+    expect(committedFlow.currentTask.items[0].monthly.status).toBe('persisted');
+    expect(committedFlow.currentTask.items[0].monthly.csvText).toBeUndefined();
+    expect(committedFlow.currentTask.items[0].monthly.importBatchId).toBeUndefined();
+
+    // Case 2: Server explicitly uncommitted ('preview') -> safely reverts to collected
+    const uncommittedFlow = await runDialogCommitCallbackFlow({
+      batchId: 'batch-still-preview',
+      serverStatusAfterThrow: 'preview',
+      throwOnCheck: false
+    });
+    expect(uncommittedFlow.checkedBatchIds).toEqual(['batch-still-preview']);
+    expect(uncommittedFlow.failureRes.revertedAsins).toEqual(['B000000025']);
+    expect(uncommittedFlow.currentTask.items[0].monthly.status).toBe('collected');
+    expect(uncommittedFlow.currentTask.items[0].monthly.csvText).toBe(csv);
+    expect(uncommittedFlow.currentTask.items[0].monthly.error).toContain('Failed to fetch');
+
+    // Case 3: Status lookup also times out -> MUST keep submitting + importBatchId + csvText (never silently collected)
+    const timeoutFlow = await runDialogCommitCallbackFlow({
+      batchId: 'batch-check-timeout',
+      serverStatusAfterThrow: null,
+      throwOnCheck: true
+    });
+    expect(timeoutFlow.checkedBatchIds).toEqual(['batch-check-timeout']);
+    expect(timeoutFlow.failureRes.unverifiedAsins).toEqual(['B000000025']);
+    expect(timeoutFlow.currentTask.items[0].monthly.status).toBe('submitting');
+    expect(timeoutFlow.currentTask.items[0].monthly.importBatchId).toBe('batch-check-timeout');
+    expect(timeoutFlow.currentTask.items[0].monthly.csvText).toBe(csv);
+    expect(timeoutFlow.currentTask.items[0].monthly.error).toContain('Failed to fetch');
+    expect(timeoutFlow.currentTask.items[0].monthly.error).toContain('结果未知');
+
+    // Reloading from storage preserves submitting + batchId + csvText for subsequent verification
+    const reloaded = loadBatchFetchTask(baseScope, storage, now + 30);
+    expect(reloaded).not.toBeNull();
+    expect(reloaded.items[0].monthly.status).toBe('submitting');
+    expect(reloaded.items[0].monthly.importBatchId).toBe('batch-check-timeout');
+    expect(reloaded.items[0].monthly.csvText).toBe(csv);
   });
 
   test('detects confirm token expiry and session expiration errors', () => {

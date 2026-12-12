@@ -72,7 +72,7 @@ interface ResearchImportDialogProps {
   onClose: () => void;
   onSubmitting?: (meta?: { batchId?: string }) => void;
   onCommitted?: () => void;
-  onCommitFailed?: (message: string) => void;
+  onCommitFailed?: (message: string, meta?: { batchId?: string }) => void;
 }
 
 export default function ResearchImportDialog({
@@ -219,7 +219,7 @@ export default function ResearchImportDialog({
             ? err.message
             : '提交导入失败。';
       setError(msg);
-      onCommitFailed?.(msg);
+      onCommitFailed?.(msg, { batchId: preview.batchId });
     }
   }
 

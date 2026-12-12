@@ -37,6 +37,7 @@ import {
   purgeForeignOrExpiredBatchFetchTasks,
   reconcileMonthlySubmittingBatches,
   releaseBatchFetchLock,
+  resolveMonthlyCommitFailure,
   saveBatchFetchTask,
   type BatchFetchLockHandle,
   type BatchFetchScope,
@@ -55,7 +56,7 @@ export type BatchSubjectItem = BatchSubjectInput;
 
 export interface MonthlyImportLifecycleCallbacks {
   onSubmitting?: (meta?: { batchId?: string }) => void;
-  onCommitFailed?: (message: string) => void;
+  onCommitFailed?: (message: string, meta?: { batchId?: string }) => void;
 }
 
 interface Props {
@@ -1315,28 +1316,51 @@ export function ResearchBatchFetchPanel({
     commitTask(next);
   };
 
-  const markMonthlyCommitFailed = (asins: string[], message: string) => {
+  const markMonthlyCommitFailed = async (
+    asins: string[],
+    message: string,
+    meta?: { batchId?: string }
+  ) => {
     const cur = taskRef.current;
     if (!cur) return;
-    const set = new Set(asins.map((a) => a.toUpperCase()));
-    const next: BatchFetchTaskRecord = {
-      ...cur,
-      updatedAt: Date.now(),
-      items: cur.items.map((item) => {
-        if (!set.has(item.asin.toUpperCase())) return item;
-        if (item.monthly.status !== 'submitting') return item;
-        return {
-          ...item,
-          monthly: {
-            ...item.monthly,
-            status: 'collected',
-            error: message,
-            updatedAt: Date.now()
+    setVerifyingResume(true);
+    try {
+      const resolved = await resolveMonthlyCommitFailure({
+        task: cur,
+        asins,
+        errorMessage: message,
+        batchIdFallback: meta?.batchId,
+        checkImportBatchStatus: onCheckImportBatchStatus
+      });
+      commitTask(resolved.task);
+
+      if (resolved.verifiedAsins.length > 0) {
+        setStatusNotice(
+          `虽然提交响应异常，但服务端已确认批次入库（${resolved.verifiedAsins.length} 款商品），已标记已入库且无需重复导入。`
+        );
+        const monthlyCollectedOrDone = resolved.task.items.filter(
+          (item) =>
+            item.monthly.status === 'collected' ||
+            item.monthly.status === 'submitting' ||
+            item.monthly.status === 'persisted'
+        );
+        const allMonthlyDone =
+          monthlyCollectedOrDone.length > 0 &&
+          monthlyCollectedOrDone.every((item) => item.monthly.status === 'persisted');
+        if (allMonthlyDone) {
+          onMonthlyImportCompleted?.(monthlyCollectedOrDone.length);
+          if (isTaskFullySettled(resolved.task)) {
+            onClose();
           }
-        };
-      })
-    };
-    commitTask(next);
+        }
+      } else if (resolved.unverifiedAsins.length > 0) {
+        setStatusNotice(
+          `提交响应异常且暂无法从服务端确认批次状态（${resolved.unverifiedAsins.length} 款商品），已保留提交中状态与批次编号，请核验后再决定是否重新预览。`
+        );
+      }
+    } finally {
+      setVerifyingResume(false);
+    }
   };
 
   const markMonthlyPersisted = (asins: string[]) => {
@@ -1387,7 +1411,7 @@ export function ResearchBatchFetchPanel({
     });
     onImportMonthlyCsv(file, () => markMonthlyPersisted([item.asin]), {
       onSubmitting: (meta) => markMonthlySubmitting([item.asin], meta),
-      onCommitFailed: (msg) => markMonthlyCommitFailed([item.asin], msg)
+      onCommitFailed: (msg, meta) => void markMonthlyCommitFailed([item.asin], msg, meta)
     });
   };
 
@@ -1406,7 +1430,7 @@ export function ResearchBatchFetchPanel({
     );
     onImportMonthlyCsv(file, () => markMonthlyPersisted(targetAsinList), {
       onSubmitting: (meta) => markMonthlySubmitting(targetAsinList, meta),
-      onCommitFailed: (msg) => markMonthlyCommitFailed(targetAsinList, msg)
+      onCommitFailed: (msg, meta) => void markMonthlyCommitFailed(targetAsinList, msg, meta)
     });
   };
 

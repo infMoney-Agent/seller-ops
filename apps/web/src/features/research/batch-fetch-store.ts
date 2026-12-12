@@ -650,6 +650,118 @@ export function reconcileMonthlySubmittingBatches(
   };
 }
 
+/**
+ * Handles a client-side commit error callback for monthly import without blindly assuming
+ * the server failed: queries the persisted `importBatchId` first.
+ * - Server explicitly reports `committed` -> `persisted` (clears CSV & batchId)
+ * - Server explicitly reports uncommitted (`preview`/`ready`/etc.) -> `collected`
+ * - Lookup fails / unknown / missing `batchId` -> keeps `submitting` + `importBatchId` + CSV
+ */
+export async function resolveMonthlyCommitFailure(params: {
+  task: BatchFetchTaskRecord;
+  asins: string[];
+  errorMessage: string;
+  batchIdFallback?: string;
+  checkImportBatchStatus?: (batchId: string) => Promise<string | null>;
+  now?: number;
+}): Promise<{
+  task: BatchFetchTaskRecord;
+  verifiedAsins: string[];
+  revertedAsins: string[];
+  unverifiedAsins: string[];
+}> {
+  const now = params.now ?? Date.now();
+  const targetSet = new Set(params.asins.map((a) => a.trim().toUpperCase()));
+
+  // Ensure any fallback batchId passed by the failure callback is recorded on targeted submitting items
+  const preparedItems = params.task.items.map((item) => {
+    if (!targetSet.has(item.asin.toUpperCase()) || item.monthly.status !== 'submitting') {
+      return item;
+    }
+    const batchId = item.monthly.importBatchId || params.batchIdFallback;
+    if (!batchId || batchId === item.monthly.importBatchId) return item;
+    return {
+      ...item,
+      monthly: {
+        ...item.monthly,
+        importBatchId: batchId,
+        updatedAt: now
+      }
+    };
+  });
+
+  const batchIds = Array.from(
+    new Set(
+      preparedItems
+        .filter(
+          (item) =>
+            targetSet.has(item.asin.toUpperCase()) &&
+            item.monthly.status === 'submitting' &&
+            Boolean(item.monthly.importBatchId)
+        )
+        .map((item) => item.monthly.importBatchId!)
+    )
+  );
+
+  const statusMap: Record<string, string | null> = {};
+  if (params.checkImportBatchStatus && batchIds.length > 0) {
+    await Promise.all(
+      batchIds.map(async (batchId) => {
+        try {
+          statusMap[batchId] = await params.checkImportBatchStatus!(batchId);
+        } catch {
+          statusMap[batchId] = null;
+        }
+      })
+    );
+  }
+
+  // Reconcile only the targeted ASINs so unrelated submitting items are untouched
+  const targetOnlyTask: BatchFetchTaskRecord = {
+    ...params.task,
+    items: preparedItems.filter((item) => targetSet.has(item.asin.toUpperCase()))
+  };
+  const reconciled = reconcileMonthlySubmittingBatches(targetOnlyTask, statusMap, now);
+  const reconciledByAsin = new Map(
+    reconciled.task.items.map((item) => [item.asin.toUpperCase(), item])
+  );
+
+  const nextItems = preparedItems.map((item) => {
+    const updated = reconciledByAsin.get(item.asin.toUpperCase());
+    if (!updated) return item;
+    if (updated.monthly.status === 'collected' && params.errorMessage) {
+      return {
+        ...updated,
+        monthly: {
+          ...updated.monthly,
+          error: params.errorMessage
+        }
+      };
+    }
+    if (updated.monthly.status === 'submitting' && params.errorMessage) {
+      return {
+        ...updated,
+        monthly: {
+          ...updated.monthly,
+          error: `${params.errorMessage}；${updated.monthly.error || '服务端状态待核验'}`
+        }
+      };
+    }
+    return updated;
+  });
+
+  return {
+    task: {
+      ...params.task,
+      items: nextItems,
+      updatedAt: now
+    },
+    verifiedAsins: reconciled.verifiedAsins,
+    revertedAsins: reconciled.revertedAsins,
+    unverifiedAsins: reconciled.unverifiedAsins
+  };
+}
+
 function utf8ByteLength(str: string): number {
   if (typeof TextEncoder !== 'undefined') {
     return new TextEncoder().encode(str).byteLength;
