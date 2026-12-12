@@ -23,20 +23,15 @@ type Provider interface {
 
 // Config 定义翻译服务的可配置项（均支持环境变量覆盖）。
 type Config struct {
-	Enabled         bool
-	Providers       []string
-	Timeout         time.Duration
-	HTTPProxy       string
-	ProxyAll        bool
-	BaiduAppID      string
-	BaiduSecret     string
-	TencentSecretID string
-	TencentKey      string
-	TencentRegion   string
+	Enabled   bool
+	Providers []string
+	Timeout   time.Duration
+	HTTPProxy string
+	ProxyAll  bool
 }
 
 // LoadConfigFromEnv 从环境变量加载翻译服务配置。
-// 默认启用，默认通道顺序为 google -> edge（免 Key，自动适配海外与大陆网络）。
+// 默认启用，默认通道顺序为 bing -> youdao -> google -> mymemory（免 Key，大陆直连优先并自动回退）。
 func LoadConfigFromEnv() Config {
 	enabled := true
 	if raw := strings.TrimSpace(os.Getenv("TRANSLATE_ENABLED")); raw != "" {
@@ -50,15 +45,6 @@ func LoadConfigFromEnv() Config {
 		}
 	}
 
-	baiduID := strings.TrimSpace(os.Getenv("BAIDU_TRANSLATE_APP_ID"))
-	baiduSecret := strings.TrimSpace(os.Getenv("BAIDU_TRANSLATE_SECRET"))
-	tencentID := strings.TrimSpace(os.Getenv("TENCENT_TRANSLATE_SECRET_ID"))
-	tencentKey := strings.TrimSpace(os.Getenv("TENCENT_TRANSLATE_SECRET_KEY"))
-	tencentRegion := strings.TrimSpace(os.Getenv("TENCENT_TRANSLATE_REGION"))
-	if tencentRegion == "" {
-		tencentRegion = "ap-guangzhou"
-	}
-
 	var providers []string
 	if raw := strings.TrimSpace(os.Getenv("TRANSLATE_PROVIDERS")); raw != "" {
 		for _, part := range strings.Split(raw, ",") {
@@ -67,28 +53,17 @@ func LoadConfigFromEnv() Config {
 			}
 		}
 	} else {
-		providers = []string{"google", "edge"}
-		if baiduID != "" && baiduSecret != "" {
-			providers = append(providers, "baidu")
-		}
-		if tencentID != "" && tencentKey != "" {
-			providers = append(providers, "tencent")
-		}
+		providers = []string{"bing", "youdao", "google", "mymemory"}
 	}
 
 	proxyAll := strings.EqualFold(strings.TrimSpace(os.Getenv("TRANSLATE_PROXY_ALL")), "true")
 
 	return Config{
-		Enabled:         enabled,
-		Providers:       providers,
-		Timeout:         timeout,
-		HTTPProxy:       strings.TrimSpace(os.Getenv("TRANSLATE_HTTP_PROXY")),
-		ProxyAll:        proxyAll,
-		BaiduAppID:      baiduID,
-		BaiduSecret:     baiduSecret,
-		TencentSecretID: tencentID,
-		TencentKey:      tencentKey,
-		TencentRegion:   tencentRegion,
+		Enabled:   enabled,
+		Providers: providers,
+		Timeout:   timeout,
+		HTTPProxy: strings.TrimSpace(os.Getenv("TRANSLATE_HTTP_PROXY")),
+		ProxyAll:  proxyAll,
 	}
 }
 
@@ -128,28 +103,24 @@ func NewFromConfig(cfg Config) *ChainTranslator {
 		switch name {
 		case "google":
 			list = append(list, NewGoogleProvider(buildHTTPClient(cfg.Timeout, cfg.HTTPProxy), ""))
-		case "edge", "bing", "microsoft":
+		case "bing", "edge", "microsoft":
 			proxy := ""
 			if cfg.ProxyAll {
 				proxy = cfg.HTTPProxy
 			}
-			list = append(list, NewEdgeProvider(buildHTTPClient(cfg.Timeout, proxy), "", ""))
-		case "baidu":
-			if cfg.BaiduAppID != "" && cfg.BaiduSecret != "" {
-				proxy := ""
-				if cfg.ProxyAll {
-					proxy = cfg.HTTPProxy
-				}
-				list = append(list, NewBaiduProvider(buildHTTPClient(cfg.Timeout, proxy), cfg.BaiduAppID, cfg.BaiduSecret, ""))
+			list = append(list, NewBingProvider(buildHTTPClient(cfg.Timeout, proxy), "", ""))
+		case "youdao":
+			proxy := ""
+			if cfg.ProxyAll {
+				proxy = cfg.HTTPProxy
 			}
-		case "tencent":
-			if cfg.TencentSecretID != "" && cfg.TencentKey != "" {
-				proxy := ""
-				if cfg.ProxyAll {
-					proxy = cfg.HTTPProxy
-				}
-				list = append(list, NewTencentProvider(buildHTTPClient(cfg.Timeout, proxy), cfg.TencentSecretID, cfg.TencentKey, cfg.TencentRegion, ""))
+			list = append(list, NewYoudaoProvider(buildHTTPClient(cfg.Timeout, proxy), ""))
+		case "mymemory":
+			proxy := ""
+			if cfg.ProxyAll {
+				proxy = cfg.HTTPProxy
 			}
+			list = append(list, NewMyMemoryProvider(buildHTTPClient(cfg.Timeout, proxy), ""))
 		}
 	}
 	if len(list) == 0 {
@@ -164,21 +135,24 @@ type cacheEntry struct {
 }
 
 const (
-	defaultCacheTTL  = 24 * time.Hour
-	defaultCacheSize = 2048
+	defaultCacheTTL         = 24 * time.Hour
+	defaultCacheSize        = 2048
+	defaultProviderCooldown = 5 * time.Minute
 )
 
-// ChainTranslator 按优先级依次尝试各翻译通道，并在内存中缓存已翻译结果以减少重复请求与限流风险。
+// ChainTranslator 按优先级依次尝试各翻译通道，内置内存缓存与故障冷却机制，避免反复等待不可达通道超时。
 type ChainTranslator struct {
 	providers []Provider
 
-	mu       sync.RWMutex
-	cache    map[string]cacheEntry
-	cacheTTL time.Duration
-	maxCache int
+	mu              sync.RWMutex
+	cache           map[string]cacheEntry
+	cacheTTL        time.Duration
+	maxCache        int
+	cooldownUntil   map[string]time.Time
+	providerCoolDur time.Duration
 }
 
-// NewChainTranslator 创建带缓存的多通道回退翻译器。
+// NewChainTranslator 创建带缓存与故障冷却的多通道回退翻译器。
 func NewChainTranslator(providers ...Provider) *ChainTranslator {
 	valid := make([]Provider, 0, len(providers))
 	for _, p := range providers {
@@ -187,11 +161,38 @@ func NewChainTranslator(providers ...Provider) *ChainTranslator {
 		}
 	}
 	return &ChainTranslator{
-		providers: valid,
-		cache:     make(map[string]cacheEntry, 256),
-		cacheTTL:  defaultCacheTTL,
-		maxCache:  defaultCacheSize,
+		providers:       valid,
+		cache:           make(map[string]cacheEntry, 256),
+		cacheTTL:        defaultCacheTTL,
+		maxCache:        defaultCacheSize,
+		cooldownUntil:   make(map[string]time.Time, len(valid)),
+		providerCoolDur: defaultProviderCooldown,
 	}
+}
+
+// isProviderCoolingDown 判断指定通道是否处于故障冷却期。
+func (c *ChainTranslator) isProviderCoolingDown(name string) bool {
+	c.mu.RLock()
+	until, ok := c.cooldownUntil[name]
+	c.mu.RUnlock()
+	return ok && time.Now().Before(until)
+}
+
+// markProviderFailed 将失败的通道置入短暂冷却期，避免每次请求重复等待超时。
+func (c *ChainTranslator) markProviderFailed(name string) {
+	if c.providerCoolDur <= 0 {
+		return
+	}
+	c.mu.Lock()
+	c.cooldownUntil[name] = time.Now().Add(c.providerCoolDur)
+	c.mu.Unlock()
+}
+
+// clearProviderCooldown 在通道恢复成功时清除其冷却状态。
+func (c *ChainTranslator) clearProviderCooldown(name string) {
+	c.mu.Lock()
+	delete(c.cooldownUntil, name)
+	c.mu.Unlock()
 }
 
 // getCached 读取未过期的内存翻译缓存。
@@ -274,9 +275,20 @@ func (c *ChainTranslator) TranslateBatchToZh(ctx context.Context, texts []string
 		return out, nil
 	}
 
+	// 优先尝试非冷却通道；若所有通道均在冷却期，则全量尝试一次以允许自动恢复
+	activeProviders := make([]Provider, 0, len(c.providers))
+	for _, p := range c.providers {
+		if !c.isProviderCoolingDown(p.Name()) {
+			activeProviders = append(activeProviders, p)
+		}
+	}
+	if len(activeProviders) == 0 {
+		activeProviders = c.providers
+	}
+
 	pending := uniqueTexts
 	var errs []string
-	for _, p := range c.providers {
+	for _, p := range activeProviders {
 		if len(pending) == 0 {
 			break
 		}
@@ -286,9 +298,11 @@ func (c *ChainTranslator) TranslateBatchToZh(ctx context.Context, texts []string
 		}
 		translated, err := p.TranslateBatchToZh(ctx, pending)
 		if err != nil {
+			c.markProviderFailed(p.Name())
 			errs = append(errs, fmt.Sprintf("%s: %v", p.Name(), err))
 			continue
 		}
+		c.clearProviderCooldown(p.Name())
 		nextPending := make([]string, 0)
 		for idx, src := range pending {
 			var zh string
