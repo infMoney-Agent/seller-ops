@@ -37,8 +37,10 @@ func toProtoReviewInsight(r application.ReviewInsightDTO) *researchv1.ReviewInsi
 		MentionCount:     r.MentionCount,
 		MentionRatioPct:  r.MentionRatioPct,
 		SampleQuote:      r.SampleQuote,
+		SampleQuoteZh:    r.SampleQuoteZh,
 		ActionAdvice:     r.ActionAdvice,
 		ReviewTitle:      r.ReviewTitle,
+		ReviewTitleZh:    r.ReviewTitleZh,
 		Rating:           r.Rating,
 		AuthorName:       r.AuthorName,
 		ReviewDate:       r.ReviewDate,
@@ -91,5 +93,40 @@ func (h *ConnectHandler) DeleteReviewInsight(ctx context.Context, req *connect.R
 	}
 	return connect.NewResponse(&researchv1.DeleteReviewInsightResponse{
 		Result: toProtoMutationResult(res),
+	}), nil
+}
+
+// TranslateResearchContent 批量翻译当前调研下尚未翻译的英文商品标题与评论。
+func (h *ConnectHandler) TranslateResearchContent(ctx context.Context, req *connect.Request[researchv1.TranslateResearchContentRequest]) (*connect.Response[researchv1.TranslateResearchContentResponse], error) {
+	actor, err := h.resolveActor(ctx)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	key := req.Msg.GetKey()
+	includeTitles := true
+	if req.Msg.IncludeTitles != nil {
+		includeTitles = req.Msg.GetIncludeTitles()
+	}
+	includeReviews := true
+	if req.Msg.IncludeReviews != nil {
+		includeReviews = req.Msg.GetIncludeReviews()
+	}
+	res, err := h.svc.TranslateResearchContent(ctx, actor, application.TranslateResearchContentInput{
+		Marketplace:    key.GetMarketplace(),
+		ResearchID:     key.GetResearchId(),
+		IncludeTitles:  includeTitles,
+		IncludeReviews: includeReviews,
+		ReviewIDs:      req.Msg.GetReviewIds(),
+	})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&researchv1.TranslateResearchContentResponse{
+		TranslatedTitlesCount:  res.TranslatedTitlesCount,
+		TranslatedReviewsCount: res.TranslatedReviewsCount,
+		SkippedCount:           res.SkippedCount,
+		FailedCount:            res.FailedCount,
+		ProviderUsed:           res.ProviderUsed,
+		Warnings:               res.Warnings,
 	}), nil
 }

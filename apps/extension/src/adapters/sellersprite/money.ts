@@ -19,3 +19,20 @@ export function moneyForCsv(value: number | string | null | undefined): string {
   }
   return `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`;
 }
+
+export const ZERO_AVG_PRICE_WARNING = '平均单价为 0，已按缺失处理（不覆盖已有价格）';
+
+export function isZeroMoneyValue(value: number | string | null | undefined): boolean {
+  if (value == null || value === '') return false;
+  return moneyForCsv(value) === '0.00';
+}
+
+export function priceForCsv(value: number | string | null | undefined): string {
+  const formatted = moneyForCsv(value);
+  return formatted === '0.00' ? '' : formatted;
+}
+
+export function normalizePositivePrice(value: number | null): number | null {
+  if (value == null || isZeroMoneyValue(value)) return null;
+  return value;
+}

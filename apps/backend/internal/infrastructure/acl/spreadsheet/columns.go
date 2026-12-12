@@ -1,4 +1,4 @@
-package infrastructure
+package spreadsheet
 
 import (
 	"encoding/json"
@@ -6,10 +6,9 @@ import (
 	"regexp"
 	"strings"
 
+	"seller-ops/backend/internal/domain/screening"
 	"seller-ops/backend/internal/screening/data"
 )
-
-var importedColumnsJSON = data.ImportColumns
 
 type importedColumn struct {
 	Key   string `json:"key"`
@@ -20,25 +19,15 @@ type importedColumn struct {
 
 var importedColumns = func() []importedColumn {
 	var fields []importedColumn
-	if err := json.Unmarshal(importedColumnsJSON, &fields); err != nil {
+	if err := json.Unmarshal(data.ImportColumns, &fields); err != nil {
 		panic(err)
 	}
 	return fields
 }()
 
-// containsColumn 在基础设施层处理contains列。
-func containsColumn(columns []string, key string) bool {
-	for _, column := range columns {
-		if key == column {
-			return true
-		}
-	}
-	return false
-}
-
 var measurementNumber = regexp.MustCompile(`[0-9]+(?:\.[0-9]+)?`)
 
-// measurement 在基础设施层处理measurement。
+// measurement 解析并换算尺寸（厘米）或重量（克）文本。
 func measurement(text string, weight bool) []string {
 	text = strings.ToLower(strings.TrimSpace(text))
 	numbers := measurementNumber.FindAllString(text, -1)
@@ -83,9 +72,9 @@ func measurement(text string, weight bool) []string {
 	return numbers
 }
 
-// sourceDecimal 在基础设施层处理来源数据小数。
+// sourceDecimal 将来源数值或百分比文本解析为标准十进制字符串。
 func sourceDecimal(value any, percent bool) any {
-	text := strings.TrimSpace(str(value))
+	text := strings.TrimSpace(domain.Str(value))
 	text = strings.ReplaceAll(strings.ReplaceAll(text, ",", ""), "$", "")
 	hasPercent := strings.HasSuffix(text, "%")
 	text = strings.TrimSuffix(text, "%")
@@ -105,34 +94,34 @@ func sourceDecimal(value any, percent bool) any {
 	return valueRat.FloatString(6)
 }
 
-// normalizeImportedColumns 归一化imported列映射。
-func normalizeImportedColumns(n Object) {
+// normalizeImportedColumns 归一化导入明细中的数值、尺寸与重量列。
+func normalizeImportedColumns(n domain.Object) {
 	for _, field := range importedColumns {
 		if strings.HasPrefix(field.Type, "numeric") {
 			n[field.Key] = sourceDecimal(n[field.Key], field.Key == "imported_gross_margin_rate")
 		}
 	}
 	for _, target := range []struct{ raw, original, prefix string }{{"product_dimensions", "product_dimensions_original", "product"}, {"package_dimensions", "package_dimensions_original", "package"}} {
-		values := measurement(str(n[target.raw]), false)
+		values := measurement(domain.Str(n[target.raw]), false)
 		if values == nil {
-			values = measurement(str(n[target.original]), false)
+			values = measurement(domain.Str(n[target.original]), false)
 		}
 		if len(values) == 3 {
 			for i, axis := range []string{"length", "width", "height"} {
 				key := target.prefix + "_" + axis + "_cm"
-				if n[key] == nil || str(n[key]) == "" {
+				if n[key] == nil || domain.Str(n[key]) == "" {
 					n[key] = values[i]
 				}
 			}
 		}
 	}
 	for _, target := range []struct{ raw, original, key string }{{"product_weight_converted", "product_weight_original", "weight_g"}, {"package_weight_converted", "package_weight_original", "package_weight_g"}} {
-		if n[target.key] != nil && str(n[target.key]) != "" {
+		if n[target.key] != nil && domain.Str(n[target.key]) != "" {
 			continue
 		}
-		values := measurement(str(n[target.raw]), true)
+		values := measurement(domain.Str(n[target.raw]), true)
 		if values == nil {
-			values = measurement(str(n[target.original]), true)
+			values = measurement(domain.Str(n[target.original]), true)
 		}
 		if len(values) == 1 {
 			n[target.key] = values[0]

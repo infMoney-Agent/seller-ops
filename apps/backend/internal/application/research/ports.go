@@ -83,6 +83,7 @@ type ResearchRepo interface {
 	GetReviewInsight(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insightID uint64) (*ReviewInsightDTO, error)
 	SaveReviewInsight(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insight *ReviewInsightDTO) error
 	OverwriteReviewInsightFromScrape(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insight *ReviewInsightDTO) error
+	UpdateReviewTranslations(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insightID uint64, reviewTitleZh, sampleQuoteZh string, updatedAt time.Time) error
 	DeleteReviewInsight(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insightID uint64) (bool, error)
 }
 

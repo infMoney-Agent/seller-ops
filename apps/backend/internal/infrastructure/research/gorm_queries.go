@@ -404,6 +404,9 @@ func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketp
 		if fact.TitleEn != nil && strings.TrimSpace(*fact.TitleEn) != "" {
 			cols["title_en"] = strings.TrimSpace(*fact.TitleEn)
 		}
+		if strings.TrimSpace(existing.TitleZh) == "" && fact.TitleZh != nil && strings.TrimSpace(*fact.TitleZh) != "" {
+			cols["title_zh"] = strings.TrimSpace(*fact.TitleZh)
+		}
 		return translateErr(r.db.WithContext(ctx).Unscoped().
 			Model(&model.Product{}).
 			Where("id = ?", existing.ID).
@@ -429,6 +432,9 @@ func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketp
 	}
 	if fact.TitleEn != nil && strings.TrimSpace(*fact.TitleEn) != "" {
 		updateCols["title_en"] = strings.TrimSpace(*fact.TitleEn)
+	}
+	if fact.TitleZh != nil && strings.TrimSpace(*fact.TitleZh) != "" {
+		updateCols["title_zh"] = gorm.Expr("CASE WHEN TRIM(title_zh) = '' THEN ? ELSE title_zh END", strings.TrimSpace(*fact.TitleZh))
 	}
 	res := r.db.WithContext(ctx).
 		Model(&model.Product{}).

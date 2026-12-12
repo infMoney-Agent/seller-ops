@@ -47,3 +47,23 @@ func TestBoundsDoNotDeriveExactPriceOrFillMissingMonths(t *testing.T) {
 		t.Fatal("missing months counted as zero")
 	}
 }
+
+func TestZeroAvgPriceDoesNotEnterPriceCurveWhileZeroSalesAndRevenueStayZero(t *testing.T) {
+	end := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	zero := int64(0)
+	salesPos := int64(10)
+	obs := []MonthlyObservation{
+		{StatMonth: end.AddDate(0, -1, 0), MonthlySales: &zero, MonthlyRevenueMinor: &zero, AvgPriceMinor: &zero},
+		{StatMonth: end, MonthlySales: &salesPos, MonthlyRevenueMinor: &zero, AvgPriceMinor: &zero},
+	}
+	points := BuildMonthlySeries(obs, end, 2, end.AddDate(0, 1, 0))
+	if points[0].Sales == nil || *points[0].Sales != 0 || points[0].RevenueMinor == nil || *points[0].RevenueMinor != 0 {
+		t.Fatalf("expected real zero sales/revenue preserved, got %+v", points[0])
+	}
+	if points[0].AvgPriceMinor != nil {
+		t.Fatalf("zero avg_price must not enter price curve, got %d", *points[0].AvgPriceMinor)
+	}
+	if points[1].AvgPriceMinor != nil || points[1].AvgPriceDerived {
+		t.Fatalf("zero revenue must not derive fake 0 avg_price, got %+v", points[1])
+	}
+}

@@ -70,7 +70,9 @@ interface ResearchImportDialogProps {
   initialFile?: File | null;
   initialKind?: ResearchImportKind;
   onClose: () => void;
+  onSubmitting?: (meta?: { batchId?: string }) => void;
   onCommitted?: () => void;
+  onCommitFailed?: (message: string, meta?: { batchId?: string }) => void;
 }
 
 export default function ResearchImportDialog({
@@ -79,7 +81,9 @@ export default function ResearchImportDialog({
   initialFile,
   initialKind,
   onClose,
-  onCommitted
+  onSubmitting,
+  onCommitted,
+  onCommitFailed
 }: ResearchImportDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -197,6 +201,7 @@ export default function ResearchImportDialog({
   async function handleCommit() {
     if (!preview) return;
     setError('');
+    onSubmitting?.({ batchId: preview.batchId });
     try {
       await commitMutation.mutateAsync({
         marketplace,
@@ -207,11 +212,14 @@ export default function ResearchImportDialog({
       resetState();
       onClose();
     } catch (err) {
-      if (err instanceof ResearchApiError && err.reason === 'PREVIEW_STALE') {
-        setError('预览已过期或数据已变化，请重新上传文件生成新的预览。');
-      } else {
-        setError(err instanceof Error ? err.message : '提交导入失败。');
-      }
+      const msg =
+        err instanceof ResearchApiError && err.reason === 'PREVIEW_STALE'
+          ? '预览已过期或数据已变化，请重新上传文件生成新的预览。'
+          : err instanceof Error
+            ? err.message
+            : '提交导入失败。';
+      setError(msg);
+      onCommitFailed?.(msg, { batchId: preview.batchId });
     }
   }
 

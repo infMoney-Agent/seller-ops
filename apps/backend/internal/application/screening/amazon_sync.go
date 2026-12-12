@@ -6,6 +6,7 @@ import (
 
 	"seller-ops/backend/internal/domain/amazon"
 	"seller-ops/backend/internal/domain/screening"
+	domaintranslate "seller-ops/backend/internal/domain/translate"
 )
 
 // FetchProductFromAmazon 按初筛商品 ID 从亚马逊采集资料，空值直接补齐并返回待确认差异。
@@ -46,6 +47,14 @@ func (s *Service) FetchProductFromAmazonWithSnapshot(ctx context.Context, a doma
 	}
 	if err != nil {
 		return nil, mapAmazonSourceError(err)
+	}
+	if s.translator != nil && obs.Title != nil && domaintranslate.NeedsZhTranslation(*obs.Title) {
+		if res, tErr := s.translator.TranslateToZh(ctx, strings.TrimSpace(*obs.Title)); tErr == nil && strings.TrimSpace(res.Text) != "" {
+			zh := strings.TrimSpace(res.Text)
+			obs.TitleZh = &zh
+		} else if tErr != nil {
+			obs.Warnings = append(obs.Warnings, "英文标题自动翻译未成功，已保留英文原文")
+		}
 	}
 	return s.repo.ApplyAmazonProductAutoFill(ctx, a, id, obs, s.confirmSecret)
 }

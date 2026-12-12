@@ -18,6 +18,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"seller-ops/backend/internal/domain/screening"
+	spreadsheetacl "seller-ops/backend/internal/infrastructure/acl/spreadsheet"
 	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
@@ -100,7 +101,7 @@ func (s *service) gormUpload(ctx context.Context, a identity, in domain.UploadIm
 		return nil, invalid("只支持XLSX、CSV和ZIP")
 	}
 	data := in.Raw
-	if len(data) > maxUpload {
+	if len(data) > spreadsheetacl.MaxUploadBytes {
 		return nil, payloadTooLarge("文件超过30MB")
 	}
 	b := Object{}
@@ -249,7 +250,7 @@ func (s *service) gormExecuteParseJob(ctx context.Context, job model.ScreeningJo
 	skipped := []Object{}
 	records := make([]model.ImportRecord, 0, 256)
 	seq := 0
-	parseErr := parseSourceReport(data, fileName, mapping, func(row sourceRow) error {
+	parseErr := spreadsheetacl.ParseSourceReport(data, fileName, mapping, func(row spreadsheetacl.SourceRow) error {
 		total++
 		seq++
 		for header := range row.Raw {
@@ -440,11 +441,12 @@ func (s *service) gormEditImport(ctx context.Context, a identity, id string, b O
 		mapping = Object{}
 		batchMeta["mapping"] = mapping
 	}
-	if len(mapping) > len(normalConfig.Aliases) {
+	normCfg := spreadsheetacl.Config()
+	if len(mapping) > len(normCfg.Aliases) {
 		return nil, invalid("映射无效")
 	}
 	for key, value := range mapping {
-		if normalConfig.Aliases[key] == nil || len(str(value)) > 200 {
+		if normCfg.Aliases[key] == nil || len(str(value)) > 200 {
 			return nil, invalid("映射字段无效")
 		}
 	}

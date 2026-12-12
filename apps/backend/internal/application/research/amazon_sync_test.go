@@ -84,6 +84,22 @@ func (r *memResearchRepo) OverwriteReviewInsightFromScrape(_ context.Context, _ 
 	return nil
 }
 
+func (r *memResearchRepo) UpdateReviewTranslations(_ context.Context, _ uint64, _ string, _ uint64, insightID uint64, reviewTitleZh, sampleQuoteZh string, updatedAt time.Time) error {
+	for i := range r.reviews {
+		if r.reviews[i].ID == insightID {
+			if reviewTitleZh != "" {
+				r.reviews[i].ReviewTitleZh = reviewTitleZh
+			}
+			if sampleQuoteZh != "" {
+				r.reviews[i].SampleQuoteZh = sampleQuoteZh
+			}
+			r.reviews[i].UpdatedAt = updatedAt
+			return nil
+		}
+	}
+	return nil
+}
+
 type memFactRepo struct {
 	FactRepo
 	products map[string]ProductFact

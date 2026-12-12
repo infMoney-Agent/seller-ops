@@ -114,6 +114,7 @@ type ProductObservation struct {
 	Source               string
 	ObservedAt           time.Time
 	Title                *string
+	TitleZh              *string
 	Brand                *string
 	ImageURL             *string
 	Images               []string

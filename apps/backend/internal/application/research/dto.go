@@ -323,8 +323,10 @@ type ReviewInsightDTO struct {
 	MentionCount     int32
 	MentionRatioPct  float64
 	SampleQuote      string
+	SampleQuoteZh    string
 	ActionAdvice     string
 	ReviewTitle      string
+	ReviewTitleZh    string
 	Rating           *int32
 	AuthorName       string
 	ReviewDate       string

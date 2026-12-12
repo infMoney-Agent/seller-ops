@@ -1,5 +1,5 @@
 import { readChartMonthly, type ChartMonthlyRow } from './chart-monthly.js';
-import { moneyForCsv } from './money.js';
+import { isZeroMoneyValue, moneyForCsv, priceForCsv } from './money.js';
 import { buildKeywordMonthlyCsv, escapeCsvCell, type KeywordMonthlyRow } from './csv-builder.js';
 import type { CoreKeywordCapture, ImportCsvFile } from '../../protocol/messages.js';
 
@@ -76,7 +76,7 @@ export async function captureBundle(activePane: HTMLElement): Promise<CapturedBu
     bundle.rows = parent.rows.map(r => ({ ...r, child: children.get(r.statMonth) }));
     // Retain child months even if the parent table has a different date range.
     const parentMonths = new Set(bundle.rows.map(r => r.statMonth));
-    for (const row of child.rows) if (!parentMonths.has(row.statMonth)) bundle.rows.push({ asin: parent.asin, statMonth: row.statMonth, currency: 'USD', warnings: [], child: row });
+    for (const row of child.rows) if (!parentMonths.has(row.statMonth)) bundle.rows.push({ asin: parent.asin, statMonth: row.statMonth, currency: 'USD', warnings: [...row.warnings], child: row });
     bundle.rows.sort((a,b) => a.statMonth.localeCompare(b.statMonth));
   } catch (err) { bundle.childError = err instanceof Error ? err.message : '子体数据读取失败'; }
   finally { originalTab?.click(); }
@@ -104,13 +104,17 @@ export function buildBundleFiles(bundle: CapturedBundle, selectedMonths: Set<str
   const profile = [ ['asin','title','parent_asin','currency','source_as_of'], [bundle.asin,bundle.title,bundle.parentAsin,'USD',asOf] ].map(r=>r.map(escapeCsvCell).join(',')).join('\n')+'\n';
   const headers = ['asin','stat_month','currency','monthly_sales','monthly_revenue','avg_price','child_sales','child_revenue','child_sales_lower_bound','child_revenue_lower_bound','source_as_of'];
   const lines = [headers.join(',')];
+  const normalizeAvgPrice = (val: number | string | null | undefined) =>
+    val == null || val === '' || isZeroMoneyValue(val) ? null : val;
   for (const row of bundle.rows.filter(r=>selectedMonths.has(r.statMonth))) {
     const c = includeChild ? row.child : undefined;
-    const values = [bundle.asin,row.statMonth,'USD',row.monthlySales,row.monthlyRevenue,row.avgPrice ?? c?.avgPrice,
+    const avgPrice = normalizeAvgPrice(row.avgPrice) ?? normalizeAvgPrice(c?.avgPrice);
+    const values = [bundle.asin,row.statMonth,'USD',row.monthlySales,row.monthlyRevenue,avgPrice,
       c?.salesLowerBound ? null : c?.monthlySales, c?.revenueLowerBound ? null : c?.monthlyRevenue,
       c?.salesLowerBound ? c.monthlySales : null, c?.revenueLowerBound ? c.monthlyRevenue : null,asOf];
     if (values.slice(3,10).every(v=>v==null)) continue;
-    for (const index of [4, 5, 7, 9]) values[index] = moneyForCsv(values[index]);
+    for (const index of [4, 7, 9]) values[index] = moneyForCsv(values[index]);
+    values[5] = priceForCsv(values[5]);
     lines.push(values.map(escapeCsvCell).join(','));
   }
   if (lines.length < 2) throw new Error('请选择至少一个有数据的月份。');

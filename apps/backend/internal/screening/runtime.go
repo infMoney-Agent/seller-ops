@@ -14,6 +14,7 @@ import (
 	sellerspriteacl "seller-ops/backend/internal/infrastructure/acl/sellersprite"
 	researchinfra "seller-ops/backend/internal/infrastructure/research"
 	"seller-ops/backend/internal/infrastructure/screening"
+	translateacl "seller-ops/backend/internal/infrastructure/acl/translate"
 	"seller-ops/backend/internal/interfaces/screening"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
@@ -64,14 +65,17 @@ func NewGORMRuntime(ctx context.Context) (*Runtime, error) {
 func newWiredRuntime(store *gormrepo.Store, cfg domain.Config) *Runtime {
 	repo := infrastructure.NewGORMRepository(store, cfg)
 	amazonAdapter := amazonacl.NewSnapshotAdapter()
+	translator := translateacl.NewFromEnv()
 	app := application.NewService(repo)
 	app.SetAmazonSource(amazonAdapter, cfg.Secret)
+	app.SetTranslator(translator)
 	var researchSvc *researchapp.Service
 	if store != nil && store.DB() != nil {
 		uow := researchinfra.NewGORMUnitOfWork(store.DB())
 		researchSvc = researchapp.NewService(uow, researchapp.RealClock{})
 		researchSvc.SetTableParser(sellerspriteacl.ParseImportTable)
 		researchSvc.SetAmazonSource(amazonAdapter, cfg.Secret)
+		researchSvc.SetTranslator(translator)
 	}
 	handler := interfaces.NewHandler(app, cfg, researchSvc)
 	return &Runtime{repo: repo, app: app, handler: handler}

@@ -25,7 +25,8 @@ import {
   searchKeywords,
   setActiveCostPlan,
   setCompetitor,
-  setKeywordVisibility
+  setKeywordVisibility,
+  translateResearchContent
 } from './service';
 import type { ListResearchFilters } from './types';
 
@@ -199,6 +200,10 @@ export function useResearchMutations(marketplace: string, researchId: string) {
     }),
     confirmAmazonReviewDiffs: useMutation({
       mutationFn: confirmResearchAmazonReviewDiffs,
+      onSuccess: invalidateRecord
+    }),
+    translateContent: useMutation({
+      mutationFn: translateResearchContent,
       onSuccess: invalidateRecord
     })
   };

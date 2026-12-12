@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseMonthlyApiResponses } from '../src/adapters/sellersprite/monthly-api.js';
 import { fetchSellerSpriteProductMonthly } from '../src/adapters/sellersprite/client.js';
-import { moneyForCsv } from '../src/adapters/sellersprite/money.js';
+import { moneyForCsv, priceForCsv } from '../src/adapters/sellersprite/money.js';
 import { buildProductMonthlyCsv } from '../src/adapters/sellersprite/csv-builder.js';
 
 const asin = 'B0BYVK91KG';
@@ -13,6 +13,11 @@ test('currency serialization rounds the reported failing month and decimal ties 
   assert.equal(moneyForCsv(1e-7), '0.00');
   assert.equal(moneyForCsv(null), '');
   assert.equal(moneyForCsv(0), '0.00');
+  assert.equal(priceForCsv(0), '');
+  assert.equal(priceForCsv('0.00'), '');
+  assert.equal(priceForCsv(1e-7), '');
+  assert.equal(priceForCsv(19.99), '19.99');
+  assert.equal(priceForCsv(1.005), '1.01');
   const rows = parseMonthlyApiResponses(asin, parentFixture, child);
   const csv = buildProductMonthlyCsv(rows).csvText.trim().split('\n');
   const headers = csv[0].split(',');
@@ -77,3 +82,92 @@ test('monthly sync uses exactly two APIs and opens no tab, including on failure'
 
 import parentFixture from './monthly-parent-fixture.json';
 test('complete supplied parent response parses without nested trend contamination', () => { const rows = parseMonthlyApiResponses(asin, parentFixture, child); assert.equal(rows.length, Object.keys(parentFixture.data.chartData).length); const oct = rows.find(r => r.statMonth === '2024-10')!; assert.equal(oct.monthlySales, 2060); assert.equal(oct.monthlyRevenue, 55352.2); });
+
+test('monthly API and CSV builder treat zero averagePrice as missing while preserving zero sales/revenue', () => {
+  const zeroParent = {
+    data: {
+      asin,
+      marketId: 1,
+      chartData: {
+        '2024-08': { asin, totalUnits: null, totalAmount: null, averagePrice: 0 },
+        '2024-09': { asin, totalUnits: 0, totalAmount: 0, averagePrice: 0 },
+        '2024-10': { asin, totalUnits: 20, totalAmount: 399.8, averagePrice: 19.99 }
+      }
+    }
+  };
+  const zeroChild = {
+    code: 'OK',
+    success: true,
+    data: {
+      asin,
+      trend: [{ date: '2024-09', unit: 0, amount: 0 }]
+    }
+  };
+  const rows = parseMonthlyApiResponses(asin, zeroParent, zeroChild);
+  const aug = rows.find((r) => r.statMonth === '2024-08')!;
+  const sep = rows.find((r) => r.statMonth === '2024-09')!;
+  const oct = rows.find((r) => r.statMonth === '2024-10')!;
+  assert.equal(aug.avgPrice, null);
+  assert.equal(sep.monthlySales, 0);
+  assert.equal(sep.monthlyRevenue, 0);
+  assert.equal(sep.avgPrice, null);
+  assert.equal(sep.childSalesLowerBound, 0);
+  assert.equal(sep.childRevenueLowerBound, 0);
+  assert.equal(oct.avgPrice, 19.99);
+
+  const built = buildProductMonthlyCsv(rows);
+  assert.equal(built.rowCount, 2);
+  assert.equal(built.csvText.includes('2024-08'), false);
+  assert.ok(built.csvText.includes(`${asin},2024-09,USD,0,0.00,,,,0,0.00,`));
+  assert.ok(built.csvText.includes(`${asin},2024-10,USD,20,399.80,19.99,,,,,`));
+});
+
+test('moneyForCsv handles scientific notation and preserves invalid inputs verbatim for backend rejection', () => {
+  assert.equal(moneyForCsv('1.23e4'), '12300.00');
+  assert.equal(moneyForCsv('-5.00'), '-5.00');
+  assert.equal(moneyForCsv('not-a-number'), 'not-a-number');
+  assert.equal(moneyForCsv('1e200'), '1e200');
+});
+
+test('monthly APIs reject invalid months, non-US market, negative/fractional metrics, and preserve parent-only months', () => {
+  const parentWithExtraMonth = {
+    data: {
+      asin,
+      marketId: 1,
+      chartData: {
+        '2024-08': { asin, totalUnits: 500, totalAmount: 12500.5, averagePrice: 25.01 },
+        ...parent.data.chartData
+      }
+    }
+  };
+  const rows = parseMonthlyApiResponses(asin, parentWithExtraMonth, child);
+  assert.deepEqual(rows.map((r) => r.statMonth), ['2024-08', '2024-09', '2024-10', '2024-11']);
+  assert.equal(rows[0].monthlySales, 500);
+  assert.equal(rows[0].childSalesLowerBound, undefined);
+  assert.equal(rows[0].childRevenueLowerBound, undefined);
+
+  assert.throws(
+    () => parseMonthlyApiResponses(asin, { data: { ...parent.data, marketId: 2 } }, child),
+    /美国站/
+  );
+  assert.throws(
+    () => parseMonthlyApiResponses(asin, { data: { asin, marketId: 1, chartData: { '2024-13': { asin, totalUnits: 10 } } } }, child),
+    /父体月份无效/
+  );
+  assert.throws(
+    () => parseMonthlyApiResponses(asin, { data: { asin, marketId: 1, chartData: { '2024-10': { asin: 'B0OTHER123', totalUnits: 10 } } } }, child),
+    /父体月份 ASIN 不一致/
+  );
+  assert.throws(
+    () => parseMonthlyApiResponses(asin, { data: { asin, marketId: 1, chartData: { '2024-10': { asin, totalUnits: -1 } } } }, child),
+    /非负数/
+  );
+  assert.throws(
+    () => parseMonthlyApiResponses(asin, { data: { asin, marketId: 1, chartData: { '2024-10': { asin, totalUnits: 12.5 } } } }, child),
+    /非负数/
+  );
+  assert.throws(
+    () => parseMonthlyApiResponses(asin, parent, { data: { asin, trend: [{ date: '2024/10', unit: 100, amount: 1000 }] } }),
+    /子体月份无效/
+  );
+});

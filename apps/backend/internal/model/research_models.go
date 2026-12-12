@@ -128,9 +128,11 @@ type ProductEvaluationReview struct {
 	MentionCount     int32      `gorm:"not null;default:0"`
 	MentionRatioPct  float64    `gorm:"type:decimal(6,2);not null;default:0"`
 	SampleQuote      string     `gorm:"type:text;not null"`
+	SampleQuoteZh    string     `gorm:"type:text"`
 	ActionAdvice     string     `gorm:"type:varchar(512);not null;default:''"`
 	SortOrder        int32      `gorm:"not null"`
 	ReviewTitle      string     `gorm:"type:varchar(512);not null;default:''"`
+	ReviewTitleZh    string     `gorm:"type:varchar(512);not null;default:''"`
 	Rating           *int16     `gorm:""`
 	AuthorName       string     `gorm:"type:text;not null"`
 	ReviewDate       string     `gorm:"type:varchar(64);not null;default:''"`
