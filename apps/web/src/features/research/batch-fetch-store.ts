@@ -650,12 +650,45 @@ export function reconcileMonthlySubmittingBatches(
   };
 }
 
+export interface MonthlyVerificationGuard {
+  expectedTaskId: string;
+  expectedScopeKey: string;
+  getCurrentTask: () => BatchFetchTaskRecord | null;
+  getCurrentScopeKey: () => string;
+  isCancelledOrUnmounted: () => boolean;
+}
+
+/**
+ * Fetches server import batch statuses for the given batch IDs.
+ * Failures for individual batch IDs resolve to `null` (unknown) rather than throwing.
+ */
+export async function fetchImportBatchStatuses(
+  batchIds: string[],
+  checkImportBatchStatus?: (batchId: string) => Promise<string | null>
+): Promise<Record<string, string | null>> {
+  const statusMap: Record<string, string | null> = {};
+  if (!checkImportBatchStatus || batchIds.length === 0) return statusMap;
+  await Promise.all(
+    batchIds.map(async (batchId) => {
+      try {
+        statusMap[batchId] = await checkImportBatchStatus(batchId);
+      } catch {
+        statusMap[batchId] = null;
+      }
+    })
+  );
+  return statusMap;
+}
+
 /**
  * Handles a client-side commit error callback for monthly import without blindly assuming
  * the server failed: queries the persisted `importBatchId` first.
  * - Server explicitly reports `committed` -> `persisted` (clears CSV & batchId)
  * - Server explicitly reports uncommitted (`preview`/`ready`/etc.) -> `collected`
  * - Lookup fails / unknown / missing `batchId` -> keeps `submitting` + `importBatchId` + CSV
+ * When `guard` is provided, re-validates taskId, scope, and cancelled/unmounted state AFTER
+ * the async lookup and merges onto the latest current task (never overwriting newer progress
+ * or reviving a cancelled/replaced task).
  */
 export async function resolveMonthlyCommitFailure(params: {
   task: BatchFetchTaskRecord;
@@ -663,18 +696,68 @@ export async function resolveMonthlyCommitFailure(params: {
   errorMessage: string;
   batchIdFallback?: string;
   checkImportBatchStatus?: (batchId: string) => Promise<string | null>;
+  guard?: MonthlyVerificationGuard;
   now?: number;
 }): Promise<{
+  applied: boolean;
   task: BatchFetchTaskRecord;
   verifiedAsins: string[];
   revertedAsins: string[];
   unverifiedAsins: string[];
 }> {
-  const now = params.now ?? Date.now();
   const targetSet = new Set(params.asins.map((a) => a.trim().toUpperCase()));
 
-  // Ensure any fallback batchId passed by the failure callback is recorded on targeted submitting items
-  const preparedItems = params.task.items.map((item) => {
+  const batchIds = Array.from(
+    new Set(
+      params.task.items
+        .filter(
+          (item) => targetSet.has(item.asin.toUpperCase()) && item.monthly.status === 'submitting'
+        )
+        .map((item) => item.monthly.importBatchId || params.batchIdFallback || '')
+        .filter((id) => Boolean(id.trim()))
+    )
+  );
+
+  const statusMap = await fetchImportBatchStatuses(batchIds, params.checkImportBatchStatus);
+
+  // Re-validate task identity, scope, and lifecycle AFTER the async lookup settles
+  let baseTask = params.task;
+  if (params.guard) {
+    if (params.guard.isCancelledOrUnmounted()) {
+      return {
+        applied: false,
+        task: params.task,
+        verifiedAsins: [],
+        revertedAsins: [],
+        unverifiedAsins: []
+      };
+    }
+    if (params.guard.getCurrentScopeKey() !== params.guard.expectedScopeKey) {
+      return {
+        applied: false,
+        task: params.task,
+        verifiedAsins: [],
+        revertedAsins: [],
+        unverifiedAsins: []
+      };
+    }
+    const latest = params.guard.getCurrentTask();
+    if (!latest || latest.taskId !== params.guard.expectedTaskId || latest.status === 'cancelled') {
+      return {
+        applied: false,
+        task: params.task,
+        verifiedAsins: [],
+        revertedAsins: [],
+        unverifiedAsins: []
+      };
+    }
+    // Merge onto latest task state so newer progress on other items is never clobbered
+    baseTask = latest;
+  }
+
+  const now = params.now ?? Date.now();
+
+  const preparedItems = baseTask.items.map((item) => {
     if (!targetSet.has(item.asin.toUpperCase()) || item.monthly.status !== 'submitting') {
       return item;
     }
@@ -690,35 +773,9 @@ export async function resolveMonthlyCommitFailure(params: {
     };
   });
 
-  const batchIds = Array.from(
-    new Set(
-      preparedItems
-        .filter(
-          (item) =>
-            targetSet.has(item.asin.toUpperCase()) &&
-            item.monthly.status === 'submitting' &&
-            Boolean(item.monthly.importBatchId)
-        )
-        .map((item) => item.monthly.importBatchId!)
-    )
-  );
-
-  const statusMap: Record<string, string | null> = {};
-  if (params.checkImportBatchStatus && batchIds.length > 0) {
-    await Promise.all(
-      batchIds.map(async (batchId) => {
-        try {
-          statusMap[batchId] = await params.checkImportBatchStatus!(batchId);
-        } catch {
-          statusMap[batchId] = null;
-        }
-      })
-    );
-  }
-
   // Reconcile only the targeted ASINs so unrelated submitting items are untouched
   const targetOnlyTask: BatchFetchTaskRecord = {
-    ...params.task,
+    ...baseTask,
     items: preparedItems.filter((item) => targetSet.has(item.asin.toUpperCase()))
   };
   const reconciled = reconcileMonthlySubmittingBatches(targetOnlyTask, statusMap, now);
@@ -751,8 +808,9 @@ export async function resolveMonthlyCommitFailure(params: {
   });
 
   return {
+    applied: true,
     task: {
-      ...params.task,
+      ...baseTask,
       items: nextItems,
       updatedAt: now
     },

@@ -4,9 +4,11 @@ import {
   BATCH_FETCH_MAX_TASK_BYTES,
   BATCH_FETCH_SCHEMA_VERSION,
   acquireExclusiveBatchFetchLock,
+  buildBatchFetchScopeKey,
   clearAllBatchFetchStorage,
   computeTaskStats,
   createBatchFetchTask,
+  deleteBatchFetchTask,
   getBatchFetchStorageKey,
   hasPendingAcquisition,
   hasResumableWork,
@@ -555,6 +557,193 @@ describe('batch-fetch-store persistence and resume', () => {
     expect(reloaded.items[0].monthly.status).toBe('submitting');
     expect(reloaded.items[0].monthly.importBatchId).toBe('batch-check-timeout');
     expect(reloaded.items[0].monthly.csvText).toBe(csv);
+  });
+
+  test('deferred async verification never revives cancelled task, overwrites new task, or clobbers newer progress', async () => {
+    const storage = createMemoryStorage();
+    const now = 1_700_000_000_000;
+    const csv = 'asin,stat_month,sales\nB000000026,2026-01,100';
+    const scopeKey = buildBatchFetchScopeKey(baseScope);
+
+    const makeTwoItemSubmittingTask = () => {
+      const t = createBatchFetchTask(
+        baseScope,
+        { fetchAmazon: false, fetchMonthly: true, missingOnly: false, preset: 'monthly' },
+        [makeSubject('B000000026'), makeSubject('B000000027')],
+        now
+      );
+      t.items[0].monthly = {
+        status: 'submitting',
+        importBatchId: 'batch-deferred-1',
+        csvText: csv,
+        dataRows: 1,
+        updatedAt: now
+      };
+      t.items[1].monthly = {
+        status: 'collected',
+        csvText: 'asin,stat_month,sales\nB000000027,2026-01,80',
+        dataRows: 1,
+        updatedAt: now
+      };
+      t.status = 'done';
+      return t;
+    };
+
+    // 1. Cancel while verification promise is pending -> must NOT revive cancelled task
+    {
+      let activeTask = makeTwoItemSubmittingTask();
+      let cancelled = false;
+      saveBatchFetchTask(activeTask, storage, now);
+
+      let resolveDeferred;
+      const deferred = new Promise((r) => {
+        resolveDeferred = r;
+      });
+
+      const pendingCheck = resolveMonthlyCommitFailure({
+        task: activeTask,
+        asins: ['B000000026'],
+        errorMessage: 'Failed to fetch',
+        checkImportBatchStatus: () => deferred,
+        guard: {
+          expectedTaskId: activeTask.taskId,
+          expectedScopeKey: scopeKey,
+          getCurrentTask: () => activeTask,
+          getCurrentScopeKey: () => scopeKey,
+          isCancelledOrUnmounted: () => cancelled
+        },
+        now: now + 50
+      });
+
+      // User cancels task while async check is still in-flight
+      cancelled = true;
+      activeTask = null;
+      deleteBatchFetchTask(baseScope, storage);
+
+      resolveDeferred('committed');
+      const res = await pendingCheck;
+      expect(res.applied).toBe(false);
+      if (res.applied) saveBatchFetchTask(res.task, storage, now + 60);
+      expect(loadBatchFetchTask(baseScope, storage, now + 70)).toBeNull();
+    }
+
+    // 2. Start a new task (different taskId) while old check is pending -> must NOT overwrite new task
+    {
+      const oldTask = makeTwoItemSubmittingTask();
+      let activeTask = oldTask;
+      saveBatchFetchTask(activeTask, storage, now);
+
+      let resolveDeferred;
+      const deferred = new Promise((r) => {
+        resolveDeferred = r;
+      });
+
+      const pendingCheck = resolveMonthlyCommitFailure({
+        task: oldTask,
+        asins: ['B000000026'],
+        errorMessage: 'Failed to fetch',
+        checkImportBatchStatus: () => deferred,
+        guard: {
+          expectedTaskId: oldTask.taskId,
+          expectedScopeKey: scopeKey,
+          getCurrentTask: () => activeTask,
+          getCurrentScopeKey: () => scopeKey,
+          isCancelledOrUnmounted: () => false
+        },
+        now: now + 50
+      });
+
+      // User starts a brand-new task while old check is in-flight
+      const newTask = createBatchFetchTask(
+        baseScope,
+        { fetchAmazon: true, fetchMonthly: false, missingOnly: false, preset: 'all' },
+        [makeSubject('B000000099')],
+        now + 10
+      );
+      activeTask = newTask;
+      saveBatchFetchTask(newTask, storage, now + 10);
+
+      resolveDeferred('committed');
+      const res = await pendingCheck;
+      expect(res.applied).toBe(false);
+      const stored = loadBatchFetchTask(baseScope, storage, now + 70);
+      expect(stored?.taskId).toBe(newTask.taskId);
+      expect(stored?.items[0].asin).toBe('B000000099');
+    }
+
+    // 3. Scope changes while check is pending -> must abort writeback
+    {
+      const oldTask = makeTwoItemSubmittingTask();
+      let currentScopeKey = scopeKey;
+      let resolveDeferred;
+      const deferred = new Promise((r) => {
+        resolveDeferred = r;
+      });
+
+      const pendingCheck = resolveMonthlyCommitFailure({
+        task: oldTask,
+        asins: ['B000000026'],
+        errorMessage: 'Failed to fetch',
+        checkImportBatchStatus: () => deferred,
+        guard: {
+          expectedTaskId: oldTask.taskId,
+          expectedScopeKey: scopeKey,
+          getCurrentTask: () => oldTask,
+          getCurrentScopeKey: () => currentScopeKey,
+          isCancelledOrUnmounted: () => false
+        },
+        now: now + 50
+      });
+
+      currentScopeKey = buildBatchFetchScopeKey({ ...baseScope, researchId: 'res-other' });
+      resolveDeferred('committed');
+      const res = await pendingCheck;
+      expect(res.applied).toBe(false);
+    }
+
+    // 4. Same task progresses another item (B000000027) while B000000026 check is pending -> merges onto latest without clobbering
+    {
+      const initialTask = makeTwoItemSubmittingTask();
+      let activeTask = initialTask;
+
+      let resolveDeferred;
+      const deferred = new Promise((r) => {
+        resolveDeferred = r;
+      });
+
+      const pendingCheck = resolveMonthlyCommitFailure({
+        task: initialTask,
+        asins: ['B000000026'],
+        errorMessage: 'Failed to fetch',
+        checkImportBatchStatus: () => deferred,
+        guard: {
+          expectedTaskId: initialTask.taskId,
+          expectedScopeKey: scopeKey,
+          getCurrentTask: () => activeTask,
+          getCurrentScopeKey: () => scopeKey,
+          isCancelledOrUnmounted: () => false
+        },
+        now: now + 50
+      });
+
+      // Meanwhile, B000000027 is persisted on the same task
+      activeTask = {
+        ...activeTask,
+        items: activeTask.items.map((item) =>
+          item.asin === 'B000000027'
+            ? { ...item, monthly: { status: 'persisted', dataRows: 1, updatedAt: now + 20 } }
+            : item
+        ),
+        updatedAt: now + 20
+      };
+
+      resolveDeferred('committed');
+      const res = await pendingCheck;
+      expect(res.applied).toBe(true);
+      expect(res.task.items[0].monthly.status).toBe('persisted');
+      // Newer progress on B000000027 MUST be preserved!
+      expect(res.task.items[1].monthly.status).toBe('persisted');
+    }
   });
 
   test('detects confirm token expiry and session expiration errors', () => {

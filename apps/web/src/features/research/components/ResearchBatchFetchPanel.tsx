@@ -12,10 +12,12 @@ import { cn } from '@/lib/utils';
 import {
   BATCH_FETCH_LOCK_HEARTBEAT_MS,
   acquireExclusiveBatchFetchLock,
+  buildBatchFetchScopeKey,
   computeTaskStats,
   countCsvDataRows,
   createBatchFetchTask,
   deleteBatchFetchTask,
+  fetchImportBatchStatuses,
   generateBatchTaskId,
   getBatchFetchChannelName,
   getBatchFetchLockKey,
@@ -191,6 +193,11 @@ export function ResearchBatchFetchPanel({
   }
 
   const taskRef = useRef<BatchFetchTaskRecord | null>(null);
+  const savedTaskPromptRef = useRef<BatchFetchTaskRecord | null>(null);
+  savedTaskPromptRef.current = savedTaskPrompt;
+  const scopeKeyRef = useRef<string>('');
+  scopeKeyRef.current = isValidScope(scope) ? buildBatchFetchScopeKey(scope) : '';
+  const mountedRef = useRef(true);
   const subjectsRef = useRef<BatchSubjectItem[]>(subjects);
   subjectsRef.current = subjects;
 
@@ -431,7 +438,9 @@ export function ResearchBatchFetchPanel({
 
   // Clean up on unmount: pause in-flight loop and release lock (do NOT delete persisted task so refresh can resume)
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       pausedRef.current = true;
       stopHeartbeat();
       if (lockHandleRef.current) {
@@ -787,7 +796,7 @@ export function ResearchBatchFetchPanel({
     stopHeartbeat
   ]);
 
-  const verifySubmittingBatches = useCallback(
+  const fetchSubmittingBatchStatusMap = useCallback(
     async (candidate: BatchFetchTaskRecord) => {
       const batchIds = Array.from(
         new Set(
@@ -796,32 +805,23 @@ export function ResearchBatchFetchPanel({
             .map((item) => item.monthly.importBatchId!)
         )
       );
-      const statusMap: Record<string, string | null> = {};
-      if (onCheckImportBatchStatus && batchIds.length > 0) {
-        await Promise.all(
-          batchIds.map(async (batchId) => {
-            try {
-              statusMap[batchId] = await onCheckImportBatchStatus(batchId);
-            } catch {
-              statusMap[batchId] = null;
-            }
-          })
-        );
-      }
-      return reconcileMonthlySubmittingBatches(candidate, statusMap);
+      return fetchImportBatchStatuses(batchIds, onCheckImportBatchStatus);
     },
     [onCheckImportBatchStatus]
   );
 
   const startBatch = async (targetSubjects: BatchSubjectItem[]) => {
     if ((!fetchAmazon && !fetchMonthly) || targetSubjects.length === 0) return;
+    const expectedScopeKey = scopeKeyRef.current;
     const otherLocked = await isBatchFetchLockedByOtherTab(scope, tabIdRef.current, {
       ownLockActive: Boolean(lockHandleRef.current)
     });
+    if (!mountedRef.current || scopeKeyRef.current !== expectedScopeKey) return;
     if (otherLocked) {
       setLockedByOtherTab(true);
       return;
     }
+    cancelledRef.current = false;
     setSavedTaskPrompt(null);
     setStorageWarning('');
     setStatusNotice('');
@@ -842,12 +842,19 @@ export function ResearchBatchFetchPanel({
   };
 
   const handleResumeSavedTask = async (autoContinueQueue: boolean) => {
-    const candidate = savedTaskPrompt || taskRef.current;
+    const candidate = savedTaskPromptRef.current || taskRef.current;
     if (!candidate) return;
+    const expectedTaskId = candidate.taskId;
+    const expectedScopeKey = scopeKeyRef.current;
+    const resumingFromPrompt = Boolean(savedTaskPromptRef.current && !taskRef.current);
 
+    cancelledRef.current = false;
     const otherLocked = await isBatchFetchLockedByOtherTab(scope, tabIdRef.current, {
       ownLockActive: Boolean(lockHandleRef.current)
     });
+    if (!mountedRef.current || cancelledRef.current || scopeKeyRef.current !== expectedScopeKey) {
+      return;
+    }
     if (otherLocked) {
       setLockedByOtherTab(true);
       return;
@@ -855,16 +862,37 @@ export function ResearchBatchFetchPanel({
 
     setVerifyingResume(true);
     setStatusNotice('');
-    let reconciled: ReturnType<typeof reconcileMonthlySubmittingBatches>;
+    let statusMap: Record<string, string | null> = {};
     try {
-      const [, batchReconciled] = await Promise.all([
+      const [, fetchedStatusMap] = await Promise.all([
         onRefreshDetail ? onRefreshDetail().catch(() => undefined) : Promise.resolve(),
-        verifySubmittingBatches(candidate)
+        fetchSubmittingBatchStatusMap(candidate)
       ]);
-      reconciled = batchReconciled;
+      statusMap = fetchedStatusMap;
     } finally {
-      setVerifyingResume(false);
+      if (mountedRef.current) {
+        setVerifyingResume(false);
+      }
     }
+
+    // Re-validate lifecycle, scope, and task identity after async verification
+    if (!mountedRef.current || cancelledRef.current || scopeKeyRef.current !== expectedScopeKey) {
+      return;
+    }
+    const latestCandidate = resumingFromPrompt
+      ? taskRef.current
+        ? null
+        : savedTaskPromptRef.current
+      : taskRef.current;
+    if (
+      !latestCandidate ||
+      latestCandidate.taskId !== expectedTaskId ||
+      latestCandidate.status === 'cancelled'
+    ) {
+      return;
+    }
+
+    const reconciled = reconcileMonthlySubmittingBatches(latestCandidate, statusMap);
 
     const restoredTask: BatchFetchTaskRecord = {
       ...reconciled.task,
@@ -900,25 +928,42 @@ export function ResearchBatchFetchPanel({
   const handleReverifyMonthlyBatches = async () => {
     const cur = taskRef.current;
     if (!cur) return;
+    const expectedTaskId = cur.taskId;
+    const expectedScopeKey = scopeKeyRef.current;
+
     setVerifyingResume(true);
+    let statusMap: Record<string, string | null> = {};
     try {
-      const reconciled = await verifySubmittingBatches(cur);
-      commitTask(reconciled.task);
-      if (reconciled.verifiedAsins.length > 0) {
-        setStatusNotice(
-          `服务端已确认 ${reconciled.verifiedAsins.length} 款商品的导入批次已成功入库。`
-        );
-      } else if (reconciled.revertedAsins.length > 0) {
-        setStatusNotice(
-          `服务端确认 ${reconciled.revertedAsins.length} 款商品的导入批次尚未提交，可重新预览导入。`
-        );
-      } else if (reconciled.unverifiedAsins.length > 0) {
-        setStatusNotice(
-          `仍无法确认 ${reconciled.unverifiedAsins.length} 款商品的导入批次状态，请人工核对服务端数据后再决定是否重新预览。`
-        );
-      }
+      statusMap = await fetchSubmittingBatchStatusMap(cur);
     } finally {
-      setVerifyingResume(false);
+      if (mountedRef.current) {
+        setVerifyingResume(false);
+      }
+    }
+
+    // Re-validate lifecycle, scope, and task identity and merge onto latest taskRef.current
+    if (!mountedRef.current || cancelledRef.current || scopeKeyRef.current !== expectedScopeKey) {
+      return;
+    }
+    const latest = taskRef.current;
+    if (!latest || latest.taskId !== expectedTaskId || latest.status === 'cancelled') {
+      return;
+    }
+
+    const reconciled = reconcileMonthlySubmittingBatches(latest, statusMap);
+    commitTask(reconciled.task);
+    if (reconciled.verifiedAsins.length > 0) {
+      setStatusNotice(
+        `服务端已确认 ${reconciled.verifiedAsins.length} 款商品的导入批次已成功入库。`
+      );
+    } else if (reconciled.revertedAsins.length > 0) {
+      setStatusNotice(
+        `服务端确认 ${reconciled.revertedAsins.length} 款商品的导入批次尚未提交，可重新预览导入。`
+      );
+    } else if (reconciled.unverifiedAsins.length > 0) {
+      setStatusNotice(
+        `仍无法确认 ${reconciled.unverifiedAsins.length} 款商品的导入批次状态，请人工核对服务端数据后再决定是否重新预览。`
+      );
     }
   };
 
@@ -1323,6 +1368,9 @@ export function ResearchBatchFetchPanel({
   ) => {
     const cur = taskRef.current;
     if (!cur) return;
+    const expectedTaskId = cur.taskId;
+    const expectedScopeKey = scopeKeyRef.current;
+
     setVerifyingResume(true);
     try {
       const resolved = await resolveMonthlyCommitFailure({
@@ -1330,8 +1378,17 @@ export function ResearchBatchFetchPanel({
         asins,
         errorMessage: message,
         batchIdFallback: meta?.batchId,
-        checkImportBatchStatus: onCheckImportBatchStatus
+        checkImportBatchStatus: onCheckImportBatchStatus,
+        guard: {
+          expectedTaskId,
+          expectedScopeKey,
+          getCurrentTask: () => taskRef.current,
+          getCurrentScopeKey: () => scopeKeyRef.current,
+          isCancelledOrUnmounted: () => !mountedRef.current || cancelledRef.current
+        }
       });
+      if (!resolved.applied) return;
+
       commitTask(resolved.task);
 
       if (resolved.verifiedAsins.length > 0) {
@@ -1359,7 +1416,9 @@ export function ResearchBatchFetchPanel({
         );
       }
     } finally {
-      setVerifyingResume(false);
+      if (mountedRef.current) {
+        setVerifyingResume(false);
+      }
     }
   };
 
