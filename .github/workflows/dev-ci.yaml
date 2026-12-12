@@ -231,17 +231,54 @@ jobs:
           ECOM_TEST_REDIS_URL: redis://127.0.0.1:6379/15
       - run: go vet ./...
       - run: go build -trimpath ./...
+  extension:
+    name: Browser extension typecheck test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: apps/extension/package-lock.json
+      - name: Install extension dependencies (frozen lockfile)
+        working-directory: apps/extension
+        run: npm ci
+      - name: Extension typecheck
+        run: npm run ext:typecheck
+      - name: Extension unit tests
+        run: npm run ext:test
+      - name: Extension build
+        run: npm run ext:build
+      - name: Verify extension build artifacts
+        run: |
+          for file in \
+            apps/extension/dist/manifest.json \
+            apps/extension/dist/background/service-worker.js \
+            apps/extension/dist/content/sellerops-bridge.js \
+            apps/extension/dist/content/sellersprite-chart.js \
+            apps/extension/dist/popup/index.html \
+            apps/extension/dist/popup/popup.js \
+            apps/extension/dist/options/index.html \
+            apps/extension/dist/options/options.js \
+            apps/extension/dist/icons/icon-16.png \
+            apps/extension/dist/icons/icon-48.png \
+            apps/extension/dist/icons/icon-128.png; do
+            test -s "$file"
+          done
   required:
     name: Dev CI required
     runs-on: ubuntu-latest
     timeout-minutes: 3
     if: always()
-    needs: [proto, web, auth, backend]
+    needs: [proto, web, extension, auth, backend]
     steps:
       - name: Require all checks
         env:
           PROTO: ${{ needs.proto.result }}
           WEB: ${{ needs.web.result }}
+          EXTENSION: ${{ needs.extension.result }}
           AUTH: ${{ needs.auth.result }}
           BACKEND: ${{ needs.backend.result }}
-        run: test "$PROTO" = success && test "$WEB" = success && test "$AUTH" = success && test "$BACKEND" = success
+        run: test "$PROTO" = success && test "$WEB" = success && test "$EXTENSION" = success && test "$AUTH" = success && test "$BACKEND" = success
