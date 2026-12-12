@@ -14,8 +14,8 @@ import (
 
 const (
 	defaultYoudaoEndpoint = "https://m.youdao.com/translate"
-	youdaoMaxBatchItems   = 10
-	youdaoMaxBatchRunes   = 800
+	youdaoMaxBatchItems   = 12
+	youdaoMaxBatchRunes   = 1200
 )
 
 var (
@@ -83,7 +83,7 @@ func (y *YoudaoProvider) TranslateBatchToZh(ctx context.Context, texts []string)
 		return out, nil
 	}
 
-	const maxConcurrency = 3
+	const maxConcurrency = 5
 	sem := make(chan struct{}, maxConcurrency)
 	var wg sync.WaitGroup
 	for _, br := range batches[1:] {
@@ -128,22 +128,42 @@ func (y *YoudaoProvider) translateBatch(ctx context.Context, chunk []string) ([]
 	}
 
 	out := make([]string, len(chunk))
-	var firstErr error
-	anyOK := false
+	const fallbackConcurrency = 3
+	sem := make(chan struct{}, fallbackConcurrency)
+	var (
+		wg       sync.WaitGroup
+		mu       sync.Mutex
+		firstErr error
+		anyOK    bool
+	)
 	for i, item := range cleaned {
-		single, tErr := y.translateRaw(ctx, item)
-		if tErr != nil {
-			if firstErr == nil {
-				firstErr = tErr
+		if ctx.Err() != nil {
+			break
+		}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(idx int, src string) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			single, tErr := y.translateRaw(ctx, src)
+			if tErr != nil {
+				mu.Lock()
+				if firstErr == nil {
+					firstErr = tErr
+				}
+				mu.Unlock()
+				return
 			}
-			continue
-		}
-		zh := strings.TrimSpace(strings.Join(single, " "))
-		out[i] = zh
-		if zh != "" {
-			anyOK = true
-		}
+			zh := strings.TrimSpace(strings.Join(single, " "))
+			out[idx] = zh
+			if zh != "" {
+				mu.Lock()
+				anyOK = true
+				mu.Unlock()
+			}
+		}(i, item)
 	}
+	wg.Wait()
 	if !anyOK && firstErr != nil {
 		return nil, firstErr
 	}

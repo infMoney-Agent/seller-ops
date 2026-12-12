@@ -58,7 +58,7 @@ func (g *GoogleProvider) TranslateBatchToZh(ctx context.Context, texts []string)
 	}
 	results[0] = first
 
-	const maxConcurrency = 3
+	const maxConcurrency = 5
 	sem := make(chan struct{}, maxConcurrency)
 	var (
 		wg       sync.WaitGroup

@@ -552,45 +552,163 @@ export function ResearchReviewSection({
     }
   };
 
+  const [translateProgress, setTranslateProgress] = useState<{
+    running: boolean;
+    completedBatches: number;
+    totalBatches: number;
+    translatedTitles: number;
+    translatedReviews: number;
+    failedCount: number;
+    stopped: boolean;
+  } | null>(null);
+  const translateCancelRef = useRef(false);
+  const translatingNow = Boolean(isTranslatingContent) || Boolean(translateProgress?.running);
+
   const handleTranslateUntranslated = async () => {
-    if (!onTranslateContent || isTranslatingContent) return;
+    if (!onTranslateContent || translatingNow) return;
     setStatusMessage(null);
-    try {
-      const res = await onTranslateContent({
-        marketplace,
-        researchId,
-        includeTitles: true,
-        includeReviews: true
-      });
-      const providerLabel = res.providerUsed ? `（通道：${res.providerUsed}）` : '';
-      if (res.translatedTitlesCount === 0 && res.translatedReviewsCount === 0) {
-        if (res.failedCount > 0) {
-          setStatusMessage({
-            type: 'err',
-            text: `翻译未成功（失败 ${res.failedCount} 项）${res.warnings?.[0] ? `：${res.warnings[0]}` : '，请稍后重试。'}`
-          });
-        } else {
-          setStatusMessage({
-            type: 'ok',
-            text: '当前调研下的英文标题与评论均已翻译，无需重复补翻。'
-          });
-        }
-        return;
+    translateCancelRef.current = false;
+
+    const TRANSLATE_REVIEW_BATCH_SIZE = 25;
+    const untranslatedReviewIds = insights
+      .filter((item) => {
+        const needTitle = !item.reviewTitleZh?.trim() && /[A-Za-z]/.test(item.reviewTitle ?? '');
+        const needQuote = !item.sampleQuoteZh?.trim() && /[A-Za-z]/.test(item.sampleQuote ?? '');
+        return needTitle || needQuote;
+      })
+      .map((item) => item.id);
+
+    const batches: Array<{
+      includeTitles: boolean;
+      includeReviews: boolean;
+      reviewIds?: string[];
+    }> = [];
+    if (untranslatedReviewIds.length === 0) {
+      batches.push({ includeTitles: true, includeReviews: false });
+    } else {
+      for (let i = 0; i < untranslatedReviewIds.length; i += TRANSLATE_REVIEW_BATCH_SIZE) {
+        batches.push({
+          includeTitles: i === 0,
+          includeReviews: true,
+          reviewIds: untranslatedReviewIds.slice(i, i + TRANSLATE_REVIEW_BATCH_SIZE)
+        });
       }
-      const parts: string[] = [];
-      if (res.translatedTitlesCount > 0) parts.push(`${res.translatedTitlesCount} 条商品标题`);
-      if (res.translatedReviewsCount > 0) parts.push(`${res.translatedReviewsCount} 条评论`);
-      const failSuffix = res.failedCount > 0 ? `，另有 ${res.failedCount} 项翻译失败` : '';
-      setStatusMessage({
-        type: 'ok',
-        text: `已翻译 ${parts.join('、')}${providerLabel}${failSuffix}。`
-      });
+    }
+
+    setTranslateProgress({
+      running: true,
+      completedBatches: 0,
+      totalBatches: batches.length,
+      translatedTitles: 0,
+      translatedReviews: 0,
+      failedCount: 0,
+      stopped: false
+    });
+
+    let totalTitles = 0;
+    let totalReviews = 0;
+    let totalFailed = 0;
+    let providerUsed = '';
+    const warnings: string[] = [];
+    let completedBatches = 0;
+    let stopped = false;
+    let batchErrorMessage: string | null = null;
+
+    try {
+      for (const batch of batches) {
+        if (translateCancelRef.current) {
+          stopped = true;
+          break;
+        }
+        const res = await onTranslateContent({
+          marketplace,
+          researchId,
+          includeTitles: batch.includeTitles,
+          includeReviews: batch.includeReviews,
+          reviewIds: batch.reviewIds
+        });
+        completedBatches += 1;
+        totalTitles += res.translatedTitlesCount;
+        totalReviews += res.translatedReviewsCount;
+        totalFailed += res.failedCount;
+        if (!providerUsed && res.providerUsed) {
+          providerUsed = res.providerUsed;
+        }
+        if (res.warnings?.length) {
+          warnings.push(...res.warnings);
+        }
+        setTranslateProgress({
+          running: true,
+          completedBatches,
+          totalBatches: batches.length,
+          translatedTitles: totalTitles,
+          translatedReviews: totalReviews,
+          failedCount: totalFailed,
+          stopped: false
+        });
+      }
     } catch (err) {
-      setStatusMessage({
-        type: 'err',
-        text: err instanceof Error ? err.message : '批量翻译失败，请稍后重试。'
+      batchErrorMessage = err instanceof Error ? err.message : '批量翻译失败，请稍后重试。';
+    } finally {
+      setTranslateProgress({
+        running: false,
+        completedBatches,
+        totalBatches: batches.length,
+        translatedTitles: totalTitles,
+        translatedReviews: totalReviews,
+        failedCount: totalFailed,
+        stopped
       });
     }
+
+    const providerLabel = providerUsed ? `（通道：${providerUsed}）` : '';
+    const parts: string[] = [];
+    if (totalTitles > 0) parts.push(`${totalTitles} 条商品标题`);
+    if (totalReviews > 0) parts.push(`${totalReviews} 条评论`);
+
+    if (batchErrorMessage) {
+      const donePrefix =
+        parts.length > 0
+          ? `已完成 ${completedBatches}/${batches.length} 批（已翻译 ${parts.join('、')}），后续批次中断：`
+          : '';
+      setStatusMessage({
+        type: 'err',
+        text: `${donePrefix}${batchErrorMessage}`
+      });
+      return;
+    }
+
+    if (stopped) {
+      setStatusMessage({
+        type: 'ok',
+        text:
+          parts.length > 0
+            ? `已停止翻译（已完成 ${completedBatches}/${batches.length} 批，已保存 ${parts.join('、')}${providerLabel}，可再次点击「一键翻译」继续补翻剩余条目）。`
+            : '已停止翻译。'
+      });
+      return;
+    }
+
+    if (totalTitles === 0 && totalReviews === 0) {
+      if (totalFailed > 0) {
+        setStatusMessage({
+          type: 'err',
+          text: `翻译未成功（失败 ${totalFailed} 项）${warnings[0] ? `：${warnings[0]}` : '，请稍后重试。'}`
+        });
+      } else {
+        setStatusMessage({
+          type: 'ok',
+          text: '当前调研下的英文标题与评论均已翻译，无需重复补翻。'
+        });
+      }
+      return;
+    }
+
+    const failSuffix = totalFailed > 0 ? `，另有 ${totalFailed} 项翻译失败` : '';
+    setStatusMessage({
+      type: 'ok',
+      text: `已翻译 ${parts.join('、')}${providerLabel}${failSuffix}。`
+    });
   };
 
   return (
@@ -664,16 +782,20 @@ export function ResearchReviewSection({
           {onTranslateContent ? (
             <button
               type='button'
-              disabled={isTranslatingContent}
+              disabled={translatingNow}
               onClick={() => void handleTranslateUntranslated()}
               className='inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50'
             >
-              {isTranslatingContent ? (
+              {translatingNow ? (
                 <Icons.spinner className='size-3.5 animate-spin' />
               ) : (
                 <Icons.sparkles className='size-3.5 text-amber-500' />
               )}
-              {isTranslatingContent ? '翻译中…' : '一键翻译'}
+              {translateProgress?.running
+                ? `翻译中 ${translateProgress.completedBatches}/${translateProgress.totalBatches}…`
+                : translatingNow
+                  ? '翻译中…'
+                  : '一键翻译'}
             </button>
           ) : null}
 
@@ -689,6 +811,42 @@ export function ResearchReviewSection({
           </button>
         </div>
       </div>
+
+      {translateProgress?.running ? (
+        <div
+          role='status'
+          aria-live='polite'
+          className='space-y-1.5 rounded-lg border border-amber-500/30 bg-amber-500/[0.05] px-3 py-2 text-xs'
+        >
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <span className='font-medium text-foreground'>
+              正在分批翻译（第{' '}
+              {Math.min(translateProgress.completedBatches + 1, translateProgress.totalBatches)}/
+              {translateProgress.totalBatches} 批 · 已翻 {translateProgress.translatedReviews}{' '}
+              条评论
+              {translateProgress.translatedTitles > 0
+                ? `、${translateProgress.translatedTitles} 条标题`
+                : ''}
+              ）
+            </span>
+            <button
+              type='button'
+              onClick={() => {
+                translateCancelRef.current = true;
+              }}
+              className='rounded border border-destructive/40 px-2 py-0.5 text-[11px] font-medium text-destructive hover:bg-destructive/10'
+            >
+              停止
+            </button>
+          </div>
+          <progress
+            value={translateProgress.completedBatches}
+            max={translateProgress.totalBatches}
+            aria-label='评论翻译进度'
+            className='w-full accent-primary'
+          />
+        </div>
+      ) : null}
 
       {/* Original review collection sources and filters */}
       <div

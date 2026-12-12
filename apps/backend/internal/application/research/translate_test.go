@@ -136,3 +136,68 @@ func TestTranslateResearchContentBackfillsTitlesAndReviews(t *testing.T) {
 		t.Fatalf("unexpected review quote_zh: %q", researchRepo.reviews[0].SampleQuoteZh)
 	}
 }
+
+type partialCancelTranslator struct {
+	cancel context.CancelFunc
+}
+
+func (p *partialCancelTranslator) TranslateToZh(_ context.Context, text string) (domaintranslate.Result, error) {
+	return domaintranslate.Result{Text: "译文:" + text, Provider: "bing"}, nil
+}
+
+func (p *partialCancelTranslator) TranslateBatchToZh(_ context.Context, texts []string) ([]domaintranslate.Result, error) {
+	out := make([]domaintranslate.Result, len(texts))
+	if len(texts) > 0 {
+		out[0] = domaintranslate.Result{Text: "译文:" + texts[0], Provider: "bing"}
+	}
+	if p.cancel != nil {
+		p.cancel()
+	}
+	return out, context.DeadlineExceeded
+}
+
+func TestTranslateResearchContentPersistsPartialResultsOnCancel(t *testing.T) {
+	researchRepo := &memResearchRepo{
+		rec: &domain.ResearchAggregate{ID: 11, WorkspaceID: 1, Marketplace: "US", TargetASIN: "B0PART0001"},
+		reviews: []ReviewInsightDTO{
+			{
+				ID:             101,
+				CompetitorASIN: "B0PART0001",
+				InsightType:    domain.InsightTypeReview,
+				ReviewTitle:    "First review title",
+			},
+			{
+				ID:             102,
+				CompetitorASIN: "B0PART0001",
+				InsightType:    domain.InsightTypeReview,
+				ReviewTitle:    "Second review title",
+			},
+		},
+	}
+	uow := &memUnitOfWork{research: researchRepo, facts: &memFactRepo{products: map[string]ProductFact{}}}
+	svc := NewService(uow, RealClock{})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	svc.SetTranslator(&partialCancelTranslator{cancel: cancel})
+
+	actor := Actor{WorkspaceID: 1, UserID: 7, Role: "owner"}
+	res, err := svc.TranslateResearchContent(ctx, actor, TranslateResearchContentInput{
+		Marketplace:    "US",
+		ResearchID:     11,
+		IncludeTitles:  false,
+		IncludeReviews: true,
+	})
+	if err != nil {
+		t.Fatalf("expected partial results persisted without fatal error, got %v", err)
+	}
+	if res.TranslatedReviewsCount != 1 || res.FailedCount != 1 {
+		t.Fatalf("expected 1 translated and 1 failed, got %+v", res)
+	}
+	if researchRepo.reviews[0].ReviewTitleZh != "译文:First review title" {
+		t.Fatalf("expected first review persisted, got %q", researchRepo.reviews[0].ReviewTitleZh)
+	}
+	if researchRepo.reviews[1].ReviewTitleZh != "" {
+		t.Fatalf("expected second review untranslated, got %q", researchRepo.reviews[1].ReviewTitleZh)
+	}
+}

@@ -134,18 +134,23 @@ func (s *Service) FetchReviewsFromAmazonWithSnapshot(ctx context.Context, actor 
 			}
 		}
 		if len(batchInputs) > 0 {
-			if results, tErr := s.translator.TranslateBatchToZh(ctx, batchInputs); tErr != nil {
-				translateWarnings = append(translateWarnings, "部分或全部评论自动翻译未成功，已保留英文原文，可稍后点击「一键翻译」补翻")
-			} else {
-				for k, slot := range slots {
-					if k < len(results) && strings.TrimSpace(results[k].Text) != "" {
-						if slot.isTitle {
-							translatedTitles[slot.idx] = strings.TrimSpace(results[k].Text)
-						} else {
-							translatedBodies[slot.idx] = strings.TrimSpace(results[k].Text)
-						}
+			// 自动翻译设置 25 秒预算，避免大批量导入评论时因翻译慢导致导入接口超时
+			tCtx, tCancel := context.WithTimeout(ctx, 25*time.Second)
+			results, tErr := s.translator.TranslateBatchToZh(tCtx, batchInputs)
+			tCancel()
+			translatedAny := false
+			for k, slot := range slots {
+				if k < len(results) && strings.TrimSpace(results[k].Text) != "" {
+					translatedAny = true
+					if slot.isTitle {
+						translatedTitles[slot.idx] = strings.TrimSpace(results[k].Text)
+					} else {
+						translatedBodies[slot.idx] = strings.TrimSpace(results[k].Text)
 					}
 				}
+			}
+			if tErr != nil || (len(batchInputs) > 0 && !translatedAny) || tCtx.Err() != nil {
+				translateWarnings = append(translateWarnings, "部分或全部评论自动翻译未完成，已保留英文原文，可稍后点击「一键翻译」分批补翻")
 			}
 		}
 	}
@@ -410,14 +415,15 @@ func (s *Service) ConfirmAmazonReviewDiffs(ctx context.Context, actor Actor, mar
 			}
 		}
 		if len(batchInputs) > 0 {
-			if results, tErr := s.translator.TranslateBatchToZh(ctx, batchInputs); tErr == nil {
-				for k, slot := range slots {
-					if k < len(results) && strings.TrimSpace(results[k].Text) != "" {
-						if slot.isTitle {
-							confirmTitleZh[slot.reviewID] = strings.TrimSpace(results[k].Text)
-						} else {
-							confirmBodyZh[slot.reviewID] = strings.TrimSpace(results[k].Text)
-						}
+			tCtx, tCancel := context.WithTimeout(ctx, 25*time.Second)
+			results, _ := s.translator.TranslateBatchToZh(tCtx, batchInputs)
+			tCancel()
+			for k, slot := range slots {
+				if k < len(results) && strings.TrimSpace(results[k].Text) != "" {
+					if slot.isTitle {
+						confirmTitleZh[slot.reviewID] = strings.TrimSpace(results[k].Text)
+					} else {
+						confirmBodyZh[slot.reviewID] = strings.TrimSpace(results[k].Text)
 					}
 				}
 			}

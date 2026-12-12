@@ -208,3 +208,33 @@ func TestChainTranslatorFallbackCooldownAndCache(t *testing.T) {
 		t.Fatalf("expected google skipped during cooldown, got res=%#v google=%d youdao=%d", res3, googleCalls.Load(), youdaoCalls.Load())
 	}
 }
+
+func TestBingProviderLineMismatchConcurrentFallback(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`<html>IG:"IG123" data-iid="translator.5028" params_AbusePreventionHelper = [12345,"tok"]</html>`))
+			return
+		}
+		_ = r.ParseForm()
+		text := r.FormValue("text")
+		// 模拟批量合并请求返回错位行数，触发单条并发兜底
+		if strings.Contains(text, "\n") {
+			_, _ = w.Write([]byte(`[{"translations":[{"text":"merged into one line","to":"zh-Hans"}]}]`))
+			return
+		}
+		_, _ = w.Write([]byte(`[{"translations":[{"text":"译:` + text + `","to":"zh-Hans"}]}]`))
+	}))
+	defer srv.Close()
+
+	p := NewBingProvider(srv.Client(), srv.URL, srv.URL)
+	got, err := p.TranslateBatchToZh(context.Background(), []string{"Alpha", "Beta", "Gamma", "Delta"})
+	if err != nil {
+		t.Fatalf("TranslateBatchToZh failed: %v", err)
+	}
+	want := []string{"译:Alpha", "译:Beta", "译:Gamma", "译:Delta"}
+	for i, w := range want {
+		if got[i] != w {
+			t.Fatalf("index %d: expected %q, got %q", i, w, got[i])
+		}
+	}
+}

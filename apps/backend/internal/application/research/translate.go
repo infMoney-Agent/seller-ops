@@ -3,10 +3,16 @@ package application
 import (
 	"context"
 	"strings"
+	"time"
 
 	"seller-ops/backend/internal/domain/amazon"
 	"seller-ops/backend/internal/domain/research"
 	domaintranslate "seller-ops/backend/internal/domain/translate"
+)
+
+const (
+	translatePersistReserve = 5 * time.Second
+	translatePersistTimeout = 5 * time.Second
 )
 
 // TranslateResearchContentInput 定义手动补翻调研商品英文标题与评论的请求参数。
@@ -167,8 +173,18 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 		return out, nil
 	}
 
-	// 网络翻译在事务外执行
-	results, tErr := s.translator.TranslateBatchToZh(ctx, batchTexts)
+	// 网络翻译在事务外执行；若上游带有截止时间，预留 5 秒给数据库落库
+	translateCtx := ctx
+	var translateCancel context.CancelFunc
+	if deadline, ok := ctx.Deadline(); ok {
+		if remaining := time.Until(deadline); remaining > translatePersistReserve*2 {
+			translateCtx, translateCancel = context.WithDeadline(ctx, deadline.Add(-translatePersistReserve))
+		}
+	}
+	results, tErr := s.translator.TranslateBatchToZh(translateCtx, batchTexts)
+	if translateCancel != nil {
+		translateCancel()
+	}
 	if tErr != nil {
 		out.Warnings = append(out.Warnings, tErr.Error())
 	}
@@ -228,13 +244,22 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 	}
 
 	now := s.clock.Now().UTC()
-	err = s.uow.Within(ctx, func(st Stores) error {
+	// 若翻译阶段已触发上游超时/取消，仍使用独立短超时上下文将已翻出的部分结果落库，避免前功尽弃
+	writeCtx := ctx
+	var writeCancel context.CancelFunc
+	if ctx.Err() != nil {
+		writeCtx, writeCancel = context.WithTimeout(context.WithoutCancel(ctx), translatePersistTimeout)
+	}
+	if writeCancel != nil {
+		defer writeCancel()
+	}
+	err = s.uow.Within(writeCtx, func(st Stores) error {
 		if len(titleUpdates) > 0 {
 			asinsToLock := make([]string, 0, len(titleUpdates))
 			for a := range titleUpdates {
 				asinsToLock = append(asinsToLock, a)
 			}
-			locked, err := st.Facts.LockProductsByASINs(ctx, actor.WorkspaceID, mkt, asinsToLock)
+			locked, err := st.Facts.LockProductsByASINs(writeCtx, actor.WorkspaceID, mkt, asinsToLock)
 			if err != nil {
 				return err
 			}
@@ -268,7 +293,7 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 					fact.Revision++
 				}
 				fact.UpdatedAt = now
-				if err := st.Facts.SaveProductFact(ctx, actor.WorkspaceID, mkt, fact, !exists); err != nil {
+				if err := st.Facts.SaveProductFact(writeCtx, actor.WorkspaceID, mkt, fact, !exists); err != nil {
 					return err
 				}
 				out.TranslatedTitlesCount++
@@ -276,7 +301,7 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 		}
 
 		for revID, pair := range reviewUpdates {
-			if err := st.Research.UpdateReviewTranslations(ctx, actor.WorkspaceID, mkt, in.ResearchID, revID, pair.titleZh, pair.quoteZh, now); err != nil {
+			if err := st.Research.UpdateReviewTranslations(writeCtx, actor.WorkspaceID, mkt, in.ResearchID, revID, pair.titleZh, pair.quoteZh, now); err != nil {
 				return err
 			}
 			out.TranslatedReviewsCount++

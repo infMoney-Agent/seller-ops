@@ -19,8 +19,8 @@ const (
 	defaultBingPageURL      = "https://cn.bing.com/translator"
 	defaultBingTranslateURL = "https://cn.bing.com/ttranslatev3"
 	bingUserAgent           = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-	bingMaxBatchItems       = 12
-	bingMaxBatchRunes       = 900
+	bingMaxBatchItems       = 15
+	bingMaxBatchRunes       = 1500
 	bingSessionTTL          = 10 * time.Minute
 )
 
@@ -171,7 +171,7 @@ func (b *BingProvider) TranslateBatchToZh(ctx context.Context, texts []string) (
 		return out, nil
 	}
 
-	const maxConcurrency = 3
+	const maxConcurrency = 5
 	sem := make(chan struct{}, maxConcurrency)
 	var wg sync.WaitGroup
 	for _, br := range batches[1:] {
@@ -221,23 +221,43 @@ func (b *BingProvider) translateBatch(ctx context.Context, chunk []string) ([]st
 		return out, nil
 	}
 
-	// 行数不一致时逐条兜底，确保不错位
+	// 行数不一致时并发受控逐条兜底，确保不错位且不因单条拖慢整批
 	out := make([]string, len(chunk))
-	var firstErr error
-	anyOK := false
+	const fallbackConcurrency = 3
+	sem := make(chan struct{}, fallbackConcurrency)
+	var (
+		wg       sync.WaitGroup
+		mu       sync.Mutex
+		firstErr error
+		anyOK    bool
+	)
 	for i, item := range cleaned {
-		zh, tErr := b.translateRaw(ctx, item)
-		if tErr != nil {
-			if firstErr == nil {
-				firstErr = tErr
+		if ctx.Err() != nil {
+			break
+		}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(idx int, src string) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			zh, tErr := b.translateRaw(ctx, src)
+			if tErr != nil {
+				mu.Lock()
+				if firstErr == nil {
+					firstErr = tErr
+				}
+				mu.Unlock()
+				return
 			}
-			continue
-		}
-		out[i] = zh
-		if zh != "" {
-			anyOK = true
-		}
+			out[idx] = zh
+			if zh != "" {
+				mu.Lock()
+				anyOK = true
+				mu.Unlock()
+			}
+		}(i, item)
 	}
+	wg.Wait()
 	if !anyOK && firstErr != nil {
 		return nil, firstErr
 	}
