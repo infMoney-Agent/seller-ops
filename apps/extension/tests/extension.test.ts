@@ -312,6 +312,66 @@ test('joint bundle preserves child lower bounds and omits weekly ABA', () => {
  assert.throws(()=>parseCoreKeywordHistory({code:'OK',data:[{keyword:'x',months:['2026-10'],searches:[]}]}),/未完整加载/);
 });
 
+test('chart and bundle treat zero avgPrice as missing with warning while preserving real zero sales and revenue', () => {
+  const rows = parseChartMonthly('B07XT288Y5', ['月份', '2026-09', '2026-10', '2026-11'], [
+    [{ text: '月销量' }, { text: '0' }, { text: '-' }, { text: '100' }],
+    [{ text: '月销售额' }, { text: '$0' }, { text: '' }, { text: '$1,999.00' }],
+    [{ text: '平均单价' }, { text: '$0.00' }, { text: '0' }, { text: '$19.99' }]
+  ]);
+  assert.equal(rows[0].monthlySales, 0);
+  assert.equal(rows[0].monthlyRevenue, 0);
+  assert.equal(rows[0].avgPrice, null);
+  assert.ok(rows[0].warnings.some((w) => w.includes('平均单价为 0')));
+  assert.equal(rows[1].monthlySales, null);
+  assert.equal(rows[1].monthlyRevenue, null);
+  assert.equal(rows[1].avgPrice, null);
+  assert.ok(rows[1].warnings.some((w) => w.includes('平均单价为 0')));
+  assert.equal(rows[2].avgPrice, 19.99);
+  assert.equal(rows[2].warnings.length, 0);
+
+  const files = buildBundleFiles(
+    {
+      asin: 'B07XT288Y5',
+      title: 'Test',
+      parentAsin: 'B0DN7RTMHR',
+      rows: [
+        ...rows,
+        // Even if a caller passes raw 0 avgPrice directly into buildBundleFiles, zero price must not serialize as 0.00
+        { asin: 'B07XT288Y5', statMonth: '2026-08', currency: 'USD', monthlySales: null, monthlyRevenue: null, avgPrice: 0, warnings: [] }
+      ],
+      keywords: [],
+      keywordRows: []
+    },
+    new Set(['2026-08', '2026-09', '2026-10', '2026-11']),
+    false,
+    false
+  );
+  const monthly = files.find((f) => f.kind === 'product_monthly')!;
+  assert.equal(monthly.rowCount, 2);
+  assert.ok(monthly.csvText.includes('B07XT288Y5,2026-09,USD,0,0.00,,,,,'));
+  assert.ok(monthly.csvText.includes('B07XT288Y5,2026-11,USD,100,1999.00,19.99,,,,'));
+  assert.equal(monthly.csvText.includes('2026-10'), false);
+  assert.equal(monthly.csvText.includes('2026-08'), false);
+
+  const jsonZero = extractProductMonthlyRowsFromJson('B07XT288Y5', {
+    data: {
+      trends: [{ month: '2026-09', sales: 0, revenue: 0, avgPrice: 0 }]
+    }
+  });
+  assert.equal(jsonZero[0].monthlySales, 0);
+  assert.equal(jsonZero[0].monthlyRevenue, 0);
+  assert.equal(jsonZero[0].avgPrice, null);
+
+  const domZero = mapDomTableToProductMonthlyRows(
+    'B07XT288Y5',
+    ['月份', '月销量', '月销售额($)', '均价($)'],
+    [['2026-09', '0', '$0.00', '$0.00']]
+  );
+  assert.equal(domZero[0].monthlySales, 0);
+  assert.equal(domZero[0].monthlyRevenue, 0);
+  assert.equal(domZero[0].avgPrice, null);
+});
+
 import './monthly-api.test.js';
 
 import './production-settings.test.js';

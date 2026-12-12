@@ -72,6 +72,51 @@ func TestParseSellerSpriteWideMultiBlockMonthlyCSV(t *testing.T) {
 	if got := byKey["B0GWSJ4KQ6|2026-10"]; got["avg_price"] != "" || got["monthly_sales"] != "3081" || got["monthly_revenue"] != "160150.38" {
 		t.Fatalf("expected zero avg_price ignored for B0GWSJ4KQ6, got %+v", got)
 	}
+	warnByKey := map[string][]string{}
+	for _, r := range table.Rows {
+		warnByKey[r.Cells["asin"]+"|"+r.Cells["stat_month"]] = r.Warnings
+	}
+	if len(warnByKey["B0GWSJ4KQ6|2026-10"]) != 1 || warnByKey["B0GWSJ4KQ6|2026-10"][0] != "ZERO_AVG_PRICE_IGNORED" {
+		t.Fatalf("expected ZERO_AVG_PRICE_IGNORED warning for B0GWSJ4KQ6|2026-10, got %+v", warnByKey["B0GWSJ4KQ6|2026-10"])
+	}
+	if len(warnByKey["B07XT288Y5|2026-11"]) != 0 {
+		t.Fatalf("expected no warning for positive avg_price, got %+v", warnByKey["B07XT288Y5|2026-11"])
+	}
+}
+
+func TestParseSellerSpriteSingleProductZeroPriceAndZeroSalesSemantics(t *testing.T) {
+	sample := `站点,最近几月,ASIN,商品,所属类目,月销量,月销售额($),平均单价($)
+US,2026-11,B07XT288Y5,"Cloth 50",Health,0,0,0
+US,2026-10,B07XT288Y5,"Cloth 50",Health,,,"$0.00"
+US,2026-09,B07XT288Y5,"Cloth 50",Health,100,1999,-
+US,2026-08,B07XT288Y5,"Cloth 50",Health,100,1999,19.99
+`
+	table, err := ParseImportTable("zero_price.csv", []byte(sample), "")
+	if err != nil {
+		t.Fatalf("ParseImportTable failed: %v", err)
+	}
+	if len(table.Rows) != 4 {
+		t.Fatalf("expected 4 rows, got %d", len(table.Rows))
+	}
+	// Row 0: real zero sales/revenue preserved, zero avg_price cleared with warning
+	if table.Rows[0].Cells["monthly_sales"] != "0" || table.Rows[0].Cells["monthly_revenue"] != "0.00" || table.Rows[0].Cells["avg_price"] != "" {
+		t.Fatalf("unexpected row 0 cells: %+v", table.Rows[0].Cells)
+	}
+	if len(table.Rows[0].Warnings) != 1 || table.Rows[0].Warnings[0] != "ZERO_AVG_PRICE_IGNORED" {
+		t.Fatalf("expected ZERO_AVG_PRICE_IGNORED on row 0, got %+v", table.Rows[0].Warnings)
+	}
+	// Row 1: only zero avg_price -> blank avg_price with warning
+	if table.Rows[1].Cells["avg_price"] != "" || len(table.Rows[1].Warnings) != 1 || table.Rows[1].Warnings[0] != "ZERO_AVG_PRICE_IGNORED" {
+		t.Fatalf("expected ZERO_AVG_PRICE_IGNORED on row 1, got cells=%+v warnings=%+v", table.Rows[1].Cells, table.Rows[1].Warnings)
+	}
+	// Row 2: missing marker '-' -> blank avg_price, NO zero-price warning
+	if table.Rows[2].Cells["avg_price"] != "" || len(table.Rows[2].Warnings) != 0 {
+		t.Fatalf("expected no warning for missing marker '-', got cells=%+v warnings=%+v", table.Rows[2].Cells, table.Rows[2].Warnings)
+	}
+	// Row 3: positive price preserved, no warning
+	if table.Rows[3].Cells["avg_price"] != "19.99" || len(table.Rows[3].Warnings) != 0 {
+		t.Fatalf("expected 19.99 preserved on row 3, got cells=%+v warnings=%+v", table.Rows[3].Cells, table.Rows[3].Warnings)
+	}
 }
 
 func TestParseSellerSpriteKeywordHistoryCSV(t *testing.T) {

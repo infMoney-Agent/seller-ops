@@ -1,4 +1,4 @@
-import { moneyForCsv } from './money.js';
+import { moneyForCsv, priceForCsv } from './money.js';
 
 export interface ProductMonthlyRow {
   asin: string;
@@ -83,17 +83,31 @@ export function buildProductMonthlyCsv(rows: ProductMonthlyRow[]): {
     const statMonth = normalizeStatMonth(row.statMonth);
     if (!asin || !statMonth) continue;
 
+    const monthlyRevenue = moneyForCsv(row.monthlyRevenue);
+    const avgPrice = priceForCsv(row.avgPrice);
+    const childRevenueLowerBound = includeChild ? moneyForCsv(row.childRevenueLowerBound) : '';
+    const hasMetric =
+      (row.monthlySales !== null && row.monthlySales !== undefined && row.monthlySales !== '') ||
+      monthlyRevenue !== '' ||
+      avgPrice !== '' ||
+      (row.bsrRank !== null && row.bsrRank !== undefined && row.bsrRank !== '') ||
+      Boolean(row.bsrCategory && String(row.bsrCategory).trim()) ||
+      (includeChild &&
+        ((row.childSalesLowerBound !== null && row.childSalesLowerBound !== undefined) ||
+          childRevenueLowerBound !== ''));
+    if (!hasMetric) continue;
+
     lines.push(
       [
         asin,
         statMonth,
         row.currency || 'USD',
         row.monthlySales ?? '',
-        moneyForCsv(row.monthlyRevenue),
-        moneyForCsv(row.avgPrice),
+        monthlyRevenue,
+        avgPrice,
         row.bsrRank ?? '',
         row.bsrCategory ?? '',
-        ...(includeChild ? [row.childSalesLowerBound, moneyForCsv(row.childRevenueLowerBound)] : []),
+        ...(includeChild ? [row.childSalesLowerBound, childRevenueLowerBound] : []),
         row.sourceAsOf || today
       ]
         .map(escapeCsvCell)
