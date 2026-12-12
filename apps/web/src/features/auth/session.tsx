@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext } from 'react';
+import { clearAllBatchFetchStorage } from '@/features/research/batch-fetch-store';
 
 export type Role = 'owner' | 'member';
 export type SellerSession = {
@@ -67,6 +68,7 @@ export async function request<T>(path: string, method = 'GET', body?: object): P
 }
 
 export async function signOut() {
+  clearAllBatchFetchStorage();
   await request('/api/auth/logout', 'POST');
   window.location.assign('/auth/sign-in');
 }

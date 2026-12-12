@@ -270,7 +270,11 @@ export default function ResearchWorkspace({
   const [quickAsin, setQuickAsin] = useState('');
   const [quickError, setQuickError] = useState('');
   const [importOpen, setImportOpen] = useState(false);
-  const importCommittedCallbackRef = useRef<(() => void) | undefined>(undefined);
+  const importCallbacksRef = useRef<{
+    onSubmitting?: (meta?: { batchId?: string }) => void;
+    onCommitted?: () => void;
+    onCommitFailed?: (message: string) => void;
+  }>({});
   const [reviewImport, setReviewImport] = useState<ExtensionPendingPush | null>(null);
   const [importBundle, setImportBundle] = useState<ExtensionPendingPush | null>(null);
   const [importInitialFile, setImportInitialFile] = useState<File | null>(null);
@@ -987,8 +991,12 @@ export default function ResearchWorkspace({
         researchId={activeRecordId}
         months={months}
         endMonth={endMonth || undefined}
-        onImportCsvFile={(kind, file, onCommitted) => {
-          importCommittedCallbackRef.current = onCommitted;
+        onImportCsvFile={(kind, file, onCommitted, lifecycle) => {
+          importCallbacksRef.current = {
+            onCommitted,
+            onSubmitting: lifecycle?.onSubmitting,
+            onCommitFailed: lifecycle?.onCommitFailed
+          };
           setImportInitialKind(kind);
           setImportInitialFile(file);
           setImportOpen(true);
@@ -1001,13 +1009,19 @@ export default function ResearchWorkspace({
         marketplace={marketplace}
         initialFile={importInitialFile}
         initialKind={importInitialKind}
+        onSubmitting={(meta) => {
+          importCallbacksRef.current.onSubmitting?.(meta);
+        }}
         onCommitted={() => {
-          const cb = importCommittedCallbackRef.current;
-          importCommittedCallbackRef.current = undefined;
+          const cb = importCallbacksRef.current.onCommitted;
+          importCallbacksRef.current = {};
           cb?.();
         }}
+        onCommitFailed={(message) => {
+          importCallbacksRef.current.onCommitFailed?.(message);
+        }}
         onClose={() => {
-          importCommittedCallbackRef.current = undefined;
+          importCallbacksRef.current = {};
           setImportOpen(false);
           setImportInitialFile(null);
           setImportInitialKind(undefined);
