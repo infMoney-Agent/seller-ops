@@ -169,3 +169,26 @@ func (h *ConnectHandler) ApplyReviewAnalysisInsights(ctx context.Context, req *c
 		Insights:                 insights,
 	}), nil
 }
+
+func toProtoReviewSummary(s *application.ReviewSummaryDTO) *researchv1.ReviewSummary {
+	if s == nil {
+		return nil
+	}
+	out := &researchv1.ReviewSummary{
+		ReviewCount:          s.ReviewCount,
+		TargetReviewCount:    s.TargetReviewCount,
+		ReviewedAsinCount:    s.ReviewedASINCount,
+		PainPointCount:       s.PainPointCount,
+		DelightPointCount:    s.DelightPointCount,
+		LatestAnalysisStatus: s.LatestAnalysisStatus,
+		AnalyzedAsinCount:    s.AnalyzedASINCount,
+		AnalyzedReviewCount:  s.AnalyzedReviewCount,
+		AnalysisOverview:     s.AnalysisOverview,
+		TopPainPoints:        s.TopPainPoints,
+		TopDelightPoints:     s.TopDelightPoints,
+	}
+	if s.LatestAnalysisAt != nil {
+		out.LatestAnalysisAt = timestamppb.New(*s.LatestAnalysisAt)
+	}
+	return out
+}

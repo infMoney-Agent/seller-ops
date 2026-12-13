@@ -432,6 +432,7 @@ func (h *ConnectHandler) ListResearch(ctx context.Context, req *connect.Request[
 			CompetitorCount: it.CompetitorCount,
 			Comparison:      toProtoComparison(it.Comparison),
 			ActiveCostPlan:  toProtoCostPlanSummary(it.ActiveCostPlan),
+			ReviewSummary:   toProtoReviewSummary(it.ReviewSummary),
 		}
 	}
 	return connect.NewResponse(&researchv1.ListResearchResponse{

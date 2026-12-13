@@ -281,6 +281,21 @@ export interface CostPlanSummary {
   updatedAt?: string;
 }
 
+export interface ReviewSummary {
+  reviewCount: number;
+  targetReviewCount: number;
+  reviewedAsinCount: number;
+  painPointCount: number;
+  delightPointCount: number;
+  latestAnalysisStatus: '' | 'running' | 'succeeded' | 'failed' | 'unknown' | string;
+  analyzedAsinCount: number;
+  analyzedReviewCount: number;
+  analysisOverview: string;
+  topPainPoints: string[];
+  topDelightPoints: string[];
+  latestAnalysisAt?: string;
+}
+
 export interface ResearchListItem {
   record: ResearchRecord;
   product: ResearchProduct;
@@ -292,6 +307,7 @@ export interface ResearchListItem {
   competitorCount: number;
   comparison: ComparisonSummary;
   activeCostPlan?: CostPlanSummary;
+  reviewSummary?: ReviewSummary;
 }
 
 export interface ResearchKpis {

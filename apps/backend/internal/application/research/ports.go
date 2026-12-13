@@ -90,6 +90,7 @@ type ResearchRepo interface {
 	GetReviewAnalysisByRequestID(ctx context.Context, wsID uint64, marketplace string, researchID uint64, requestID string) (*ReviewAnalysisRecordDTO, error)
 	GetReviewAnalysisByID(ctx context.Context, wsID uint64, marketplace string, researchID uint64, analysisID uint64) (*ReviewAnalysisRecordDTO, error)
 	GetLatestSucceededReviewAnalysis(ctx context.Context, wsID uint64, marketplace string, researchID uint64, asin string) (*ReviewAnalysisRecordDTO, error)
+	ListReviewSummaries(ctx context.Context, wsID uint64, marketplace string, targetASINByResearchID map[uint64]string) (map[uint64]ReviewSummaryDTO, error)
 	AcquireReviewAnalysisSlot(ctx context.Context, wsID uint64, marketplace string, researchID uint64, rec *ReviewAnalysisRecordDTO, staleBefore time.Time) (*ReviewAnalysisRecordDTO, bool, error)
 	CompleteReviewAnalysis(ctx context.Context, wsID uint64, marketplace string, researchID uint64, analysisID uint64, update ReviewAnalysisCompletionUpdate) error
 	ListReviewAnalysisAdoptions(ctx context.Context, wsID uint64, marketplace string, researchID uint64, analysisID uint64) ([]ReviewAnalysisAdoptionDTO, error)

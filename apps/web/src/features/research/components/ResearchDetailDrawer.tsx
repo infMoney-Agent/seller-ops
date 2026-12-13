@@ -615,7 +615,13 @@ function KeywordTrendChart({
   );
 }
 
-type DetailTabKey = 'overview' | 'keywords' | 'competitors' | 'reviews' | 'profit' | 'conclusion';
+export type DetailTabKey =
+  | 'overview'
+  | 'keywords'
+  | 'competitors'
+  | 'reviews'
+  | 'profit'
+  | 'conclusion';
 
 const DETAIL_TABS: Array<{ key: DetailTabKey; label: string }> = [
   { key: 'overview', label: '销量走势' },
@@ -630,6 +636,7 @@ interface ResearchDetailDrawerProps {
   open: boolean;
   marketplace: string;
   researchId: string | null;
+  initialTab?: DetailTabKey;
   months: 12 | 24;
   endMonth?: string;
   onImportCsvFile?: (
@@ -645,6 +652,7 @@ export default function ResearchDetailDrawer({
   open,
   marketplace,
   researchId,
+  initialTab = 'overview',
   months,
   endMonth,
   onImportCsvFile,
@@ -661,7 +669,7 @@ export default function ResearchDetailDrawer({
   const switchPrimaryCancelBtnRef = useRef<HTMLButtonElement>(null);
   const switchPrimaryTitleId = useId();
 
-  const [activeTab, setActiveTab] = useState<DetailTabKey>('overview');
+  const [activeTab, setActiveTab] = useState<DetailTabKey>(initialTab);
   const [chartRange, setChartRange] = useState<12 | 24 | 60>(months);
   useEffect(() => {
     setChartRange(months);
@@ -669,9 +677,9 @@ export default function ResearchDetailDrawer({
 
   useEffect(() => {
     if (open) {
-      setActiveTab('overview');
+      setActiveTab(initialTab);
     }
-  }, [open, researchId]);
+  }, [open, researchId, initialTab]);
 
   const selectTab = (next: DetailTabKey, shouldFocus = false) => {
     setActiveTab(next);
@@ -896,12 +904,39 @@ export default function ResearchDetailDrawer({
     return [
       {
         asin: detail.product.asin,
-        label: `${detail.product.asin}（目标商品）`
+        label: `${detail.product.asin}（目标商品）`,
+        roleLabel: '目标商品',
+        isTarget: true,
+        title: detail.product.title,
+        titleZh: detail.product.titleZh,
+        priceText: detail.product.priceMinor
+          ? formatMinorUSD(detail.product.priceMinor)
+          : undefined,
+        ratingText:
+          detail.product.ratingHundredths !== undefined
+            ? formatRating(detail.product.ratingHundredths)
+            : undefined,
+        reviewCountText: detail.product.reviewCount
+          ? formatInteger(detail.product.reviewCount)
+          : undefined
       },
-      ...detail.competitors.map((c) => ({
-        asin: c.product.asin,
-        label: `${c.product.asin}（${ROLE_LABELS[c.role] || c.role}）`
-      }))
+      ...detail.competitors.map((c) => {
+        const roleLabel = ROLE_LABELS[c.role] || c.role;
+        return {
+          asin: c.product.asin,
+          label: `${c.product.asin}（${roleLabel}）`,
+          roleLabel,
+          isTarget: false,
+          title: c.product.title,
+          titleZh: c.product.titleZh,
+          priceText: c.product.priceMinor ? formatMinorUSD(c.product.priceMinor) : undefined,
+          ratingText:
+            c.product.ratingHundredths !== undefined
+              ? formatRating(c.product.ratingHundredths)
+              : undefined,
+          reviewCountText: c.product.reviewCount ? formatInteger(c.product.reviewCount) : undefined
+        };
+      })
     ];
   }, [detail]);
 

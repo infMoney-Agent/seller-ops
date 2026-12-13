@@ -278,8 +278,28 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 			end = len(filtered)
 		}
 
+		pageItems := filtered[start:end]
+		if len(pageItems) > 0 {
+			pageTargets := make(map[uint64]string, len(pageItems))
+			for _, item := range pageItems {
+				pageTargets[item.Record.ID] = item.Record.TargetASIN
+			}
+			reviewSummariesByRec, err := rs.Research.ListReviewSummaries(ctx, actor.WorkspaceID, spec.Code, pageTargets)
+			if err != nil {
+				return err
+			}
+			for i := range pageItems {
+				if summary, ok := reviewSummariesByRec[pageItems[i].Record.ID]; ok {
+					sCopy := summary
+					pageItems[i].ReviewSummary = &sCopy
+				} else {
+					pageItems[i].ReviewSummary = &ReviewSummaryDTO{}
+				}
+			}
+		}
+
 		out = &ListResearchOutput{
-			Items:        filtered[start:end],
+			Items:        pageItems,
 			Total:        total,
 			Kpis:         kpis,
 			EndMonth:     endMonthStr,

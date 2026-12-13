@@ -356,7 +356,7 @@ func (r *gormResearchRepo) SwitchTargetASIN(
 		EvaluationID:   newEval.ID,
 		CompetitorASIN: oldEval.ASIN,
 		Role:           string(oldPrimaryRole),
-		IsSelected:     true,
+		IsSelected:     oldPrimaryRole != domain.RoleSibling,
 		SortOrder:      oldPrimarySortOrder,
 	}
 	if err := r.db.WithContext(ctx).Clauses(clause.OnConflict{

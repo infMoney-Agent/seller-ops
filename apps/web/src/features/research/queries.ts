@@ -214,11 +214,11 @@ export function useResearchMutations(marketplace: string, researchId: string) {
     }),
     saveReviewInsight: useMutation({
       mutationFn: saveReviewInsight,
-      onSuccess: invalidateDetailAndLogs
+      onSuccess: invalidateRecord
     }),
     deleteReviewInsight: useMutation({
       mutationFn: deleteReviewInsight,
-      onSuccess: invalidateDetailAndLogs
+      onSuccess: invalidateRecord
     }),
     fetchProductFromAmazon: useMutation({
       mutationFn: fetchResearchProductFromAmazon,
@@ -243,21 +243,26 @@ export function useResearchMutations(marketplace: string, researchId: string) {
     analyzeReviews: useMutation({
       mutationFn: analyzeResearchReviews,
       onSuccess: async (_result, variables) => {
-        await qc.invalidateQueries({
-          queryKey: researchKeys.reviewAnalysis(
-            session.workspaceId,
-            variables.marketplace,
-            variables.researchId,
-            variables.asin
-          )
-        });
+        await Promise.all([
+          qc.invalidateQueries({
+            queryKey: researchKeys.reviewAnalysis(
+              session.workspaceId,
+              variables.marketplace,
+              variables.researchId,
+              variables.asin
+            )
+          }),
+          qc.invalidateQueries({
+            queryKey: researchKeys.lists(session.workspaceId, variables.marketplace)
+          })
+        ]);
       }
     }),
     applyReviewAnalysisInsights: useMutation({
       mutationFn: applyReviewAnalysisInsights,
       onSuccess: async () => {
         await Promise.all([
-          invalidateDetailAndLogs(),
+          invalidateRecord(),
           qc.invalidateQueries({
             queryKey: ['research', session.workspaceId, 'review-analysis', marketplace, researchId]
           })

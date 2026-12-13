@@ -549,8 +549,21 @@ func (s *Service) SwitchPrimarySubject(ctx context.Context, actor Actor, in Swit
 			)
 		}
 
+		prevTargetASIN = rec.TargetASIN
+		var newSiblings []string
+		newSiblingSet := map[string]bool{}
+		if st.Facts != nil {
+			if siblings, serr := st.Facts.ListSiblingASINs(ctx, actor.WorkspaceID, spec.Code, normASIN); serr == nil {
+				newSiblings = siblings
+				for _, sibASIN := range siblings {
+					newSiblingSet[sibASIN] = true
+				}
+			}
+		}
+
+		sameParentSwitch := matched.Role == domain.RoleSibling || newSiblingSet[prevTargetASIN]
 		oldPrimaryRole := domain.RoleDirect
-		if matched.Role == domain.RoleSibling {
+		if sameParentSwitch {
 			oldPrimaryRole = domain.RoleSibling
 		}
 		oldPrimarySortOrder := matched.SortOrder
@@ -558,7 +571,6 @@ func (s *Service) SwitchPrimarySubject(ctx context.Context, actor Actor, in Swit
 			oldPrimarySortOrder = 1
 		}
 
-		prevTargetASIN = rec.TargetASIN
 		if err := st.Research.SwitchTargetASIN(
 			ctx,
 			actor.WorkspaceID,
@@ -571,6 +583,67 @@ func (s *Service) SwitchPrimarySubject(ctx context.Context, actor Actor, in Swit
 			now,
 		); err != nil {
 			return nil, nil, err
+		}
+
+		// 联动同步竞品池中的同父体子体关系：
+		// 1. 跨父体切换时，将原主款的同父体子体降级为直接竞品（保留其 IsSelected，不误入外部均价）；
+		// 2. 将池内与新主款同父体的竞品标记为同父体子体（默认不计入外部均价）；
+		// 3. 在上限内自动补入新主款已入库的其他同父体子体。
+		poolASINs := map[string]bool{prevTargetASIN: true}
+		maxSort := oldPrimarySortOrder
+		for _, comp := range existing {
+			if comp.CompetitorASIN == normASIN {
+				continue
+			}
+			poolASINs[comp.CompetitorASIN] = true
+			if comp.SortOrder > maxSort {
+				maxSort = comp.SortOrder
+			}
+			if newSiblingSet[comp.CompetitorASIN] {
+				if comp.Role != domain.RoleSibling || comp.IsSelected {
+					if err := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rec.ID, domain.CompetitorRel{
+						CompetitorASIN: comp.CompetitorASIN,
+						Role:           domain.RoleSibling,
+						IsSelected:     false,
+						SortOrder:      comp.SortOrder,
+					}); err != nil {
+						return nil, nil, err
+					}
+				}
+			} else if !sameParentSwitch && comp.Role == domain.RoleSibling {
+				if err := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rec.ID, domain.CompetitorRel{
+					CompetitorASIN: comp.CompetitorASIN,
+					Role:           domain.RoleDirect,
+					IsSelected:     comp.IsSelected,
+					SortOrder:      comp.SortOrder,
+				}); err != nil {
+					return nil, nil, err
+				}
+			}
+		}
+
+		if st.Facts != nil {
+			for _, sibASIN := range newSiblings {
+				if sibASIN == normASIN || poolASINs[sibASIN] {
+					continue
+				}
+				if len(poolASINs) >= domain.MaxCompetitorsPerResearch {
+					break
+				}
+				if err := st.Facts.EnsureProductPlaceholder(ctx, actor.WorkspaceID, spec.Code, spec.Currency, sibASIN, now); err != nil {
+					return nil, nil, err
+				}
+				maxSort++
+				if err := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rec.ID, domain.CompetitorRel{
+					CompetitorASIN: sibASIN,
+					Role:           domain.RoleSibling,
+					IsSelected:     false,
+					SortOrder:      maxSort,
+				}); err != nil {
+					return nil, nil, err
+				}
+				poolASINs[sibASIN] = true
+			}
 		}
 
 		rec.TargetASIN = normASIN

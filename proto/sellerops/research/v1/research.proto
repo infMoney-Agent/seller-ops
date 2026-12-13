@@ -235,6 +235,22 @@ message ListItem {
   Comparison comparison = 8;
   optional CostPlanSummary active_cost_plan = 9;
   repeated Keyword keywords = 10;
+  optional ReviewSummary review_summary = 11;
+}
+
+message ReviewSummary {
+  int32 review_count = 1;
+  int32 target_review_count = 2;
+  int32 reviewed_asin_count = 3;
+  int32 pain_point_count = 4;
+  int32 delight_point_count = 5;
+  string latest_analysis_status = 6;
+  int32 analyzed_asin_count = 7;
+  int32 analyzed_review_count = 8;
+  string analysis_overview = 9;
+  repeated string top_pain_points = 10;
+  repeated string top_delight_points = 11;
+  optional google.protobuf.Timestamp latest_analysis_at = 12;
 }
 
 message Kpis {
