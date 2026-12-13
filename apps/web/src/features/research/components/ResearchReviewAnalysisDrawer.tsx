@@ -631,6 +631,9 @@ export function ResearchReviewAnalysisDrawer({
       ref={dialogRef}
       aria-labelledby={titleId}
       {...({ closedby: 'any' } as Record<string, string>)}
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
+      onCancel={(e) => e.stopPropagation()}
       className='fixed inset-y-0 right-0 left-auto m-0 hidden h-dvh max-h-dvh w-full max-w-3xl flex-col overflow-hidden border-l border-border bg-background p-0 text-foreground shadow-2xl overscroll-contain backdrop:bg-black/45 backdrop:overflow-hidden backdrop:overscroll-contain open:flex'
     >
       {/* Header */}

@@ -1966,14 +1966,19 @@ export default function ResearchDetailDrawer({
       ref={dialogRef}
       aria-labelledby={titleId}
       onCancel={(e) => {
+        if (e.target !== dialogRef.current) return;
         e.preventDefault();
         handleRequestClose();
       }}
       onPointerDown={(e) => {
-        pressedOutsideRef.current = isPointerOutsideDialog(e);
+        pressedOutsideRef.current = e.target === dialogRef.current && isPointerOutsideDialog(e);
       }}
       onPointerUp={(e) => {
-        if (pressedOutsideRef.current && isPointerOutsideDialog(e)) {
+        if (
+          e.target === dialogRef.current &&
+          pressedOutsideRef.current &&
+          isPointerOutsideDialog(e)
+        ) {
           handleRequestClose();
         }
         pressedOutsideRef.current = false;
