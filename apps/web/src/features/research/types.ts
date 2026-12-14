@@ -182,6 +182,7 @@ export interface CostPlanInput {
   cartonLayersL: number;
   cartonLayersW: number;
   cartonLayersH: number;
+  cartonMixIndex?: number;
   unitsPerCartonOverride?: number;
   cartonLengthCm: number;
   cartonWidthCm: number;
