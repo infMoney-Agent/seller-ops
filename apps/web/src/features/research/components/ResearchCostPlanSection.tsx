@@ -907,7 +907,12 @@ export function ResearchCostPlanSection({
                 inputMode='decimal'
                 value={draft.unitLengthCm}
                 onChange={(e) =>
-                  updateDraft((p) => ({ ...p, unitLengthCm: parseNum(e.target.value) }))
+                  updateDraft((p) => ({
+                    ...p,
+                    cartonMixIndex: undefined,
+                    unitsPerCartonOverride: undefined,
+                    unitLengthCm: parseNum(e.target.value)
+                  }))
                 }
                 className='w-full rounded-md border bg-background px-2 py-1.5 text-xs tabular-nums'
               />
@@ -931,7 +936,12 @@ export function ResearchCostPlanSection({
                 inputMode='decimal'
                 value={draft.unitWidthCm}
                 onChange={(e) =>
-                  updateDraft((p) => ({ ...p, unitWidthCm: parseNum(e.target.value) }))
+                  updateDraft((p) => ({
+                    ...p,
+                    cartonMixIndex: undefined,
+                    unitsPerCartonOverride: undefined,
+                    unitWidthCm: parseNum(e.target.value)
+                  }))
                 }
                 className='w-full rounded-md border bg-background px-2 py-1.5 text-xs tabular-nums'
               />
@@ -955,7 +965,12 @@ export function ResearchCostPlanSection({
                 inputMode='decimal'
                 value={draft.unitHeightCm}
                 onChange={(e) =>
-                  updateDraft((p) => ({ ...p, unitHeightCm: parseNum(e.target.value) }))
+                  updateDraft((p) => ({
+                    ...p,
+                    cartonMixIndex: undefined,
+                    unitsPerCartonOverride: undefined,
+                    unitHeightCm: parseNum(e.target.value)
+                  }))
                 }
                 className='w-full rounded-md border bg-background px-2 py-1.5 text-xs tabular-nums'
               />
@@ -1189,6 +1204,8 @@ export function ResearchCostPlanSection({
                   onChange={(e) =>
                     updateDraft((p) => ({
                       ...p,
+                      cartonMixIndex: undefined,
+                      unitsPerCartonOverride: undefined,
                       cartonLayersL: Math.max(0, Math.trunc(parseNum(e.target.value)))
                     }))
                   }
@@ -1203,6 +1220,8 @@ export function ResearchCostPlanSection({
                   onChange={(e) =>
                     updateDraft((p) => ({
                       ...p,
+                      cartonMixIndex: undefined,
+                      unitsPerCartonOverride: undefined,
                       cartonLayersW: Math.max(0, Math.trunc(parseNum(e.target.value)))
                     }))
                   }
@@ -1217,6 +1236,8 @@ export function ResearchCostPlanSection({
                   onChange={(e) =>
                     updateDraft((p) => ({
                       ...p,
+                      cartonMixIndex: undefined,
+                      unitsPerCartonOverride: undefined,
                       cartonLayersH: Math.max(0, Math.trunc(parseNum(e.target.value)))
                     }))
                   }
@@ -1224,6 +1245,7 @@ export function ResearchCostPlanSection({
                 />
               </div>
               <span className='block text-[10px] text-muted-foreground'>
+                {draft.cartonMixIndex !== undefined && '混排已启用，修改层数恢复规则排列。'}
                 单箱件数：{computed.unitsPerCarton} 件
               </span>
             </div>
@@ -1238,7 +1260,12 @@ export function ResearchCostPlanSection({
                   inputMode='decimal'
                   value={draft.cartonLengthCm}
                   onChange={(e) =>
-                    updateDraft((p) => ({ ...p, cartonLengthCm: parseNum(e.target.value) }))
+                    updateDraft((p) => ({
+                      ...p,
+                      cartonMixIndex: undefined,
+                      unitsPerCartonOverride: undefined,
+                      cartonLengthCm: parseNum(e.target.value)
+                    }))
                   }
                   className='rounded-md border bg-background px-2 py-1.5 text-xs tabular-nums'
                 />
@@ -1249,7 +1276,12 @@ export function ResearchCostPlanSection({
                   inputMode='decimal'
                   value={draft.cartonWidthCm}
                   onChange={(e) =>
-                    updateDraft((p) => ({ ...p, cartonWidthCm: parseNum(e.target.value) }))
+                    updateDraft((p) => ({
+                      ...p,
+                      cartonMixIndex: undefined,
+                      unitsPerCartonOverride: undefined,
+                      cartonWidthCm: parseNum(e.target.value)
+                    }))
                   }
                   className='rounded-md border bg-background px-2 py-1.5 text-xs tabular-nums'
                 />
@@ -1260,7 +1292,12 @@ export function ResearchCostPlanSection({
                   inputMode='decimal'
                   value={draft.cartonHeightCm}
                   onChange={(e) =>
-                    updateDraft((p) => ({ ...p, cartonHeightCm: parseNum(e.target.value) }))
+                    updateDraft((p) => ({
+                      ...p,
+                      cartonMixIndex: undefined,
+                      unitsPerCartonOverride: undefined,
+                      cartonHeightCm: parseNum(e.target.value)
+                    }))
                   }
                   className='rounded-md border bg-background px-2 py-1.5 text-xs tabular-nums'
                 />
@@ -1334,9 +1371,15 @@ export function ResearchCostPlanSection({
             cartonLayersL={draft.cartonLayersL}
             cartonLayersW={draft.cartonLayersW}
             cartonLayersH={draft.cartonLayersH}
+            mixedIndex={draft.cartonMixIndex}
+            onMixed={(index, count) =>
+              updateDraft((p) => ({ ...p, cartonMixIndex: index, unitsPerCartonOverride: count }))
+            }
             onApplyLayers={(l, w, h) =>
               updateDraft((p) => ({
                 ...p,
+                cartonMixIndex: undefined,
+                unitsPerCartonOverride: undefined,
                 cartonLayersL: l,
                 cartonLayersW: w,
                 cartonLayersH: h
@@ -1345,6 +1388,8 @@ export function ResearchCostPlanSection({
             onApplyCartonDims={(l, w, h) =>
               updateDraft((p) => ({
                 ...p,
+                cartonMixIndex: undefined,
+                unitsPerCartonOverride: undefined,
                 cartonLengthCm: l,
                 cartonWidthCm: w,
                 cartonHeightCm: h

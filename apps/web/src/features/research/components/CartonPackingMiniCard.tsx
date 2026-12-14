@@ -9,6 +9,8 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { analyzePacking } from '@/features/screening/packing';
 
+import { cartonBound, rankCartons, type Block } from '../carton-plans';
+
 interface CartonPackingMiniCardProps {
   unitLengthCm: number;
   unitWidthCm: number;
@@ -19,6 +21,8 @@ interface CartonPackingMiniCardProps {
   cartonLayersL: number;
   cartonLayersW: number;
   cartonLayersH: number;
+  mixedIndex?: number;
+  onMixed: (index: number, count: number) => void;
   onApplyLayers: (l: number, w: number, h: number) => void;
   onApplyCartonDims: (l: number, w: number, h: number) => void;
 }
@@ -83,6 +87,7 @@ function readPalette() {
 }
 
 function CartonCanvas3D({
+  blocks,
   unitL,
   unitW,
   unitH,
@@ -98,6 +103,7 @@ function CartonCanvas3D({
   camera,
   onCameraChange
 }: {
+  blocks?: Block[];
   unitL: number;
   unitW: number;
   unitH: number;
@@ -141,9 +147,9 @@ function CartonCanvas3D({
     const safeBoxL = Math.max(boxL, 1);
     const safeBoxW = Math.max(boxW, 1);
     const safeBoxH = Math.max(boxH, 1);
-    const contentL = nx * unitL;
-    const contentW = ny * unitW;
-    const contentH = nz * unitH;
+    const contentL = blocks ? boxL : nx * unitL;
+    const contentW = blocks ? boxW : ny * unitW;
+    const contentH = blocks ? boxH : nz * unitH;
     const maxDim = Math.max(safeBoxL, safeBoxW, safeBoxH, contentL, contentW, contentH, 1);
     const scale = ((Math.min(W, H) * 0.54) / maxDim) * camera.zoom;
     const cx = W * 0.5;
@@ -216,7 +222,9 @@ function CartonCanvas3D({
     ctx.restore();
 
     const maxLayers = Math.min(nz, Math.max(1, visibleLayers));
-    const totalVisible = nx * ny * maxLayers;
+    const totalVisible =
+      blocks?.reduce((s, b) => s + b.grid[0] * b.grid[1] * Math.min(maxLayers, b.grid[2]), 0) ??
+      nx * ny * maxLayers;
     const exp = explode ? Math.min(unitL, unitW, unitH) * 0.14 : 0;
 
     type Cuboid = {
@@ -230,7 +238,30 @@ function CartonCanvas3D({
     };
     const cuboids: Cuboid[] = [];
 
-    if (totalVisible > 0 && unitL > 0 && unitW > 0 && unitH > 0) {
+    if (blocks) {
+      for (const { size, grid, start, layerOffset = 0 } of blocks) {
+        const layers = Math.min(maxLayers - layerOffset, grid[2]);
+        if (layers <= 0) continue;
+        const steps = totalVisible <= 360 ? [1, 1, 1] : [grid[0], grid[1], layers];
+        const [dx, dy, dz] = size.map((v, i) => v * steps[i]);
+        for (let z = 0; z < layers; z += steps[2])
+          for (let y = 0; y < grid[1]; y += steps[1])
+            for (let x = 0; x < grid[0]; x += steps[0]) {
+              const [x0, y0, z0] = [x, y, z].map(
+                (v, i) => (start[i] + v * size[i]) * (explode ? 1.1 : 1) + WALL_THICKNESS_MM / 10
+              );
+              cuboids.push({
+                x0,
+                y0,
+                z0,
+                dx,
+                dy,
+                dz,
+                depth: project(x0 + dx / 2, y0 + dy / 2, z0 + dz / 2).depth
+              });
+            }
+      }
+    } else if (totalVisible > 0 && unitL > 0 && unitW > 0 && unitH > 0) {
       if (totalVisible <= 360) {
         for (let iz = 0; iz < maxLayers; iz++) {
           for (let iy = 0; iy < ny; iy++) {
@@ -358,6 +389,7 @@ function CartonCanvas3D({
     drawPill(bv[1], bv[2], `${boxW}cm`, 16, 8);
     drawPill(bv[0], bv[4], `${boxH}cm`, -22, 0);
   }, [
+    blocks,
     boxH,
     boxL,
     boxW,
@@ -438,6 +470,8 @@ export default function CartonPackingMiniCard({
   cartonLayersL,
   cartonLayersW,
   cartonLayersH,
+  mixedIndex,
+  onMixed,
   onApplyLayers,
   onApplyCartonDims
 }: CartonPackingMiniCardProps) {
@@ -449,37 +483,26 @@ export default function CartonPackingMiniCard({
   const [prevCartonDims, setPrevCartonDims] = useState<{ l: number; w: number; h: number } | null>(
     null
   );
-  const [visibleLayers, setVisibleLayers] = useState(999);
+  const [visibleLayers, setVisibleLayers] = useState(Number.MAX_SAFE_INTEGER);
   const [explode, setExplode] = useState(false);
   const [camera, setCamera] = useState<CameraState>(DEFAULT_CAMERA);
 
   const analysis = useMemo(
     () =>
-      analyzePacking(
-        {
-          mode: 'package-to-carton',
-          itemLengthCm: unitLengthCm,
-          itemWidthCm: unitWidthCm,
-          itemHeightCm: unitHeightCm,
-          itemWeightG: 0,
-          itemGapMm: 0,
-          boxLengthCm: cartonLengthCm,
-          boxWidthCm: cartonWidthCm,
-          boxHeightCm: cartonHeightCm,
-          boxWeightG: 0,
-          wallThicknessMm: WALL_THICKNESS_MM
-        },
-        { selectedOrientationIndex: previewOrientIdx }
-      ),
-    [
-      unitLengthCm,
-      unitWidthCm,
-      unitHeightCm,
-      cartonLengthCm,
-      cartonWidthCm,
-      cartonHeightCm,
-      previewOrientIdx
-    ]
+      analyzePacking({
+        mode: 'package-to-carton',
+        itemLengthCm: unitLengthCm,
+        itemWidthCm: unitWidthCm,
+        itemHeightCm: unitHeightCm,
+        itemWeightG: 0,
+        itemGapMm: 0,
+        boxLengthCm: cartonLengthCm,
+        boxWidthCm: cartonWidthCm,
+        boxHeightCm: cartonHeightCm,
+        boxWeightG: 0,
+        wallThicknessMm: WALL_THICKNESS_MM
+      }),
+    [unitLengthCm, unitWidthCm, unitHeightCm, cartonLengthCm, cartonWidthCm, cartonHeightCm]
   );
 
   // Resolve which orientation matches the user's current layers (prevents false overflow after applying a rotated best plan)
@@ -513,19 +536,27 @@ export default function CartonPackingMiniCard({
   ]);
 
   // Active view: either a clicked orientation preview or the user's current layers with resolved orientation
-  const isPreviewingOrient = previewOrientIdx !== null;
-  const activeOrient = isPreviewingOrient ? analysis.active : resolvedManualOrient;
-  const activeUnitL = activeOrient ? activeOrient.unitLengthCm : unitLengthCm;
-  const activeUnitW = activeOrient ? activeOrient.unitWidthCm : unitWidthCm;
-  const activeUnitH = activeOrient ? activeOrient.unitHeightCm : unitHeightCm;
-  const activeNx = isPreviewingOrient ? analysis.active.nx : Math.max(0, cartonLayersL);
-  const activeNy = isPreviewingOrient ? analysis.active.ny : Math.max(0, cartonLayersW);
-  const activeNz = isPreviewingOrient ? analysis.active.nz : Math.max(0, cartonLayersH);
-
-  const activeCount = activeNx * activeNy * activeNz;
-  const usedL = activeNx * activeUnitL;
-  const usedW = activeNy * activeUnitW;
-  const usedH = activeNz * activeUnitH;
+  const plans = useMemo(
+    () => (open || mixedIndex !== undefined ? rankCartons(analysis) : []),
+    [analysis, open, mixedIndex]
+  );
+  const preview = plans.find((p) => p.index === previewOrientIdx);
+  const current = preview ?? plans.find((p) => p.index === mixedIndex);
+  const mixed = current && current.blocks.length > 1 ? current : undefined;
+  const isPreviewingOrient = !!preview;
+  const activeOrient = current ?? resolvedManualOrient;
+  const activeUnitL = activeOrient.unitLengthCm;
+  const activeUnitW = activeOrient.unitWidthCm;
+  const activeUnitH = activeOrient.unitHeightCm;
+  const activeNx = current?.nx ?? Math.max(0, cartonLayersL);
+  const activeNy = current?.ny ?? Math.max(0, cartonLayersW);
+  const activeNz = mixed
+    ? Math.max(...mixed.blocks.map((b) => (b.layerOffset ?? 0) + b.grid[2]))
+    : (current?.nz ?? Math.max(0, cartonLayersH));
+  const activeCount = current?.count ?? activeNx * activeNy * activeNz;
+  const usedL = mixed?.usedLengthCm ?? activeNx * activeUnitL;
+  const usedW = mixed?.usedWidthCm ?? activeNy * activeUnitW;
+  const usedH = mixed?.usedHeightCm ?? activeNz * activeUnitH;
   const diffL = cartonLengthCm - usedL;
   const diffW = cartonWidthCm - usedW;
   const diffH = cartonHeightCm - usedH;
@@ -535,7 +566,7 @@ export default function CartonPackingMiniCard({
   const contentVol = activeCount * unitLengthCm * unitWidthCm * unitHeightCm;
   const utilPct = boxVol > 0 ? Math.min(999, (contentVol / boxVol) * 100) : 0;
 
-  const bestOrient = analysis.orientations[analysis.bestIndex];
+  const bestOrient = plans[0];
   const maxLayers = Math.max(1, activeNz);
   const clampedLayers = Math.min(maxLayers, Math.max(1, visibleLayers));
   const wallCmTotal = (WALL_THICKNESS_MM * 2) / 10;
@@ -616,6 +647,7 @@ export default function CartonPackingMiniCard({
 
               <div className='relative h-[200px] w-full select-none'>
                 <CartonCanvas3D
+                  blocks={mixed?.blocks}
                   unitL={activeUnitL}
                   unitW={activeUnitW}
                   unitH={activeUnitH}
@@ -653,7 +685,7 @@ export default function CartonPackingMiniCard({
                 />
                 <span className='shrink-0 font-mono tabular-nums text-muted-foreground'>
                   {activeCount > 0
-                    ? `${clampedLayers}/${activeNz} 层 (${activeNx * activeNy * clampedLayers}件)`
+                    ? `${clampedLayers}/${activeNz} 层 (${mixed?.blocks.reduce((s, b) => s + b.grid[0] * b.grid[1] * Math.max(0, Math.min(clampedLayers - (b.layerOffset ?? 0), b.grid[2])), 0) ?? activeNx * activeNy * clampedLayers}件)`
                     : '0 层'}
                 </span>
               </div>
@@ -673,7 +705,7 @@ export default function CartonPackingMiniCard({
                       type='button'
                       onClick={() => {
                         setPreviewOrientIdx(null);
-                        setVisibleLayers(999);
+                        setVisibleLayers(Number.MAX_SAFE_INTEGER);
                       }}
                       className='text-primary hover:underline'
                     >
@@ -681,6 +713,13 @@ export default function CartonPackingMiniCard({
                     </button>
                   ) : null}
                 </div>
+                {mixed && <div>仅按尺寸排布，请确认上层支撑。</div>}
+                {mixed &&
+                  mixed.blocks.map((b, i) => (
+                    <div key={i}>
+                      区 {i + 1} · 单件 {b.size.join('×')} cm · 排列 {b.grid.join('×')}
+                    </div>
+                  ))}
                 {(
                   [
                     ['长 L', activeNx, activeUnitL, usedL, cartonLengthCm, diffL],
@@ -695,7 +734,8 @@ export default function CartonPackingMiniCard({
                       className='flex items-center justify-between font-mono tabular-nums'
                     >
                       <span className='text-muted-foreground'>
-                        {axis}: {n}×{u.toFixed(1)}={used.toFixed(1)} / {box}cm
+                        {axis}: {!mixed && `${n}×${u.toFixed(1)}=`}
+                        {used.toFixed(1)} / {box}cm
                       </span>
                       <span
                         className={cn(
@@ -717,19 +757,23 @@ export default function CartonPackingMiniCard({
               {/* 6-Orientation Suggestions */}
               <div className='space-y-1.5 rounded-lg border bg-muted/20 p-2.5 text-[11px]'>
                 <div className='flex items-center justify-between font-medium'>
-                  <span>6 种摆放方向参考（点击预览）</span>
+                  <span>
+                    {plans.length ? '按利用率推荐（点击预览）' : '当前尺寸无可用方案'}
+                    {bestOrient && bestOrient.count === cartonBound(analysis) && ' · 已达尺寸上限'}
+                  </span>
                 </div>
                 <div className='grid grid-cols-2 gap-1'>
-                  {analysis.orientations.map((orient) => {
-                    const isBest = orient.index === analysis.bestIndex && orient.count > 0;
+                  {plans.map((orient) => {
+                    const isBest = orient === bestOrient && orient.count > 0;
                     const isSelected = activeOrient?.index === orient.index;
                     return (
                       <button
                         key={orient.index}
+                        aria-pressed={isSelected}
                         type='button'
                         onClick={() => {
                           setPreviewOrientIdx(orient.index);
-                          setVisibleLayers(999);
+                          setVisibleLayers(Number.MAX_SAFE_INTEGER);
                         }}
                         className={cn(
                           'flex items-center justify-between rounded border px-1.5 py-1 text-[11px] transition-colors',
@@ -743,7 +787,12 @@ export default function CartonPackingMiniCard({
                           {isBest ? ' ★' : ''}
                         </span>
                         <span className='ml-1 shrink-0 font-mono tabular-nums'>
-                          {orient.count}件
+                          {orient.count}件 ·{' '}
+                          {(
+                            ((orient.count * unitLengthCm * unitWidthCm * unitHeightCm) / boxVol) *
+                            100
+                          ).toFixed(1)}
+                          %
                         </span>
                       </button>
                     );
@@ -757,17 +806,18 @@ export default function CartonPackingMiniCard({
                   <button
                     type='button'
                     onClick={() => {
-                      const target = isPreviewingOrient ? analysis.active : bestOrient;
+                      const target = preview ?? bestOrient;
                       setAppliedOrientIdx(target.index);
                       setPreviewOrientIdx(null);
-                      setVisibleLayers(999);
-                      onApplyLayers(target.nx, target.ny, target.nz);
+                      setVisibleLayers(Number.MAX_SAFE_INTEGER);
+                      if (target.blocks.length > 1) onMixed(target.index, target.count);
+                      else onApplyLayers(target.nx, target.ny, target.nz);
                     }}
                     className='flex-1 rounded-md bg-primary px-2.5 py-1.5 text-[11px] font-medium text-primary-foreground transition-opacity hover:opacity-90'
                   >
                     {isPreviewingOrient
-                      ? `应用预览方案 (${analysis.active.label} · ${analysis.active.count}件)`
-                      : `应用最佳方案 (${bestOrient.count}件)`}
+                      ? `应用预览方案 (${preview.label} · ${preview.count}件)`
+                      : `应用推荐方案 (${bestOrient.count}件)`}
                   </button>
                 ) : null}
                 {prevCartonDims ? (
@@ -781,7 +831,7 @@ export default function CartonPackingMiniCard({
                   >
                     取消贴合 ({prevCartonDims.l}×{prevCartonDims.w}×{prevCartonDims.h})
                   </button>
-                ) : usedL > 0 && usedW > 0 && usedH > 0 ? (
+                ) : !mixed && usedL > 0 && usedW > 0 && usedH > 0 ? (
                   <button
                     type='button'
                     onClick={() => {
@@ -791,9 +841,9 @@ export default function CartonPackingMiniCard({
                         h: cartonHeightCm
                       });
                       if (isPreviewingOrient) {
-                        setAppliedOrientIdx(analysis.active.index);
+                        setAppliedOrientIdx(preview.index);
                         setPreviewOrientIdx(null);
-                        onApplyLayers(analysis.active.nx, analysis.active.ny, analysis.active.nz);
+                        onApplyLayers(preview.nx, preview.ny, preview.nz);
                       }
                       onApplyCartonDims(
                         Number((usedL + wallCmTotal).toFixed(1)),
