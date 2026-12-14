@@ -176,6 +176,17 @@ type RemoveCompetitorInput struct {
 	DelistFromLibrary bool
 }
 
+type SwitchPrimarySubjectInput struct {
+	Meta       MutationMetaInput
+	TargetASIN string
+}
+
+type SwitchPrimarySubjectResultDTO struct {
+	Result             MutationResultDTO
+	TargetASIN         string
+	PreviousTargetASIN string
+}
+
 type AttachKeywordInput struct {
 	Meta           MutationMetaInput
 	KeywordID      uint64
@@ -233,6 +244,21 @@ type KeywordSummaryDTO struct {
 	LatestMonth        *string
 }
 
+type ReviewSummaryDTO struct {
+	ReviewCount          int32
+	TargetReviewCount    int32
+	ReviewedASINCount    int32
+	PainPointCount       int32
+	DelightPointCount    int32
+	LatestAnalysisStatus string
+	AnalyzedASINCount    int32
+	AnalyzedReviewCount  int32
+	AnalysisOverview     string
+	TopPainPoints        []string
+	TopDelightPoints     []string
+	LatestAnalysisAt     *time.Time
+}
+
 type ListResearchItemDTO struct {
 	Keywords        []KeywordSummaryDTO
 	Record          domain.ResearchAggregate
@@ -244,6 +270,7 @@ type ListResearchItemDTO struct {
 	CompetitorCount int32
 	Comparison      domain.PriceComparison
 	ActiveCostPlan  *CostPlanSummaryDTO
+	ReviewSummary   *ReviewSummaryDTO
 }
 
 type KpisDTO struct {

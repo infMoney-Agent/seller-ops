@@ -149,6 +149,55 @@ type ProductEvaluationReview struct {
 // TableName 返回物理表名 product_evaluation_reviews。
 func (ProductEvaluationReview) TableName() string { return "product_evaluation_reviews" }
 
+// ProductEvaluationReviewAnalysis 调研评论 AI 分析报告与请求状态表。
+type ProductEvaluationReviewAnalysis struct {
+	ID                  uint64         `gorm:"primaryKey;autoIncrement;index:idx_eval_ra_latest,priority:7"`
+	WorkspaceID         uint64         `gorm:"not null;uniqueIndex:uk_eval_ra_ws_req,priority:1;index:idx_eval_ra_latest,priority:1"`
+	Marketplace         string         `gorm:"type:varchar(16);not null;uniqueIndex:uk_eval_ra_ws_req,priority:2;index:idx_eval_ra_latest,priority:2"`
+	EvaluationID        uint64         `gorm:"not null;uniqueIndex:uk_eval_ra_ws_req,priority:3;index:idx_eval_ra_latest,priority:3"`
+	ASIN                string         `gorm:"type:varchar(32);not null;index:idx_eval_ra_latest,priority:4"`
+	RequestID           string         `gorm:"type:varchar(64);not null;uniqueIndex:uk_eval_ra_ws_req,priority:4"`
+	Status              string         `gorm:"type:varchar(24);not null;default:'running';index:idx_eval_ra_latest,priority:5"`
+	ActiveDedupeKey     *string        `gorm:"type:varchar(64);uniqueIndex:uk_eval_ra_active_dedupe"`
+	FilterJSON          datatypes.JSON `gorm:"type:json;not null"`
+	SampleFingerprint   string         `gorm:"type:char(64);not null;default:''"`
+	TotalReviewCount    int32          `gorm:"not null;default:0"`
+	EligibleReviewCount int32          `gorm:"not null;default:0"`
+	AnalyzedReviewCount int32          `gorm:"not null;default:0"`
+	ResultJSON          datatypes.JSON `gorm:"type:json"`
+	ErrorMessage        string         `gorm:"type:varchar(512);not null;default:''"`
+	Provider            string         `gorm:"type:varchar(32);not null;default:''"`
+	Model               string         `gorm:"type:varchar(128);not null;default:''"`
+	PromptTokens        *int32         `gorm:""`
+	CompletionTokens    *int32         `gorm:""`
+	CreatedBy           string         `gorm:"type:varchar(64);not null;default:''"`
+	CreatedAt           time.Time      `gorm:"type:datetime(6);not null;autoCreateTime;index:idx_eval_ra_latest,priority:6"`
+	UpdatedAt           time.Time      `gorm:"type:datetime(6);not null;autoUpdateTime"`
+}
+
+// TableName 返回物理表名 product_evaluation_review_analyses。
+func (ProductEvaluationReviewAnalysis) TableName() string {
+	return "product_evaluation_review_analyses"
+}
+
+// ProductEvaluationReviewAnalysisAdoption 评论 AI 分析候选项采纳关联表（人工删除洞察后仍保留防重复采纳凭据）。
+type ProductEvaluationReviewAnalysisAdoption struct {
+	ID           uint64    `gorm:"primaryKey;autoIncrement"`
+	WorkspaceID  uint64    `gorm:"not null;index:idx_eval_raa_ws_eval_analysis,priority:1"`
+	Marketplace  string    `gorm:"type:varchar(16);not null;index:idx_eval_raa_ws_eval_analysis,priority:2"`
+	EvaluationID uint64    `gorm:"not null;index:idx_eval_raa_ws_eval_analysis,priority:3"`
+	AnalysisID   uint64    `gorm:"not null;uniqueIndex:uk_eval_raa_analysis_cand,priority:1;index:idx_eval_raa_ws_eval_analysis,priority:4"`
+	CandidateID  string    `gorm:"type:varchar(64);not null;uniqueIndex:uk_eval_raa_analysis_cand,priority:2"`
+	InsightID    uint64    `gorm:"not null"`
+	AdoptedBy    string    `gorm:"type:varchar(64);not null;default:''"`
+	AdoptedAt    time.Time `gorm:"type:datetime(6);not null"`
+}
+
+// TableName 返回物理表名 product_evaluation_review_analysis_adoptions。
+func (ProductEvaluationReviewAnalysisAdoption) TableName() string {
+	return "product_evaluation_review_analysis_adoptions"
+}
+
 // ProductEvaluationKeyword 评估与核心词关联表（IsVisible 不设 default 避免吞显式 false）。
 type ProductEvaluationKeyword struct {
 	ID             uint64     `gorm:"primaryKey;autoIncrement;index:idx_eval_kwl_ws_mkt_eval_rank,priority:5"`
@@ -209,13 +258,15 @@ type KeywordMonthlyMetric struct {
 // TableName 返回物理表名 keyword_monthly_metrics。
 func (KeywordMonthlyMetric) TableName() string { return "keyword_monthly_metrics" }
 
-// EvaluationModels 返回选品评估、竞品、评论与词库域 7 张目标物理表模型。
+// EvaluationModels 返回选品评估、竞品、评论、评论 AI 分析与词库域目标物理表模型。
 func EvaluationModels() []any {
 	return []any{
 		&ProductEvaluation{},
 		&ProductEvaluationLog{},
 		&ProductEvaluationCompetitor{},
 		&ProductEvaluationReview{},
+		&ProductEvaluationReviewAnalysis{},
+		&ProductEvaluationReviewAnalysisAdoption{},
 		&ProductEvaluationKeyword{},
 		&Keyword{},
 		&KeywordMonthlyMetric{},

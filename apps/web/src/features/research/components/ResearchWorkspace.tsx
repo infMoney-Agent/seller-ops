@@ -28,7 +28,7 @@ import {
   type ResearchListItem,
   type ResearchStatus
 } from '../types';
-import ResearchDetailDrawer from './ResearchDetailDrawer';
+import ResearchDetailDrawer, { type DetailTabKey } from './ResearchDetailDrawer';
 import ResearchImportDialog from './ResearchImportDialog';
 import ResearchBundleImportDialog from './ResearchBundleImportDialog';
 import ResearchSellerSpriteReviewImportDialog from './ResearchSellerSpriteReviewImportDialog';
@@ -244,6 +244,171 @@ function CompetitionSummary({ item }: { item: ResearchListItem }) {
   );
 }
 
+function ReviewAnalysisSummaryCell({
+  item,
+  onOpenReviews
+}: {
+  item: ResearchListItem;
+  onOpenReviews: () => void;
+}) {
+  const summary = item.reviewSummary;
+  const reviewCount = summary?.reviewCount ?? 0;
+  const targetReviewCount = summary?.targetReviewCount ?? 0;
+  const reviewedAsinCount = summary?.reviewedAsinCount ?? 0;
+  const painPointCount = summary?.painPointCount ?? 0;
+  const delightPointCount = summary?.delightPointCount ?? 0;
+  const status = summary?.latestAnalysisStatus ?? '';
+  const overview = summary?.analysisOverview?.trim() ?? '';
+  const topPainPoints = summary?.topPainPoints ?? [];
+  const topDelightPoints = summary?.topDelightPoints ?? [];
+  const hasInsights = painPointCount > 0 || delightPointCount > 0;
+  const hasAnalysisResult =
+    Boolean(overview) || topPainPoints.length > 0 || topDelightPoints.length > 0;
+
+  const acquisitionBadge =
+    reviewCount > 0 ? (
+      <span
+        className='inline-flex items-center whitespace-nowrap rounded-md bg-sky-500/12 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300 tabular-nums'
+        title={
+          reviewedAsinCount > 1
+            ? `共获取 ${reviewCount} 条评论，覆盖 ${reviewedAsinCount} 个商品（目标款 ${targetReviewCount} 条）`
+            : targetReviewCount > 0
+              ? `目标款已获取 ${targetReviewCount} 条评论`
+              : `已获取 ${reviewCount} 条竞品评论（目标款暂无评论）`
+        }
+      >
+        已获取 {formatInteger(reviewCount)} 条
+        {reviewedAsinCount > 1
+          ? ` · ${reviewedAsinCount}款`
+          : targetReviewCount === 0
+            ? ' · 仅竞品'
+            : ''}
+      </span>
+    ) : (
+      <span className='inline-flex items-center whitespace-nowrap rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground'>
+        未获取评论
+      </span>
+    );
+
+  let analysisBadge: React.ReactNode = null;
+  if (status === 'running') {
+    analysisBadge = (
+      <span className='inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300'>
+        <Icons.spinner className='size-3 animate-spin' />
+        AI 分析中
+      </span>
+    );
+  } else if (status === 'succeeded') {
+    const metaTitle = [
+      summary?.analyzedReviewCount ? `已分析 ${summary.analyzedReviewCount} 条评论` : '',
+      summary?.analyzedAsinCount && summary.analyzedAsinCount > 1
+        ? `覆盖 ${summary.analyzedAsinCount} 款`
+        : '',
+      summary?.latestAnalysisAt ? `分析时间 ${formatDateTimeShort(summary.latestAnalysisAt)}` : ''
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    analysisBadge = (
+      <span
+        className='inline-flex items-center whitespace-nowrap rounded-md bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300'
+        title={metaTitle || '已完成 AI 评论分析'}
+      >
+        已 AI 分析
+      </span>
+    );
+  } else if (status === 'failed' || status === 'unknown') {
+    analysisBadge = (
+      <span className='inline-flex items-center whitespace-nowrap rounded-md bg-rose-500/12 px-2 py-0.5 text-[11px] font-medium text-rose-700 dark:text-rose-300'>
+        AI 分析失败
+      </span>
+    );
+  } else if (hasInsights) {
+    analysisBadge = (
+      <span className='inline-flex items-center whitespace-nowrap rounded-md bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300'>
+        已有洞察
+      </span>
+    );
+  } else if (reviewCount > 0) {
+    analysisBadge = (
+      <span className='inline-flex items-center whitespace-nowrap rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300'>
+        待 AI 分析
+      </span>
+    );
+  }
+
+  return (
+    <div className='space-y-2 text-[11px]'>
+      <div className='flex flex-wrap items-center gap-1.5'>
+        {acquisitionBadge}
+        {analysisBadge}
+      </div>
+
+      {overview ? (
+        <p className='line-clamp-2 leading-5 text-foreground/90' title={overview}>
+          {overview}
+        </p>
+      ) : null}
+
+      {topPainPoints.length > 0 ? (
+        <div className='flex flex-wrap items-center gap-1'>
+          <span className='shrink-0 font-medium text-rose-700 dark:text-rose-300'>痛点</span>
+          {topPainPoints.map((tag) => (
+            <span
+              key={tag}
+              className='max-w-[130px] truncate rounded bg-rose-500/10 px-1.5 py-0.5 text-[10px] text-rose-700 dark:text-rose-300'
+              title={tag}
+            >
+              {tag}
+            </span>
+          ))}
+          {painPointCount > topPainPoints.length ? (
+            <span className='text-[10px] text-muted-foreground tabular-nums'>
+              +{painPointCount - topPainPoints.length}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {topDelightPoints.length > 0 ? (
+        <div className='flex flex-wrap items-center gap-1'>
+          <span className='shrink-0 font-medium text-emerald-700 dark:text-emerald-300'>爽点</span>
+          {topDelightPoints.map((tag) => (
+            <span
+              key={tag}
+              className='max-w-[130px] truncate rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300'
+              title={tag}
+            >
+              {tag}
+            </span>
+          ))}
+          {delightPointCount > topDelightPoints.length ? (
+            <span className='text-[10px] text-muted-foreground tabular-nums'>
+              +{delightPointCount - topDelightPoints.length}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {!hasAnalysisResult ? (
+        <p className='leading-5 text-muted-foreground'>
+          {reviewCount > 0 ? '已获取评论，尚未生成分析结果' : '尚未获取评论与分析结果'}
+        </p>
+      ) : null}
+
+      <button
+        type='button'
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpenReviews();
+        }}
+        className='inline-flex items-center gap-1 text-[11px] font-medium text-primary underline-offset-4 hover:underline'
+      >
+        {hasAnalysisResult ? '查看评论分析' : reviewCount > 0 ? '去 AI 分析' : '去获取评论'}
+      </button>
+    </div>
+  );
+}
+
 interface ResearchWorkspaceProps {
   initialRecordId?: string | null;
   onInitialRecordConsumed?: () => void;
@@ -282,6 +447,12 @@ export default function ResearchWorkspace({
     'product_profile' | 'product_monthly' | 'keyword_monthly' | undefined
   >(undefined);
   const [activeRecordId, setActiveRecordId] = useState<string | null>(null);
+  const [activeRecordTab, setActiveRecordTab] = useState<DetailTabKey>('overview');
+
+  const openRecord = (recordId: string, tab: DetailTabKey = 'overview') => {
+    setActiveRecordTab(tab);
+    setActiveRecordId(recordId);
+  };
 
   const pushHandlerRef = useRef<(item: ExtensionPendingPush) => Promise<void>>(async () => {});
   pushHandlerRef.current = async (item: ExtensionPendingPush) => {
@@ -707,28 +878,31 @@ export default function ResearchWorkspace({
           aria-label='商品调研工作台列表'
           className='max-h-[70vh] overflow-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
         >
-          <table className='w-full min-w-[1560px] border-separate border-spacing-0 text-left text-xs'>
+          <table className='w-full min-w-[1800px] border-separate border-spacing-0 text-left text-xs'>
             <caption className='sr-only'>
-              商品调研候选列表：初筛利润、销量趋势、核心词、竞品价格和调研结论
+              商品调研候选列表：初筛利润、销量趋势、核心词、竞品价格、评论分析和调研结论
             </caption>
             <thead className='sticky top-0 z-10 bg-muted text-muted-foreground'>
               <tr>
-                <th scope='col' className='w-[25%] border-b px-5 py-3.5 font-medium'>
+                <th scope='col' className='w-[21%] border-b px-5 py-3.5 font-medium'>
                   商品信息
                 </th>
-                <th scope='col' className='w-[13%] border-b px-4 py-3.5 font-medium'>
+                <th scope='col' className='w-[11%] border-b px-4 py-3.5 font-medium'>
                   初筛与利润
                 </th>
-                <th scope='col' className='w-[20%] border-b px-4 py-3.5 font-medium'>
+                <th scope='col' className='w-[17%] border-b px-4 py-3.5 font-medium'>
                   近 1～2 年销量表现
                 </th>
-                <th scope='col' className='w-[17%] border-b px-4 py-3.5 font-medium'>
+                <th scope='col' className='w-[14%] border-b px-4 py-3.5 font-medium'>
                   核心词
                 </th>
-                <th scope='col' className='w-[12%] border-b px-4 py-3.5 font-medium'>
+                <th scope='col' className='w-[11%] border-b px-4 py-3.5 font-medium'>
                   竞品格局摘要
                 </th>
-                <th scope='col' className='w-[10%] border-b px-4 py-3.5 font-medium'>
+                <th scope='col' className='w-[14%] border-b px-4 py-3.5 font-medium'>
+                  评论与分析
+                </th>
+                <th scope='col' className='w-[9%] border-b px-4 py-3.5 font-medium'>
                   调研结论与备注
                 </th>
                 <th scope='col' className='w-[3%] border-b px-5 py-3.5 text-right font-medium'>
@@ -739,20 +913,20 @@ export default function ResearchWorkspace({
             <tbody className='divide-y'>
               {listQuery.isLoading ? (
                 <tr>
-                  <td colSpan={7} className='px-4 py-12 text-center text-muted-foreground'>
+                  <td colSpan={8} className='px-4 py-12 text-center text-muted-foreground'>
                     <Icons.spinner className='mr-2 inline size-4 animate-spin' />
                     正在加载商品调研列表...
                   </td>
                 </tr>
               ) : listQuery.isError ? (
                 <tr>
-                  <td colSpan={7} className='px-4 py-10 text-center text-destructive'>
+                  <td colSpan={8} className='px-4 py-10 text-center text-destructive'>
                     {(listQuery.error as Error)?.message || '加载失败'}
                   </td>
                 </tr>
               ) : !data || data.items.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className='px-4 py-12 text-center text-muted-foreground'>
+                  <td colSpan={8} className='px-4 py-12 text-center text-muted-foreground'>
                     暂无调研记录。可在上方输入 ASIN
                     开始调研，或在「商品库」「利润表」中点击「调研」快速进入。
                   </td>
@@ -769,7 +943,7 @@ export default function ResearchWorkspace({
                           !event.currentTarget.contains(event.target))
                       )
                         return;
-                      setActiveRecordId(item.record.id);
+                      openRecord(item.record.id, 'overview');
                     }}
                   >
                     <th
@@ -787,7 +961,7 @@ export default function ResearchWorkspace({
                               type='button'
                               className='break-all font-mono text-xs font-semibold tracking-tight underline-offset-4 hover:underline'
                               title='打开调研详情抽屉'
-                              onClick={() => setActiveRecordId(item.record.id)}
+                              onClick={() => openRecord(item.record.id, 'overview')}
                             >
                               {item.record.targetAsin}
                             </button>
@@ -806,7 +980,7 @@ export default function ResearchWorkspace({
                             aria-label={`打开 ${item.record.targetAsin} 调研详情抽屉`}
                             className='block w-full text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-primary'
                             title='打开调研详情抽屉'
-                            onClick={() => setActiveRecordId(item.record.id)}
+                            onClick={() => openRecord(item.record.id, 'overview')}
                           >
                             <BilingualProductTitle
                               product={{
@@ -922,6 +1096,12 @@ export default function ResearchWorkspace({
                     <td className='min-w-[190px] border-b px-4 py-5 align-top'>
                       <CompetitionSummary item={item} />
                     </td>
+                    <td className='min-w-[240px] border-b px-4 py-5 align-top'>
+                      <ReviewAnalysisSummaryCell
+                        item={item}
+                        onOpenReviews={() => openRecord(item.record.id, 'reviews')}
+                      />
+                    </td>
                     <td className='min-w-[170px] border-b px-4 py-5 align-top'>
                       <span
                         className={cn(
@@ -945,7 +1125,7 @@ export default function ResearchWorkspace({
                     >
                       <button
                         type='button'
-                        onClick={() => setActiveRecordId(item.record.id)}
+                        onClick={() => openRecord(item.record.id, 'overview')}
                         aria-label={'深度调研 ' + item.record.targetAsin}
                         className='min-h-9 whitespace-nowrap rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90'
                       >
@@ -989,6 +1169,7 @@ export default function ResearchWorkspace({
         open={Boolean(activeRecordId)}
         marketplace={marketplace}
         researchId={activeRecordId}
+        initialTab={activeRecordTab}
         months={months}
         endMonth={endMonth || undefined}
         onImportCsvFile={(kind, file, onCommitted, lifecycle) => {
@@ -1001,7 +1182,10 @@ export default function ResearchWorkspace({
           setImportInitialFile(file);
           setImportOpen(true);
         }}
-        onClose={() => setActiveRecordId(null)}
+        onClose={() => {
+          setActiveRecordId(null);
+          setActiveRecordTab('overview');
+        }}
       />
 
       <ResearchImportDialog
