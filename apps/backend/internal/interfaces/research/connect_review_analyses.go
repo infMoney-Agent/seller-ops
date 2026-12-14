@@ -170,6 +170,7 @@ func (h *ConnectHandler) ApplyReviewAnalysisInsights(ctx context.Context, req *c
 	}), nil
 }
 
+// toProtoReviewSummary 将评论分析摘要转换为协议响应。
 func toProtoReviewSummary(s *application.ReviewSummaryDTO) *researchv1.ReviewSummary {
 	if s == nil {
 		return nil
