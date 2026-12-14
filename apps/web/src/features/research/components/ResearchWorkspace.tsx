@@ -70,7 +70,7 @@ function MiniSalesTrend({ points, trend }: { points: MonthlyPoint[]; trend: stri
   return (
     <svg
       viewBox='0 0 120 40'
-      className='h-10 w-[120px] shrink-0'
+      className='h-8 w-20 shrink-0 xl:h-9 xl:w-24'
       role='img'
       aria-label={
         '子体销量趋势，' +
@@ -146,12 +146,12 @@ function ResearchProductImage({ item }: { item: ResearchListItem }) {
         asin={item.record.targetAsin}
         imageUrl={item.upstream.imageUrl}
         title={title}
-        size={96}
-        className='size-24 rounded-xl p-1'
-        triggerClassName='rounded-xl'
-        placeholderClassName='size-24 gap-2 rounded-xl'
-        placeholderLabel='暂无主图'
-        fallbackIconClassName='size-7'
+        size={64}
+        className='size-14 rounded-lg p-0.5 xl:size-16'
+        triggerClassName='rounded-lg'
+        placeholderClassName='size-14 gap-1 rounded-lg xl:size-16'
+        placeholderLabel='无主图'
+        fallbackIconClassName='size-5'
       />
     </div>
   );
@@ -182,7 +182,7 @@ function ProfitSummary({ item }: { item: ResearchListItem }) {
           未关联初筛
         </span>
       )}
-      <dl className='grid max-w-[190px] grid-cols-[1fr_auto] items-baseline gap-x-4 gap-y-1.5 text-[11px]'>
+      <dl className='grid grid-cols-[1fr_auto] items-baseline gap-x-2 gap-y-1.5 text-[11px]'>
         <dt className='text-muted-foreground'>{plan ? '精算净利率' : '估算毛利率'}</dt>
         <dd className={cn('text-sm font-semibold tabular-nums', marginClass)}>
           {margin === undefined ? '暂无' : margin.toFixed(1) + '%'}
@@ -876,36 +876,36 @@ export default function ResearchWorkspace({
           tabIndex={0}
           role='region'
           aria-label='商品调研工作台列表'
-          className='max-h-[70vh] overflow-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+          className='max-h-[70vh] overflow-x-hidden overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
         >
-          <table className='w-full min-w-[1800px] border-separate border-spacing-0 text-left text-xs'>
+          <table className='w-full table-fixed border-separate border-spacing-0 text-left text-xs'>
             <caption className='sr-only'>
               商品调研候选列表：初筛利润、销量趋势、核心词、竞品价格、评论分析和调研结论
             </caption>
             <thead className='sticky top-0 z-10 bg-muted text-muted-foreground'>
               <tr>
-                <th scope='col' className='w-[21%] border-b px-5 py-3.5 font-medium'>
+                <th scope='col' className='w-[20%] border-b px-3 py-3 font-medium'>
                   商品信息
                 </th>
-                <th scope='col' className='w-[11%] border-b px-4 py-3.5 font-medium'>
+                <th scope='col' className='w-[11%] border-b px-2.5 py-3 font-medium'>
                   初筛与利润
                 </th>
-                <th scope='col' className='w-[17%] border-b px-4 py-3.5 font-medium'>
+                <th scope='col' className='w-[15%] border-b px-2.5 py-3 font-medium'>
                   近 1～2 年销量表现
                 </th>
-                <th scope='col' className='w-[14%] border-b px-4 py-3.5 font-medium'>
+                <th scope='col' className='w-[14%] border-b px-2.5 py-3 font-medium'>
                   核心词
                 </th>
-                <th scope='col' className='w-[11%] border-b px-4 py-3.5 font-medium'>
+                <th scope='col' className='w-[10%] border-b px-2.5 py-3 font-medium'>
                   竞品格局摘要
                 </th>
-                <th scope='col' className='w-[14%] border-b px-4 py-3.5 font-medium'>
+                <th scope='col' className='w-[14%] border-b px-2.5 py-3 font-medium'>
                   评论与分析
                 </th>
-                <th scope='col' className='w-[9%] border-b px-4 py-3.5 font-medium'>
+                <th scope='col' className='w-[9%] border-b px-2.5 py-3 font-medium'>
                   调研结论与备注
                 </th>
-                <th scope='col' className='w-[3%] border-b px-5 py-3.5 text-right font-medium'>
+                <th scope='col' className='w-[7%] border-b px-3 py-3 text-right font-medium'>
                   操作
                 </th>
               </tr>
@@ -946,11 +946,8 @@ export default function ResearchWorkspace({
                       openRecord(item.record.id, 'overview');
                     }}
                   >
-                    <th
-                      scope='row'
-                      className='min-w-[360px] border-b px-5 py-5 align-top font-normal'
-                    >
-                      <div className='flex items-start gap-3'>
+                    <th scope='row' className='border-b px-3 py-4 align-top font-normal'>
+                      <div className='flex items-start gap-2.5'>
                         <ResearchProductImage
                           key={item.upstream.imageUrl || item.record.targetAsin}
                           item={item}
@@ -1000,10 +997,10 @@ export default function ResearchWorkspace({
                         </div>
                       </div>
                     </th>
-                    <td className='min-w-[190px] border-b px-4 py-5 align-top'>
+                    <td className='border-b px-2.5 py-4 align-top'>
                       <ProfitSummary item={item} />
                     </td>
-                    <td className='min-w-[290px] border-b px-4 py-5 align-top'>
+                    <td className='border-b px-2.5 py-4 align-top'>
                       {(() => {
                         const totalSales = item.sparkline.reduce(
                           (acc, p) => acc + (p.sales !== undefined ? Number(p.sales) : 0),
@@ -1018,7 +1015,7 @@ export default function ResearchWorkspace({
                           .find((p) => p.bsrRank !== undefined)?.bsrRank;
                         return (
                           <div className='space-y-1.5'>
-                            <div className='flex items-end justify-between gap-3'>
+                            <div className='flex flex-wrap items-end justify-between gap-2'>
                               <div>
                                 <div className='text-[11px] text-muted-foreground'>
                                   近{months}月子体月均
@@ -1064,7 +1061,7 @@ export default function ResearchWorkspace({
                         );
                       })()}
                     </td>
-                    <td className='min-w-[240px] border-b px-4 py-5 align-top'>
+                    <td className='border-b px-2.5 py-4 align-top'>
                       {(() => {
                         const keywords =
                           item.keywords ?? (item.firstKeyword ? [item.firstKeyword] : []);
@@ -1093,16 +1090,16 @@ export default function ResearchWorkspace({
                         );
                       })()}
                     </td>
-                    <td className='min-w-[190px] border-b px-4 py-5 align-top'>
+                    <td className='border-b px-2.5 py-4 align-top'>
                       <CompetitionSummary item={item} />
                     </td>
-                    <td className='min-w-[240px] border-b px-4 py-5 align-top'>
+                    <td className='border-b px-2.5 py-4 align-top'>
                       <ReviewAnalysisSummaryCell
                         item={item}
                         onOpenReviews={() => openRecord(item.record.id, 'reviews')}
                       />
                     </td>
-                    <td className='min-w-[170px] border-b px-4 py-5 align-top'>
+                    <td className='border-b px-2.5 py-4 align-top'>
                       <span
                         className={cn(
                           'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium',
@@ -1120,14 +1117,14 @@ export default function ResearchWorkspace({
                       </div>
                     </td>
                     <td
-                      className='border-b px-5 py-5 text-right align-top'
+                      className='border-b px-3 py-4 text-right align-top'
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
                         type='button'
                         onClick={() => openRecord(item.record.id, 'overview')}
                         aria-label={'深度调研 ' + item.record.targetAsin}
-                        className='min-h-9 whitespace-nowrap rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90'
+                        className='min-h-8 whitespace-nowrap rounded-lg bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90'
                       >
                         深度调研
                       </button>

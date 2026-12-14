@@ -550,8 +550,9 @@ export default function ProfitPanel({
           }}
         >
           <DataDialogContent
+            wide
             title={'测算参数与历史 · ' + editor.asin}
-            description='编辑完整参数、比较方案或查看已保存记录'
+            description='编辑完整参数、装箱可视化测算、比较方案或查看已保存记录'
             closeDisabled={busy}
           >
             <ProfitScenarioEditor
