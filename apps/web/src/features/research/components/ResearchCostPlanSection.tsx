@@ -17,6 +17,7 @@ import {
   type CostPlanInput,
   type ShippingChannelInput
 } from '../types';
+import CartonPackingMiniCard from './CartonPackingMiniCard';
 
 interface Props {
   marketplace: string;
@@ -1322,6 +1323,34 @@ export function ResearchCostPlanSection({
               </span>
             </div>
           </div>
+
+          <CartonPackingMiniCard
+            unitLengthCm={draft.unitLengthCm}
+            unitWidthCm={draft.unitWidthCm}
+            unitHeightCm={draft.unitHeightCm}
+            cartonLengthCm={draft.cartonLengthCm}
+            cartonWidthCm={draft.cartonWidthCm}
+            cartonHeightCm={draft.cartonHeightCm}
+            cartonLayersL={draft.cartonLayersL}
+            cartonLayersW={draft.cartonLayersW}
+            cartonLayersH={draft.cartonLayersH}
+            onApplyLayers={(l, w, h) =>
+              updateDraft((p) => ({
+                ...p,
+                cartonLayersL: l,
+                cartonLayersW: w,
+                cartonLayersH: h
+              }))
+            }
+            onApplyCartonDims={(l, w, h) =>
+              updateDraft((p) => ({
+                ...p,
+                cartonLengthCm: l,
+                cartonWidthCm: w,
+                cartonHeightCm: h
+              }))
+            }
+          />
 
           {/* Shipping Channels Table */}
           <div className='space-y-2'>
