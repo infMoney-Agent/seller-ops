@@ -12,7 +12,7 @@ export type CartonPlan = PackingOrientation & { blocks: Block[] };
 export function rankCartons(analysis: PackingAnalysis): CartonPlan[] {
   const box = [analysis.innerLengthCm, analysis.innerWidthCm, analysis.innerHeightCm];
   const seen = new Set<string>();
-  const plans: CartonPlan[] = [];
+  const singles: CartonPlan[] = [];
   for (const o of analysis.orientations) {
     const size = [o.unitLengthCm, o.unitWidthCm, o.unitHeightCm];
     if (seen.has(size.join()) || !size.every((v) => v > 0 && Number.isFinite(v))) continue;
@@ -20,7 +20,7 @@ export function rankCartons(analysis: PackingAnalysis): CartonPlan[] {
     const grid = size.map((v, i) => Math.floor((box[i] + 1e-8) / v));
     const count = grid[0] * grid[1] * grid[2];
     if (count > 0 && Number.isSafeInteger(count)) {
-      plans.push({
+      singles.push({
         ...o,
         nx: grid[0],
         ny: grid[1],
@@ -32,20 +32,26 @@ export function rankCartons(analysis: PackingAnalysis): CartonPlan[] {
   }
 
   // Fixed item and carton volumes make count equivalent to utilization.
-  const singles = plans.slice();
+  const plans: CartonPlan[] = [];
+  const layers = new Map<number, CartonPlan>();
+  // Stable top six. Preserve the best pattern per height for stacking.
+  function offer(p: CartonPlan) {
+    const h = p.blocks[0].size[2];
+    if (p.blocks.every((b) => b.size[2] === h) && p.count > (layers.get(h)?.count ?? 0))
+      layers.set(h, p);
+    const rank = plans.findIndex((q) => q.count < p.count);
+    if (rank === -1 && plans.length === 6) return;
+    plans.splice(rank < 0 ? plans.length : rank, 0, p);
+    if (plans.length > 6) plans.pop();
+  }
+  singles.forEach(offer);
   let id = 6;
   for (const a of singles)
     for (const b of singles) {
       if (a === b) continue;
       const [left] = a.blocks;
       const [right] = b.blocks;
-      for (const axis of [0, 1, 2]) {
-        // Require the upper block to fit on the base.
-        if (
-          axis === 2 &&
-          [0, 1].some((i) => right.grid[i] * right.size[i] > left.grid[i] * left.size[i] + 1e-8)
-        )
-          continue;
+      for (const axis of [0, 1]) {
         const limit = left.grid[axis];
         // Sample both ends and the interior for unusually large grids.
         for (let j = 1; j <= Math.min(48, limit); j++) {
@@ -65,10 +71,10 @@ export function rankCartons(analysis: PackingAnalysis): CartonPlan[] {
           first.grid[axis] = n;
           second.grid[axis] = m;
           second.start[axis] = cut;
-          if (axis === 2) Object.assign(second, { layerOffset: n });
+
           const blocks = [first, second];
-          const label = ['沿长', '沿宽', '分层'][axis] + ' ' + n + '+' + m;
-          plans.push({ ...a, index: id++, label, count, blocks });
+          const label = ['沿长', '沿宽'][axis] + ' ' + n + '+' + m;
+          offer({ ...a, index: id++, label, count, blocks });
         }
       }
     }
@@ -100,18 +106,11 @@ export function rankCartons(analysis: PackingAnalysis): CartonPlan[] {
           ny = Math.floor((hole + 1e-8) / y);
         if (nx * ny) blocks.push({ size: [x, y, h], grid: [nx, ny, z], start: [short, short, 0] });
         const count = (4 * i * j + nx * ny) * z;
-        plans.push({ ...a, index: id++, label: '风车 ' + i + '×' + j, count, blocks });
+        offer({ ...a, index: id++, label: '风车 ' + i + '×' + j, count, blocks });
       }
     }
   }
 
-  // Keep the densest uniform-height pattern for each of at most three heights.
-  const layers = new Map<number, CartonPlan>();
-  for (const p of plans) {
-    const h = p.blocks[0].size[2];
-    if (p.blocks.every((b) => b.size[2] === h) && p.count > (layers.get(h)?.count ?? 0))
-      layers.set(h, p);
-  }
   const choices = Array.from(layers.values()).toSorted((a, b) => a.nz - b.nz);
   // Bound the two outer loops. Fill the remaining space with the final height.
   const stack = (
@@ -143,20 +142,13 @@ export function rankCartons(analysis: PackingAnalysis): CartonPlan[] {
       const amounts = n ? [...counts, n] : counts;
       const count = total + n * (p.count / p.nz);
       if (!last) stack(at + 1, height + n * h, offset + n, next, amounts, count);
-      else if (
-        amounts.length > 1 &&
-        (next.length > 2 ||
-          next[1].grid
-            .slice(0, 2)
-            .some((v, i) => v * next[1].size[i] > next[0].grid[i] * next[0].size[i] + 1e-8))
-      )
-        plans.push({ ...p, index: id++, label: '混层 ' + amounts.join('+'), blocks: next, count });
+      else if (amounts.length > 1)
+        offer({ ...p, index: id++, label: '混层 ' + amounts.join('+'), blocks: next, count });
     }
   };
   stack(0, 0, 0, [], [], 0);
   return plans
-    .toSorted((a, b) => b.count - a.count)
-    .slice(0, 6)
+
     .map((p) => {
       const used = box.map((_, i) =>
         Math.max(...p.blocks.map((b) => b.start[i] + b.grid[i] * b.size[i]))
