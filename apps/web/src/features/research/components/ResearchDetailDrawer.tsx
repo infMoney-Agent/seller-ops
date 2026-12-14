@@ -44,6 +44,12 @@ import {
 } from './ResearchBatchFetchPanel';
 import { ResearchReviewSection } from './ResearchReviewSection';
 import { ResearchSalesComparisonChart } from './ResearchSalesComparisonChart';
+import {
+  DEFAULT_MAX_AGE_MONTHS,
+  DEFAULT_SALES_TARGET,
+  NewEntryFilterControls,
+  ResearchNewEntryOpportunityPanel
+} from './ResearchNewEntryOpportunityPanel';
 import { getImportPreview, type BatchCompetitorItemInput } from '../service';
 import {
   COMMAND_LABELS,
@@ -670,6 +676,15 @@ export default function ResearchDetailDrawer({
   const switchPrimaryTitleId = useId();
 
   const [activeTab, setActiveTab] = useState<DetailTabKey>(initialTab);
+  const [competitorSubView, setCompetitorSubView] = useState<'table' | 'new_entry'>('table');
+  const [newEntryMaxAgeMonths, setNewEntryMaxAgeMonths] = useState<number>(DEFAULT_MAX_AGE_MONTHS);
+  const [newEntrySalesTarget, setNewEntrySalesTarget] = useState<number>(DEFAULT_SALES_TARGET);
+  const [newEntrySalesTargetInput, setNewEntrySalesTargetInput] = useState<string>(
+    String(DEFAULT_SALES_TARGET)
+  );
+  const compSubTabRefs = useRef<Partial<Record<'table' | 'new_entry', HTMLButtonElement | null>>>(
+    {}
+  );
   const [chartRange, setChartRange] = useState<12 | 24 | 60>(months);
   useEffect(() => {
     setChartRange(months);
@@ -678,6 +693,7 @@ export default function ResearchDetailDrawer({
   useEffect(() => {
     if (open) {
       setActiveTab(initialTab);
+      setCompetitorSubView('table');
     }
   }, [open, researchId, initialTab]);
 
@@ -3065,437 +3081,565 @@ export default function ResearchDetailDrawer({
                 hidden={hiddenAttr('competitors')}
               >
                 {activeTab === 'competitors' ? (
-                  <div className='space-y-5'>
-                    {/* Section 4: Competitors (max 50) */}
-                    <section className='space-y-3 rounded-lg border p-4'>
-                      <div className='flex flex-wrap items-center justify-between gap-2'>
-                        <div>
-                          <h3 className='text-sm font-semibold'>
-                            竞品对比（{detail.competitors.length} / 50）
-                          </h3>
-                          <div className='mt-0.5 text-xs text-muted-foreground'>
-                            选中竞品均价：
-                            {formatMinorUSD(detail.comparison.competitorAvgPriceMinor)}
-                            （有效价格样本 {detail.comparison.effectivePriceCount}） · 价格差：
-                            {formatBpPercent(detail.comparison.priceGapBp, true)}
-                          </div>
-                        </div>
-                        <div className='flex flex-wrap items-center gap-1.5'>
-                          <button
-                            type='button'
-                            disabled={
-                              mutations.batchSetCompetitors.isPending ||
-                              detail.competitors.length >= 50
-                            }
-                            onClick={() => setCompPickerOpen(true)}
-                            className='inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15 disabled:opacity-50'
-                          >
-                            <Icons.search className='size-3.5' />
-                            从商品库挑选
-                          </button>
-                          <input
-                            type='text'
-                            aria-label='竞品 ASIN（支持回车添加或粘贴多个 ASIN）'
-                            autoCorrect='off'
-                            autoCapitalize='none'
-                            spellCheck={false}
-                            enterKeyHint='done'
-                            value={compAsin}
-                            onChange={(e) => setCompAsin(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                                e.preventDefault();
-                                void handleAddCompetitor();
-                              }
-                            }}
-                            onPaste={(e) => {
-                              const pasted = e.clipboardData.getData('text');
-                              if (
-                                /[\r\n,，;；\s]/.test(pasted.trim()) &&
-                                tryStageBatchCompetitorAsins(pasted)
-                              ) {
-                                e.preventDefault();
-                              }
-                            }}
-                            placeholder='输入 ASIN 回车，或粘贴多个…'
-                            className='w-48 rounded-md border bg-background px-2 py-1 font-mono text-xs'
-                          />
-                          <select
-                            aria-label='竞品角色'
-                            value={compRole}
-                            onChange={(e) => {
-                              const nextRole = e.target.value as CompetitorRole;
-                              setCompRole(nextRole);
-                              if (nextRole === 'ROLE_SIBLING') {
-                                setCompBatchIncludeAvg(false);
-                              }
-                            }}
-                            className='rounded-md border bg-background px-2 py-1 text-xs'
-                          >
-                            {ROLE_ORDER.map((r) => (
-                              <option key={r} value={r}>
-                                {ROLE_LABELS[r]}
-                              </option>
-                            ))}
-                          </select>
-                          <button
-                            type='button'
-                            disabled={
-                              mutations.setCompetitor.isPending ||
-                              mutations.batchSetCompetitors.isPending ||
-                              detail.competitors.length >= MAX_COMPETITORS
-                            }
-                            onClick={() => void handleAddCompetitor()}
-                            className='rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
-                          >
-                            添加
-                          </button>
-                        </div>
+                  <div className='space-y-4'>
+                    {/* Sub-view switcher + New Entry filters */}
+                    <div className='flex flex-wrap items-center justify-between gap-3'>
+                      <div
+                        role='tablist'
+                        tabIndex={-1}
+                        aria-label='竞品分析视图切换'
+                        onKeyDown={(e) => {
+                          if (
+                            e.key !== 'ArrowLeft' &&
+                            e.key !== 'ArrowRight' &&
+                            e.key !== 'Home' &&
+                            e.key !== 'End'
+                          ) {
+                            return;
+                          }
+                          e.preventDefault();
+                          const next: 'table' | 'new_entry' =
+                            e.key === 'Home'
+                              ? 'table'
+                              : e.key === 'End'
+                                ? 'new_entry'
+                                : competitorSubView === 'table'
+                                  ? 'new_entry'
+                                  : 'table';
+                          setCompetitorSubView(next);
+                          compSubTabRefs.current[next]?.focus();
+                        }}
+                        className='inline-flex items-center rounded-lg border bg-muted/60 p-0.5'
+                      >
+                        <button
+                          ref={(el) => {
+                            compSubTabRefs.current.table = el;
+                          }}
+                          id={`${tabBaseId}-comp-subtab-table`}
+                          type='button'
+                          role='tab'
+                          aria-selected={competitorSubView === 'table'}
+                          tabIndex={competitorSubView === 'table' ? 0 : -1}
+                          onClick={() => setCompetitorSubView('table')}
+                          className={cn(
+                            'inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
+                            competitorSubView === 'table'
+                              ? 'border-border/80 bg-background text-primary shadow-xs'
+                              : 'border-transparent text-muted-foreground hover:text-foreground'
+                          )}
+                        >
+                          <span>竞品对比</span>
+                          <span className='tabular-nums'>· {detail.competitors.length}</span>
+                        </button>
+                        <button
+                          ref={(el) => {
+                            compSubTabRefs.current.new_entry = el;
+                          }}
+                          id={`${tabBaseId}-comp-subtab-new-entry`}
+                          type='button'
+                          role='tab'
+                          aria-selected={competitorSubView === 'new_entry'}
+                          tabIndex={competitorSubView === 'new_entry' ? 0 : -1}
+                          onClick={() => setCompetitorSubView('new_entry')}
+                          className={cn(
+                            'inline-flex items-center rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
+                            competitorSubView === 'new_entry'
+                              ? 'border-border/80 bg-background text-primary shadow-xs'
+                              : 'border-transparent text-muted-foreground hover:text-foreground'
+                          )}
+                        >
+                          新品进入机会
+                        </button>
                       </div>
 
-                      {/* 批量粘贴多 ASIN 预览确认条 */}
-                      {compBatchDraft.length > 0 ? (
-                        <div
-                          role='region'
-                          aria-label='批量粘贴竞品预览'
-                          className='space-y-2.5 rounded-lg border border-primary/35 bg-primary/[0.04] p-3 text-xs'
-                        >
+                      {competitorSubView === 'new_entry' ? (
+                        <NewEntryFilterControls
+                          maxAgeMonths={newEntryMaxAgeMonths}
+                          salesTargetInput={newEntrySalesTargetInput}
+                          onChangeMaxAgeMonths={(m) => setNewEntryMaxAgeMonths(m)}
+                          onChangeSalesTargetInput={(raw) => {
+                            setNewEntrySalesTargetInput(raw);
+                            const parsed = Number(raw);
+                            if (Number.isFinite(parsed) && parsed >= 1) {
+                              setNewEntrySalesTarget(Math.round(parsed));
+                            }
+                          }}
+                          onBlurSalesTargetInput={() => {
+                            const parsed = Number(newEntrySalesTargetInput);
+                            const safe =
+                              Number.isFinite(parsed) && parsed >= 1
+                                ? Math.round(parsed)
+                                : DEFAULT_SALES_TARGET;
+                            setNewEntrySalesTarget(safe);
+                            setNewEntrySalesTargetInput(String(safe));
+                          }}
+                          onReset={() => {
+                            setNewEntryMaxAgeMonths(DEFAULT_MAX_AGE_MONTHS);
+                            setNewEntrySalesTarget(DEFAULT_SALES_TARGET);
+                            setNewEntrySalesTargetInput(String(DEFAULT_SALES_TARGET));
+                          }}
+                          isDefault={
+                            newEntryMaxAgeMonths === DEFAULT_MAX_AGE_MONTHS &&
+                            newEntrySalesTarget === DEFAULT_SALES_TARGET
+                          }
+                        />
+                      ) : null}
+                    </div>
+
+                    {competitorSubView === 'new_entry' ? (
+                      <div role='tabpanel' aria-labelledby={`${tabBaseId}-comp-subtab-new-entry`}>
+                        <ResearchNewEntryOpportunityPanel
+                          competitors={detail.competitors}
+                          endMonth={detail.endMonth}
+                          maxAgeMonths={newEntryMaxAgeMonths}
+                          salesTarget={newEntrySalesTarget}
+                          onExpandMaxAgeMonths={(next) => setNewEntryMaxAgeMonths(next)}
+                          onSwitchToCompetitorTable={() => setCompetitorSubView('table')}
+                          onViewTrend={(asin) => {
+                            setActiveAsin(asin);
+                            selectTab('overview');
+                          }}
+                        />
+                      </div>
+                    ) : (
+                      <div
+                        role='tabpanel'
+                        aria-labelledby={`${tabBaseId}-comp-subtab-table`}
+                        className='space-y-5'
+                      >
+                        {/* Section 4: Competitors (max 50) */}
+                        <section className='space-y-3 rounded-lg border p-4'>
                           <div className='flex flex-wrap items-center justify-between gap-2'>
-                            <div className='flex flex-wrap items-center gap-2'>
-                              <span className='font-semibold text-foreground'>
-                                已识别 {compBatchDraft.length} 个新竞品 ASIN
-                              </span>
-                              {(() => {
-                                const remaining = Math.max(
-                                  0,
-                                  MAX_COMPETITORS - detail.competitors.length
-                                );
-                                if (compBatchDraft.length > remaining) {
-                                  return (
-                                    <span className='rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300'>
-                                      剩余容量 {remaining} 个，确认后仅添加前 {remaining} 个
-                                    </span>
-                                  );
-                                }
-                                return null;
-                              })()}
-                              {compBatchMeta &&
-                              (compBatchMeta.skippedExisting > 0 ||
-                                compBatchMeta.skippedTarget ||
-                                compBatchMeta.invalidTokens.length > 0) ? (
-                                <span className='text-[11px] text-muted-foreground'>
-                                  {[
-                                    compBatchMeta.skippedExisting > 0
-                                      ? `已跳过 ${compBatchMeta.skippedExisting} 个已存在`
-                                      : '',
-                                    compBatchMeta.skippedTarget ? '已跳过主体' : '',
-                                    compBatchMeta.invalidTokens.length > 0
-                                      ? `忽略 ${compBatchMeta.invalidTokens.length} 个无效格式`
-                                      : ''
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' · ')}
-                                </span>
-                              ) : null}
+                            <div>
+                              <h3 className='text-sm font-semibold'>
+                                竞品对比（{detail.competitors.length} / 50）
+                              </h3>
+                              <div className='mt-0.5 text-xs text-muted-foreground'>
+                                选中竞品均价：
+                                {formatMinorUSD(detail.comparison.competitorAvgPriceMinor)}
+                                （有效价格样本 {detail.comparison.effectivePriceCount}） · 价格差：
+                                {formatBpPercent(detail.comparison.priceGapBp, true)}
+                              </div>
                             </div>
-                            <div className='flex flex-wrap items-center gap-2'>
-                              <label className='inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground'>
-                                <input
-                                  type='checkbox'
-                                  aria-label='批量粘贴竞品默认纳入均价'
-                                  className='size-3.5 accent-primary'
-                                  checked={compRole !== 'ROLE_SIBLING' && compBatchIncludeAvg}
-                                  disabled={compRole === 'ROLE_SIBLING'}
-                                  onChange={(e) => setCompBatchIncludeAvg(e.target.checked)}
-                                />
-                                <span>纳入均价</span>
-                              </label>
-                              <button
-                                type='button'
-                                disabled={mutations.batchSetCompetitors.isPending}
-                                onClick={() => {
-                                  setCompBatchDraft([]);
-                                  setCompBatchMeta(null);
-                                }}
-                                className='rounded-md border bg-background px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50'
-                              >
-                                取消
-                              </button>
+                            <div className='flex flex-wrap items-center gap-1.5'>
                               <button
                                 type='button'
                                 disabled={
                                   mutations.batchSetCompetitors.isPending ||
+                                  detail.competitors.length >= 50
+                                }
+                                onClick={() => setCompPickerOpen(true)}
+                                className='inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15 disabled:opacity-50'
+                              >
+                                <Icons.search className='size-3.5' />
+                                从商品库挑选
+                              </button>
+                              <input
+                                type='text'
+                                aria-label='竞品 ASIN（支持回车添加或粘贴多个 ASIN）'
+                                autoCorrect='off'
+                                autoCapitalize='none'
+                                spellCheck={false}
+                                enterKeyHint='done'
+                                value={compAsin}
+                                onChange={(e) => setCompAsin(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                    e.preventDefault();
+                                    void handleAddCompetitor();
+                                  }
+                                }}
+                                onPaste={(e) => {
+                                  const pasted = e.clipboardData.getData('text');
+                                  if (
+                                    /[\r\n,，;；\s]/.test(pasted.trim()) &&
+                                    tryStageBatchCompetitorAsins(pasted)
+                                  ) {
+                                    e.preventDefault();
+                                  }
+                                }}
+                                placeholder='输入 ASIN 回车，或粘贴多个…'
+                                className='w-48 rounded-md border bg-background px-2 py-1 font-mono text-xs'
+                              />
+                              <select
+                                aria-label='竞品角色'
+                                value={compRole}
+                                onChange={(e) => {
+                                  const nextRole = e.target.value as CompetitorRole;
+                                  setCompRole(nextRole);
+                                  if (nextRole === 'ROLE_SIBLING') {
+                                    setCompBatchIncludeAvg(false);
+                                  }
+                                }}
+                                className='rounded-md border bg-background px-2 py-1 text-xs'
+                              >
+                                {ROLE_ORDER.map((r) => (
+                                  <option key={r} value={r}>
+                                    {ROLE_LABELS[r]}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type='button'
+                                disabled={
+                                  mutations.setCompetitor.isPending ||
+                                  mutations.batchSetCompetitors.isPending ||
                                   detail.competitors.length >= MAX_COMPETITORS
                                 }
-                                onClick={() => void handleConfirmBatchPasteCompetitors()}
-                                className='rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
+                                onClick={() => void handleAddCompetitor()}
+                                className='rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
                               >
-                                {mutations.batchSetCompetitors.isPending
-                                  ? '正在导入…'
-                                  : `确认批量添加 (${Math.min(compBatchDraft.length, Math.max(0, MAX_COMPETITORS - detail.competitors.length))})`}
+                                添加
                               </button>
                             </div>
                           </div>
-                          <div className='flex flex-wrap gap-1.5'>
-                            {compBatchDraft.map((asin) => (
-                              <span
-                                key={asin}
-                                className='inline-flex items-center gap-1 rounded border bg-background px-2 py-0.5 font-mono text-[11px]'
-                              >
-                                <span>{asin}</span>
-                                <button
-                                  type='button'
-                                  aria-label={`移除待导入竞品 ${asin}`}
-                                  disabled={mutations.batchSetCompetitors.isPending}
-                                  onClick={() =>
-                                    setCompBatchDraft((prev) =>
-                                      prev.filter((item) => item !== asin)
-                                    )
-                                  }
-                                  className='text-muted-foreground hover:text-destructive'
-                                >
-                                  ×
-                                </button>
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      ) : null}
 
-                      {/* 缺失数据就地补齐引导条 */}
-                      {missingCompetitorSummary.asins.length > 0 ? (
-                        <div
-                          role='status'
-                          className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-950 dark:text-amber-200'
-                        >
-                          <div className='flex items-start gap-2'>
-                            <Icons.warning className='mt-0.5 size-3.5 shrink-0' />
-                            <span>
-                              当前有{' '}
-                              <strong className='font-semibold'>
-                                {missingCompetitorSummary.asins.length}
-                              </strong>{' '}
-                              款竞品数据不完整（
-                              {[
-                                missingCompetitorSummary.missingProfileCount > 0
-                                  ? `${missingCompetitorSummary.missingProfileCount} 款缺售价/基础资料`
-                                  : '',
-                                missingCompetitorSummary.missingMonthlyCount > 0
-                                  ? `${missingCompetitorSummary.missingMonthlyCount} 款月度销量不足 6 期`
-                                  : ''
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                              ），补齐后将自动重算均价与价格差。
-                            </span>
-                          </div>
-                          <button
-                            type='button'
-                            onClick={() =>
-                              openBatchFetch('missing', {
-                                targetAsins: missingCompetitorSummary.asins,
-                                scopeLabel: '缺失数据竞品'
-                              })
-                            }
-                            className='shrink-0 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90'
-                          >
-                            一键补齐缺失竞品 ({missingCompetitorSummary.asins.length})
-                          </button>
-                        </div>
-                      ) : null}
-
-                      <div
-                        tabIndex={0}
-                        role='region'
-                        aria-label='竞品对比表'
-                        className='overflow-x-auto rounded-md border'
-                      >
-                        <table className='w-full min-w-[680px] border-collapse text-left text-xs'>
-                          <thead className='bg-muted text-muted-foreground'>
-                            <tr>
-                              <th className='px-2.5 py-2 font-medium'>纳入均价</th>
-                              <th className='px-2.5 py-2 font-medium'>ASIN / 标题</th>
-                              <th className='px-2.5 py-2 font-medium'>角色</th>
-                              <th className='px-2.5 py-2 font-medium'>售价</th>
-                              <th className='px-2.5 py-2 font-medium'>评分/评论</th>
-                              <th className='px-2.5 py-2 font-medium'>月均销量</th>
-                              <th className='px-2.5 py-2 font-medium'>趋势</th>
-                              <th className='px-2.5 py-2 font-medium'>操作</th>
-                            </tr>
-                          </thead>
-                          <tbody className='divide-y'>
-                            {detail.competitors.length === 0 ? (
-                              <tr>
-                                <td
-                                  colSpan={8}
-                                  className='px-3 py-6 text-center text-muted-foreground'
-                                >
-                                  暂无竞品，请输入竞品 ASIN 添加。
-                                </td>
-                              </tr>
-                            ) : (
-                              detail.competitors.map((comp) => {
-                                const sameParent =
-                                  Boolean(detail.product.parentAsin) &&
-                                  detail.product.parentAsin === comp.product.parentAsin;
-                                const isCurrentSubject = activeSubject?.asin === comp.product.asin;
-                                return (
-                                  <tr
-                                    key={comp.product.asin}
-                                    className={cn(
-                                      'hover:bg-muted/30',
-                                      isCurrentSubject && 'bg-primary/[0.04]'
-                                    )}
+                          {/* 批量粘贴多 ASIN 预览确认条 */}
+                          {compBatchDraft.length > 0 ? (
+                            <div
+                              role='region'
+                              aria-label='批量粘贴竞品预览'
+                              className='space-y-2.5 rounded-lg border border-primary/35 bg-primary/[0.04] p-3 text-xs'
+                            >
+                              <div className='flex flex-wrap items-center justify-between gap-2'>
+                                <div className='flex flex-wrap items-center gap-2'>
+                                  <span className='font-semibold text-foreground'>
+                                    已识别 {compBatchDraft.length} 个新竞品 ASIN
+                                  </span>
+                                  {(() => {
+                                    const remaining = Math.max(
+                                      0,
+                                      MAX_COMPETITORS - detail.competitors.length
+                                    );
+                                    if (compBatchDraft.length > remaining) {
+                                      return (
+                                        <span className='rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300'>
+                                          剩余容量 {remaining} 个，确认后仅添加前 {remaining} 个
+                                        </span>
+                                      );
+                                    }
+                                    return null;
+                                  })()}
+                                  {compBatchMeta &&
+                                  (compBatchMeta.skippedExisting > 0 ||
+                                    compBatchMeta.skippedTarget ||
+                                    compBatchMeta.invalidTokens.length > 0) ? (
+                                    <span className='text-[11px] text-muted-foreground'>
+                                      {[
+                                        compBatchMeta.skippedExisting > 0
+                                          ? `已跳过 ${compBatchMeta.skippedExisting} 个已存在`
+                                          : '',
+                                        compBatchMeta.skippedTarget ? '已跳过主体' : '',
+                                        compBatchMeta.invalidTokens.length > 0
+                                          ? `忽略 ${compBatchMeta.invalidTokens.length} 个无效格式`
+                                          : ''
+                                      ]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <div className='flex flex-wrap items-center gap-2'>
+                                  <label className='inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground'>
+                                    <input
+                                      type='checkbox'
+                                      aria-label='批量粘贴竞品默认纳入均价'
+                                      className='size-3.5 accent-primary'
+                                      checked={compRole !== 'ROLE_SIBLING' && compBatchIncludeAvg}
+                                      disabled={compRole === 'ROLE_SIBLING'}
+                                      onChange={(e) => setCompBatchIncludeAvg(e.target.checked)}
+                                    />
+                                    <span>纳入均价</span>
+                                  </label>
+                                  <button
+                                    type='button'
+                                    disabled={mutations.batchSetCompetitors.isPending}
+                                    onClick={() => {
+                                      setCompBatchDraft([]);
+                                      setCompBatchMeta(null);
+                                    }}
+                                    className='rounded-md border bg-background px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50'
                                   >
-                                    <td className='px-2.5 py-2'>
-                                      <input
-                                        type='checkbox'
-                                        aria-label={'选择竞品 ' + comp.product.asin}
-                                        checked={comp.selected}
-                                        disabled={mutations.setCompetitor.isPending}
-                                        onChange={(e) =>
-                                          void handleToggleCompetitorSelected(
-                                            comp.product.asin,
-                                            comp.role,
-                                            e.target.checked
-                                          )
-                                        }
-                                      />
-                                    </td>
-                                    <td className='px-2.5 py-2'>
-                                      <div className='flex flex-wrap items-center gap-1.5 font-mono font-medium'>
-                                        <span>{comp.product.asin}</span>
-                                        {sameParent ? (
-                                          <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-300'>
-                                            同父ASIN
-                                          </span>
-                                        ) : null}
-                                        {missingCompetitorSummary.missingSet.has(
-                                          comp.product.asin
-                                        ) ? (
-                                          <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-300'>
-                                            待补齐
-                                          </span>
-                                        ) : null}
-                                      </div>
-                                      {(() => {
-                                        const primaryTitle =
-                                          comp.product.titleZh ||
-                                          comp.product.title ||
-                                          comp.product.titleEn ||
-                                          '暂无标题';
-                                        const secondaryEn =
-                                          comp.product.titleEn &&
-                                          comp.product.titleEn.trim() !== primaryTitle.trim()
-                                            ? comp.product.titleEn
-                                            : '';
-                                        return (
-                                          <>
-                                            <div
-                                              className='max-w-[200px] truncate text-[11px] text-muted-foreground'
-                                              title={primaryTitle}
-                                            >
-                                              {primaryTitle}
-                                            </div>
-                                            {secondaryEn ? (
-                                              <div
-                                                className='max-w-[200px] truncate text-[10px] text-muted-foreground/80'
-                                                title={secondaryEn}
-                                              >
-                                                {secondaryEn}
-                                              </div>
-                                            ) : null}
-                                          </>
-                                        );
-                                      })()}
-                                    </td>
-                                    <td className='px-2.5 py-2'>
-                                      <select
-                                        value={comp.role}
-                                        disabled={mutations.setCompetitor.isPending}
-                                        onChange={(e) =>
-                                          void handleChangeCompetitorRole(
-                                            comp.product.asin,
-                                            e.target.value as CompetitorRole,
-                                            comp.selected
-                                          )
-                                        }
-                                        className='rounded border bg-background px-1.5 py-0.5 text-[11px]'
-                                      >
-                                        {ROLE_ORDER.map((r) => (
-                                          <option key={r} value={r}>
-                                            {ROLE_LABELS[r]}
-                                          </option>
-                                        ))}
-                                      </select>
-                                    </td>
-                                    <td className='px-2.5 py-2'>
-                                      <div>{formatMinorUSD(comp.product.priceMinor)}</div>
-                                      <div className='text-[10px] text-muted-foreground'>
-                                        {formatDateTimeShort(comp.product.priceAsOf)}
-                                      </div>
-                                    </td>
-                                    <td className='px-2.5 py-2'>
-                                      {formatRating(comp.product.ratingHundredths)} /{' '}
-                                      {formatInteger(comp.product.reviewCount)}
-                                    </td>
-                                    <td className='px-2.5 py-2'>
-                                      {comp.stats.avgMonthlySalesLowerBound ? '≥ ' : ''}
-                                      {formatInteger(comp.stats.avgMonthlySales)}
-                                    </td>
-                                    <td className='px-2.5 py-2'>
-                                      {TREND_LABELS[comp.stats.trend]}
-                                    </td>
-                                    <td className='px-2.5 py-2'>
-                                      <div className='flex items-center gap-2'>
-                                        {isCurrentSubject ? (
-                                          <span className='rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary'>
-                                            当前主体
-                                          </span>
-                                        ) : (
-                                          <button
-                                            type='button'
-                                            onClick={() => {
-                                              setActiveAsin(comp.product.asin);
-                                              selectTab('overview');
-                                            }}
-                                            className='text-primary hover:underline'
-                                          >
-                                            切为主体
-                                          </button>
-                                        )}
-                                        <ExtensionSlot
-                                          slot='research-product-profile'
-                                          variant='link'
-                                          asin={comp.product.asin}
-                                          marketplace={marketplace}
-                                          researchId={detail.record.id}
-                                          busy={amazonFetchingAsin === comp.product.asin}
-                                          disabled={amazonFetchingAsin !== ''}
-                                          onAction={() =>
-                                            void handleFetchAmazonProduct(comp.product.asin)
-                                          }
-                                        />
-                                        <button
-                                          type='button'
-                                          disabled={mutations.removeCompetitor.isPending}
-                                          onClick={() =>
-                                            void handleRemoveCompetitor(comp.product.asin)
-                                          }
-                                          className='text-destructive hover:underline'
-                                        >
-                                          移除
-                                        </button>
-                                      </div>
+                                    取消
+                                  </button>
+                                  <button
+                                    type='button'
+                                    disabled={
+                                      mutations.batchSetCompetitors.isPending ||
+                                      detail.competitors.length >= MAX_COMPETITORS
+                                    }
+                                    onClick={() => void handleConfirmBatchPasteCompetitors()}
+                                    className='rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
+                                  >
+                                    {mutations.batchSetCompetitors.isPending
+                                      ? '正在导入…'
+                                      : `确认批量添加 (${Math.min(compBatchDraft.length, Math.max(0, MAX_COMPETITORS - detail.competitors.length))})`}
+                                  </button>
+                                </div>
+                              </div>
+                              <div className='flex flex-wrap gap-1.5'>
+                                {compBatchDraft.map((asin) => (
+                                  <span
+                                    key={asin}
+                                    className='inline-flex items-center gap-1 rounded border bg-background px-2 py-0.5 font-mono text-[11px]'
+                                  >
+                                    <span>{asin}</span>
+                                    <button
+                                      type='button'
+                                      aria-label={`移除待导入竞品 ${asin}`}
+                                      disabled={mutations.batchSetCompetitors.isPending}
+                                      onClick={() =>
+                                        setCompBatchDraft((prev) =>
+                                          prev.filter((item) => item !== asin)
+                                        )
+                                      }
+                                      className='text-muted-foreground hover:text-destructive'
+                                    >
+                                      ×
+                                    </button>
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          ) : null}
+
+                          {/* 缺失数据就地补齐引导条 */}
+                          {missingCompetitorSummary.asins.length > 0 ? (
+                            <div
+                              role='status'
+                              className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-950 dark:text-amber-200'
+                            >
+                              <div className='flex items-start gap-2'>
+                                <Icons.warning className='mt-0.5 size-3.5 shrink-0' />
+                                <span>
+                                  当前有{' '}
+                                  <strong className='font-semibold'>
+                                    {missingCompetitorSummary.asins.length}
+                                  </strong>{' '}
+                                  款竞品数据不完整（
+                                  {[
+                                    missingCompetitorSummary.missingProfileCount > 0
+                                      ? `${missingCompetitorSummary.missingProfileCount} 款缺售价/基础资料`
+                                      : '',
+                                    missingCompetitorSummary.missingMonthlyCount > 0
+                                      ? `${missingCompetitorSummary.missingMonthlyCount} 款月度销量不足 6 期`
+                                      : ''
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                  ），补齐后将自动重算均价与价格差。
+                                </span>
+                              </div>
+                              <button
+                                type='button'
+                                onClick={() =>
+                                  openBatchFetch('missing', {
+                                    targetAsins: missingCompetitorSummary.asins,
+                                    scopeLabel: '缺失数据竞品'
+                                  })
+                                }
+                                className='shrink-0 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90'
+                              >
+                                一键补齐缺失竞品 ({missingCompetitorSummary.asins.length})
+                              </button>
+                            </div>
+                          ) : null}
+
+                          <div
+                            tabIndex={0}
+                            role='region'
+                            aria-label='竞品对比表'
+                            className='overflow-x-auto rounded-md border'
+                          >
+                            <table className='w-full min-w-[680px] border-collapse text-left text-xs'>
+                              <thead className='bg-muted text-muted-foreground'>
+                                <tr>
+                                  <th className='px-2.5 py-2 font-medium'>纳入均价</th>
+                                  <th className='px-2.5 py-2 font-medium'>ASIN / 标题</th>
+                                  <th className='px-2.5 py-2 font-medium'>角色</th>
+                                  <th className='px-2.5 py-2 font-medium'>售价</th>
+                                  <th className='px-2.5 py-2 font-medium'>评分/评论</th>
+                                  <th className='px-2.5 py-2 font-medium'>月均销量</th>
+                                  <th className='px-2.5 py-2 font-medium'>趋势</th>
+                                  <th className='px-2.5 py-2 font-medium'>操作</th>
+                                </tr>
+                              </thead>
+                              <tbody className='divide-y'>
+                                {detail.competitors.length === 0 ? (
+                                  <tr>
+                                    <td
+                                      colSpan={8}
+                                      className='px-3 py-6 text-center text-muted-foreground'
+                                    >
+                                      暂无竞品，请输入竞品 ASIN 添加。
                                     </td>
                                   </tr>
-                                );
-                              })
-                            )}
-                          </tbody>
-                        </table>
+                                ) : (
+                                  detail.competitors.map((comp) => {
+                                    const sameParent =
+                                      Boolean(detail.product.parentAsin) &&
+                                      detail.product.parentAsin === comp.product.parentAsin;
+                                    const isCurrentSubject =
+                                      activeSubject?.asin === comp.product.asin;
+                                    return (
+                                      <tr
+                                        key={comp.product.asin}
+                                        className={cn(
+                                          'hover:bg-muted/30',
+                                          isCurrentSubject && 'bg-primary/[0.04]'
+                                        )}
+                                      >
+                                        <td className='px-2.5 py-2'>
+                                          <input
+                                            type='checkbox'
+                                            aria-label={'选择竞品 ' + comp.product.asin}
+                                            checked={comp.selected}
+                                            disabled={mutations.setCompetitor.isPending}
+                                            onChange={(e) =>
+                                              void handleToggleCompetitorSelected(
+                                                comp.product.asin,
+                                                comp.role,
+                                                e.target.checked
+                                              )
+                                            }
+                                          />
+                                        </td>
+                                        <td className='px-2.5 py-2'>
+                                          <div className='flex flex-wrap items-center gap-1.5 font-mono font-medium'>
+                                            <span>{comp.product.asin}</span>
+                                            {sameParent ? (
+                                              <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-300'>
+                                                同父ASIN
+                                              </span>
+                                            ) : null}
+                                            {missingCompetitorSummary.missingSet.has(
+                                              comp.product.asin
+                                            ) ? (
+                                              <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-300'>
+                                                待补齐
+                                              </span>
+                                            ) : null}
+                                          </div>
+                                          {(() => {
+                                            const primaryTitle =
+                                              comp.product.titleZh ||
+                                              comp.product.title ||
+                                              comp.product.titleEn ||
+                                              '暂无标题';
+                                            const secondaryEn =
+                                              comp.product.titleEn &&
+                                              comp.product.titleEn.trim() !== primaryTitle.trim()
+                                                ? comp.product.titleEn
+                                                : '';
+                                            return (
+                                              <>
+                                                <div
+                                                  className='max-w-[200px] truncate text-[11px] text-muted-foreground'
+                                                  title={primaryTitle}
+                                                >
+                                                  {primaryTitle}
+                                                </div>
+                                                {secondaryEn ? (
+                                                  <div
+                                                    className='max-w-[200px] truncate text-[10px] text-muted-foreground/80'
+                                                    title={secondaryEn}
+                                                  >
+                                                    {secondaryEn}
+                                                  </div>
+                                                ) : null}
+                                              </>
+                                            );
+                                          })()}
+                                        </td>
+                                        <td className='px-2.5 py-2'>
+                                          <select
+                                            value={comp.role}
+                                            disabled={mutations.setCompetitor.isPending}
+                                            onChange={(e) =>
+                                              void handleChangeCompetitorRole(
+                                                comp.product.asin,
+                                                e.target.value as CompetitorRole,
+                                                comp.selected
+                                              )
+                                            }
+                                            className='rounded border bg-background px-1.5 py-0.5 text-[11px]'
+                                          >
+                                            {ROLE_ORDER.map((r) => (
+                                              <option key={r} value={r}>
+                                                {ROLE_LABELS[r]}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        </td>
+                                        <td className='px-2.5 py-2'>
+                                          <div>{formatMinorUSD(comp.product.priceMinor)}</div>
+                                          <div className='text-[10px] text-muted-foreground'>
+                                            {formatDateTimeShort(comp.product.priceAsOf)}
+                                          </div>
+                                        </td>
+                                        <td className='px-2.5 py-2'>
+                                          {formatRating(comp.product.ratingHundredths)} /{' '}
+                                          {formatInteger(comp.product.reviewCount)}
+                                        </td>
+                                        <td className='px-2.5 py-2'>
+                                          {comp.stats.avgMonthlySalesLowerBound ? '≥ ' : ''}
+                                          {formatInteger(comp.stats.avgMonthlySales)}
+                                        </td>
+                                        <td className='px-2.5 py-2'>
+                                          {TREND_LABELS[comp.stats.trend]}
+                                        </td>
+                                        <td className='px-2.5 py-2'>
+                                          <div className='flex items-center gap-2'>
+                                            {isCurrentSubject ? (
+                                              <span className='rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary'>
+                                                当前主体
+                                              </span>
+                                            ) : (
+                                              <button
+                                                type='button'
+                                                onClick={() => {
+                                                  setActiveAsin(comp.product.asin);
+                                                  selectTab('overview');
+                                                }}
+                                                className='text-primary hover:underline'
+                                              >
+                                                切为主体
+                                              </button>
+                                            )}
+                                            <ExtensionSlot
+                                              slot='research-product-profile'
+                                              variant='link'
+                                              asin={comp.product.asin}
+                                              marketplace={marketplace}
+                                              researchId={detail.record.id}
+                                              busy={amazonFetchingAsin === comp.product.asin}
+                                              disabled={amazonFetchingAsin !== ''}
+                                              onAction={() =>
+                                                void handleFetchAmazonProduct(comp.product.asin)
+                                              }
+                                            />
+                                            <button
+                                              type='button'
+                                              disabled={mutations.removeCompetitor.isPending}
+                                              onClick={() =>
+                                                void handleRemoveCompetitor(comp.product.asin)
+                                              }
+                                              className='text-destructive hover:underline'
+                                            >
+                                              移除
+                                            </button>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </section>
                       </div>
-                    </section>
+                    )}
                   </div>
                 ) : null}
               </div>
