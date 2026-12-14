@@ -428,6 +428,47 @@ test('joint bundle separates exact child metrics, omits child when disabled, and
   assert.ok(withoutChild[1].csvText.includes('B07XT288Y5,2026-10,USD,1200,24000.00,20.00,,,,,'));
 });
 
+test('CSV builders omit blank/NA empty-metric rows while preserving explicit zero sales/search rows', () => {
+  const pm = buildProductMonthlyCsv([
+    { asin: 'B0TEST0001', statMonth: '2026-08', monthlySales: null, avgPrice: 0, bsrCategory: '-' },
+    { asin: 'B0TEST0001', statMonth: '2026-09', monthlySales: 'N/A', bsrRank: '--' },
+    { asin: 'B0TEST0001', statMonth: '2026-10', monthlySales: 0, monthlyRevenue: 0 }
+  ]);
+  assert.equal(pm.rowCount, 1);
+  assert.ok(pm.csvText.includes('B0TEST0001,2026-10,USD,0,0.00,'));
+  assert.ok(!pm.csvText.includes('2026-08'));
+  assert.ok(!pm.csvText.includes('2026-09'));
+
+  const kw = buildKeywordMonthlyCsv([
+    { keyword: 'empty kw', statMonth: '2026-08', searchVolume: null, purchaseVolume: '', abaRank: '-' },
+    { keyword: 'zero kw', statMonth: '2026-09', searchVolume: 0 }
+  ]);
+  assert.equal(kw.rowCount, 1);
+  assert.ok(kw.csvText.includes('zero kw,2026-09,0,'));
+  assert.ok(!kw.csvText.includes('empty kw'));
+
+  const bundleFiles = buildBundleFiles(
+    {
+      asin: 'B0TEST0001',
+      title: 'Test',
+      parentAsin: '',
+      rows: [
+        { asin: 'B0TEST0001', statMonth: '2026-08', currency: 'USD', monthlySales: null, monthlyRevenue: null, avgPrice: 0, warnings: [] },
+        { asin: 'B0TEST0001', statMonth: '2026-09', currency: 'USD', monthlySales: '', monthlyRevenue: '-', avgPrice: null, warnings: [] },
+        { asin: 'B0TEST0001', statMonth: '2026-10', currency: 'USD', monthlySales: 0, monthlyRevenue: 0, avgPrice: null, warnings: [] }
+      ],
+      keywords: [{ keyword: 'empty kw', rankOrder: 1 }],
+      keywordRows: [{ keyword: 'empty kw', statMonth: '2026-10', searchVolume: null }]
+    },
+    new Set(['2026-08', '2026-09', '2026-10']),
+    false,
+    true
+  );
+  assert.equal(bundleFiles.length, 2); // empty keyword_monthly file omitted
+  assert.equal(bundleFiles[1].rowCount, 1);
+  assert.ok(bundleFiles[1].csvText.includes('B0TEST0001,2026-10,USD,0,0.00,'));
+});
+
 import './monthly-api.test.js';
 
 import './production-settings.test.js';

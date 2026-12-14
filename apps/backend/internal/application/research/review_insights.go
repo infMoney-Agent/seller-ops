@@ -27,9 +27,16 @@ func (s *Service) SaveReviewInsight(ctx context.Context, actor Actor, in SaveRev
 		var before any = map[string]any{"insight": nil}
 		var target *ReviewInsightDTO
 		var maxOrder int32
+		rawReviewCount := 0
+		curatedInsightCount := 0
 		for i := range existing {
 			if existing[i].SortOrder > maxOrder {
 				maxOrder = existing[i].SortOrder
+			}
+			if existing[i].InsightType == domain.InsightTypeReview {
+				rawReviewCount++
+			} else {
+				curatedInsightCount++
 			}
 			if in.InsightID != nil && *in.InsightID > 0 && existing[i].ID == *in.InsightID {
 				cp := existing[i]
@@ -40,11 +47,21 @@ func (s *Service) SaveReviewInsight(ctx context.Context, actor Actor, in SaveRev
 		if in.InsightID != nil && *in.InsightID > 0 && target == nil {
 			return nil, nil, domain.NotFound("指定的评论洞察不存在")
 		}
-		if target == nil && len(existing) >= domain.MaxReviewInsightsPerResearch {
-			return nil, nil, domain.InvalidArgument("单条调研最多保存 100 条评论洞察", domain.FieldViolation{
-				Field:       "insight_id",
-				Description: "已达 100 条上限",
-			})
+		isNewInBucket := target == nil || (target.InsightType == domain.InsightTypeReview) != (normInput.InsightType == domain.InsightTypeReview)
+		if isNewInBucket {
+			if normInput.InsightType == domain.InsightTypeReview {
+				if rawReviewCount >= domain.MaxRawReviewsPerResearch {
+					return nil, nil, domain.InvalidArgument("单条调研最多保存 500 条原始评论", domain.FieldViolation{
+						Field:       "insight_id",
+						Description: "已达 500 条上限",
+					})
+				}
+			} else if curatedInsightCount >= domain.MaxCuratedInsightsPerResearch {
+				return nil, nil, domain.InvalidArgument("单条调研最多保存 100 条评论洞察", domain.FieldViolation{
+					Field:       "insight_id",
+					Description: "已达 100 条上限",
+				})
+			}
 		}
 
 		dto := ReviewInsightDTO{
@@ -56,6 +73,7 @@ func (s *Service) SaveReviewInsight(ctx context.Context, actor Actor, in SaveRev
 			MentionRatioPct: normInput.MentionRatioPct,
 			SampleQuote:     normInput.SampleQuote,
 			ActionAdvice:    normInput.ActionAdvice,
+			Source:          domain.ReviewSourceManual,
 			CreatedAt:       now,
 			UpdatedAt:       now,
 		}
@@ -68,6 +86,7 @@ func (s *Service) SaveReviewInsight(ctx context.Context, actor Actor, in SaveRev
 			}
 			dto.ID = target.ID
 			dto.SortOrder = target.SortOrder
+			dto.Source = target.Source
 			dto.CreatedAt = target.CreatedAt
 		}
 

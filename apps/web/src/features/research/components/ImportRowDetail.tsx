@@ -47,6 +47,31 @@ const ISSUE_WARNING_LABELS: Record<string, string> = {
   ZERO_PRICE_IGNORED: '售价为 0，已按缺失处理（不覆盖已有价格）'
 };
 
+export const EMPTY_METRIC_ROW_ISSUE = 'EMPTY_METRIC_ROW';
+
+const SKIPPABLE_EMPTY_ROW_ALLOWED_ISSUES = new Set([
+  EMPTY_METRIC_ROW_ISSUE,
+  'ZERO_AVG_PRICE_IGNORED',
+  'ZERO_PRICE_IGNORED'
+]);
+
+export const IMPORT_ACTION_BADGES: Record<string, { label: string; className: string }> = {
+  insert: { label: '新增', className: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' },
+  update: { label: '更新', className: 'bg-sky-500/15 text-sky-700 dark:text-sky-300' },
+  noop: { label: '无变化', className: 'bg-muted text-muted-foreground' },
+  skipped: { label: '已跳过', className: 'bg-muted text-muted-foreground' },
+  conflict: { label: '冲突', className: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' },
+  error: { label: '错误', className: 'bg-destructive/15 text-destructive' }
+};
+
+export function isSkippableEmptyMetricRow(action: string, issues: string[]): boolean {
+  return (
+    action === 'error' &&
+    issues.includes(EMPTY_METRIC_ROW_ISSUE) &&
+    issues.every((issue) => SKIPPABLE_EMPTY_ROW_ALLOWED_ISSUES.has(issue))
+  );
+}
+
 function formatFieldValue(field: string, value: unknown): string {
   if (value === null || value === undefined || value === '') return '空';
   const suffix = LOWER_BOUND_FIELDS.has(field) ? '+' : '';
@@ -155,16 +180,66 @@ interface ImportRowDetailProps {
   action: string;
   issues: string[];
   normalizedJson: string;
+  rowNumber?: number;
+  entityKey?: string;
+  onSkipEmptyRow?: () => void;
+  skipping?: boolean;
+  skipDisabled?: boolean;
 }
 
-export default function ImportRowDetail({ action, issues, normalizedJson }: ImportRowDetailProps) {
+export default function ImportRowDetail({
+  action,
+  issues,
+  normalizedJson,
+  rowNumber,
+  entityKey,
+  onSkipEmptyRow,
+  skipping = false,
+  skipDisabled = false
+}: ImportRowDetailProps) {
   const parsed = parseNormalized(normalizedJson);
   const { conflictByField, otherIssues } = parseIssueMeta(issues);
 
   if (action === 'error') {
+    const canSkip = isSkippableEmptyMetricRow(action, issues) && Boolean(onSkipEmptyRow);
+    const skipAriaLabel =
+      rowNumber !== undefined
+        ? `确认无数据，跳过此行（第 ${rowNumber} 行${entityKey ? ` ${entityKey}` : ''}）`
+        : '确认无数据，跳过此行';
     return (
-      <div className='space-y-1 text-[11px] text-destructive'>
-        {issues.length > 0 ? issues.join('；') : '数据校验失败'}
+      <div className='space-y-1.5 text-[11px]'>
+        <div className='flex flex-wrap items-center gap-2'>
+          <span className='text-destructive'>
+            {issues.length > 0 ? issues.join('；') : '数据校验失败'}
+          </span>
+          {canSkip ? (
+            <button
+              type='button'
+              disabled={skipping || skipDisabled}
+              onClick={onSkipEmptyRow}
+              aria-label={skipAriaLabel}
+              className='inline-flex min-h-6 items-center rounded border border-destructive/40 bg-background px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50'
+            >
+              {skipping ? '跳过中…' : '确认无数据，跳过此行'}
+            </button>
+          ) : null}
+        </div>
+        {canSkip ? (
+          <p className='text-[11px] text-muted-foreground'>
+            人工确认该行无指标后可跳过，不写入数据库；若源数据实际有指标，请修正采集或解析后重新预览。
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (action === 'skipped') {
+    return (
+      <div className='space-y-0.5 text-[11px] text-muted-foreground'>
+        <div>已确认无数据并跳过，提交时不写入数据库。</div>
+        {issues.length > 0 ? (
+          <div className='font-mono text-[10px] opacity-80'>{issues.join('；')}</div>
+        ) : null}
       </div>
     );
   }

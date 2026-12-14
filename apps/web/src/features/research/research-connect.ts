@@ -3,6 +3,10 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { fromJson, toJson, type JsonObject, type Message } from '@bufbuild/protobuf';
 import {
+  AnalyzeResearchReviewsRequestSchema,
+  AnalyzeResearchReviewsResponseSchema,
+  ApplyReviewAnalysisInsightsRequestSchema,
+  ApplyReviewAnalysisInsightsResponseSchema,
   AttachKeywordRequestSchema,
   AttachKeywordResponseSchema,
   BatchSetCompetitorsRequestSchema,
@@ -25,6 +29,8 @@ import {
   FetchReviewsFromAmazonResponseSchema,
   GetImportPreviewRequestSchema,
   GetImportPreviewResponseSchema,
+  GetLatestReviewAnalysisRequestSchema,
+  GetLatestReviewAnalysisResponseSchema,
   GetResearchRequestSchema,
   GetResearchResponseSchema,
   ListLogsRequestSchema,
@@ -56,6 +62,8 @@ import {
   SetCompetitorResponseSchema,
   SetKeywordVisibilityRequestSchema,
   SetKeywordVisibilityResponseSchema,
+  SwitchPrimarySubjectRequestSchema,
+  SwitchPrimarySubjectResponseSchema,
   TranslateResearchContentRequestSchema,
   TranslateResearchContentResponseSchema
 } from '@/gen/sellerops/research/v1/research_pb';
@@ -320,6 +328,28 @@ export async function dispatchResearchRPC(
       rpcCallOptions('RemoveCompetitor', session, secret, signal)
     );
     return { status: 200, body: toJson(RemoveCompetitorResponseSchema, res, TO_JSON_OPTS) };
+  }
+
+  // POST records/{id}/primary-subject
+  m = method === 'POST' ? new RegExp(`^records/${uintId}/primary-subject$`).exec(path) : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const req = fromJson(
+      SwitchPrimarySubjectRequestSchema,
+      {
+        meta: buildMutationMeta(String(body.marketplace || mp), m[1], body),
+        targetAsin: String(body.targetAsin ?? body.target_asin ?? '')
+      },
+      { ignoreUnknownFields: true }
+    );
+    const res = await client.switchPrimarySubject(
+      req,
+      rpcCallOptions('SwitchPrimarySubject', session, secret, signal)
+    );
+    return {
+      status: 200,
+      body: toJson(SwitchPrimarySubjectResponseSchema, res, TO_JSON_OPTS)
+    };
   }
 
   // POST records/{id}/keywords
@@ -771,6 +801,94 @@ export async function dispatchResearchRPC(
     return {
       status: 200,
       body: toJson(TranslateResearchContentResponseSchema, res, TO_JSON_OPTS)
+    };
+  }
+
+  // POST records/{id}/review-analysis
+  m = method === 'POST' ? new RegExp(`^records/${uintId}/review-analysis$`).exec(path) : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const payload: JsonObject = {
+      key: buildRecordKey(String(body.marketplace || mp), m[1]),
+      asin: String(body.asin || ''),
+      requestId: String(body.requestId ?? body.request_id ?? '')
+    };
+    const minRating = body.minRating ?? body.min_rating;
+    const maxRating = body.maxRating ?? body.max_rating;
+    if (typeof minRating === 'number' && Number.isFinite(minRating)) {
+      payload.minRating = Math.trunc(minRating);
+    }
+    if (typeof maxRating === 'number' && Number.isFinite(maxRating)) {
+      payload.maxRating = Math.trunc(maxRating);
+    }
+    const req = fromJson(AnalyzeResearchReviewsRequestSchema, payload, {
+      ignoreUnknownFields: true
+    });
+    const res = await client.analyzeResearchReviews(
+      req,
+      rpcCallOptions('AnalyzeResearchReviews', session, secret, signal)
+    );
+    return {
+      status: 200,
+      body: toJson(AnalyzeResearchReviewsResponseSchema, res, TO_JSON_OPTS)
+    };
+  }
+
+  // GET records/{id}/review-analysis/latest
+  m = method === 'GET' ? new RegExp(`^records/${uintId}/review-analysis/latest$`).exec(path) : null;
+  if (m) {
+    const req = fromJson(
+      GetLatestReviewAnalysisRequestSchema,
+      {
+        key: buildRecordKey(mp, m[1]),
+        asin: url.searchParams.get('asin') || ''
+      },
+      { ignoreUnknownFields: true }
+    );
+    const res = await client.getLatestReviewAnalysis(
+      req,
+      rpcCallOptions('GetLatestReviewAnalysis', session, secret, signal)
+    );
+    return {
+      status: 200,
+      body: toJson(GetLatestReviewAnalysisResponseSchema, res, TO_JSON_OPTS)
+    };
+  }
+
+  // POST records/{id}/review-analysis/apply
+  m = method === 'POST' ? new RegExp(`^records/${uintId}/review-analysis/apply$`).exec(path) : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const rawCandidates = Array.isArray(body.candidates) ? body.candidates : [];
+    const candidates = rawCandidates
+      .filter((item): item is JsonObject => Boolean(item) && typeof item === 'object')
+      .map((item) => {
+        const out: JsonObject = {
+          candidateId: String(item.candidateId ?? item.candidate_id ?? '')
+        };
+        if (typeof item.tag === 'string') out.tag = item.tag;
+        if (typeof item.sampleQuote === 'string') out.sampleQuote = item.sampleQuote;
+        else if (typeof item.sample_quote === 'string') out.sampleQuote = item.sample_quote;
+        if (typeof item.actionAdvice === 'string') out.actionAdvice = item.actionAdvice;
+        else if (typeof item.action_advice === 'string') out.actionAdvice = item.action_advice;
+        return out;
+      });
+    const req = fromJson(
+      ApplyReviewAnalysisInsightsRequestSchema,
+      {
+        meta: buildMutationMeta(String(body.marketplace || mp), m[1], body),
+        analysisId: String(body.analysisId ?? body.analysis_id ?? '0'),
+        candidates
+      },
+      { ignoreUnknownFields: true }
+    );
+    const res = await client.applyReviewAnalysisInsights(
+      req,
+      rpcCallOptions('ApplyReviewAnalysisInsights', session, secret, signal)
+    );
+    return {
+      status: 200,
+      body: toJson(ApplyReviewAnalysisInsightsResponseSchema, res, TO_JSON_OPTS)
     };
   }
 

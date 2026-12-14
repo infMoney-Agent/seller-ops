@@ -39,6 +39,8 @@ export interface ResearchSalesComparisonChartProps {
   yoyBp?: number;
   peakValleyRatioBp?: string;
   onSelectSubject?: (asin: string) => void;
+  switchingPrimaryAsin?: string | null;
+  onSwitchPrimarySubject?: (asin: string) => void;
 }
 
 type MetricKey = 'sales' | 'price' | 'revenue';
@@ -199,6 +201,8 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
   matrixHeadingId,
   onToggleProduct,
   onSelectMain,
+  onSwitchPrimarySubject,
+  switchingPrimaryAsin,
   onHoverAsin,
   onSortTable,
   onSelectPreset
@@ -217,6 +221,8 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
   matrixHeadingId: string;
   onToggleProduct: (asin: string) => void;
   onSelectMain: (asin: string) => void;
+  onSwitchPrimarySubject?: (asin: string) => void;
+  switchingPrimaryAsin?: string | null;
   onHoverAsin: (asin: string | null) => void;
   onSortTable: (field: SortField, label: string) => void;
   onSelectPreset: (preset: 'top3' | 'onlyMain' | 'all') => void;
@@ -456,22 +462,37 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
                     </span>
                   </td>
                   <td className='px-3 py-2 text-right'>
-                    {isMain ? (
-                      <span className='text-[11px] font-semibold text-blue-600 dark:text-blue-400'>
-                        对比基准
-                      </span>
-                    ) : (
-                      <button
-                        type='button'
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectMain(p.asin);
-                        }}
-                        className='min-h-6 rounded border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-foreground transition hover:bg-muted'
-                      >
-                        设为主体
-                      </button>
-                    )}
+                    <div className='inline-flex items-center justify-end gap-1.5'>
+                      {isMain ? (
+                        <span className='text-[11px] font-semibold text-blue-600 dark:text-blue-400'>
+                          对比基准
+                        </span>
+                      ) : (
+                        <button
+                          type='button'
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectMain(p.asin);
+                          }}
+                          className='min-h-6 rounded border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-foreground transition hover:bg-muted'
+                        >
+                          设为基准
+                        </button>
+                      )}
+                      {!p.isPrimary && onSwitchPrimarySubject ? (
+                        <button
+                          type='button'
+                          disabled={Boolean(switchingPrimaryAsin)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSwitchPrimarySubject(p.asin);
+                          }}
+                          className='min-h-6 rounded border border-primary/40 bg-primary/5 px-2 py-0.5 text-[11px] font-medium text-primary transition hover:bg-primary/15 disabled:cursor-not-allowed disabled:opacity-50'
+                        >
+                          {switchingPrimaryAsin === p.asin ? '切换中...' : '设为调研主款'}
+                        </button>
+                      ) : null}
+                    </div>
                   </td>
                 </tr>
               );
@@ -912,7 +933,9 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
   launchDate,
   yoyBp,
   peakValleyRatioBp,
-  onSelectSubject
+  onSelectSubject,
+  switchingPrimaryAsin,
+  onSwitchPrimarySubject
 }: ResearchSalesComparisonChartProps) {
   const matrixHeadingId = useId();
 
@@ -1181,6 +1204,8 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
           matrixHeadingId={matrixHeadingId}
           onToggleProduct={handleToggleProduct}
           onSelectMain={handleSelectMain}
+          onSwitchPrimarySubject={onSwitchPrimarySubject}
+          switchingPrimaryAsin={switchingPrimaryAsin}
           onHoverAsin={setHoveredAsin}
           onSortTable={handleSortTable}
           onSelectPreset={handleSelectPreset}

@@ -432,6 +432,7 @@ func (h *ConnectHandler) ListResearch(ctx context.Context, req *connect.Request[
 			CompetitorCount: it.CompetitorCount,
 			Comparison:      toProtoComparison(it.Comparison),
 			ActiveCostPlan:  toProtoCostPlanSummary(it.ActiveCostPlan),
+			ReviewSummary:   toProtoReviewSummary(it.ReviewSummary),
 		}
 	}
 	return connect.NewResponse(&researchv1.ListResearchResponse{
@@ -654,6 +655,26 @@ func (h *ConnectHandler) RemoveCompetitor(ctx context.Context, req *connect.Requ
 	return connect.NewResponse(&researchv1.RemoveCompetitorResponse{Result: toProtoMutationResult(res)}), nil
 }
 
+// SwitchPrimarySubject 持久化切换调研主款 ASIN。
+func (h *ConnectHandler) SwitchPrimarySubject(ctx context.Context, req *connect.Request[researchv1.SwitchPrimarySubjectRequest]) (*connect.Response[researchv1.SwitchPrimarySubjectResponse], error) {
+	actor, err := h.resolveActor(ctx)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	res, err := h.svc.SwitchPrimarySubject(ctx, actor, application.SwitchPrimarySubjectInput{
+		Meta:       extractMeta(req.Msg.Meta),
+		TargetASIN: req.Msg.TargetAsin,
+	})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&researchv1.SwitchPrimarySubjectResponse{
+		Result:             toProtoMutationResult(&res.Result),
+		TargetAsin:         res.TargetASIN,
+		PreviousTargetAsin: res.PreviousTargetASIN,
+	}), nil
+}
+
 // AttachKeyword 关联关键词。
 func (h *ConnectHandler) AttachKeyword(ctx context.Context, req *connect.Request[researchv1.AttachKeywordRequest]) (*connect.Response[researchv1.AttachKeywordResponse], error) {
 	actor, err := h.resolveActor(ctx)
@@ -798,6 +819,8 @@ func (h *ConnectHandler) ResolveImportConflicts(ctx context.Context, req *connec
 			choice = "keep_existing"
 		case researchv1.ConflictChoice_CONFLICT_CHOICE_USE_INCOMING:
 			choice = "use_incoming"
+		case researchv1.ConflictChoice_CONFLICT_CHOICE_SKIP_EMPTY_ROW:
+			choice = "skip_empty_row"
 		}
 		resolutions[i] = application.ConflictResolutionInput{RowNumber: r.RowNumber, Choice: choice}
 	}

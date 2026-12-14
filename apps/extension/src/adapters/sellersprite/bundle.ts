@@ -1,6 +1,6 @@
 import { readChartMonthly, type ChartMonthlyRow } from './chart-monthly.js';
 import { isZeroMoneyValue, moneyForCsv, priceForCsv } from './money.js';
-import { buildKeywordMonthlyCsv, escapeCsvCell, type KeywordMonthlyRow } from './csv-builder.js';
+import { buildKeywordMonthlyCsv, escapeCsvCell, isBlankOrNAMetric, type KeywordMonthlyRow } from './csv-builder.js';
 import type { CoreKeywordCapture, ImportCsvFile } from '../../protocol/messages.js';
 
 export interface BundleMonthlyRow extends ChartMonthlyRow { child?: ChartMonthlyRow }
@@ -112,9 +112,9 @@ export function buildBundleFiles(bundle: CapturedBundle, selectedMonths: Set<str
     const values = [bundle.asin,row.statMonth,'USD',row.monthlySales,row.monthlyRevenue,avgPrice,
       c?.salesLowerBound ? null : c?.monthlySales, c?.revenueLowerBound ? null : c?.monthlyRevenue,
       c?.salesLowerBound ? c.monthlySales : null, c?.revenueLowerBound ? c.monthlyRevenue : null,asOf];
-    if (values.slice(3,10).every(v=>v==null)) continue;
     for (const index of [4, 7, 9]) values[index] = moneyForCsv(values[index]);
     values[5] = priceForCsv(values[5]);
+    if (values.slice(3, 10).every(isBlankOrNAMetric)) continue;
     lines.push(values.map(escapeCsvCell).join(','));
   }
   if (lines.length < 2) throw new Error('请选择至少一个有数据的月份。');
@@ -124,7 +124,9 @@ export function buildBundleFiles(bundle: CapturedBundle, selectedMonths: Set<str
   ];
   if (includeKeywords && bundle.keywordRows.length) {
     const built = buildKeywordMonthlyCsv(bundle.keywordRows);
-    files.push({kind:'keyword_monthly',fileName:`${bundle.asin}_keywords.csv`,...built});
+    if (built.rowCount > 0) {
+      files.push({kind:'keyword_monthly',fileName:`${bundle.asin}_keywords.csv`,...built});
+    }
   }
   return files;
 }
