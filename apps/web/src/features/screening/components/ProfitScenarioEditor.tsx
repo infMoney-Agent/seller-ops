@@ -13,6 +13,7 @@ import type {
   ProfitTemplate
 } from '../types';
 import { Button, DataBlock, Field, Input, TableScroll, type Action } from './shared';
+import ProfitPackingVisualizer from './ProfitPackingVisualizer';
 
 const fields: [keyof ProfitInputs, string][] = [
   ['sale_price_usd', '售价 USD'],
@@ -207,7 +208,9 @@ export default function ProfitScenarioEditor({
           ? {
               ...d,
               ...(key === 'storage_usd' ? { storage_mode: value === '' ? 'auto' : 'manual' } : {}),
-              ...(key === 'commission_rate' ? { commission_mode: value === '' ? 'auto' : 'manual' } : {}),
+              ...(key === 'commission_rate'
+                ? { commission_mode: value === '' ? 'auto' : 'manual' }
+                : {}),
               ...(key === 'freight_cny' ? { freight_rate_cny_per_kg: null } : {}),
               [key]:
                 key === 'monthly_units'
@@ -253,6 +256,21 @@ export default function ProfitScenarioEditor({
             包装高cm: product.package_height_cm
           }
         }
+      />
+      <ProfitPackingVisualizer
+        product={product}
+        freightRateCnyPerKg={
+          input.freight_rate_cny_per_kg != null && input.freight_rate_cny_per_kg !== ''
+            ? Number(input.freight_rate_cny_per_kg)
+            : null
+        }
+        volumetricDivisorCm3PerKg={
+          input.volumetric_divisor_cm3_per_kg != null && input.volumetric_divisor_cm3_per_kg !== ''
+            ? Number(input.volumetric_divisor_cm3_per_kg)
+            : null
+        }
+        disabled={busy}
+        onApplyFreight={(unitFreightCny) => update('freight_cny', unitFreightCny.toFixed(2))}
       />
       <p className='text-muted-foreground text-xs'>
         成本按一份可售商品（整套包装）填写；每套数量仅供参考，不自动倍乘采购价，平台费和运费仍需明确录入。
