@@ -19,10 +19,10 @@ import (
 )
 
 const (
-	defaultHTTPTimeout          = 110 * time.Second
-	defaultReviewModelTimeout   = 90 * time.Second
-	maxReviewModelTimeout       = 100 * time.Second
-	maxResponseBytes            = 4 * 1024 * 1024
+	defaultHTTPTimeout        = 110 * time.Second
+	defaultReviewModelTimeout = 90 * time.Second
+	maxReviewModelTimeout     = 100 * time.Second
+	maxResponseBytes          = 4 * 1024 * 1024
 )
 
 var (
@@ -223,6 +223,14 @@ func (c *HTTPClient) CompleteJSON(ctx context.Context, req domainllm.CompletionR
 		}
 	}
 
+	if c.provider == "openai" && isBailian(c.baseURL) {
+		return c.completeBailian(callCtx, req, modelName)
+	}
+	return c.completeOnce(callCtx, req, modelName)
+}
+
+// completeOnce 执行一次指定模型的请求并解析响应。
+func (c *HTTPClient) completeOnce(callCtx context.Context, req domainllm.CompletionRequest, modelName string) (domainllm.CompletionResult, error) {
 	endpoint := strings.TrimRight(c.baseURL, "/")
 	headers := map[string]string{"Content-Type": "application/json"}
 	var payload map[string]any
@@ -315,6 +323,9 @@ func (c *HTTPClient) CompleteJSON(ctx context.Context, req domainllm.CompletionR
 			return domainllm.CompletionResult{}, domainllm.NewError(domainllm.ErrKindTimeout, "读取模型响应超时", err)
 		}
 		return domainllm.CompletionResult{}, domainllm.NewError(domainllm.ErrKindUpstream, "读取模型响应失败", err)
+	}
+	if resp.StatusCode == http.StatusForbidden && c.provider == "openai" && isBailian(c.baseURL) && freeQuotaError(raw) {
+		return domainllm.CompletionResult{}, errFreeQuota
 	}
 	if resp.StatusCode >= 300 {
 		return domainllm.CompletionResult{}, &domainllm.Error{
