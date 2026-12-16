@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 	"seller-ops/backend/internal/application/selection/research"
 	"seller-ops/backend/internal/domain/selection/research"
+	inframarketdata "seller-ops/backend/internal/infrastructure/marketdata"
 )
 
 const batchChunkSize = 500
@@ -51,8 +52,8 @@ func (u *GORMUnitOfWork) Within(ctx context.Context, fn func(application.Stores)
 		err := u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 			return fn(application.Stores{
 				Research: &gormResearchRepo{db: tx},
-				Facts:    &gormFactRepo{db: tx},
-				Keywords: &gormKeywordRepo{db: tx},
+				Facts:    inframarketdata.NewProductFactRepo(tx),
+				Keywords: inframarketdata.NewKeywordRepo(tx),
 				Imports:  &gormImportRepo{db: tx},
 				Audit:    &gormAuditRepo{db: tx},
 			})
@@ -78,8 +79,8 @@ func (u *GORMUnitOfWork) WithinReadOnly(ctx context.Context, fn func(application
 	return u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return fn(application.ReadStores{
 			Research: &gormResearchRepo{db: tx},
-			Facts:    &gormFactRepo{db: tx},
-			Keywords: &gormKeywordRepo{db: tx},
+			Facts:    inframarketdata.NewProductFactRepo(tx),
+			Keywords: inframarketdata.NewKeywordRepo(tx),
 			Imports:  &gormImportRepo{db: tx},
 			Audit:    &gormAuditRepo{db: tx},
 			Upstream: &gormUpstreamAdapter{db: tx},

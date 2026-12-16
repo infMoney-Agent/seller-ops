@@ -3,39 +3,17 @@ package domain
 import (
 	"math/big"
 	"time"
+
+	"seller-ops/backend/internal/domain/marketdata"
 )
 
-// MonthlyObservation 表示某个月份的原始商品事实。
-type MonthlyObservation struct {
-	SalesLowerBound     bool
-	RevenueLowerBound   bool
-	StatMonth           time.Time
-	MonthlySales        *int64
-	MonthlyRevenueMinor *int64
-	AvgPriceMinor       *int64
-	BSRRank             *int64
-	BSRCategory         *string
-	Source              string
-	SourceAsOf          *time.Time
-	ImportedAt          *time.Time
-}
-
-// MonthlyPointView 是补齐空月后的时间序列点（缺月保持 nil，不补 0）。
-type MonthlyPointView struct {
-	SalesLowerBound   bool
-	RevenueLowerBound bool
-	Month             string
-	Sales             *int64
-	RevenueMinor      *int64
-	AvgPriceMinor     *int64
-	BSRRank           *int64
-	BSRCategory       *string
-	AvgPriceDerived   bool
-	Incomplete        bool
-	ImportedAt        *time.Time
-	SourceAsOf        *time.Time
-	Source            string
-}
+// 以下核心商品月度观测、序列点与价格对比模型由共享事实域 marketdata 统一定义。
+type (
+	MonthlyObservation   = marketdata.MonthlyObservation
+	MonthlyPointView     = marketdata.MonthlyPointView
+	ProductPriceSnapshot = marketdata.ProductPriceSnapshot
+	PriceComparison      = marketdata.PriceComparison
+)
 
 // WindowStats 是 12/24 月窗口的确定性聚合指标。
 type WindowStats struct {
@@ -46,23 +24,6 @@ type WindowStats struct {
 	PeakValleyRatioBP         *int64
 	Trend                     Trend
 	Warnings                  []string
-}
-
-// ProductPriceSnapshot 用于竞品均价和价差计算。
-type ProductPriceSnapshot struct {
-	ASIN       string
-	Currency   string
-	PriceMinor *int64
-	PriceAsOf  *time.Time
-	Selected   bool
-}
-
-// PriceComparison 是竞品均价与价差统计。
-type PriceComparison struct {
-	CompetitorAvgPriceMinor *int64
-	EffectivePriceCount     int32
-	PriceGapBP              *int32
-	Warnings                []string
 }
 
 // ValidateWindowMonths 校验窗口长度（0 表示缺省 12，其他仅允许 12 或 24）。

@@ -1,4 +1,4 @@
-package infrastructure
+package marketdata
 
 import (
 	"seller-ops/backend/internal/model"

@@ -3,108 +3,21 @@ package application
 import (
 	"time"
 
+	"seller-ops/backend/internal/domain/marketdata"
 	"seller-ops/backend/internal/domain/selection/research"
 )
 
-type FieldProvenanceEntry struct {
-	Source     string     `json:"source"`
-	SourceAsOf *time.Time `json:"source_as_of,omitempty"`
-	BatchID    *uint64    `json:"batch_id,omitempty"`
-	ImportedAt time.Time  `json:"imported_at"`
-}
-
-type FieldProvenanceMap map[string]FieldProvenanceEntry
-
-type ProductFact struct {
-	ID               uint64
-	WorkspaceID      uint64
-	Marketplace      string
-	ASIN             string
-	ParentASIN       *string
-	Title            *string
-	TitleZh          *string
-	TitleEn          *string
-	ImageURL         *string
-	Currency         string
-	PriceMinor       *int64
-	PriceAsOf        *time.Time
-	Fulfillment      *string
-	LaunchDate       *time.Time
-	RatingHundredths *int16
-	ReviewCount      *int64
-	Source           string
-	SourceAsOf       *time.Time
-	ImportBatchID    *uint64
-	Revision         uint64
-	FieldProvenance  FieldProvenanceMap
-	UpdatedAt        time.Time
-}
-
-type ProductMonthlyKey struct {
-	ASIN      string
-	StatMonth string // YYYY-MM
-}
-
-type ProductMonthlyFact struct {
-	ID                          uint64
-	WorkspaceID                 uint64
-	Marketplace                 string
-	ASIN                        string
-	StatMonth                   time.Time
-	Currency                    string
-	MonthlySales             *int64
-	ChildSales               *int64
-	ChildSalesIsLowerBound   bool
-	ChildRevenueMinor        *int64
-	ChildRevenueIsLowerBound bool
-	MonthlyRevenueMinor      *int64
-	AvgPriceMinor               *int64
-	BSRRank                     *int64
-	BSRCategory                 *string
-	Source                      string
-	SourceAsOf                  *time.Time
-	ImportBatchID               *uint64
-	Revision                    uint64
-	FieldProvenance             FieldProvenanceMap
-	UpdatedAt                   time.Time
-}
-
-type KeywordFact struct {
-	ID                uint64
-	WorkspaceID       uint64
-	Marketplace       string
-	Keyword           string
-	KeywordNormalized string
-	Source            string
-	SourceAsOf        *time.Time
-	ImportBatchID     *uint64
-	Revision          uint64
-	FieldProvenance   FieldProvenanceMap
-	UpdatedAt         time.Time
-}
-
-type KeywordMonthlyKey struct {
-	KeywordID uint64
-	StatMonth string // YYYY-MM
-}
-
-type KeywordMonthlyFact struct {
-	ID              uint64
-	WorkspaceID     uint64
-	Marketplace     string
-	KeywordID       uint64
-	StatMonth       time.Time
-	SearchVolume    *int64
-	PurchaseVolume  *int64
-	PurchaseRateBP  *int32
-	ABARank         *int64
-	Source          string
-	SourceAsOf      *time.Time
-	ImportBatchID   *uint64
-	Revision        uint64
-	FieldProvenance FieldProvenanceMap
-	UpdatedAt       time.Time
-}
+// 商品、月度销量与关键词事实类型由跨场景共享域 marketdata 统一定义。
+type (
+	FieldProvenanceEntry = marketdata.FieldProvenanceEntry
+	FieldProvenanceMap   = marketdata.FieldProvenanceMap
+	ProductFact          = marketdata.ProductFact
+	ProductMonthlyKey    = marketdata.ProductMonthlyKey
+	ProductMonthlyFact   = marketdata.ProductMonthlyFact
+	KeywordFact          = marketdata.KeywordFact
+	KeywordMonthlyKey    = marketdata.KeywordMonthlyKey
+	KeywordMonthlyFact   = marketdata.KeywordMonthlyFact
+)
 
 type UpstreamSummary struct {
 	ImageURL        *string
