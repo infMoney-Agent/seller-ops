@@ -4,6 +4,8 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import { useQueryClient } from '@tanstack/react-query';
+import { useSellerSession } from '@/features/auth/session';
 import AsinTools, { ParentAsinBadge } from '@/features/screening/components/AsinTools';
 import BilingualProductTitle from '@/features/screening/components/BilingualProductTitle';
 import ProductImagePreview from '@/features/screening/components/ProductImagePreview';
@@ -15,7 +17,7 @@ import {
   type ExtensionPendingPush
 } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
-import { useEnsureResearch, useResearchList } from '../queries';
+import { researchKeys, useEnsureResearch, useResearchList } from '../queries';
 import { fetchResearchProductFromAmazon } from '../service';
 import {
   STATUS_LABELS,
@@ -423,6 +425,8 @@ export default function ResearchWorkspace({
   initialRecordId,
   onInitialRecordConsumed
 }: ResearchWorkspaceProps) {
+  const session = useSellerSession();
+  const qc = useQueryClient();
   const marketplace = 'US';
   const [months, setMonths] = useState<12 | 24>(12);
   const [endMonth, setEndMonth] = useState('');
@@ -1188,6 +1192,11 @@ export default function ResearchWorkspace({
           onClose={() => {
             setActiveRecordId(null);
             setActiveRecordTab('overview');
+            void qc.refetchQueries({
+              queryKey: researchKeys.lists(session.workspaceId, marketplace),
+              type: 'active',
+              stale: true
+            });
           }}
         />
       ) : null}

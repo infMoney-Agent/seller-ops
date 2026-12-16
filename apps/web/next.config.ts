@@ -5,10 +5,13 @@ import { withSentryConfig } from '@sentry/nextjs';
 
 // Define the base Next.js configuration
 const baseConfig: NextConfig = {
-  // Bound build workers on small deployment hosts; unset keeps Next defaults.
-  ...(process.env.NEXT_BUILD_CPUS
-    ? { experimental: { cpus: Math.max(1, Math.min(4, Number(process.env.NEXT_BUILD_CPUS) || 1)) } }
-    : {}),
+  experimental: {
+    // Bound build workers on small deployment hosts; unset keeps Next defaults.
+    ...(process.env.NEXT_BUILD_CPUS
+      ? { cpus: Math.max(1, Math.min(4, Number(process.env.NEXT_BUILD_CPUS) || 1)) }
+      : {}),
+    optimizePackageImports: ['@tabler/icons-react', 'recharts', 'date-fns']
+  },
   // Monorepo: explicitly declare the workspace root so turbopack/webpack do not
   // mis-infer it from the multiple lockfiles (root + apps/web).
   turbopack: {
@@ -16,16 +19,6 @@ const baseConfig: NextConfig = {
   },
   outputFileTracingRoot: path.join(__dirname, '../../'),
   output: process.env.BUILD_STANDALONE === 'true' ? 'standalone' : undefined,
-  images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'api.slingacademy.com',
-        port: ''
-      }
-    ]
-  },
-  transpilePackages: ['geist'],
   compiler: {
     removeConsole: process.env.NODE_ENV === 'production'
   },
@@ -42,8 +35,12 @@ const baseConfig: NextConfig = {
 
 let configWithPlugins = baseConfig;
 
-// Conditionally enable Sentry configuration
-if (!process.env.NEXT_PUBLIC_SENTRY_DISABLED) {
+// Conditionally enable Sentry only when DSN or org+project is explicitly configured.
+const sentryConfigured = Boolean(
+  process.env.NEXT_PUBLIC_SENTRY_DSN ||
+    (process.env.NEXT_PUBLIC_SENTRY_ORG && process.env.NEXT_PUBLIC_SENTRY_PROJECT)
+);
+if (!process.env.NEXT_PUBLIC_SENTRY_DISABLED && sentryConfigured) {
   configWithPlugins = withSentryConfig(configWithPlugins, {
     org: process.env.NEXT_PUBLIC_SENTRY_ORG,
     project: process.env.NEXT_PUBLIC_SENTRY_PROJECT,

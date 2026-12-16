@@ -150,13 +150,15 @@ export function useResearchMutations(marketplace: string, researchId: string) {
       })
     ]);
 
-  const invalidateRecord = () =>
-    Promise.all([
-      invalidateDetailAndLogs(),
-      qc.invalidateQueries({
-        queryKey: researchKeys.lists(session.workspaceId, marketplace)
-      })
-    ]);
+  // 抽屉内变更仅将列表缓存标脏（refetchType: 'none'），避免每次小操作都在后台重拉整张列表；
+  // 列表页在抽屉关闭时通过 refetchQueries({ stale: true }) 合并为单次刷新。
+  const markListsStale = (targetMarketplace = marketplace) =>
+    qc.invalidateQueries({
+      queryKey: researchKeys.lists(session.workspaceId, targetMarketplace),
+      refetchType: 'none'
+    });
+
+  const invalidateRecord = () => Promise.all([invalidateDetailAndLogs(), markListsStale()]);
 
   return {
     setCompetitor: useMutation({
@@ -257,9 +259,7 @@ export function useResearchMutations(marketplace: string, researchId: string) {
               variables.asin
             )
           }),
-          qc.invalidateQueries({
-            queryKey: researchKeys.lists(session.workspaceId, variables.marketplace)
-          })
+          markListsStale(variables.marketplace)
         ]);
       }
     }),
@@ -277,7 +277,7 @@ export function useResearchMutations(marketplace: string, researchId: string) {
   };
 }
 
-export function useCommitImport(marketplace: string) {
+export function useCommitImport(_marketplace: string) {
   const session = useSellerSession();
   const qc = useQueryClient();
   return useMutation({
@@ -285,9 +285,6 @@ export function useCommitImport(marketplace: string) {
     onSuccess: () => {
       void qc.invalidateQueries({
         queryKey: researchKeys.all(session.workspaceId)
-      });
-      void qc.invalidateQueries({
-        queryKey: researchKeys.lists(session.workspaceId, marketplace)
       });
     }
   });
