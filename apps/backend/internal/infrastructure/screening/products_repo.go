@@ -209,6 +209,7 @@ func gormItemToObject(d gormrepo.ScreeningItemWithDetails) Object {
 		"review_status":          mapGORMToLegacyManual(it.ManualStatus),
 		"has_research":           it.HasResearch,
 		"research_status":        it.ResearchStatus,
+		"research_note":          strings.TrimSpace(it.ResearchNote),
 		"manual_status":          it.ManualStatus,
 		"review_note":            it.ManualNote,
 		"reviewed_by":            it.ReviewedBy,
@@ -228,7 +229,7 @@ func gormItemToObject(d gormrepo.ScreeningItemWithDetails) Object {
 	}
 	var source Object
 	if len(it.SourceData) > 0 && json.Unmarshal(it.SourceData, &source) == nil {
-		mutable := map[string]bool{"id": true, "created_at": true, "updated_at": true, "review_status": true, "manual_status": true, "review_note": true, "reviewed_by": true, "reviewed_at": true, "decision": true, "machine_result": true, "reasons": true, "parent_asin": true, "is_parent": true, "child_count": true, "family_count": true, "active_profit_calc": true, "profit_output": true, "profit_calc_status": true, "latest_calc_id": true, "profit_margin": true, "estimated_profit": true, "data_revision": true, "review_revision": true, "has_research": true, "research_status": true}
+		mutable := map[string]bool{"id": true, "created_at": true, "updated_at": true, "review_status": true, "manual_status": true, "review_note": true, "reviewed_by": true, "reviewed_at": true, "decision": true, "machine_result": true, "reasons": true, "parent_asin": true, "is_parent": true, "child_count": true, "family_count": true, "active_profit_calc": true, "profit_output": true, "profit_calc_status": true, "latest_calc_id": true, "profit_margin": true, "estimated_profit": true, "data_revision": true, "review_revision": true, "has_research": true, "research_status": true, "research_note": true}
 		// 规范化业务列有非空值时优先以数据库列为准，避免旧 SourceData 投影覆盖已更新字段
 		if strings.TrimSpace(it.TitleEn) != "" {
 			mutable["title"] = true
@@ -360,6 +361,7 @@ func buildGORMScreeningFilter(params url.Values) gormrepo.ScreeningFilter {
 		Trademark:        params.Get("trademark"),
 		MachineResult:    mapLegacyToGORMMachine(params.Get("machine")),
 		ManualStatus:     mapLegacyToGORMManual(params.Get("review_status")),
+		ResearchStatus:   params.Get("research_status"),
 		ProfitCalcStatus: params.Get("profit_calc_status"),
 		ParentOnly:       params.Get("show_merged") != "true",
 		ParentASIN:       params.Get("parent_asin"),

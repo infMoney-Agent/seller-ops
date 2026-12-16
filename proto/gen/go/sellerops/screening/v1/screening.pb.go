@@ -154,6 +154,7 @@ type Product struct {
 	ScenarioStale             *bool                  `protobuf:"varint,102,opt,name=scenario_stale,json=scenarioStale,proto3,oneof" json:"scenario_stale,omitempty"`
 	HasResearch               *bool                  `protobuf:"varint,103,opt,name=has_research,json=hasResearch,proto3,oneof" json:"has_research,omitempty"`
 	ResearchStatus            *string                `protobuf:"bytes,104,opt,name=research_status,json=researchStatus,proto3,oneof" json:"research_status,omitempty"`
+	ResearchNote              *string                `protobuf:"bytes,105,opt,name=research_note,json=researchNote,proto3,oneof" json:"research_note,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -709,6 +710,13 @@ func (x *Product) GetHasResearch() bool {
 func (x *Product) GetResearchStatus() string {
 	if x != nil && x.ResearchStatus != nil {
 		return *x.ResearchStatus
+	}
+	return ""
+}
+
+func (x *Product) GetResearchNote() string {
+	if x != nil && x.ResearchNote != nil {
+		return *x.ResearchNote
 	}
 	return ""
 }
@@ -5984,6 +5992,7 @@ type ScreeningQuery struct {
 	ProductId       []string                `protobuf:"bytes,31,rep,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
 	ParentAsin      []string                `protobuf:"bytes,32,rep,name=parent_asin,json=parentAsin,proto3" json:"parent_asin,omitempty"`
 	BrowseMode      []string                `protobuf:"bytes,33,rep,name=browse_mode,json=browseMode,proto3" json:"browse_mode,omitempty"`
+	ResearchStatus  []string                `protobuf:"bytes,34,rep,name=research_status,json=researchStatus,proto3" json:"research_status,omitempty"`
 	Extra           map[string]*QueryValues `protobuf:"bytes,100,rep,name=extra,proto3" json:"extra,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -6246,6 +6255,13 @@ func (x *ScreeningQuery) GetParentAsin() []string {
 func (x *ScreeningQuery) GetBrowseMode() []string {
 	if x != nil {
 		return x.BrowseMode
+	}
+	return nil
+}
+
+func (x *ScreeningQuery) GetResearchStatus() []string {
+	if x != nil {
+		return x.ResearchStatus
 	}
 	return nil
 }
@@ -11513,7 +11529,7 @@ var File_sellerops_screening_v1_screening_proto protoreflect.FileDescriptor
 
 const file_sellerops_screening_v1_screening_proto_rawDesc = "" +
 	"\n" +
-	"&sellerops/screening/v1/screening.proto\x12\x16sellerops.screening.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a#sellerops/screening/v1/import.proto\"\xb8#\n" +
+	"&sellerops/screening/v1/screening.proto\x12\x16sellerops.screening.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a#sellerops/screening/v1/import.proto\"\xf4#\n" +
 	"\aProduct\x12&\n" +
 	"\ffamily_count\x18\x01 \x01(\x03H\x00R\vfamilyCount\x88\x01\x01\x12*\n" +
 	"\x11family_member_ids\x18\x02 \x03(\tR\x0ffamilyMemberIds\x12B\n" +
@@ -11600,7 +11616,8 @@ const file_sellerops_screening_v1_screening_proto_rawDesc = "" +
 	"\rimported_fees\x18e \x01(\v2\x17.google.protobuf.StructR\fimportedFees\x12*\n" +
 	"\x0escenario_stale\x18f \x01(\bH3R\rscenarioStale\x88\x01\x01\x12&\n" +
 	"\fhas_research\x18g \x01(\bH4R\vhasResearch\x88\x01\x01\x12,\n" +
-	"\x0fresearch_status\x18h \x01(\tH5R\x0eresearchStatus\x88\x01\x01B\x0f\n" +
+	"\x0fresearch_status\x18h \x01(\tH5R\x0eresearchStatus\x88\x01\x01\x12(\n" +
+	"\rresearch_note\x18i \x01(\tH6R\fresearchNote\x88\x01\x01B\x0f\n" +
 	"\r_family_countB\x17\n" +
 	"\x15_family_sales_pendingB\x05\n" +
 	"\x03_idB\a\n" +
@@ -11659,7 +11676,8 @@ const file_sellerops_screening_v1_screening_proto_rawDesc = "" +
 	"\x18_profit_monthly_revisionB\x11\n" +
 	"\x0f_scenario_staleB\x0f\n" +
 	"\r_has_researchB\x12\n" +
-	"\x10_research_status\"\xac\x03\n" +
+	"\x10_research_statusB\x10\n" +
+	"\x0e_research_note\"\xac\x03\n" +
 	"\tImportRow\x12\x13\n" +
 	"\x02id\x18\x01 \x01(\tH\x00R\x02id\x88\x01\x01\x12$\n" +
 	"\vmember_path\x18\x02 \x01(\tH\x01R\n" +
@@ -12472,7 +12490,8 @@ const file_sellerops_screening_v1_screening_proto_rawDesc = "" +
 	"\x10PolicyTestResult\x125\n" +
 	"\x05items\x18\x01 \x03(\v2\x1f.sellerops.screening.v1.ProductR\x05items\x12=\n" +
 	"\rlegacy_fields\x18\xe6\a \x01(\v2\x17.google.protobuf.StructR\flegacyFields\x12&\n" +
-	"\x0eomitted_fields\x18\xe7\a \x03(\tR\romittedFields\"\xd7\t\n" +
+	"\x0eomitted_fields\x18\xe7\a \x03(\tR\romittedFields\"\x80\n" +
+	"\n" +
 	"\x0eScreeningQuery\x12\x12\n" +
 	"\x04page\x18\x01 \x03(\tR\x04page\x12\x1b\n" +
 	"\tpage_size\x18\x02 \x03(\tR\bpageSize\x12\x12\n" +
@@ -12521,7 +12540,8 @@ const file_sellerops_screening_v1_screening_proto_rawDesc = "" +
 	"\vparent_asin\x18  \x03(\tR\n" +
 	"parentAsin\x12\x1f\n" +
 	"\vbrowse_mode\x18! \x03(\tR\n" +
-	"browseMode\x12G\n" +
+	"browseMode\x12'\n" +
+	"\x0fresearch_status\x18\" \x03(\tR\x0eresearchStatus\x12G\n" +
 	"\x05extra\x18d \x03(\v21.sellerops.screening.v1.ScreeningQuery.ExtraEntryR\x05extra\x1a]\n" +
 	"\n" +
 	"ExtraEntry\x12\x10\n" +

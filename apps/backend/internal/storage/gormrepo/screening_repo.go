@@ -18,6 +18,7 @@ type ScreeningFilter struct {
 	Trademark        string
 	MachineResult    string
 	ManualStatus     string
+	ResearchStatus   string
 	ProfitCalcStatus string
 	MinPrice         *float64
 	MaxPrice         *float64
@@ -204,6 +205,7 @@ func (r *gormScreeningRepo) ListWithDetails(ctx context.Context, workspaceID uin
 			WithTrademark(filter.Trademark),
 			WithMachineResult(filter.MachineResult),
 			WithManualStatus(filter.ManualStatus),
+			WithResearchStatus(filter.ResearchStatus),
 			WithProfitCalcStatus(filter.ProfitCalcStatus),
 			WithPriceRange(filter.MinPrice, filter.MaxPrice),
 			WithSalesRange(filter.MinSales, filter.MaxSales),

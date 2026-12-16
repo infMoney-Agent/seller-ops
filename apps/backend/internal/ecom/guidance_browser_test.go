@@ -73,8 +73,6 @@ func checkBrowserGuidance(t *testing.T, ctx context.Context, base string) {
 	// These mocks are installed only in the isolated browser fixture, never application code.
 	script := `(()=>{
  const original=window.fetch.bind(window);
- window.__clipboardMode='denied';
- Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{if(window.__clipboardMode==='denied')throw new DOMException('Denied','NotAllowedError')}}});
  window.fetch=async(input,init)=>{
   const url=new URL(typeof input==='string'?input:input.url,location.href);
   if(url.pathname==='/api/ecom/screening/products' && url.searchParams.get('q')==='slow-list')await new Promise(resolve=>setTimeout(resolve,650));
@@ -82,9 +80,6 @@ func checkBrowserGuidance(t *testing.T, ctx context.Context, base string) {
     const page=Number(url.searchParams.get('page')||1);window.__pageReads=window.__pageReads||[];window.__pageReads.push(page);
     const response=await original('/api/ecom/screening/products?show_merged=false&page=1');const data=await response.json();data.total=100;data.page=page;data.items=data.items.map(item=>({...item,title:'prefetch-page-'+page,title_zh:'prefetch-page-'+page}));return Response.json(data);
   }
-  if(url.pathname==='/api/ecom/monitor/list')return Response.json({monitors:[{asin:'MONITOR001',label:'监控测试'}]});
-  if(url.pathname.startsWith('/api/ecom/monitor/snapshots/'))return Response.json({snapshots:[3,2,1].map(day=>({timestamp:'2026-08-0'+day+'T00:00:00Z',price:10+day,bsr_rank:100*day,alert_triggered:false}))});
-  if(url.pathname==='/api/ecom/listing/generate')return Response.json({title:'测试商品标题',bullet_points:['one','two','three','four','five'],description:'测试商品描述',search_terms:['tool'],a_plus_draft:'草稿',seo_score:8,character_counts:{title:6,description:6,search_terms:4}});
   return original(input,init);
  };
 })()`
@@ -92,24 +87,21 @@ func checkBrowserGuidance(t *testing.T, ctx context.Context, base string) {
 		_, err := page.AddScriptToEvaluateOnNewDocument(script).Do(ctx)
 		return err
 	}),
-		chromedp.Navigate(base+"/dashboard/ecom/monitor"),
-		chromedp.WaitVisible("button[aria-label='查看监控 MONITOR001']", chromedp.ByQuery),
-		chromedp.Focus("button[aria-label='查看监控 MONITOR001']", chromedp.ByQuery), chromedp.KeyEvent(kb.Enter),
-		chromedp.Poll("document.querySelector('button[aria-label=\"查看监控 MONITOR001\"]')?.getAttribute('aria-pressed')==='true' && document.querySelectorAll('.recharts-xAxis-tick-labels text').length>0", nil),
-		chromedp.Evaluate("window.__axis=[...document.querySelectorAll('.recharts-xAxis-tick-labels text')].map(x=>x.textContent).join('|');if(!document.querySelector('button[aria-label=\"删除监控 MONITOR001\"]'))throw Error('Delete name missing');for(const input of document.querySelectorAll('input'))if(!input.labels?.length)throw Error('Unlabelled monitor input')", nil),
-		chromedp.SendKeys("input[aria-labelledby$='-note-label']", "x", chromedp.ByQuery),
-		chromedp.Evaluate("if([...document.querySelectorAll('.recharts-xAxis-tick-labels text')].map(x=>x.textContent).join('|')!==window.__axis)throw Error('Cached snapshot order changed on rerender')", nil),
-		chromedp.Navigate(base+"/dashboard/ecom/listing"),
-		chromedp.WaitVisible("input[placeholder^='例如：32']", chromedp.ByQuery),
-		chromedp.Evaluate("for(const input of document.querySelectorAll('input,textarea,select'))if(!input.labels?.length)throw Error('Unlabelled listing field')", nil),
-		chromedp.SendKeys("input[placeholder^='例如：32']", "fixture tool", chromedp.ByQuery),
-		chromedp.Evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='生成商品页面文案').click()", nil),
-		chromedp.WaitVisible("button[aria-label='复制商品标题']", chromedp.ByQuery),
-		chromedp.Click("button[aria-label='复制商品标题']", chromedp.ByQuery),
-		chromedp.Poll("[...document.querySelectorAll('[role=status]')].some(x=>x.textContent.includes('复制失败'))", nil),
-		chromedp.Evaluate("window.__clipboardMode='ok'", nil),
-		chromedp.Click("button[aria-label='复制商品标题']", chromedp.ByQuery),
-		chromedp.Poll("[...document.querySelectorAll('[role=status]')].some(x=>x.textContent.includes('已复制'))", nil),
+	)
+	for _, module := range []struct{ path, title string }{
+		{"monitor", "竞品监控"},
+		{"listing", "商品页面生成"},
+		{"ads", "广告优化"},
+	} {
+		run(chromedp.Navigate(base+"/dashboard/ecom/"+module.path),
+			chromedp.WaitVisible(`section a[href="/dashboard/ecom/research"]`, chromedp.ByQuery),
+			chromedp.Poll(`[...document.querySelectorAll('section')].some(s =>
+				s.innerText.includes('「`+module.title+`」') && s.innerText.includes('功能建设中') &&
+				s.querySelector('a[href="/dashboard/ecom/research"]')?.innerText.includes('前往选品研究') &&
+				s.querySelector('a[href="/dashboard/users"]')?.innerText.includes('团队管理'))`, nil),
+		)
+	}
+	run(
 		chromedp.EmulateViewport(390, 844),
 		chromedp.Navigate(base+"/dashboard/ecom/research"),
 		chromedp.WaitVisible("[data-screening-table]", chromedp.ByQuery),

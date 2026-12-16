@@ -18,7 +18,7 @@ const ScreeningSelectColumns = "products.id, products.created_at, products.updat
 	"products.last_import_task_id, products.source_data, products.source_family_rank, products.profit_source_data, " +
 	"product_evaluations.machine_result, product_evaluations.machine_rule_version, product_evaluations.machine_reasons, " +
 	"product_evaluations.manual_status, product_evaluations.manual_note, product_evaluations.reviewed_by, product_evaluations.reviewed_at, " +
-	"product_evaluations.has_research, product_evaluations.research_status, product_evaluations.profit_calc_status, product_evaluations.latest_calc_id, product_evaluations.profit_margin, product_evaluations.estimated_profit"
+	"product_evaluations.has_research, product_evaluations.research_status, product_evaluations.note_summary, product_evaluations.profit_calc_status, product_evaluations.latest_calc_id, product_evaluations.profit_margin, product_evaluations.estimated_profit"
 
 // WithWorkspace 强制注入工作空间隔离条件，杜绝跨空间越权读写。
 func WithWorkspace(workspaceID uint64) func(*gorm.DB) *gorm.DB {
@@ -126,6 +126,30 @@ func WithManualStatus(status string) func(*gorm.DB) *gorm.DB {
 			return db
 		}
 		return db.Where(clause.Eq{Column: clause.Column{Table: "product_evaluations", Name: "manual_status"}, Value: v})
+	}
+}
+
+// WithResearchStatus 按深度调研结论过滤（none / in_progress / approved / rejected）。
+// none 匹配未建调研主档且未顺手放弃的商品；in_progress 合并已入池的 pending 与 in_progress；
+// rejected 同时匹配独立调研放弃与随主品顺手放弃的同质竞品。
+func WithResearchStatus(status string) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		switch strings.TrimSpace(status) {
+		case "":
+			return db
+		case "none":
+			return db.Where("product_evaluations.has_research = ? AND product_evaluations.research_status = ?", false, "pending")
+		case "in_progress":
+			return db.Where("product_evaluations.has_research = ? AND product_evaluations.research_status IN ?", true, []string{"pending", "in_progress"})
+		case "pending":
+			return db.Where("product_evaluations.has_research = ? AND product_evaluations.research_status = ?", true, "pending")
+		case "approved":
+			return db.Where("product_evaluations.has_research = ? AND product_evaluations.research_status = ?", true, "approved")
+		case "rejected":
+			return db.Where("product_evaluations.research_status = ?", "rejected")
+		default:
+			return db.Where("product_evaluations.research_status = ?", strings.TrimSpace(status))
+		}
 	}
 }
 
