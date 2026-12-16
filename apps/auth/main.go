@@ -4,12 +4,15 @@ import (
 	"context"
 	"database/sql"
 	_ "embed"
+	"errors"
 	"log"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -76,11 +79,13 @@ func main() {
 			log.Fatal(err)
 		}
 	}
+	runCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	if os.Getenv("PUBLIC_REGISTRATION_ENABLED") == "true" {
 		if err := s.auth.EnableRegistration(required("CASDOOR_INTERNAL_URL"), required("CASDOOR_APPLICATION_NAME"), clientID, required("OIDC_CLIENT_SECRET"), required("OIDC_ISSUER")); err != nil {
 			log.Fatal(err)
 		}
-		go s.auth.RegistrationMaintenance(context.Background())
+		go s.auth.RegistrationMaintenance(runCtx)
 	}
 	if legacyID := os.Getenv("LEGACY_OIDC_CLIENT_ID"); legacyID != "" {
 		legacy := oauth
@@ -98,15 +103,40 @@ func main() {
 	if listenAddr == "" {
 		listenAddr = ":8080"
 	}
-	httpServer := &http.Server{Addr: listenAddr, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && !s.allowedOrigin(r.Header.Get("Origin")) {
-			httpresponse.Fail(w, 403, "invalid request origin")
-			return
+	httpServer := &http.Server{
+		Addr: listenAddr,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			if r.Method != http.MethodGet && r.Method != http.MethodHead && !s.allowedOrigin(r.Header.Get("Origin")) {
+				httpresponse.Fail(w, 403, "invalid request origin")
+				return
+			}
+			mux.ServeHTTP(w, r)
+		}),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	errCh := make(chan error, 1)
+	go func() {
+		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
 		}
-		mux.ServeHTTP(w, r)
-	}), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second}
-	log.Fatal(httpServer.ListenAndServe())
+		close(errCh)
+	}()
+	select {
+	case err := <-errCh:
+		if err != nil {
+			log.Fatal(err)
+		}
+	case <-runCtx.Done():
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer shutdownCancel()
+		if err := httpServer.Shutdown(shutdownCtx); err != nil {
+			log.Printf("auth server shutdown error: %v", err)
+		}
+	}
 }
 
 func httpOriginAllowed(value string) bool {

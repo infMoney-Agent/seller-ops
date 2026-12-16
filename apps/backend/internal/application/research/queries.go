@@ -61,6 +61,15 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 		if err != nil {
 			return err
 		}
+		if len(statusSet) > 0 && len(records) > 0 {
+			matched := records[:0]
+			for _, r := range records {
+				if statusSet[r.Status] {
+					matched = append(matched, r)
+				}
+			}
+			records = matched
+		}
 		if len(records) == 0 {
 			out = &ListResearchOutput{
 				Items:        []ListResearchItemDTO{},
@@ -76,30 +85,18 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 
 		researchIDs := make([]uint64, len(records))
 		targetASINs := make([]string, len(records))
-		allASINSet := make(map[string]bool, len(records)*2)
 		for i, r := range records {
 			researchIDs[i] = r.ID
 			targetASINs[i] = r.TargetASIN
-			allASINSet[r.TargetASIN] = true
 		}
 
+		// 仅加载筛选、KPI 与排序所需的全量数据；竞品商品信息、关键词、成本方案及评论汇总
+		// 延后到分页切片后仅针对当前页查询，避免随调研总数增长产生 O(N) 重查询。
 		compsByRec, err := rs.Research.ListCompetitorsByResearchIDs(ctx, actor.WorkspaceID, spec.Code, researchIDs)
 		if err != nil {
 			return err
 		}
-		for _, comps := range compsByRec {
-			for _, c := range comps {
-				if c.IsSelected {
-					allASINSet[c.CompetitorASIN] = true
-				}
-			}
-		}
-		allASINs := make([]string, 0, len(allASINSet))
-		for asin := range allASINSet {
-			allASINs = append(allASINs, asin)
-		}
-
-		productsByASIN, err := rs.Facts.GetProductsByASINs(ctx, actor.WorkspaceID, spec.Code, allASINs)
+		productsByASIN, err := rs.Facts.GetProductsByASINs(ctx, actor.WorkspaceID, spec.Code, targetASINs)
 		if err != nil {
 			return err
 		}
@@ -108,46 +105,15 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 		if err != nil {
 			return err
 		}
-		kwLinksByRec, err := rs.Research.ListKeywordLinksByResearchIDs(ctx, actor.WorkspaceID, spec.Code, researchIDs)
-		if err != nil {
-			return err
-		}
-		firstKWIDs := make([]uint64, 0, len(records))
-		kwSeen := map[uint64]bool{}
-		for _, links := range kwLinksByRec {
-			for _, link := range links {
-				if link.IsVisible && !kwSeen[link.KeywordID] {
-					kwSeen[link.KeywordID] = true
-					firstKWIDs = append(firstKWIDs, link.KeywordID)
-				}
-			}
-		}
-		kwByID, err := rs.Keywords.GetByIDs(ctx, actor.WorkspaceID, spec.Code, firstKWIDs)
-		if err != nil {
-			return err
-		}
-		latestKWMonthly, err := rs.Keywords.GetLatestKeywordMonthlyByIDs(ctx, actor.WorkspaceID, spec.Code, firstKWIDs, endMonth)
-		if err != nil {
-			return err
-		}
-
 		upstreamByASIN, err := rs.Upstream.GetByASINs(ctx, actor.WorkspaceID, targetASINs)
 		if err != nil {
 			return domain.Unavailable("上游初筛/利润服务暂不可用", err)
-		}
-
-		activePlansByRec, err := rs.Research.ListActiveCostPlanSummaries(ctx, actor.WorkspaceID, spec.Code, researchIDs)
-		if err != nil {
-			return err
 		}
 
 		kwQuery := strings.ToLower(strings.TrimSpace(in.Keyword))
 		filtered := make([]ListResearchItemDTO, 0, len(records))
 
 		for _, rec := range records {
-			if len(statusSet) > 0 && !statusSet[rec.Status] {
-				continue
-			}
 			prod := productsByASIN[rec.TargetASIN]
 			if prod.ASIN == "" {
 				prod = ProductFact{ASIN: rec.TargetASIN, Currency: spec.Currency}
@@ -177,63 +143,13 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 				continue
 			}
 
-			sparkline := domain.BuildMonthlySeries(obs, endMonth, int(windowMonths), curMonth)
 			comps := compsByRec[rec.ID]
-			compSnaps := make([]domain.ProductPriceSnapshot, 0, len(comps))
-			for _, c := range comps {
-				cp := productsByASIN[c.CompetitorASIN]
-				compSnaps = append(compSnaps, domain.ProductPriceSnapshot{
-					ASIN:       c.CompetitorASIN,
-					Currency:   cp.Currency,
-					PriceMinor: cp.PriceMinor,
-					PriceAsOf:  cp.PriceAsOf,
-					Selected:   c.IsSelected,
-				})
-			}
-			comparison := domain.ComputeComparison(domain.ProductPriceSnapshot{
-				ASIN:       prod.ASIN,
-				Currency:   prod.Currency,
-				PriceMinor: prod.PriceMinor,
-				PriceAsOf:  prod.PriceAsOf,
-			}, compSnaps, now)
-
-			var firstKW *KeywordSummaryDTO
-			keywords := make([]KeywordSummaryDTO, 0, 5)
-			for _, link := range kwLinksByRec[rec.ID] {
-				if !link.IsVisible || len(keywords) >= 5 {
-					continue
-				}
-				if kw, ok := kwByID[link.KeywordID]; ok {
-					dto := KeywordSummaryDTO{ID: kw.ID, Text: kw.Keyword}
-					if km, ok := latestKWMonthly[kw.ID]; ok && km.SearchVolume != nil {
-						dto.LatestSearchVolume = km.SearchVolume
-						ms := km.StatMonth.Format("2006-01")
-						dto.LatestMonth = &ms
-					}
-					keywords = append(keywords, dto)
-				}
-			}
-			if len(keywords) > 0 {
-				firstKW = &keywords[0]
-			}
-
-			var activePlan *CostPlanSummaryDTO
-			if ap, ok := activePlansByRec[rec.ID]; ok {
-				cp := ap
-				activePlan = &cp
-			}
-
 			filtered = append(filtered, ListResearchItemDTO{
 				Record:          rec,
 				Product:         prod,
 				Upstream:        up,
 				Stats:           stats,
-				Sparkline:       sparkline,
-				FirstKeyword:    firstKW,
-				Keywords:        keywords,
 				CompetitorCount: int32(len(comps)),
-				Comparison:      comparison,
-				ActiveCostPlan:  activePlan,
 			})
 		}
 
@@ -280,16 +196,124 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 
 		pageItems := filtered[start:end]
 		if len(pageItems) > 0 {
+			pageResearchIDs := make([]uint64, len(pageItems))
 			pageTargets := make(map[uint64]string, len(pageItems))
-			for _, item := range pageItems {
+			missingCompASINs := make([]string, 0)
+			missingCompSeen := make(map[string]bool)
+			for i, item := range pageItems {
+				pageResearchIDs[i] = item.Record.ID
 				pageTargets[item.Record.ID] = item.Record.TargetASIN
+				for _, c := range compsByRec[item.Record.ID] {
+					if c.IsSelected {
+						if _, ok := productsByASIN[c.CompetitorASIN]; !ok && !missingCompSeen[c.CompetitorASIN] {
+							missingCompSeen[c.CompetitorASIN] = true
+							missingCompASINs = append(missingCompASINs, c.CompetitorASIN)
+						}
+					}
+				}
+			}
+
+			if len(missingCompASINs) > 0 {
+				compProducts, err := rs.Facts.GetProductsByASINs(ctx, actor.WorkspaceID, spec.Code, missingCompASINs)
+				if err != nil {
+					return err
+				}
+				for asin, pf := range compProducts {
+					productsByASIN[asin] = pf
+				}
+			}
+
+			kwLinksByRec, err := rs.Research.ListKeywordLinksByResearchIDs(ctx, actor.WorkspaceID, spec.Code, pageResearchIDs)
+			if err != nil {
+				return err
+			}
+			firstKWIDs := make([]uint64, 0, len(pageItems)*2)
+			kwSeen := map[uint64]bool{}
+			for _, links := range kwLinksByRec {
+				visibleCount := 0
+				for _, link := range links {
+					if !link.IsVisible || visibleCount >= 5 {
+						continue
+					}
+					visibleCount++
+					if !kwSeen[link.KeywordID] {
+						kwSeen[link.KeywordID] = true
+						firstKWIDs = append(firstKWIDs, link.KeywordID)
+					}
+				}
+			}
+			var kwByID map[uint64]KeywordFact
+			var latestKWMonthly map[uint64]KeywordMonthlyFact
+			if len(firstKWIDs) > 0 {
+				kwByID, err = rs.Keywords.GetByIDs(ctx, actor.WorkspaceID, spec.Code, firstKWIDs)
+				if err != nil {
+					return err
+				}
+				latestKWMonthly, err = rs.Keywords.GetLatestKeywordMonthlyByIDs(ctx, actor.WorkspaceID, spec.Code, firstKWIDs, endMonth)
+				if err != nil {
+					return err
+				}
+			}
+
+			activePlansByRec, err := rs.Research.ListActiveCostPlanSummaries(ctx, actor.WorkspaceID, spec.Code, pageResearchIDs)
+			if err != nil {
+				return err
 			}
 			reviewSummariesByRec, err := rs.Research.ListReviewSummaries(ctx, actor.WorkspaceID, spec.Code, pageTargets)
 			if err != nil {
 				return err
 			}
+
 			for i := range pageItems {
-				if summary, ok := reviewSummariesByRec[pageItems[i].Record.ID]; ok {
+				rec := pageItems[i].Record
+				prod := pageItems[i].Product
+				obs := monthlyByASIN[rec.TargetASIN]
+				pageItems[i].Sparkline = domain.BuildMonthlySeries(obs, endMonth, int(windowMonths), curMonth)
+
+				comps := compsByRec[rec.ID]
+				compSnaps := make([]domain.ProductPriceSnapshot, 0, len(comps))
+				for _, c := range comps {
+					cp := productsByASIN[c.CompetitorASIN]
+					compSnaps = append(compSnaps, domain.ProductPriceSnapshot{
+						ASIN:       c.CompetitorASIN,
+						Currency:   cp.Currency,
+						PriceMinor: cp.PriceMinor,
+						PriceAsOf:  cp.PriceAsOf,
+						Selected:   c.IsSelected,
+					})
+				}
+				pageItems[i].Comparison = domain.ComputeComparison(domain.ProductPriceSnapshot{
+					ASIN:       prod.ASIN,
+					Currency:   prod.Currency,
+					PriceMinor: prod.PriceMinor,
+					PriceAsOf:  prod.PriceAsOf,
+				}, compSnaps, now)
+
+				keywords := make([]KeywordSummaryDTO, 0, 5)
+				for _, link := range kwLinksByRec[rec.ID] {
+					if !link.IsVisible || len(keywords) >= 5 {
+						continue
+					}
+					if kw, ok := kwByID[link.KeywordID]; ok {
+						dto := KeywordSummaryDTO{ID: kw.ID, Text: kw.Keyword}
+						if km, ok := latestKWMonthly[kw.ID]; ok && km.SearchVolume != nil {
+							dto.LatestSearchVolume = km.SearchVolume
+							ms := km.StatMonth.Format("2006-01")
+							dto.LatestMonth = &ms
+						}
+						keywords = append(keywords, dto)
+					}
+				}
+				pageItems[i].Keywords = keywords
+				if len(keywords) > 0 {
+					pageItems[i].FirstKeyword = &keywords[0]
+				}
+
+				if ap, ok := activePlansByRec[rec.ID]; ok {
+					cp := ap
+					pageItems[i].ActiveCostPlan = &cp
+				}
+				if summary, ok := reviewSummariesByRec[rec.ID]; ok {
 					sCopy := summary
 					pageItems[i].ReviewSummary = &sCopy
 				} else {

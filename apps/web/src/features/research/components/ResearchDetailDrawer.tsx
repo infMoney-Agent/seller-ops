@@ -14,6 +14,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent
 } from 'react';
+import dynamic from 'next/dynamic';
 import ExtensionSlot from '@/components/ExtensionSlot';
 import { Icons } from '@/components/icons';
 import {
@@ -29,8 +30,6 @@ import { listLogs, useKeywordSearch, useResearchDetail, useResearchMutations } f
 import { AmazonFieldSyncCard } from '@/features/screening/components/AmazonFieldSyncCard';
 import ProductImagePreview from '@/features/screening/components/ProductImagePreview';
 import { FamilyToggleButton } from '@/features/screening/components/shared';
-import { ResearchCostPlanSection } from './ResearchCostPlanSection';
-import ResearchCompetitorPickerDialog from './ResearchCompetitorPickerDialog';
 import {
   groupCompetitorsByParent,
   loadPreferredCompetitorChildren,
@@ -50,14 +49,32 @@ import {
   type BatchSubjectItem,
   type MonthlyImportLifecycleCallbacks
 } from './ResearchBatchFetchPanel';
-import { ResearchReviewSection } from './ResearchReviewSection';
-import { ResearchSalesComparisonChart } from './ResearchSalesComparisonChart';
 import {
   DEFAULT_MAX_AGE_MONTHS,
   DEFAULT_SALES_TARGET,
   NewEntryFilterControls,
   ResearchNewEntryOpportunityPanel
 } from './ResearchNewEntryOpportunityPanel';
+
+const sectionLoadingFallback = () => (
+  <div className='text-muted-foreground flex items-center justify-center py-12 text-sm'>
+    正在加载模块…
+  </div>
+);
+
+const ResearchCostPlanSection = dynamic(
+  () => import('./ResearchCostPlanSection').then((m) => m.ResearchCostPlanSection),
+  { loading: sectionLoadingFallback }
+);
+const ResearchCompetitorPickerDialog = dynamic(() => import('./ResearchCompetitorPickerDialog'));
+const ResearchReviewSection = dynamic(
+  () => import('./ResearchReviewSection').then((m) => m.ResearchReviewSection),
+  { loading: sectionLoadingFallback }
+);
+const ResearchSalesComparisonChart = dynamic(
+  () => import('./ResearchSalesComparisonChart').then((m) => m.ResearchSalesComparisonChart),
+  { loading: sectionLoadingFallback }
+);
 import { getImportPreview, type BatchCompetitorItemInput } from '../service';
 import {
   COMMAND_LABELS,
@@ -4143,9 +4160,9 @@ export default function ResearchDetailDrawer({
           ) : null}
         </div>
       </div>
-      {detail ? (
+      {detail && compPickerOpen ? (
         <ResearchCompetitorPickerDialog
-          open={compPickerOpen}
+          open
           marketplace={marketplace}
           targetAsin={detail.record.targetAsin}
           targetParentAsin={detail.product.parentAsin}
