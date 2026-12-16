@@ -25,6 +25,7 @@ const RPCPrefix = "/sellerops.ecom.v1.EcomService/"
 
 type rpcUserKey struct{}
 
+// ecomRPCError 将领域错误与上下文取消错误映射为 Connect RPC 错误。
 func ecomRPCError(err error) *connect.Error {
 	status, message := 502, "外部服务处理失败，请检查配置或稍后重试"
 	var de domain.Error
@@ -62,6 +63,7 @@ func ecomRPCError(err error) *connect.Error {
 	return out
 }
 
+// registerRPC 注册 EcomService Connect RPC 路由与 HMAC 鉴权中间件。
 func (h *Handler) registerRPC(mux *http.ServeMux) {
 	path, handler := ecomv1connect.NewEcomServiceHandler(
 		h,
@@ -83,6 +85,7 @@ func (h *Handler) registerRPC(mux *http.ServeMux) {
 	}))
 }
 
+// ecomQueryValues 将 Proto 查询对象转换为标准 url.Values。
 func ecomQueryValues(q *ecomv1.EcomQuery) url.Values {
 	v := url.Values{}
 	if q == nil {
@@ -106,6 +109,7 @@ func ecomQueryValues(q *ecomv1.EcomQuery) url.Values {
 	return v
 }
 
+// ecomRPCUser 从请求上下文提取已鉴权用户并校验请求体大小。
 func ecomRPCUser(ctx context.Context, body proto.Message) (int64, error) {
 	user, ok := ctx.Value(rpcUserKey{}).(int64)
 	if !ok {
@@ -117,6 +121,7 @@ func ecomRPCUser(ctx context.Context, body proto.Message) (int64, error) {
 	return user, nil
 }
 
+// ecomRPCRequest 提取已鉴权用户并将 Proto 请求体转为通用映射。
 func ecomRPCRequest(ctx context.Context, body proto.Message) (int64, domain.Obj, error) {
 	user, err := ecomRPCUser(ctx, body)
 	if err != nil {
@@ -143,6 +148,7 @@ func ecomRPCRequest(ctx context.Context, body proto.Message) (int64, domain.Obj,
 	return user, b, nil
 }
 
+// ecomRPCResponse 将用例返回数据投影为兼容 Proto 响应。
 func ecomRPCResponse[T any, PT interface {
 	*T
 	proto.Message
@@ -156,6 +162,7 @@ func ecomRPCResponse[T any, PT interface {
 	return connect.NewResponse(out), nil
 }
 
+// listingToProto 将文案结果映射为 Proto ListingResult。
 func listingToProto(v domain.Obj) *ecomv1.ListingResult {
 	counts := map[string]int64{}
 	if raw, ok := v["character_counts"].(domain.Obj); ok {
@@ -178,6 +185,7 @@ func listingToProto(v domain.Obj) *ecomv1.ListingResult {
 	}
 }
 
+// ListListingLanguages 返回受支持的文案输出语言列表。
 func (h *Handler) ListListingLanguages(ctx context.Context, req *connect.Request[ecomv1.ListListingLanguagesRequest]) (*connect.Response[ecomv1.ListListingLanguagesResponse], error) {
 	if _, err := ecomRPCUser(ctx, req.Msg.Body); err != nil {
 		return nil, ecomRPCError(err)
@@ -187,6 +195,7 @@ func (h *Handler) ListListingLanguages(ctx context.Context, req *connect.Request
 	}), nil
 }
 
+// GenerateListing 处理新商品文案生成 RPC。
 func (h *Handler) GenerateListing(ctx context.Context, req *connect.Request[ecomv1.GenerateListingRequest]) (*connect.Response[ecomv1.GenerateListingResponse], error) {
 	_, body, err := ecomRPCRequest(ctx, req.Msg.Body)
 	if err != nil {
@@ -199,6 +208,7 @@ func (h *Handler) GenerateListing(ctx context.Context, req *connect.Request[ecom
 	return connect.NewResponse(&ecomv1.GenerateListingResponse{Data: listingToProto(value)}), nil
 }
 
+// OptimizeListing 处理存量商品文案优化 RPC。
 func (h *Handler) OptimizeListing(ctx context.Context, req *connect.Request[ecomv1.OptimizeListingRequest]) (*connect.Response[ecomv1.OptimizeListingResponse], error) {
 	_, body, err := ecomRPCRequest(ctx, req.Msg.Body)
 	if err != nil {
@@ -211,6 +221,7 @@ func (h *Handler) OptimizeListing(ctx context.Context, req *connect.Request[ecom
 	return connect.NewResponse(&ecomv1.OptimizeListingResponse{Data: listingToProto(value)}), nil
 }
 
+// OptimizeAds 处理广告活动优化分析 RPC。
 func (h *Handler) OptimizeAds(ctx context.Context, req *connect.Request[ecomv1.OptimizeAdsRequest]) (*connect.Response[ecomv1.OptimizeAdsResponse], error) {
 	if _, err := ecomRPCUser(ctx, req.Msg.Body); err != nil {
 		return nil, ecomRPCError(err)
@@ -220,6 +231,7 @@ func (h *Handler) OptimizeAds(ctx context.Context, req *connect.Request[ecomv1.O
 	return ecomRPCResponse(&ecomv1.OptimizeAdsResponse{}, value, err)
 }
 
+// ListMonitors 处理商品监控列表查询 RPC。
 func (h *Handler) ListMonitors(ctx context.Context, req *connect.Request[ecomv1.ListMonitorsRequest]) (*connect.Response[ecomv1.ListMonitorsResponse], error) {
 	user, err := ecomRPCUser(ctx, req.Msg.Body)
 	if err != nil {
@@ -229,6 +241,7 @@ func (h *Handler) ListMonitors(ctx context.Context, req *connect.Request[ecomv1.
 	return ecomRPCResponse(&ecomv1.ListMonitorsResponse{}, value, err)
 }
 
+// AddMonitor 处理新增或更新商品监控 RPC。
 func (h *Handler) AddMonitor(ctx context.Context, req *connect.Request[ecomv1.AddMonitorRequest]) (*connect.Response[ecomv1.AddMonitorResponse], error) {
 	user, body, err := ecomRPCRequest(ctx, req.Msg.Body)
 	if err != nil {
@@ -246,6 +259,7 @@ func (h *Handler) AddMonitor(ctx context.Context, req *connect.Request[ecomv1.Ad
 	}), nil
 }
 
+// RemoveMonitor 处理删除商品监控 RPC。
 func (h *Handler) RemoveMonitor(ctx context.Context, req *connect.Request[ecomv1.RemoveMonitorRequest]) (*connect.Response[ecomv1.RemoveMonitorResponse], error) {
 	user, err := ecomRPCUser(ctx, req.Msg.Body)
 	if err != nil {
@@ -263,6 +277,7 @@ func (h *Handler) RemoveMonitor(ctx context.Context, req *connect.Request[ecomv1
 	}), nil
 }
 
+// ListSnapshots 处理商品历史监控快照查询 RPC。
 func (h *Handler) ListSnapshots(ctx context.Context, req *connect.Request[ecomv1.ListSnapshotsRequest]) (*connect.Response[ecomv1.ListSnapshotsResponse], error) {
 	user, err := ecomRPCUser(ctx, req.Msg.Body)
 	if err != nil {
@@ -273,6 +288,7 @@ func (h *Handler) ListSnapshots(ctx context.Context, req *connect.Request[ecomv1
 	return ecomRPCResponse(&ecomv1.ListSnapshotsResponse{}, value, err)
 }
 
+// CreateSnapshot 处理手动触发单次监控快照采集 RPC。
 func (h *Handler) CreateSnapshot(ctx context.Context, req *connect.Request[ecomv1.CreateSnapshotRequest]) (*connect.Response[ecomv1.CreateSnapshotResponse], error) {
 	user, err := ecomRPCUser(ctx, req.Msg.Body)
 	if err != nil {

@@ -36,6 +36,7 @@ func NewService(store MonitorStore, adapter Adapter, model Model) *Service {
 	}
 }
 
+// renderPrompt 渲染指定模块的提示词模板。
 func renderPrompt(module, key string, values map[string]string) string {
 	var prompts map[string]map[string]string
 	if err := json.Unmarshal(promptData, &prompts); err != nil {
@@ -48,6 +49,7 @@ func renderPrompt(module, key string, values map[string]string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(out, "{{", "{"), "}}", "}")
 }
 
+// monitorPrefix 生成用户维度的监控存储键前缀。
 func monitorPrefix(user int64) string {
 	return "seller:" + strconv.FormatInt(user, 10)
 }
@@ -81,6 +83,7 @@ func (s *Service) OptimizeListing(ctx context.Context, body domain.Obj) (domain.
 	return s.listing(ctx, true, body)
 }
 
+// listing 执行文案生成或优化核心编排。
 func (s *Service) listing(ctx context.Context, optimize bool, b domain.Obj) (domain.Obj, error) {
 	language := domain.Text(b["language"])
 	if language == "" {
@@ -175,6 +178,7 @@ func (s *Service) OptimizeAdsRequest(ctx context.Context, platform, targetACoSRa
 	return s.optimizeAds(ctx, target)
 }
 
+// optimizeAds 拉取广告活动并调用模型生成优化建议。
 func (s *Service) optimizeAds(ctx context.Context, target float64) (domain.Obj, error) {
 	campaigns, err := s.adapter.Campaigns(ctx)
 	if err != nil {

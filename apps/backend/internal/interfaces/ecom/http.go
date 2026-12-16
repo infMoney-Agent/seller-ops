@@ -30,6 +30,7 @@ func NewHandler(svc *app.Service, secret string) *Handler {
 	return &Handler{app: svc, secret: secret}
 }
 
+// writeJSON 输出 JSON 响应并将领域错误映射为 HTTP 状态码。
 func writeJSON(w http.ResponseWriter, v any, err error) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -48,6 +49,7 @@ func writeJSON(w http.ResponseWriter, v any, err error) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// authenticate 校验内部请求头中的 HMAC 签名与时间窗。
 func (h *Handler) authenticate(r *http.Request) (int64, error) {
 	user, err := strconv.ParseInt(r.Header.Get("x-seller-user"), 10, 64)
 	if err != nil || user <= 0 {

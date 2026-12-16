@@ -23,10 +23,12 @@ func NewRedisMonitorStore(client *redis.Client) *RedisMonitorStore {
 	return &RedisMonitorStore{client: client}
 }
 
+// Ping 检查 Redis 连通性。
 func (r *RedisMonitorStore) Ping(ctx context.Context) error {
 	return r.client.Ping(ctx).Err()
 }
 
+// ListMonitors 扫描并读取指定前缀下的全部商品监控配置。
 func (r *RedisMonitorStore) ListMonitors(ctx context.Context, prefix string) ([]domain.Obj, error) {
 	out := []domain.Obj{}
 	iter := r.client.Scan(ctx, 0, prefix+":monitor:*", 100).Iterator()
@@ -50,15 +52,18 @@ func (r *RedisMonitorStore) ListMonitors(ctx context.Context, prefix string) ([]
 	return out, nil
 }
 
+// SaveMonitor 保存商品监控配置。
 func (r *RedisMonitorStore) SaveMonitor(ctx context.Context, prefix, asin string, value domain.Obj) error {
 	return r.client.Set(ctx, prefix+":monitor:"+asin, domain.JSONBytes(value), 0).Err()
 }
 
+// DeleteMonitor 删除商品监控配置。
 func (r *RedisMonitorStore) DeleteMonitor(ctx context.Context, prefix, asin string) (bool, error) {
 	n, err := r.client.Del(ctx, prefix+":monitor:"+asin).Result()
 	return n > 0, err
 }
 
+// GetMonitor 读取单个商品监控配置。
 func (r *RedisMonitorStore) GetMonitor(ctx context.Context, prefix, asin string) (domain.Obj, bool, error) {
 	raw, err := r.client.Get(ctx, prefix+":monitor:"+asin).Bytes()
 	if err == redis.Nil {
@@ -74,6 +79,7 @@ func (r *RedisMonitorStore) GetMonitor(ctx context.Context, prefix, asin string)
 	return v, true, nil
 }
 
+// ListSnapshots 按最新优先顺序查询商品历史快照。
 func (r *RedisMonitorStore) ListSnapshots(ctx context.Context, prefix, asin string, limit int) ([]domain.Obj, error) {
 	rows, err := r.client.LRange(ctx, prefix+":snapshots:"+asin, 0, int64(limit-1)).Result()
 	if err != nil {
@@ -90,6 +96,7 @@ func (r *RedisMonitorStore) ListSnapshots(ctx context.Context, prefix, asin stri
 	return out, nil
 }
 
+// LatestSnapshot 获取最近一条商品快照。
 func (r *RedisMonitorStore) LatestSnapshot(ctx context.Context, prefix, asin string) (domain.Obj, bool, error) {
 	last, err := r.client.LIndex(ctx, prefix+":snapshots:"+asin, 0).Bytes()
 	if err == redis.Nil {
@@ -105,6 +112,7 @@ func (r *RedisMonitorStore) LatestSnapshot(ctx context.Context, prefix, asin str
 	return v, true, nil
 }
 
+// PushSnapshot 将最新快照写入列表头部并按上限裁剪。
 func (r *RedisMonitorStore) PushSnapshot(ctx context.Context, prefix, asin string, snapshot domain.Obj, maxKeep int64) error {
 	_, err := r.client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
 		pipe.LPush(ctx, prefix+":snapshots:"+asin, domain.JSONBytes(snapshot))
@@ -114,10 +122,12 @@ func (r *RedisMonitorStore) PushSnapshot(ctx context.Context, prefix, asin strin
 	return err
 }
 
+// AcquireSnapshotLock 获取单商品采集分布式锁。
 func (r *RedisMonitorStore) AcquireSnapshotLock(ctx context.Context, lockKey, token string, ttl time.Duration) (bool, error) {
 	return r.client.SetNX(ctx, lockKey, token, ttl).Result()
 }
 
+// ReleaseSnapshotLock 校验令牌后原子释放采集分布式锁。
 func (r *RedisMonitorStore) ReleaseSnapshotLock(ctx context.Context, lockKey, token string) error {
 	return r.client.Eval(
 		ctx,
@@ -127,6 +137,7 @@ func (r *RedisMonitorStore) ReleaseSnapshotLock(ctx context.Context, lockKey, to
 	).Err()
 }
 
+// ScanMonitorTargets 扫描所有待巡检的用户监控目标。
 func (r *RedisMonitorStore) ScanMonitorTargets(ctx context.Context) ([]app.MonitorTarget, error) {
 	targets := []app.MonitorTarget{}
 	iter := r.client.Scan(ctx, 0, "seller:*:monitor:*", 100).Iterator()

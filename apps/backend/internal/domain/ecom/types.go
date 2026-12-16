@@ -32,6 +32,7 @@ type Error struct {
 	Message string
 }
 
+// Error 返回领域错误消息。
 func (e Error) Error() string { return e.Message }
 
 // NewError 构造领域错误。

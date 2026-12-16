@@ -53,6 +53,7 @@ func ParseModelJSON(raw string) (domain.Obj, error) {
 	return domain.Obj(out), nil
 }
 
+// Complete 调用共享 LLM ACL 返回结构化 JSON 结果。
 func (l *LLM) Complete(ctx context.Context, prompt, system string, temp float64, maxTokens int) (domain.Obj, error) {
 	shared := llmacl.NewClient(llmacl.Config{
 		Provider:   l.Provider,

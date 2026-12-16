@@ -40,6 +40,7 @@ type Amazon struct {
 	adsExpiry         time.Time
 }
 
+// envOr 读取环境变量并在缺失时返回默认值。
 func envOr(key, def string) string {
 	if value := os.Getenv(key); value != "" {
 		return value
@@ -62,10 +63,12 @@ func NewAmazon() *Amazon {
 	}
 }
 
+// disabledServerScraper 返回服务端禁用无头浏览器采集的错误。
 func disabledServerScraper(context.Context, string) (string, error) {
 	return "", domain.NewError(503, "服务端已禁用无头浏览器采集，请使用浏览器扩展采集数据")
 }
 
+// cleanSelection 清理 HTML 节点文本中的多余空白。
 func cleanSelection(s *goquery.Selection) string {
 	return strings.Join(strings.Fields(s.First().Text()), " ")
 }
@@ -73,6 +76,7 @@ func cleanSelection(s *goquery.Selection) string {
 var numberRE = regexp.MustCompile(`[0-9][0-9,.]*`)
 var bsrRE = regexp.MustCompile(`#([0-9,]+)\s+in\s+([^\(]+)`)
 
+// extractNumber 从文本中提取首个数值。
 func extractNumber(raw string) float64 {
 	return domain.Number(numberRE.FindString(strings.ReplaceAll(raw, ",", "")))
 }
@@ -120,6 +124,7 @@ func ParseProduct(raw, asin, market string) (domain.Product, error) {
 	return p, nil
 }
 
+// Product 加载并解析指定 ASIN 的亚马逊商品信息。
 func (a *Amazon) Product(ctx context.Context, asin string) (domain.Product, error) {
 	raw, err := a.load(ctx, a.base+"/dp/"+asin)
 	if err != nil {
@@ -128,6 +133,7 @@ func (a *Amazon) Product(ctx context.Context, asin string) (domain.Product, erro
 	return ParseProduct(raw, asin, a.marketplace)
 }
 
+// adsAccessToken 刷新并缓存 Amazon Ads OAuth 访问令牌。
 func (a *Amazon) adsAccessToken(ctx context.Context) (string, error) {
 	a.tokenMu.Lock()
 	defer a.tokenMu.Unlock()
