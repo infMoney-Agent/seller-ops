@@ -1,21 +1,24 @@
 package ecom
 
 import (
-	"connectrpc.com/connect"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"google.golang.org/protobuf/proto"
 	"net/http"
 	"net/url"
+	"time"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
+
+	domain "seller-ops/backend/internal/domain/ecom"
 	"seller-ops/backend/internal/rpctrace"
 	commonv1 "seller-ops/contracts/sellerops/common/v1"
 	ecomv1 "seller-ops/contracts/sellerops/ecom/v1"
 	"seller-ops/contracts/sellerops/ecom/v1/ecomv1connect"
 	"seller-ops/rpccompat"
-	"time"
 )
 
 const RPCPrefix = "/sellerops.ecom.v1.EcomService/"
@@ -24,9 +27,9 @@ type rpcUserKey struct{}
 
 func ecomRPCError(err error) *connect.Error {
 	status, message := 502, "外部服务处理失败，请检查配置或稍后重试"
-	var h httpError
-	if errors.As(err, &h) {
-		status, message = h.status, h.message
+	var de domain.Error
+	if errors.As(err, &de) {
+		status, message = de.Status, de.Message
 	}
 	code := connect.CodeUnavailable
 	switch status {
@@ -59,9 +62,9 @@ func ecomRPCError(err error) *connect.Error {
 	return out
 }
 
-func (s *Service) registerRPC(mux *http.ServeMux) {
+func (h *Handler) registerRPC(mux *http.ServeMux) {
 	path, handler := ecomv1connect.NewEcomServiceHandler(
-		s,
+		h,
 		connect.WithReadMaxBytes(160*1024),
 		connect.WithInterceptors(rpctrace.Interceptor("ecom")),
 	)
@@ -69,7 +72,7 @@ func (s *Service) registerRPC(mux *http.ServeMux) {
 	mux.Handle(path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		w.Header().Set("Cache-Control", "no-store")
-		user, err := s.authenticate(r)
+		user, err := h.authenticate(r)
 		if err != nil {
 			rpcErr := ecomRPCError(err)
 			rpctrace.LogAuthFailure("ecom", w, r, start, rpcErr)
@@ -106,36 +109,36 @@ func ecomQueryValues(q *ecomv1.EcomQuery) url.Values {
 func ecomRPCUser(ctx context.Context, body proto.Message) (int64, error) {
 	user, ok := ctx.Value(rpcUserKey{}).(int64)
 	if !ok {
-		return 0, httpError{401, "请先登录"}
+		return 0, domain.NewError(401, "请先登录")
 	}
 	if body != nil && body.ProtoReflect().IsValid() && proto.Size(body) > 64*1024 {
-		return 0, httpError{413, "请求内容过大"}
+		return 0, domain.NewError(413, "请求内容过大")
 	}
 	return user, nil
 }
 
-func ecomRPCRequest(ctx context.Context, body proto.Message) (int64, Obj, error) {
+func ecomRPCRequest(ctx context.Context, body proto.Message) (int64, domain.Obj, error) {
 	user, err := ecomRPCUser(ctx, body)
 	if err != nil {
 		return 0, nil, err
 	}
-	b := Obj{}
+	b := domain.Obj{}
 	if body != nil && body.ProtoReflect().IsValid() {
 		if body.ProtoReflect().Descriptor().FullName() == "google.protobuf.Struct" {
 			raw, ok := body.(interface{ AsMap() map[string]any })
 			if !ok {
-				return 0, nil, httpError{422, "请求结构无效"}
+				return 0, nil, domain.NewError(422, "请求结构无效")
 			}
 			b = raw.AsMap()
 		} else {
 			b, err = rpccompat.Legacy(body)
 			if err != nil {
-				return 0, nil, httpError{422, "请求结构无效"}
+				return 0, nil, domain.NewError(422, "请求结构无效")
 			}
 		}
 	}
-	if len(jsonBytes(b)) > 64*1024 {
-		return 0, nil, httpError{413, "请求内容过大"}
+	if len(domain.JSONBytes(b)) > 64*1024 {
+		return 0, nil, domain.NewError(413, "请求内容过大")
 	}
 	return user, b, nil
 }
@@ -147,132 +150,134 @@ func ecomRPCResponse[T any, PT interface {
 	if err != nil {
 		return nil, ecomRPCError(err)
 	}
-	if err = rpccompat.FromLegacy(out, Obj{"data": value}); err != nil {
+	if err = rpccompat.FromLegacy(out, domain.Obj{"data": value}); err != nil {
 		return nil, ecomRPCError(err)
 	}
 	return connect.NewResponse(out), nil
 }
 
-func listingToProto(v Obj) *ecomv1.ListingResult {
+func listingToProto(v domain.Obj) *ecomv1.ListingResult {
 	counts := map[string]int64{}
-	if raw, ok := v["character_counts"].(Obj); ok {
+	if raw, ok := v["character_counts"].(domain.Obj); ok {
 		for k, val := range raw {
-			counts[k] = int64(number(val))
+			counts[k] = int64(domain.Number(val))
 		}
 	}
 	return &ecomv1.ListingResult{
-		AsinReference:   proto.String(text(v["asin_reference"])),
-		Marketplace:     proto.String(text(v["marketplace"])),
-		Language:        proto.String(text(v["language"])),
-		Title:           proto.String(text(v["title"])),
-		Description:     proto.String(text(v["description"])),
-		APlusDraft:      proto.String(text(v["a_plus_draft"])),
-		BulletPoints:    stringsList(v["bullet_points"]),
-		SearchTerms:     stringsList(v["search_terms"]),
-		SubjectMatter:   stringsList(v["subject_matter"]),
-		SeoScore:        proto.Float64(number(v["seo_score"])),
+		AsinReference:   proto.String(domain.Text(v["asin_reference"])),
+		Marketplace:     proto.String(domain.Text(v["marketplace"])),
+		Language:        proto.String(domain.Text(v["language"])),
+		Title:           proto.String(domain.Text(v["title"])),
+		Description:     proto.String(domain.Text(v["description"])),
+		APlusDraft:      proto.String(domain.Text(v["a_plus_draft"])),
+		BulletPoints:    domain.StringsList(v["bullet_points"]),
+		SearchTerms:     domain.StringsList(v["search_terms"]),
+		SubjectMatter:   domain.StringsList(v["subject_matter"]),
+		SeoScore:        proto.Float64(domain.Number(v["seo_score"])),
 		CharacterCounts: counts,
 	}
 }
 
-func (s *Service) ListListingLanguages(ctx context.Context, req *connect.Request[ecomv1.ListListingLanguagesRequest]) (*connect.Response[ecomv1.ListListingLanguagesResponse], error) {
+func (h *Handler) ListListingLanguages(ctx context.Context, req *connect.Request[ecomv1.ListListingLanguagesRequest]) (*connect.Response[ecomv1.ListListingLanguagesResponse], error) {
 	if _, err := ecomRPCUser(ctx, req.Msg.Body); err != nil {
 		return nil, ecomRPCError(err)
 	}
 	return connect.NewResponse(&ecomv1.ListListingLanguagesResponse{
-		Data: &ecomv1.LanguageResult{Languages: languages},
+		Data: &ecomv1.LanguageResult{Languages: domain.Languages},
 	}), nil
 }
 
-func (s *Service) GenerateListing(ctx context.Context, req *connect.Request[ecomv1.GenerateListingRequest]) (*connect.Response[ecomv1.GenerateListingResponse], error) {
+func (h *Handler) GenerateListing(ctx context.Context, req *connect.Request[ecomv1.GenerateListingRequest]) (*connect.Response[ecomv1.GenerateListingResponse], error) {
 	_, body, err := ecomRPCRequest(ctx, req.Msg.Body)
 	if err != nil {
 		return nil, ecomRPCError(err)
 	}
-	value, err := s.generateListing(ctx, body)
+	value, err := h.app.GenerateListing(ctx, body)
 	if err != nil {
 		return nil, ecomRPCError(err)
 	}
 	return connect.NewResponse(&ecomv1.GenerateListingResponse{Data: listingToProto(value)}), nil
 }
 
-func (s *Service) OptimizeListing(ctx context.Context, req *connect.Request[ecomv1.OptimizeListingRequest]) (*connect.Response[ecomv1.OptimizeListingResponse], error) {
+func (h *Handler) OptimizeListing(ctx context.Context, req *connect.Request[ecomv1.OptimizeListingRequest]) (*connect.Response[ecomv1.OptimizeListingResponse], error) {
 	_, body, err := ecomRPCRequest(ctx, req.Msg.Body)
 	if err != nil {
 		return nil, ecomRPCError(err)
 	}
-	value, err := s.optimizeListing(ctx, body)
+	value, err := h.app.OptimizeListing(ctx, body)
 	if err != nil {
 		return nil, ecomRPCError(err)
 	}
 	return connect.NewResponse(&ecomv1.OptimizeListingResponse{Data: listingToProto(value)}), nil
 }
 
-func (s *Service) OptimizeAds(ctx context.Context, req *connect.Request[ecomv1.OptimizeAdsRequest]) (*connect.Response[ecomv1.OptimizeAdsResponse], error) {
+func (h *Handler) OptimizeAds(ctx context.Context, req *connect.Request[ecomv1.OptimizeAdsRequest]) (*connect.Response[ecomv1.OptimizeAdsResponse], error) {
 	if _, err := ecomRPCUser(ctx, req.Msg.Body); err != nil {
 		return nil, ecomRPCError(err)
 	}
-	value, err := s.optimizeAdsRequest(ctx, ecomQueryValues(req.Msg.Query))
+	query := ecomQueryValues(req.Msg.Query)
+	value, err := h.app.OptimizeAdsRequest(ctx, query.Get("platform"), query.Get("target_acos"))
 	return ecomRPCResponse(&ecomv1.OptimizeAdsResponse{}, value, err)
 }
 
-func (s *Service) ListMonitors(ctx context.Context, req *connect.Request[ecomv1.ListMonitorsRequest]) (*connect.Response[ecomv1.ListMonitorsResponse], error) {
+func (h *Handler) ListMonitors(ctx context.Context, req *connect.Request[ecomv1.ListMonitorsRequest]) (*connect.Response[ecomv1.ListMonitorsResponse], error) {
 	user, err := ecomRPCUser(ctx, req.Msg.Body)
 	if err != nil {
 		return nil, ecomRPCError(err)
 	}
-	value, err := s.listMonitors(ctx, user)
+	value, err := h.app.ListMonitors(ctx, user)
 	return ecomRPCResponse(&ecomv1.ListMonitorsResponse{}, value, err)
 }
 
-func (s *Service) AddMonitor(ctx context.Context, req *connect.Request[ecomv1.AddMonitorRequest]) (*connect.Response[ecomv1.AddMonitorResponse], error) {
+func (h *Handler) AddMonitor(ctx context.Context, req *connect.Request[ecomv1.AddMonitorRequest]) (*connect.Response[ecomv1.AddMonitorResponse], error) {
 	user, body, err := ecomRPCRequest(ctx, req.Msg.Body)
 	if err != nil {
 		return nil, ecomRPCError(err)
 	}
-	value, err := s.addMonitor(ctx, user, body)
+	value, err := h.app.AddMonitor(ctx, user, body)
 	if err != nil {
 		return nil, ecomRPCError(err)
 	}
 	return connect.NewResponse(&ecomv1.AddMonitorResponse{
 		Data: &ecomv1.MonitorActionResult{
-			Status: proto.String(text(value["status"])),
-			Asin:   proto.String(text(value["asin"])),
+			Status: proto.String(domain.Text(value["status"])),
+			Asin:   proto.String(domain.Text(value["asin"])),
 		},
 	}), nil
 }
 
-func (s *Service) RemoveMonitor(ctx context.Context, req *connect.Request[ecomv1.RemoveMonitorRequest]) (*connect.Response[ecomv1.RemoveMonitorResponse], error) {
+func (h *Handler) RemoveMonitor(ctx context.Context, req *connect.Request[ecomv1.RemoveMonitorRequest]) (*connect.Response[ecomv1.RemoveMonitorResponse], error) {
 	user, err := ecomRPCUser(ctx, req.Msg.Body)
 	if err != nil {
 		return nil, ecomRPCError(err)
 	}
-	value, err := s.removeMonitor(ctx, user, req.Msg.GetAsin())
+	value, err := h.app.RemoveMonitor(ctx, user, req.Msg.GetAsin())
 	if err != nil {
 		return nil, ecomRPCError(err)
 	}
 	return connect.NewResponse(&ecomv1.RemoveMonitorResponse{
 		Data: &ecomv1.MonitorActionResult{
-			Status: proto.String(text(value["status"])),
-			Asin:   proto.String(text(value["asin"])),
+			Status: proto.String(domain.Text(value["status"])),
+			Asin:   proto.String(domain.Text(value["asin"])),
 		},
 	}), nil
 }
 
-func (s *Service) ListSnapshots(ctx context.Context, req *connect.Request[ecomv1.ListSnapshotsRequest]) (*connect.Response[ecomv1.ListSnapshotsResponse], error) {
+func (h *Handler) ListSnapshots(ctx context.Context, req *connect.Request[ecomv1.ListSnapshotsRequest]) (*connect.Response[ecomv1.ListSnapshotsResponse], error) {
 	user, err := ecomRPCUser(ctx, req.Msg.Body)
 	if err != nil {
 		return nil, ecomRPCError(err)
 	}
-	value, err := s.listSnapshots(ctx, user, req.Msg.GetAsin(), ecomQueryValues(req.Msg.Query))
+	query := ecomQueryValues(req.Msg.Query)
+	value, err := h.app.ListSnapshots(ctx, user, req.Msg.GetAsin(), query.Get("limit"))
 	return ecomRPCResponse(&ecomv1.ListSnapshotsResponse{}, value, err)
 }
 
-func (s *Service) CreateSnapshot(ctx context.Context, req *connect.Request[ecomv1.CreateSnapshotRequest]) (*connect.Response[ecomv1.CreateSnapshotResponse], error) {
+func (h *Handler) CreateSnapshot(ctx context.Context, req *connect.Request[ecomv1.CreateSnapshotRequest]) (*connect.Response[ecomv1.CreateSnapshotResponse], error) {
 	user, err := ecomRPCUser(ctx, req.Msg.Body)
 	if err != nil {
 		return nil, ecomRPCError(err)
 	}
-	value, err := s.createSnapshot(ctx, user, req.Msg.GetAsin())
+	value, err := h.app.CreateSnapshot(ctx, user, req.Msg.GetAsin())
 	return ecomRPCResponse(&ecomv1.CreateSnapshotResponse{}, value, err)
 }
