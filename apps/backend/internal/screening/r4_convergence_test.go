@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"gorm.io/gorm"
-	researchapp "seller-ops/backend/internal/application/research"
-	researchdom "seller-ops/backend/internal/domain/research"
-	researchinfra "seller-ops/backend/internal/infrastructure/research"
+	researchapp "seller-ops/backend/internal/application/selection/research"
+	researchdom "seller-ops/backend/internal/domain/selection/research"
+	researchinfra "seller-ops/backend/internal/infrastructure/selection/research"
 	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/storage/gormrepo"
 )

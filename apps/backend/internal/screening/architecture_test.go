@@ -24,7 +24,7 @@ func TestDDDLayerBoundaries(t *testing.T) {
 	}
 	rules := []layerRule{
 		{
-			relDir: filepath.Join("domain", "screening"),
+			relDir: filepath.Join("domain", "selection", "screening"),
 			forbidden: []string{
 				"net/http",
 				"gorm.io/",
@@ -38,7 +38,7 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("domain", "research"),
+			relDir: filepath.Join("domain", "selection", "research"),
 			forbidden: []string{
 				"net/http",
 				"net/url",
@@ -98,7 +98,7 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("domain", "ecom"),
+			relDir: filepath.Join("domain", "operations"),
 			forbidden: []string{
 				"net/http",
 				"net/url",
@@ -114,7 +114,7 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("application", "screening"),
+			relDir: filepath.Join("application", "selection", "screening"),
 			forbidden: []string{
 				"net/http",
 				"net/url",
@@ -128,7 +128,7 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("application", "research"),
+			relDir: filepath.Join("application", "selection", "research"),
 			forbidden: []string{
 				"net/http",
 				"net/url",
@@ -142,7 +142,7 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("application", "ecom"),
+			relDir: filepath.Join("application", "operations"),
 			forbidden: []string{
 				"net/http",
 				"net/url",
@@ -157,7 +157,7 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("infrastructure", "screening"),
+			relDir: filepath.Join("infrastructure", "selection", "screening"),
 			forbidden: []string{
 				"net/http",
 				"connectrpc.com/",
@@ -166,7 +166,7 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("infrastructure", "research"),
+			relDir: filepath.Join("infrastructure", "selection", "research"),
 			forbidden: []string{
 				"net/http",
 				"connectrpc.com/",
@@ -176,7 +176,7 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("infrastructure", "ecom"),
+			relDir: filepath.Join("infrastructure", "operations"),
 			forbidden: []string{
 				"gorm.io/",
 				"connectrpc.com/",
@@ -245,7 +245,7 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("interfaces", "screening"),
+			relDir: filepath.Join("interfaces", "selection", "screening"),
 			forbidden: []string{
 				"gorm.io/",
 				"seller-ops/backend/internal/model",
@@ -254,7 +254,7 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("interfaces", "research"),
+			relDir: filepath.Join("interfaces", "selection", "research"),
 			forbidden: []string{
 				"gorm.io/",
 				"seller-ops/backend/internal/model",
@@ -263,7 +263,7 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("interfaces", "ecom"),
+			relDir: filepath.Join("interfaces", "operations"),
 			forbidden: []string{
 				"gorm.io/",
 				"github.com/redis/",

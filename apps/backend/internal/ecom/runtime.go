@@ -8,10 +8,10 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	app "seller-ops/backend/internal/application/ecom"
-	domain "seller-ops/backend/internal/domain/ecom"
-	infra "seller-ops/backend/internal/infrastructure/ecom"
-	iface "seller-ops/backend/internal/interfaces/ecom"
+	app "seller-ops/backend/internal/application/operations"
+	domain "seller-ops/backend/internal/domain/operations"
+	infra "seller-ops/backend/internal/infrastructure/operations"
+	iface "seller-ops/backend/internal/interfaces/operations"
 )
 
 const RPCPrefix = iface.RPCPrefix

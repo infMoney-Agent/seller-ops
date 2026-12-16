@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
-	application "seller-ops/backend/internal/application/research"
+	application "seller-ops/backend/internal/application/selection/research"
 	"seller-ops/backend/internal/model"
 )
 
