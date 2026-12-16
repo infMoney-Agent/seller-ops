@@ -386,6 +386,12 @@ func (s *Service) FetchProductFromAmazonWithSnapshot(ctx context.Context, actor 
 				fact.ReviewCount = &v
 			})
 		}
+		if obs.ImageURL != nil && strings.TrimSpace(*obs.ImageURL) != "" &&
+			(fact.ImageURL == nil || strings.TrimSpace(*fact.ImageURL) == "") {
+			img := strings.TrimSpace(*obs.ImageURL)
+			fact.ImageURL = &img
+			changed = true
+		}
 
 		if changed || !exists {
 			if exists {

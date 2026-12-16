@@ -3,6 +3,7 @@ export type ReviewStatus = 'pending' | 'kept' | 'excluded' | 'unsure';
 export interface Product {
   has_research?: boolean;
   research_status?: string;
+  research_note?: string;
   family_count?: number;
   family_member_ids?: string[];
   family_items?: Product[];

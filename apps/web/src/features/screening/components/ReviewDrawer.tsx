@@ -167,7 +167,7 @@ function ReviewDrawerBody({
           review_revision: product.review_revision + 1
         });
       }
-    }, '人工结论已保存');
+    }, '初筛结论已保存');
   }
 
   return (
@@ -227,7 +227,7 @@ function ReviewDrawerBody({
 
         {/* 三态卡片式结论选择 */}
         <div className='space-y-2'>
-          <span className='text-muted-foreground block text-xs font-medium'>人工结论</span>
+          <span className='text-muted-foreground block text-xs font-medium'>初筛结论</span>
           <ReviewDecisionCards value={status} disabled={busy} onChange={setStatus} />
         </div>
 
@@ -270,7 +270,7 @@ function ReviewDrawerBody({
         {/* 流转保护说明 */}
         <div className='rounded-xl border border-amber-500/30 bg-amber-500/[0.08] p-3 leading-relaxed'>
           <span className='font-semibold text-amber-700 dark:text-amber-300'>流转保护：</span>
-          保存人工结论后，重新执行机器初筛不会覆盖人工判断；选择「保留」可直接点击下方「保存并测算」建立利润方案。
+          保存初筛结论后，重新执行机器初筛不会覆盖人工判断；选择「保留」可直接点击下方「保存并测算」建立利润方案。
         </div>
 
         {/* 折叠进阶区：同父体与经营趋势、审计记录 */}

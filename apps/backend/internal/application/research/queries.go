@@ -505,6 +505,15 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 		stats24m := domain.ComputeWindowStats(targetObs, endMonth, 24, incomplete)
 		points60 := domain.BuildMonthlySeries(targetObs, endMonth, domain.MaxSeriesMonths, curMonth)
 
+		compASINs := make([]string, 0, len(comps))
+		for _, c := range comps {
+			compASINs = append(compASINs, c.CompetitorASIN)
+		}
+		compStates, err := rs.Research.ListEvaluationStatesByASINs(ctx, actor.WorkspaceID, spec.Code, compASINs)
+		if err != nil {
+			return err
+		}
+
 		compDetails := make([]CompetitorDetailDTO, 0, len(comps))
 		compSnaps := make([]domain.ProductPriceSnapshot, 0, len(comps))
 		for _, c := range comps {
@@ -514,13 +523,16 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 			}
 			cStats := domain.ComputeWindowStats(monthlyByASIN[c.CompetitorASIN], endMonth, windowMonths, incomplete)
 			cPoints := domain.BuildMonthlySeries(monthlyByASIN[c.CompetitorASIN], endMonth, domain.MaxSeriesMonths, curMonth)
+			cState := compStates[c.CompetitorASIN]
 			compDetails = append(compDetails, CompetitorDetailDTO{
-				Product:   cp,
-				Role:      c.Role,
-				Selected:  c.IsSelected,
-				SortOrder: c.SortOrder,
-				Stats:     cStats,
-				Points:    cPoints,
+				Product:        cp,
+				Role:           c.Role,
+				Selected:       c.IsSelected,
+				SortOrder:      c.SortOrder,
+				Stats:          cStats,
+				Points:         cPoints,
+				HasResearch:    cState.HasResearch,
+				ResearchStatus: cState.ResearchStatus,
 			})
 			compSnaps = append(compSnaps, domain.ProductPriceSnapshot{
 				ASIN:       cp.ASIN,

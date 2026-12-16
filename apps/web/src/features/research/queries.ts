@@ -198,7 +198,12 @@ export function useResearchMutations(marketplace: string, researchId: string) {
     }),
     saveConclusion: useMutation({
       mutationFn: saveConclusion,
-      onSuccess: invalidateRecord
+      onSuccess: async () => {
+        await Promise.all([
+          invalidateRecord(),
+          qc.invalidateQueries({ queryKey: ['screening', session.workspaceId] })
+        ]);
+      }
     }),
     saveCostPlan: useMutation({
       mutationFn: saveCostPlan,
