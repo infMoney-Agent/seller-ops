@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils';
 import { listLogs, useKeywordSearch, useResearchDetail, useResearchMutations } from '../queries';
 import { AmazonFieldSyncCard } from '@/features/screening/components/AmazonFieldSyncCard';
 import ProductImagePreview from '@/features/screening/components/ProductImagePreview';
+import { FamilyToggleButton } from '@/features/screening/components/shared';
 import { ResearchCostPlanSection } from './ResearchCostPlanSection';
 import ResearchCompetitorPickerDialog from './ResearchCompetitorPickerDialog';
 import {
@@ -3602,24 +3603,41 @@ export default function ResearchDetailDrawer({
                                               }
                                             />
                                           </td>
-                                          <td className='px-2.5 py-2'>
+                                          <td
+                                            aria-label={`商品 ${comp.product.asin}`}
+                                            className='px-2.5 py-2 align-top'
+                                          >
                                             <div
                                               className={cn(
-                                                'flex items-start gap-2.5',
+                                                'flex min-h-[78px] items-start gap-2.5',
                                                 opts.isExpandedSibling && 'pl-2'
                                               )}
                                             >
-                                              <ProductImagePreview
-                                                asin={comp.product.asin}
-                                                imageUrl={comp.product.imageUrl}
-                                                title={primaryTitle}
-                                                size={44}
-                                                className='size-11 rounded-md p-0.5'
-                                                triggerClassName='rounded-md'
-                                                placeholderClassName='size-11 rounded-md'
-                                                fallbackIconClassName='size-4'
-                                              />
-                                              <div className='min-w-0 flex-1'>
+                                              <div className='flex w-14 shrink-0 flex-col items-center gap-1'>
+                                                <ProductImagePreview
+                                                  asin={comp.product.asin}
+                                                  imageUrl={comp.product.imageUrl}
+                                                  title={primaryTitle}
+                                                  size={52}
+                                                  className='size-[52px] rounded-md p-0.5'
+                                                  triggerClassName='rounded-md'
+                                                  placeholderClassName='size-[52px] rounded-md'
+                                                  fallbackIconClassName='size-4'
+                                                />
+                                                {opts.isGroupRepresentative &&
+                                                group.isFoldable &&
+                                                parentKey ? (
+                                                  <FamilyToggleButton
+                                                    expanded={isExpanded}
+                                                    count={group.members.length}
+                                                    parentAsin={parentKey}
+                                                    onClick={() =>
+                                                      handleToggleExpandParent(parentKey)
+                                                    }
+                                                  />
+                                                ) : null}
+                                              </div>
+                                              <div className='min-w-0 flex-1 space-y-0.5'>
                                                 <div className='flex flex-wrap items-center gap-1.5 font-mono font-medium'>
                                                   <span>{comp.product.asin}</span>
                                                   {sameParent ? (
@@ -3632,6 +3650,17 @@ export default function ResearchDetailDrawer({
                                                       当前展示
                                                     </span>
                                                   ) : null}
+                                                  {opts.isGroupRepresentative &&
+                                                  group.isFoldable &&
+                                                  !isExpanded &&
+                                                  group.hiddenSelectedCount > 0 ? (
+                                                    <span
+                                                      className='rounded bg-primary/10 px-1 py-0.5 font-sans text-[10px] font-medium text-primary'
+                                                      title={`折叠中另有 ${group.hiddenSelectedCount} 款已纳入均价`}
+                                                    >
+                                                      +{group.hiddenSelectedCount} 纳入均价
+                                                    </span>
+                                                  ) : null}
                                                   {missingCompetitorSummary.missingSet.has(
                                                     comp.product.asin
                                                   ) ? (
@@ -3641,55 +3670,17 @@ export default function ResearchDetailDrawer({
                                                   ) : null}
                                                 </div>
                                                 <div
-                                                  className='max-w-[210px] truncate text-[11px] text-muted-foreground'
+                                                  className='line-clamp-2 max-w-[230px] text-[11px] leading-4 text-muted-foreground'
                                                   title={primaryTitle}
                                                 >
                                                   {primaryTitle}
                                                 </div>
                                                 {secondaryEn ? (
                                                   <div
-                                                    className='max-w-[210px] truncate text-[10px] text-muted-foreground/80'
+                                                    className='line-clamp-2 max-w-[230px] text-[10px] leading-[14px] text-muted-foreground/80'
                                                     title={secondaryEn}
                                                   >
                                                     {secondaryEn}
-                                                  </div>
-                                                ) : null}
-                                                {opts.isGroupRepresentative &&
-                                                group.isFoldable &&
-                                                parentKey ? (
-                                                  <div className='mt-1 flex flex-wrap items-center gap-1.5'>
-                                                    <button
-                                                      type='button'
-                                                      aria-expanded={isExpanded}
-                                                      onClick={() =>
-                                                        handleToggleExpandParent(parentKey)
-                                                      }
-                                                      className='inline-flex items-center gap-1 rounded border border-border/80 bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium text-foreground/85 hover:bg-muted'
-                                                    >
-                                                      {isExpanded ? (
-                                                        <Icons.chevronDown
-                                                          className='size-3 shrink-0'
-                                                          aria-hidden='true'
-                                                        />
-                                                      ) : (
-                                                        <Icons.chevronRight
-                                                          className='size-3 shrink-0'
-                                                          aria-hidden='true'
-                                                        />
-                                                      )}
-                                                      <span>
-                                                        {isExpanded
-                                                          ? `收起同父体（共 ${group.members.length} 款）`
-                                                          : `同父体 ${group.members.length} 款 · 展开选子体`}
-                                                      </span>
-                                                    </button>
-                                                    {!isExpanded &&
-                                                    group.hiddenSelectedCount > 0 ? (
-                                                      <span className='rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary'>
-                                                        折叠中另有 {group.hiddenSelectedCount}{' '}
-                                                        款已纳入均价
-                                                      </span>
-                                                    ) : null}
                                                   </div>
                                                 ) : null}
                                               </div>
