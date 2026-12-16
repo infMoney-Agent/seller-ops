@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/datatypes"
@@ -164,6 +165,11 @@ func (r *gormResearchRepo) CreateRecord(ctx context.Context, rec *domain.Researc
 			return translateErr(gorm.ErrDuplicatedKey)
 		}
 		// 复用已有初筛评估行：仅通过 UpdateColumns 写入调研列，不覆盖初筛状态及 updated_at
+		noteSummary := rec.NoteSummary
+		if strings.TrimSpace(noteSummary) == "" && strings.TrimSpace(existingEval.NoteSummary) != "" {
+			noteSummary = existingEval.NoteSummary
+			rec.NoteSummary = noteSummary
+		}
 		pubID, err := withPublicIDRetry(ctx, r.db, "product_evaluations", "research_public_id", "uk_eval_research_public_id", func(candidate uint64) error {
 			p := candidate
 			return r.db.WithContext(ctx).Unscoped().
@@ -176,7 +182,7 @@ func (r *gormResearchRepo) CreateRecord(ctx context.Context, rec *domain.Researc
 					"research_status":     string(rec.Status),
 					"note_trend":          rec.NoteTrend,
 					"note_diff":           rec.NoteDiff,
-					"note_summary":        rec.NoteSummary,
+					"note_summary":        noteSummary,
 					"research_version":    rec.Version,
 					"research_updated_by": rec.UpdatedBy,
 					"last_concluded_at":   rec.LastConcludedAt,
@@ -409,6 +415,65 @@ func (r *gormResearchRepo) SwitchTargetASIN(
 
 	// 注意：product_evaluation_keywords 按主体 ASIN 各自挂在其 product_evaluations.id 下，无需迁移。
 	return nil
+}
+
+// ListEvaluationStatesByASINs 批量查询指定 ASIN 在 product_evaluations 上的独立调研主档标记与轴 3 调研结论状态。
+func (r *gormResearchRepo) ListEvaluationStatesByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (map[string]application.CompetitorEvalState, error) {
+	out := make(map[string]application.CompetitorEvalState, len(asins))
+	if len(asins) == 0 {
+		return out, nil
+	}
+	var rows []model.ProductEvaluation
+	if err := r.db.WithContext(ctx).
+		Select("asin, has_research, research_status").
+		Where("workspace_id = ? AND marketplace = ? AND asin IN ?", wsID, marketplace, asins).
+		Find(&rows).Error; err != nil {
+		return nil, translateErr(err)
+	}
+	for _, row := range rows {
+		out[row.ASIN] = application.CompetitorEvalState{
+			HasResearch:    row.HasResearch,
+			ResearchStatus: domain.Status(row.ResearchStatus),
+		}
+	}
+	return out, nil
+}
+
+// RejectCompetitorsFromConclusion 在主品调研放弃时顺手将勾选的同质竞品轴 3 调研结论置为 rejected，
+// 仅更新尚无独立调研主档（has_research = false）的竞品，绝不触碰轴 2 初筛结论与调研工作台主档。
+func (r *gormResearchRepo) RejectCompetitorsFromConclusion(ctx context.Context, wsID uint64, marketplace string, asins []string, noteSummary string, actorID string, now time.Time) ([]string, error) {
+	if len(asins) == 0 {
+		return nil, nil
+	}
+	var rows []model.ProductEvaluation
+	if err := r.db.WithContext(ctx).
+		Select("id, asin, has_research").
+		Where("workspace_id = ? AND marketplace = ? AND asin IN ? AND has_research = ?", wsID, marketplace, asins, false).
+		Find(&rows).Error; err != nil {
+		return nil, translateErr(err)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	ids := make([]uint64, 0, len(rows))
+	updatedASINs := make([]string, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+		updatedASINs = append(updatedASINs, row.ASIN)
+	}
+	if err := r.db.WithContext(ctx).
+		Model(&model.ProductEvaluation{}).
+		Where("id IN ? AND workspace_id = ? AND has_research = ?", ids, wsID, false).
+		UpdateColumns(map[string]any{
+			"research_status":     string(domain.StatusRejected),
+			"note_summary":        noteSummary,
+			"research_updated_by": actorID,
+			"last_concluded_at":   &now,
+			"research_updated_at": &now,
+		}).Error; err != nil {
+		return nil, translateErr(err)
+	}
+	return updatedASINs, nil
 }
 
 // ListCompetitors 查询列表：竞品列表。

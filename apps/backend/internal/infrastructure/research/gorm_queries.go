@@ -118,12 +118,15 @@ func toProductFact(m model.Product) application.ProductFact {
 	if rev == 0 {
 		rev = 1
 	}
-	var titleZhPtr, titleEnPtr *string
+	var titleZhPtr, titleEnPtr, imageURLPtr *string
 	if tz := strings.TrimSpace(m.TitleZh); tz != "" {
 		titleZhPtr = &tz
 	}
 	if te := strings.TrimSpace(m.TitleEn); te != "" {
 		titleEnPtr = &te
+	}
+	if img := strings.TrimSpace(m.ImageURL); img != "" {
+		imageURLPtr = &img
 	}
 	return application.ProductFact{
 		ID:               m.ID,
@@ -134,6 +137,7 @@ func toProductFact(m model.Product) application.ProductFact {
 		Title:            m.ResearchTitle,
 		TitleZh:          titleZhPtr,
 		TitleEn:          titleEnPtr,
+		ImageURL:         imageURLPtr,
 		Currency:         currency,
 		PriceMinor:       m.PriceMinor,
 		PriceAsOf:        m.PriceAsOf,
@@ -198,6 +202,10 @@ func (r *gormFactRepo) GetProductsByASINs(ctx context.Context, wsID uint64, mark
 					if title != "" {
 						pf.Title = &title
 					}
+				}
+				if (pf.ImageURL == nil || strings.TrimSpace(*pf.ImageURL) == "") && strings.TrimSpace(m.ImageURL) != "" {
+					img := strings.TrimSpace(m.ImageURL)
+					pf.ImageURL = &img
 				}
 				if (pf.ParentASIN == nil || strings.TrimSpace(*pf.ParentASIN) == "") && strings.TrimSpace(m.ParentASIN) != "" {
 					pa := strings.TrimSpace(m.ParentASIN)
@@ -344,6 +352,10 @@ func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketp
 			if fact.TitleEn != nil {
 				titleEn = strings.TrimSpace(*fact.TitleEn)
 			}
+			imageURL := ""
+			if fact.ImageURL != nil {
+				imageURL = strings.TrimSpace(*fact.ImageURL)
+			}
 			row := model.Product{
 				WorkspaceID:         wsID,
 				Marketplace:         marketplace,
@@ -352,6 +364,7 @@ func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketp
 				HasResearchFact:     true,
 				TitleZh:             titleZh,
 				TitleEn:             titleEn,
+				ImageURL:            imageURL,
 				Currency:            fact.Currency,
 				ResearchParentASIN:  fact.ParentASIN,
 				ResearchTitle:       fact.Title,
@@ -407,6 +420,9 @@ func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketp
 		if strings.TrimSpace(existing.TitleZh) == "" && fact.TitleZh != nil && strings.TrimSpace(*fact.TitleZh) != "" {
 			cols["title_zh"] = strings.TrimSpace(*fact.TitleZh)
 		}
+		if strings.TrimSpace(existing.ImageURL) == "" && fact.ImageURL != nil && strings.TrimSpace(*fact.ImageURL) != "" {
+			cols["image_url"] = strings.TrimSpace(*fact.ImageURL)
+		}
 		return translateErr(r.db.WithContext(ctx).Unscoped().
 			Model(&model.Product{}).
 			Where("id = ?", existing.ID).
@@ -435,6 +451,9 @@ func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketp
 	}
 	if fact.TitleZh != nil && strings.TrimSpace(*fact.TitleZh) != "" {
 		updateCols["title_zh"] = gorm.Expr("CASE WHEN TRIM(title_zh) = '' THEN ? ELSE title_zh END", strings.TrimSpace(*fact.TitleZh))
+	}
+	if fact.ImageURL != nil && strings.TrimSpace(*fact.ImageURL) != "" {
+		updateCols["image_url"] = gorm.Expr("CASE WHEN TRIM(image_url) = '' THEN ? ELSE image_url END", strings.TrimSpace(*fact.ImageURL))
 	}
 	res := r.db.WithContext(ctx).
 		Model(&model.Product{}).

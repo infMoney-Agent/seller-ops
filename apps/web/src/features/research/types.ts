@@ -39,6 +39,7 @@ export interface ResearchProduct {
   title?: string;
   titleZh?: string;
   titleEn?: string;
+  imageUrl?: string;
   currency: string;
   priceMinor?: string;
   priceAsOf?: string;
@@ -124,6 +125,8 @@ export interface CompetitorItem {
   sortOrder: number;
   stats: ResearchStats;
   points?: MonthlyPoint[];
+  hasResearch?: boolean;
+  researchStatus?: ResearchStatus;
 }
 
 export interface ComparisonSummary {

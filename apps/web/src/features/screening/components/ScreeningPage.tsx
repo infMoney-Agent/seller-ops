@@ -162,7 +162,7 @@ const minimumColumnWidths: ColumnSizingState = {
   monthly_sales: 64,
   rating_reviews: 80,
   decision: 74,
-  review_status: 68,
+  review_status: 74,
   margin: 58,
   profit: 68,
   actions: 60
@@ -175,7 +175,7 @@ const preferredColumnWidths: ColumnSizingState = {
   monthly_sales: 86,
   rating_reviews: 108,
   decision: 98,
-  review_status: 88,
+  review_status: 98,
   margin: 78,
   profit: 90,
   actions: 72
@@ -450,6 +450,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
   );
   const job = useJob(activeJob);
   const advancedKeys = [
+    'trademark',
     'recommendation',
     'category',
     'seller_region',
@@ -693,47 +694,70 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
       },
       {
         accessorKey: 'review_status',
-        header: '人工结论',
+        header: '初筛 / 调研结论',
         cell: ({ row }) => {
           const isPending = row.original.review_status === 'pending';
+          const showResearchBadge =
+            Boolean(row.original.has_research) || row.original.research_status === 'rejected';
+          const researchStatus = row.original.research_status;
+          const researchLabel =
+            researchStatus === 'approved'
+              ? '建议开发'
+              : researchStatus === 'rejected'
+                ? '放弃'
+                : '调研中';
+          const researchNote = (row.original.research_note || '').trim();
           return (
             <div className='space-y-1'>
-              <button
-                type='button'
-                title='点击修改人工复核结论'
-                onClick={() => openReview(row.original)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset transition-colors',
-                  row.original.review_status === 'kept'
-                    ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20 hover:bg-emerald-100/80 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20'
-                    : row.original.review_status === 'excluded'
-                      ? 'bg-red-50 text-red-700 ring-red-600/20 hover:bg-red-100/80 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20'
-                      : 'bg-amber-50 text-amber-700 ring-amber-600/25 hover:bg-amber-100/80 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20'
-                )}
-              >
-                {isPending && (
-                  <span
-                    aria-hidden='true'
-                    className='size-1.5 animate-pulse rounded-full bg-amber-500'
-                  />
-                )}
-                <span>{labels[row.original.review_status] || row.original.review_status}</span>
-              </button>
-              {row.original.has_research && (
-                <span className='block text-[11px] font-medium text-sky-700 dark:text-sky-300'>
-                  {row.original.research_status === 'approved'
-                    ? '调研已完成'
-                    : row.original.research_status === 'rejected'
-                      ? '调研已放弃'
-                      : '调研中'}
+              <div className='flex flex-wrap items-center justify-center gap-1'>
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset',
+                    row.original.review_status === 'kept'
+                      ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300'
+                      : row.original.review_status === 'excluded'
+                        ? 'bg-red-50 text-red-700 ring-red-600/20 dark:bg-red-500/10 dark:text-red-300'
+                        : 'bg-amber-50 text-amber-700 ring-amber-600/25 dark:bg-amber-500/10 dark:text-amber-300'
+                  )}
+                >
+                  {isPending && (
+                    <span
+                      aria-hidden='true'
+                      className='size-1.5 animate-pulse rounded-full bg-amber-500'
+                    />
+                  )}
+                  <span>{labels[row.original.review_status] || row.original.review_status}</span>
                 </span>
-              )}
+                {showResearchBadge && (
+                  <span
+                    title={researchNote || undefined}
+                    className={cn(
+                      'inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset',
+                      researchStatus === 'approved'
+                        ? 'bg-teal-50 text-teal-700 ring-teal-600/25 dark:bg-teal-500/10 dark:text-teal-300'
+                        : researchStatus === 'rejected'
+                          ? 'bg-rose-50 text-rose-700 ring-rose-600/25 dark:bg-rose-500/10 dark:text-rose-300'
+                          : 'bg-sky-50 text-sky-700 ring-sky-600/25 dark:bg-sky-500/10 dark:text-sky-300'
+                    )}
+                  >
+                    {researchLabel}
+                  </span>
+                )}
+              </div>
               {row.original.review_reason && (
                 <p
-                  className='text-muted-foreground mx-auto line-clamp-2 max-w-28 text-[11px] leading-4'
+                  className='text-muted-foreground mx-auto line-clamp-1 max-w-36 text-[11px] leading-4'
                   title={row.original.review_reason}
                 >
                   {row.original.review_reason}
+                </p>
+              )}
+              {showResearchBadge && researchNote && (
+                <p
+                  className='text-muted-foreground mx-auto line-clamp-1 max-w-36 text-[11px] leading-4'
+                  title={researchNote}
+                >
+                  {researchNote}
                 </p>
               )}
               {row.original.has_reference && (
@@ -1088,8 +1112,9 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                       </kbd>
                     </div>
                   </Field>
-                  <Field label='人工结论'>
+                  <Field label='初筛结论'>
                     <select
+                      name='review_status'
                       className='bg-background h-9 w-full min-w-0 rounded-md border px-2.5 text-sm'
                       value={filters.review_status || ''}
                       onChange={(e) => filter('review_status', e.target.value)}
@@ -1102,8 +1127,23 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                       ))}
                     </select>
                   </Field>
+                  <Field label='调研结论'>
+                    <select
+                      name='research_status'
+                      className='bg-background h-9 w-full min-w-0 rounded-md border px-2.5 text-sm'
+                      value={filters.research_status || ''}
+                      onChange={(e) => filter('research_status', e.target.value)}
+                    >
+                      <option value=''>全部</option>
+                      <option value='none'>未调研</option>
+                      <option value='in_progress'>调研中</option>
+                      <option value='approved'>建议开发</option>
+                      <option value='rejected'>放弃</option>
+                    </select>
+                  </Field>
                   <Field label='机器结果'>
                     <select
+                      name='machine'
                       className='bg-background h-9 w-full min-w-0 rounded-md border px-2.5 text-sm'
                       value={filters.machine || ''}
                       onChange={(e) => filter('machine', e.target.value)}
@@ -1113,33 +1153,6 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                       <option value='excluded'>排除</option>
                       <option value='insufficient'>信息不足</option>
                       <option value='unscreened'>未初筛</option>
-                    </select>
-                  </Field>
-                  <Field label='商标分类'>
-                    <select
-                      name='trademark'
-                      className='bg-background h-9 w-full min-w-0 rounded-md border px-2.5 text-sm'
-                      value={filters.trademark || ''}
-                      onChange={(e) => {
-                        filter('trademark', e.target.value);
-                        setProfitFocus(null);
-                        setSelected({});
-                      }}
-                    >
-                      <option value=''>全部商标分类</option>
-                      {filters.trademark &&
-                        !trademarks.data?.items.some(
-                          (item) => item.value === filters.trademark
-                        ) && (
-                          <option value={filters.trademark}>
-                            {trademarkOptionLabel(filters.trademark)}
-                          </option>
-                        )}
-                      {(trademarks.data?.items || []).map((item) => (
-                        <option key={item.value} value={item.value}>
-                          {trademarkOptionLabel(item.value)} · {item.count.toLocaleString('zh-CN')}
-                        </option>
-                      ))}
                     </select>
                   </Field>
                 </div>
@@ -1167,6 +1180,34 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                     id='screening-advanced-filters'
                     className='grid gap-3 border-t pt-3 sm:grid-cols-2 xl:grid-cols-4'
                   >
+                    <Field label='商标分类'>
+                      <select
+                        name='trademark'
+                        className='bg-background h-9 w-full min-w-0 rounded-md border px-2.5 text-sm'
+                        value={filters.trademark || ''}
+                        onChange={(e) => {
+                          filter('trademark', e.target.value);
+                          setProfitFocus(null);
+                          setSelected({});
+                        }}
+                      >
+                        <option value=''>全部商标分类</option>
+                        {filters.trademark &&
+                          !trademarks.data?.items.some(
+                            (item) => item.value === filters.trademark
+                          ) && (
+                            <option value={filters.trademark}>
+                              {trademarkOptionLabel(filters.trademark)}
+                            </option>
+                          )}
+                        {(trademarks.data?.items || []).map((item) => (
+                          <option key={item.value} value={item.value}>
+                            {trademarkOptionLabel(item.value)} ·{' '}
+                            {item.count.toLocaleString('zh-CN')}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
                     <Field label='推荐类型'>
                       <select
                         className='bg-background h-9 w-full min-w-0 rounded-md border px-2.5 text-sm'
@@ -1333,7 +1374,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                         ))}
                       </colgroup>
                       <caption className='sr-only'>
-                        商品列表：商品标题、商品信息、价格销量、评分、机器与人工结论、利润与操作
+                        商品列表：商品标题、商品信息、价格销量、评分、机器与初筛/调研结论、利润与操作
                       </caption>
                       <thead className='bg-muted sticky top-0 z-30 [&_th]:bg-muted'>
                         {table.getHeaderGroups().map((g) => (

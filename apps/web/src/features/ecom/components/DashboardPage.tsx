@@ -1,133 +1,224 @@
-import { Icons } from '@/components/icons';
 import Link from 'next/link';
+import PageContainer from '@/components/layout/page-container';
+import { Icons, type Icon } from '@/components/icons';
+import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-const {
-  product: ProductIcon,
-  ecomTrendingUp: TrendingUp,
-  ecomFileText: FileText,
-  ecomEye: Eye,
-  ecomMegaphone: Megaphone,
-  ecomArrowRight: ArrowRight,
-  ecomZap: Zap
-} = Icons;
+type ModuleCard = {
+  href: string;
+  icon: Icon;
+  title: string;
+  description: string;
+  tag: string;
+  status: 'ready' | 'coming_soon';
+};
 
-const cards = [
+const moduleCards: ModuleCard[] = [
   {
-    to: '/dashboard/ecom/research',
-    icon: ProductIcon,
+    href: '/dashboard/ecom/research',
+    icon: Icons.product,
     title: '选品研究',
-    description: '导入多月商品数据、自动规则初筛、人工复核、利润测算与深度调研（含竞品评论分析）。',
-    color: 'from-blue-500/20 to-blue-600/10 border-blue-500/20',
-    iconColor: 'text-blue-400',
-    stat: '选品与调研一体化'
+    description: '导入多月商品数据、自动规则初筛、人工复核、利润测算与竞品深度调研（含评论分析）。',
+    tag: '选品与调研一体化',
+    status: 'ready'
   },
   {
-    to: '/dashboard/ecom/listing',
-    icon: FileText,
+    href: '/dashboard/ecom/listing',
+    icon: Icons.ecomFileText,
     title: '商品页面生成',
-    description: '一键生成多语言亚马逊商品页面文案。',
-    color: 'from-purple-500/20 to-purple-600/10 border-purple-500/20',
-    iconColor: 'text-purple-400',
-    stat: '支持 6 种语言'
+    description: '结合选品研究与竞品卖点，一键生成多语言亚马逊商品页面文案与五点描述。',
+    tag: '支持 6 种语言',
+    status: 'coming_soon'
   },
   {
-    to: '/dashboard/ecom/monitor',
-    icon: Eye,
+    href: '/dashboard/ecom/monitor',
+    icon: Icons.ecomEye,
     title: '竞品监控',
-    description: '追踪指定 ASIN 的价格、畅销排名和评论变化，并查看异常提醒。',
-    color: 'from-emerald-500/20 to-emerald-600/10 border-emerald-500/20',
-    iconColor: 'text-emerald-400',
-    stat: '每小时自动记录'
+    description: '持续追踪目标 ASIN 的价格、畅销排名和评论变化，及时发现异常波动。',
+    tag: '自动追踪提醒',
+    status: 'coming_soon'
   },
   {
-    to: '/dashboard/ecom/ads',
-    icon: Megaphone,
+    href: '/dashboard/ecom/ads',
+    icon: Icons.ecomMegaphone,
     title: '广告优化',
-    description: '分析按点击付费的广告活动，获取关键词出价建议。',
-    color: 'from-rose-500/20 to-rose-600/10 border-rose-500/20',
-    iconColor: 'text-rose-400',
-    stat: '亚马逊广告 API'
+    description: '分析亚马逊按点击付费广告活动表现，提供关键词出价与投放优化建议。',
+    tag: '广告投放分析',
+    status: 'coming_soon'
   }
+];
+
+const workflowSteps = [
+  { label: '选品研究', status: 'ready' as const },
+  { label: '商品页面生成', status: 'coming_soon' as const },
+  { label: '竞品监控', status: 'coming_soon' as const },
+  { label: '广告优化', status: 'coming_soon' as const }
 ];
 
 export default function DashboardPage() {
   return (
-    <div className='p-4 sm:p-8 max-w-7xl mx-auto'>
-      {/* Header */}
-      <div className='mb-10'>
-        <div className='flex items-center gap-3 mb-3'>
-          <div className='w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center'>
-            <Zap className='w-6 h-6 text-white' />
-          </div>
-          <h1 className='text-3xl font-bold text-white'>电商运营工作台</h1>
-        </div>
-        <p className='text-slate-400 text-lg max-w-2xl'>
-          使用 AI 辅助亚马逊选品研究、商品页面编写、竞品监控与广告优化。
-        </p>
-      </div>
-
-      {/* Workflow hint */}
-      <div className='mb-8 p-4 rounded-xl bg-blue-950/50 border border-blue-800/40 flex items-center gap-3 flex-wrap'>
-        <TrendingUp className='w-5 h-5 text-blue-400 flex-shrink-0' />
-        <span className='text-sm text-blue-200 font-medium'>推荐流程</span>
-        {['选品研究', '商品页面生成', '竞品监控', '广告优化'].map((step, i, arr) => (
-          <span key={step} className='flex items-center gap-2'>
-            <span className='text-sm text-blue-300'>{step}</span>
-            {i < arr.length - 1 && <ArrowRight className='w-4 h-4 text-blue-600' />}
+    <PageContainer
+      pageTitle='运营总览'
+      pageDescription='统一管理亚马逊选品研究与电商运营工作流，快速进入各业务模块。'
+      pageHeaderAction={
+        <div className='flex flex-wrap items-center justify-end gap-2'>
+          <span className='bg-muted/70 text-foreground hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium sm:inline-flex'>
+            <span aria-hidden='true' className='size-1.5 rounded-full bg-emerald-500' />
+            <span>选品研究已上线 · 其余模块建设中</span>
           </span>
-        ))}
-      </div>
-
-      {/* Module cards */}
-      <div className='grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5'>
-        {cards.map(({ to, icon: Icon, title, description, color, iconColor, stat }) => (
-          <Link
-            key={to}
-            href={to}
-            className={cn(
-              'group relative rounded-2xl border bg-gradient-to-br p-6 transition-all hover:scale-[1.02] hover:shadow-xl hover:shadow-black/30',
-              color
-            )}
-          >
-            <div
-              className={cn(
-                'w-12 h-12 rounded-xl bg-slate-900/60 flex items-center justify-center mb-4',
-                iconColor
-              )}
-            >
-              <Icon className='w-6 h-6' />
-            </div>
-            <h2 className='text-white font-semibold text-lg mb-2'>{title}</h2>
-            <p className='text-slate-400 text-sm leading-relaxed mb-4'>{description}</p>
-            <div className='flex items-center justify-between'>
-              <span className='text-xs text-slate-500 font-mono bg-slate-900/40 px-2 py-1 rounded'>
-                {stat}
-              </span>
-              <ArrowRight className='w-4 h-4 text-slate-500 group-hover:text-white group-hover:translate-x-1 transition-all' />
-            </div>
+          <Link href='/dashboard/ecom/research' className={buttonVariants({ size: 'sm' })}>
+            <Icons.product aria-hidden='true' className='size-3.5' />
+            前往选品研究
           </Link>
-        ))}
-      </div>
-
-      {/* Open source callout */}
-      <div className='mt-10 p-5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between flex-wrap gap-4'>
-        <div>
-          <p className='text-white font-semibold'>开源与自托管</p>
-          <p className='text-slate-400 text-sm mt-1'>
-            可连接自己的 OpenAI、Claude、Gemini 或 Ollama。
-          </p>
         </div>
-        <a
-          href='https://github.com/yoligehude14753/ecom-agent'
-          target='_blank'
-          rel='noopener noreferrer'
-          className='flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium transition-colors'
-        >
-          在 GitHub 查看
-          <ArrowRight className='w-4 h-4' />
-        </a>
+      }
+    >
+      <div className='min-w-0 max-w-full space-y-5'>
+        {/* Recommended workflow */}
+        <section className='bg-card text-card-foreground rounded-xl border p-4 shadow-xs'>
+          <div className='flex flex-wrap items-center gap-3'>
+            <div className='flex items-center gap-2'>
+              <span className='bg-muted text-foreground flex size-7 items-center justify-center rounded-lg border'>
+                <Icons.ecomTrendingUp aria-hidden='true' className='size-4' />
+              </span>
+              <h3 className='text-sm font-semibold'>推荐运营流程</h3>
+            </div>
+            <ol className='flex flex-wrap items-center gap-2 text-xs'>
+              {workflowSteps.map((step, index) => (
+                <li key={step.label} className='flex items-center gap-2'>
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium ring-1 ring-inset',
+                      step.status === 'ready'
+                        ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/15 dark:bg-emerald-500/10 dark:text-emerald-300'
+                        : 'bg-muted/70 text-muted-foreground ring-border'
+                    )}
+                  >
+                    <span>
+                      {index + 1}. {step.label}
+                    </span>
+                    <span className='opacity-75'>
+                      {step.status === 'ready' ? '已上线' : '待开发'}
+                    </span>
+                  </span>
+                  {index < workflowSteps.length - 1 && (
+                    <Icons.chevronRight
+                      aria-hidden='true'
+                      className='text-muted-foreground size-3.5 shrink-0'
+                    />
+                  )}
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* Core modules */}
+        <section className='space-y-3'>
+          <div className='flex items-center justify-between gap-2'>
+            <h3 className='text-sm font-semibold'>业务模块</h3>
+            <span className='text-muted-foreground text-xs'>共 4 个模块 · 已上线 1 个</span>
+          </div>
+
+          <div className='grid grid-cols-1 gap-4 md:grid-cols-2'>
+            {moduleCards.map(({ href, icon: Icon, title, description, tag, status }) => {
+              const isReady = status === 'ready';
+              const headingId = `module-${href.split('/').pop() || 'overview'}`;
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-labelledby={headingId}
+                  className={cn(
+                    'group bg-card text-card-foreground hover:border-primary/40 flex flex-col justify-between rounded-xl border p-5 shadow-xs transition-colors',
+                    isReady ? 'border-primary/30' : 'border-dashed'
+                  )}
+                >
+                  <div>
+                    <div className='mb-4 flex items-start justify-between gap-3'>
+                      <div
+                        className={cn(
+                          'flex size-10 items-center justify-center rounded-lg border',
+                          isReady
+                            ? 'bg-primary/10 text-primary border-primary/20'
+                            : 'bg-muted text-muted-foreground'
+                        )}
+                      >
+                        <Icon aria-hidden='true' className='size-5' />
+                      </div>
+                      <span
+                        className={cn(
+                          'inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset',
+                          isReady
+                            ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/15 dark:bg-emerald-500/10 dark:text-emerald-300'
+                            : 'bg-amber-50 text-amber-700 ring-amber-600/15 dark:bg-amber-500/10 dark:text-amber-300'
+                        )}
+                      >
+                        {isReady ? (
+                          <Icons.check aria-hidden='true' className='size-3' />
+                        ) : (
+                          <Icons.clock aria-hidden='true' className='size-3' />
+                        )}
+                        <span>{isReady ? '已上线' : '待开发'}</span>
+                      </span>
+                    </div>
+
+                    <h4 id={headingId} className='text-base font-semibold tracking-tight'>
+                      {title}
+                    </h4>
+                    <p className='text-muted-foreground mt-1.5 text-sm leading-relaxed'>
+                      {description}
+                    </p>
+                  </div>
+
+                  <div className='mt-5 flex items-center justify-between gap-2 border-t pt-3'>
+                    <span className='bg-muted text-muted-foreground rounded-md px-2 py-0.5 text-xs font-medium'>
+                      {tag}
+                    </span>
+                    <span className='text-foreground group-hover:text-primary inline-flex items-center gap-1 text-xs font-medium transition-colors'>
+                      <span>{isReady ? '进入使用' : '查看规划'}</span>
+                      <Icons.ecomArrowRight
+                        aria-hidden='true'
+                        className='size-3.5 transition-transform group-hover:translate-x-0.5'
+                      />
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Quick entries */}
+        <section className='bg-card text-card-foreground flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4 shadow-xs'>
+          <div>
+            <h3 className='text-sm font-semibold'>常用快捷入口</h3>
+            <p className='text-muted-foreground mt-0.5 text-xs'>
+              快速跳转到已上线的选品初筛、竞品深度调研或团队成员管理。
+            </p>
+          </div>
+          <div className='flex flex-wrap items-center gap-2'>
+            <Link
+              href='/dashboard/ecom/research'
+              className={buttonVariants({ size: 'sm', variant: 'outline' })}
+            >
+              商品初筛列表
+            </Link>
+            <Link
+              href='/dashboard/ecom/research?tab=research'
+              className={buttonVariants({ size: 'sm', variant: 'outline' })}
+            >
+              竞品深度调研
+            </Link>
+            <Link
+              href='/dashboard/users'
+              className={buttonVariants({ size: 'sm', variant: 'outline' })}
+            >
+              团队管理
+            </Link>
+          </div>
+        </section>
       </div>
-    </div>
+    </PageContainer>
   );
 }

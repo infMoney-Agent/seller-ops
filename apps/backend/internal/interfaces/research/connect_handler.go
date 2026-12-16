@@ -214,6 +214,7 @@ func toProtoProduct(p application.ProductFact) *researchv1.Product {
 		Title:            p.Title,
 		TitleZh:          p.TitleZh,
 		TitleEn:          p.TitleEn,
+		ImageUrl:         p.ImageURL,
 		Currency:         p.Currency,
 		PriceMinor:       p.PriceMinor,
 		PriceAsOf:        optTimestamp(p.PriceAsOf),
@@ -517,12 +518,14 @@ func (h *ConnectHandler) GetResearch(ctx context.Context, req *connect.Request[r
 			cPts[j] = toProtoMonthlyPoint(pt)
 		}
 		comps[i] = &researchv1.Competitor{
-			Product:   toProtoProduct(c.Product),
-			Role:      toProtoRole(c.Role),
-			Selected:  c.Selected,
-			SortOrder: c.SortOrder,
-			Stats:     toProtoStats(c.Stats),
-			Points:    cPts,
+			Product:        toProtoProduct(c.Product),
+			Role:           toProtoRole(c.Role),
+			Selected:       c.Selected,
+			SortOrder:      c.SortOrder,
+			Stats:          toProtoStats(c.Stats),
+			Points:         cPts,
+			HasResearch:    c.HasResearch,
+			ResearchStatus: toProtoStatus(c.ResearchStatus),
 		}
 	}
 	logs := make([]*researchv1.AuditLog, len(d.RecentLogs))
@@ -752,11 +755,12 @@ func (h *ConnectHandler) SaveConclusion(ctx context.Context, req *connect.Reques
 		return nil, toConnectError(err)
 	}
 	res, err := h.svc.SaveConclusion(ctx, actor, application.SaveConclusionInput{
-		Meta:        extractMeta(req.Msg.Meta),
-		Status:      fromProtoStatus(req.Msg.Status),
-		NoteTrend:   req.Msg.NoteTrend,
-		NoteDiff:    req.Msg.NoteDiff,
-		NoteSummary: req.Msg.NoteSummary,
+		Meta:                  extractMeta(req.Msg.Meta),
+		Status:                fromProtoStatus(req.Msg.Status),
+		NoteTrend:             req.Msg.NoteTrend,
+		NoteDiff:              req.Msg.NoteDiff,
+		NoteSummary:           req.Msg.NoteSummary,
+		RejectCompetitorASINs: req.Msg.RejectCompetitorAsins,
 	})
 	if err != nil {
 		return nil, toConnectError(err)

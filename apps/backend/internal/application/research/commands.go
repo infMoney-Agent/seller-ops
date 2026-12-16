@@ -896,6 +896,7 @@ func (s *Service) ReorderKeywords(ctx context.Context, actor Actor, in ReorderKe
 func (s *Service) SaveConclusion(ctx context.Context, actor Actor, in SaveConclusionInput) (*MutationResultDTO, error) {
 	return s.runRootMutation(ctx, actor, in.Meta, "SaveConclusion", map[string]any{
 		"status": in.Status, "note_trend": in.NoteTrend, "note_diff": in.NoteDiff, "note_summary": in.NoteSummary,
+		"reject_competitor_asins": in.RejectCompetitorASINs,
 	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
 		before := map[string]any{
 			"status": rec.Status, "note_trend": rec.NoteTrend, "note_diff": rec.NoteDiff, "note_summary": rec.NoteSummary,
@@ -903,8 +904,50 @@ func (s *Service) SaveConclusion(ctx context.Context, actor Actor, in SaveConclu
 		if err := rec.ApplyConclusion(in.Status, in.NoteTrend, in.NoteDiff, in.NoteSummary, actor.ActorID, now); err != nil {
 			return nil, nil, err
 		}
+		var rejectedCompetitors []string
+		if in.Status == domain.StatusRejected && len(in.RejectCompetitorASINs) > 0 {
+			comps, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, rec.Marketplace, rec.ID)
+			if err != nil {
+				return nil, nil, err
+			}
+			allowed := make(map[string]struct{}, len(comps))
+			for _, c := range comps {
+				allowed[strings.ToUpper(strings.TrimSpace(c.CompetitorASIN))] = struct{}{}
+			}
+			targets := make([]string, 0, len(in.RejectCompetitorASINs))
+			seen := make(map[string]struct{}, len(in.RejectCompetitorASINs))
+			for _, raw := range in.RejectCompetitorASINs {
+				asin := strings.ToUpper(strings.TrimSpace(raw))
+				if asin == "" || asin == strings.ToUpper(rec.TargetASIN) {
+					continue
+				}
+				if _, ok := allowed[asin]; !ok {
+					continue
+				}
+				if _, dup := seen[asin]; dup {
+					continue
+				}
+				seen[asin] = struct{}{}
+				targets = append(targets, asin)
+			}
+			if len(targets) > 0 {
+				compNote := fmt.Sprintf("随主品 %s 调研放弃", rec.TargetASIN)
+				if summary := strings.TrimSpace(rec.NoteSummary); summary != "" {
+					compNote = fmt.Sprintf("随主品 %s 调研放弃：%s", rec.TargetASIN, summary)
+				}
+				rejectedCompetitors, err = st.Research.RejectCompetitorsFromConclusion(
+					ctx, actor.WorkspaceID, rec.Marketplace, targets, compNote, actor.ActorID, now,
+				)
+				if err != nil {
+					return nil, nil, err
+				}
+			}
+		}
 		after := map[string]any{
 			"status": rec.Status, "note_trend": rec.NoteTrend, "note_diff": rec.NoteDiff, "note_summary": rec.NoteSummary,
+		}
+		if len(rejectedCompetitors) > 0 {
+			after["rejected_competitor_asins"] = rejectedCompetitors
 		}
 		return before, after, nil
 	})

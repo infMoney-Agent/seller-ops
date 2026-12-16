@@ -81,6 +81,7 @@ message Product {
   optional bool scenario_stale = 102;
   optional bool has_research = 103;
   optional string research_status = 104;
+  optional string research_note = 105;
 }
 message ImportRow {
   optional string id = 1;
@@ -651,6 +652,7 @@ message ScreeningQuery {
   repeated string product_id = 31;
   repeated string parent_asin = 32;
   repeated string browse_mode = 33;
+  repeated string research_status = 34;
   map<string, QueryValues> extra = 100;
 }
 message QueryValues {

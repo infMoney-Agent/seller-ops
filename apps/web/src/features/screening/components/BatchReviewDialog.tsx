@@ -126,7 +126,7 @@ function BatchReviewForm({
               throw new Error(
                 overwrite
                   ? '所选商品均无需修改，请刷新列表后重新选择。'
-                  : '所选商品均已有人工结论；如需覆盖请勾选下方选项。'
+                  : '所选商品均已有初筛结论；如需覆盖请勾选下方选项。'
               );
             const result = await request<BatchResult>(
               '/review-batches/' + batch.id + '/apply',
@@ -149,7 +149,7 @@ function BatchReviewForm({
         <input
           id='batch-review-overwrite'
           name='overwrite'
-          aria-label='覆盖已有人工结论'
+          aria-label='覆盖已有初筛结论'
           type='checkbox'
           className='accent-primary mt-1 size-4'
           checked={overwrite}
@@ -160,7 +160,7 @@ function BatchReviewForm({
           }}
         />
         <label htmlFor='batch-review-overwrite' className='text-sm'>
-          覆盖已有人工结论
+          覆盖已有初筛结论
           <span className='text-muted-foreground block text-xs'>
             修改前的结果会保留在操作历史中，可按需撤销；未勾选时仅修改待复核商品。
           </span>
