@@ -3,6 +3,7 @@
 /* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- Named scroll regions require keyboard scrolling. */
 
 import {
+  Fragment,
   startTransition,
   useCallback,
   useEffect,
@@ -26,8 +27,15 @@ import {
 import { cn } from '@/lib/utils';
 import { listLogs, useKeywordSearch, useResearchDetail, useResearchMutations } from '../queries';
 import { AmazonFieldSyncCard } from '@/features/screening/components/AmazonFieldSyncCard';
+import ProductImagePreview from '@/features/screening/components/ProductImagePreview';
+import { FamilyToggleButton } from '@/features/screening/components/shared';
 import { ResearchCostPlanSection } from './ResearchCostPlanSection';
 import ResearchCompetitorPickerDialog from './ResearchCompetitorPickerDialog';
+import {
+  groupCompetitorsByParent,
+  loadPreferredCompetitorChildren,
+  savePreferredCompetitorChildren
+} from '../competitor-groups';
 import { useSellerSession } from '@/features/auth/session';
 import {
   deleteBatchFetchTask,
@@ -66,6 +74,7 @@ import {
   formatRating,
   newOperationId,
   type AuditLogItem,
+  type CompetitorItem,
   type CompetitorRole,
   type FetchResearchProductFromAmazonResult,
   type KeywordLink,
@@ -741,6 +750,7 @@ export default function ResearchDetailDrawer({
   const [noteTrend, setNoteTrend] = useState('');
   const [noteDiff, setNoteDiff] = useState('');
   const [noteSummary, setNoteSummary] = useState('');
+  const [rejectCompAsins, setRejectCompAsins] = useState<string[]>([]);
   const [loadedRecordKey, setLoadedRecordKey] = useState('');
   const [conflictBanner, setConflictBanner] = useState<{
     message: string;
@@ -1031,6 +1041,7 @@ export default function ResearchDetailDrawer({
       setNoteTrend(detail.record.noteTrend || '');
       setNoteDiff(detail.record.noteDiff || '');
       setNoteSummary(detail.record.noteSummary || '');
+      setRejectCompAsins([]);
       setLoadedRecordKey(key);
       setConflictBanner(null);
       setActionError('');
@@ -1044,9 +1055,10 @@ export default function ResearchDetailDrawer({
       statusDraft !== detail.record.status ||
       noteTrend !== (detail.record.noteTrend || '') ||
       noteDiff !== (detail.record.noteDiff || '') ||
-      noteSummary !== (detail.record.noteSummary || '')
+      noteSummary !== (detail.record.noteSummary || '') ||
+      (statusDraft === 'STATUS_REJECTED' && rejectCompAsins.length > 0)
     );
-  }, [detail, statusDraft, noteTrend, noteDiff, noteSummary]);
+  }, [detail, statusDraft, noteTrend, noteDiff, noteSummary, rejectCompAsins]);
 
   // Competitor add form
   const [compAsin, setCompAsin] = useState('');
@@ -1060,6 +1072,32 @@ export default function ResearchDetailDrawer({
   } | null>(null);
   const [compBatchIncludeAvg, setCompBatchIncludeAvg] = useState(true);
   const [actionNoticeFetchAsins, setActionNoticeFetchAsins] = useState<string[]>([]);
+  const [expandedCompParents, setExpandedCompParents] = useState<Record<string, boolean>>({});
+  const [preferredCompChildByParent, setPreferredCompChildByParent] = useState<
+    Record<string, string>
+  >({});
+
+  const competitorGroups = useMemo(
+    () => groupCompetitorsByParent(detail?.competitors ?? [], preferredCompChildByParent),
+    [detail?.competitors, preferredCompChildByParent]
+  );
+
+  const handleToggleExpandParent = useCallback((parentAsin: string) => {
+    setExpandedCompParents((prev) => ({ ...prev, [parentAsin]: !prev[parentAsin] }));
+  }, []);
+
+  const handleSelectDisplayChild = useCallback(
+    (parentAsin: string, asin: string) => {
+      setPreferredCompChildByParent((prev) => {
+        const next = { ...prev, [parentAsin]: asin };
+        if (researchId) {
+          savePreferredCompetitorChildren(researchId, next);
+        }
+        return next;
+      });
+    },
+    [researchId]
+  );
 
   // Keyword search & batch bind form
   const [kwQuery, setKwQuery] = useState('');
@@ -1080,6 +1118,8 @@ export default function ResearchDetailDrawer({
     setCompBatchDraft([]);
     setCompBatchMeta(null);
     setActionNoticeFetchAsins([]);
+    setExpandedCompParents({});
+    setPreferredCompChildByParent(researchId ? loadPreferredCompetitorChildren(researchId) : {});
   }, [researchId]);
 
   useEffect(() => {
@@ -1133,10 +1173,17 @@ export default function ResearchDetailDrawer({
         status: statusDraft,
         noteTrend,
         noteDiff,
-        noteSummary
+        noteSummary,
+        rejectCompetitorAsins: statusDraft === 'STATUS_REJECTED' ? rejectCompAsins : []
       });
+      const rejectedCount = statusDraft === 'STATUS_REJECTED' ? rejectCompAsins.length : 0;
+      setRejectCompAsins([]);
       setLoadedRecordKey(`${detail.record.id}:${res.version}`);
-      setActionNotice('人工结论已保存。');
+      setActionNotice(
+        rejectedCount > 0
+          ? `调研结论已保存，并顺手放弃 ${rejectedCount} 个同质竞品（不影响其初筛结论）。`
+          : '调研结论已保存。'
+      );
     } catch (err) {
       handleMutationError(err);
     }
@@ -3212,7 +3259,11 @@ export default function ResearchDetailDrawer({
                           <div className='flex flex-wrap items-center justify-between gap-2'>
                             <div>
                               <h3 className='text-sm font-semibold'>
-                                竞品对比（{detail.competitors.length} / 50）
+                                竞品对比（{detail.competitors.length} / 50
+                                {competitorGroups.length < detail.competitors.length
+                                  ? ` · 同父体折叠后 ${competitorGroups.length} 组`
+                                  : ''}
+                                ）
                               </h3>
                               <div className='mt-0.5 text-xs text-muted-foreground'>
                                 选中竞品均价：
@@ -3451,21 +3502,37 @@ export default function ResearchDetailDrawer({
                             aria-label='竞品对比表'
                             className='overflow-x-auto rounded-md border'
                           >
-                            <table className='w-full min-w-[680px] border-collapse text-left text-xs'>
+                            <table className='w-full min-w-[780px] border-collapse text-left text-xs'>
                               <thead className='bg-muted text-muted-foreground'>
                                 <tr>
-                                  <th className='px-2.5 py-2 font-medium'>纳入均价</th>
-                                  <th className='px-2.5 py-2 font-medium'>ASIN / 标题</th>
-                                  <th className='px-2.5 py-2 font-medium'>角色</th>
-                                  <th className='px-2.5 py-2 font-medium'>售价</th>
-                                  <th className='px-2.5 py-2 font-medium'>评分/评论</th>
-                                  <th className='px-2.5 py-2 font-medium'>月均销量</th>
-                                  <th className='px-2.5 py-2 font-medium'>趋势</th>
-                                  <th className='px-2.5 py-2 font-medium'>操作</th>
+                                  <th scope='col' className='px-2.5 py-2 font-medium'>
+                                    纳入均价
+                                  </th>
+                                  <th scope='col' className='px-2.5 py-2 font-medium'>
+                                    商品 / ASIN
+                                  </th>
+                                  <th scope='col' className='px-2.5 py-2 font-medium'>
+                                    角色
+                                  </th>
+                                  <th scope='col' className='px-2.5 py-2 font-medium'>
+                                    售价
+                                  </th>
+                                  <th scope='col' className='px-2.5 py-2 font-medium'>
+                                    评分/评论
+                                  </th>
+                                  <th scope='col' className='px-2.5 py-2 font-medium'>
+                                    月均销量
+                                  </th>
+                                  <th scope='col' className='px-2.5 py-2 font-medium'>
+                                    趋势
+                                  </th>
+                                  <th scope='col' className='px-2.5 py-2 font-medium'>
+                                    操作
+                                  </th>
                                 </tr>
                               </thead>
                               <tbody className='divide-y'>
-                                {detail.competitors.length === 0 ? (
+                                {competitorGroups.length === 0 ? (
                                   <tr>
                                     <td
                                       colSpan={8}
@@ -3475,162 +3542,263 @@ export default function ResearchDetailDrawer({
                                     </td>
                                   </tr>
                                 ) : (
-                                  detail.competitors.map((comp) => {
-                                    const sameParent =
-                                      Boolean(detail.product.parentAsin) &&
-                                      detail.product.parentAsin === comp.product.parentAsin;
-                                    const isCurrentSubject =
-                                      activeSubject?.asin === comp.product.asin;
-                                    return (
-                                      <tr
-                                        key={comp.product.asin}
-                                        className={cn(
-                                          'hover:bg-muted/30',
-                                          isCurrentSubject && 'bg-primary/[0.04]'
-                                        )}
-                                      >
-                                        <td className='px-2.5 py-2'>
-                                          <input
-                                            type='checkbox'
-                                            aria-label={'选择竞品 ' + comp.product.asin}
-                                            checked={comp.selected}
-                                            disabled={mutations.setCompetitor.isPending}
-                                            onChange={(e) =>
-                                              void handleToggleCompetitorSelected(
-                                                comp.product.asin,
-                                                comp.role,
-                                                e.target.checked
-                                              )
-                                            }
-                                          />
-                                        </td>
-                                        <td className='px-2.5 py-2'>
-                                          <div className='flex flex-wrap items-center gap-1.5 font-mono font-medium'>
-                                            <span>{comp.product.asin}</span>
-                                            {sameParent ? (
-                                              <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-300'>
-                                                同父ASIN
-                                              </span>
-                                            ) : null}
-                                            {missingCompetitorSummary.missingSet.has(
-                                              comp.product.asin
-                                            ) ? (
-                                              <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-300'>
-                                                待补齐
-                                              </span>
-                                            ) : null}
-                                          </div>
-                                          {(() => {
-                                            const primaryTitle =
-                                              comp.product.titleZh ||
-                                              comp.product.title ||
-                                              comp.product.titleEn ||
-                                              '暂无标题';
-                                            const secondaryEn =
-                                              comp.product.titleEn &&
-                                              comp.product.titleEn.trim() !== primaryTitle.trim()
-                                                ? comp.product.titleEn
-                                                : '';
-                                            return (
-                                              <>
+                                  competitorGroups.map((group) => {
+                                    const parentKey = group.parentAsin;
+                                    const isExpanded = Boolean(
+                                      group.isFoldable &&
+                                      parentKey &&
+                                      expandedCompParents[parentKey]
+                                    );
+
+                                    const renderCompetitorRow = (
+                                      comp: CompetitorItem,
+                                      opts: {
+                                        isGroupRepresentative: boolean;
+                                        isExpandedSibling: boolean;
+                                      }
+                                    ) => {
+                                      const sameParent =
+                                        Boolean(detail.product.parentAsin) &&
+                                        detail.product.parentAsin === comp.product.parentAsin;
+                                      const isCurrentSubject =
+                                        activeSubject?.asin === comp.product.asin;
+                                      const primaryTitle =
+                                        comp.product.titleZh ||
+                                        comp.product.title ||
+                                        comp.product.titleEn ||
+                                        '暂无标题';
+                                      const secondaryEn =
+                                        comp.product.titleEn &&
+                                        comp.product.titleEn.trim() !== primaryTitle.trim()
+                                          ? comp.product.titleEn
+                                          : '';
+
+                                      return (
+                                        <tr
+                                          key={comp.product.asin}
+                                          className={cn(
+                                            'hover:bg-muted/30',
+                                            opts.isExpandedSibling && 'bg-muted/20',
+                                            isCurrentSubject && 'bg-primary/[0.04]'
+                                          )}
+                                        >
+                                          <td
+                                            className={cn(
+                                              'px-2.5 py-2 align-middle',
+                                              opts.isExpandedSibling &&
+                                                'border-l-2 border-l-primary/45 pl-4'
+                                            )}
+                                          >
+                                            <input
+                                              type='checkbox'
+                                              aria-label={'选择竞品 ' + comp.product.asin}
+                                              checked={comp.selected}
+                                              disabled={mutations.setCompetitor.isPending}
+                                              onChange={(e) =>
+                                                void handleToggleCompetitorSelected(
+                                                  comp.product.asin,
+                                                  comp.role,
+                                                  e.target.checked
+                                                )
+                                              }
+                                            />
+                                          </td>
+                                          <td
+                                            aria-label={`商品 ${comp.product.asin}`}
+                                            className='px-2.5 py-2 align-top'
+                                          >
+                                            <div
+                                              className={cn(
+                                                'flex min-h-[78px] items-start gap-2.5',
+                                                opts.isExpandedSibling && 'pl-2'
+                                              )}
+                                            >
+                                              <div className='flex w-14 shrink-0 flex-col items-center gap-1'>
+                                                <ProductImagePreview
+                                                  asin={comp.product.asin}
+                                                  imageUrl={comp.product.imageUrl}
+                                                  title={primaryTitle}
+                                                  size={52}
+                                                  className='size-[52px] rounded-md p-0.5'
+                                                  triggerClassName='rounded-md'
+                                                  placeholderClassName='size-[52px] rounded-md'
+                                                  fallbackIconClassName='size-4'
+                                                />
+                                                {opts.isGroupRepresentative &&
+                                                group.isFoldable &&
+                                                parentKey ? (
+                                                  <FamilyToggleButton
+                                                    expanded={isExpanded}
+                                                    count={group.members.length}
+                                                    parentAsin={parentKey}
+                                                    onClick={() =>
+                                                      handleToggleExpandParent(parentKey)
+                                                    }
+                                                  />
+                                                ) : null}
+                                              </div>
+                                              <div className='min-w-0 flex-1 space-y-0.5'>
+                                                <div className='flex flex-wrap items-center gap-1.5 font-mono font-medium'>
+                                                  <span>{comp.product.asin}</span>
+                                                  {sameParent ? (
+                                                    <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-300'>
+                                                      同父ASIN
+                                                    </span>
+                                                  ) : null}
+                                                  {opts.isGroupRepresentative && isExpanded ? (
+                                                    <span className='rounded bg-emerald-500/15 px-1 py-0.5 font-sans text-[10px] text-emerald-700 dark:text-emerald-300'>
+                                                      当前展示
+                                                    </span>
+                                                  ) : null}
+                                                  {opts.isGroupRepresentative &&
+                                                  group.isFoldable &&
+                                                  !isExpanded &&
+                                                  group.hiddenSelectedCount > 0 ? (
+                                                    <span
+                                                      className='rounded bg-primary/10 px-1 py-0.5 font-sans text-[10px] font-medium text-primary'
+                                                      title={`折叠中另有 ${group.hiddenSelectedCount} 款已纳入均价`}
+                                                    >
+                                                      +{group.hiddenSelectedCount} 纳入均价
+                                                    </span>
+                                                  ) : null}
+                                                  {missingCompetitorSummary.missingSet.has(
+                                                    comp.product.asin
+                                                  ) ? (
+                                                    <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-300'>
+                                                      待补齐
+                                                    </span>
+                                                  ) : null}
+                                                </div>
                                                 <div
-                                                  className='max-w-[200px] truncate text-[11px] text-muted-foreground'
+                                                  className='line-clamp-2 max-w-[230px] text-[11px] leading-4 text-muted-foreground'
                                                   title={primaryTitle}
                                                 >
                                                   {primaryTitle}
                                                 </div>
                                                 {secondaryEn ? (
                                                   <div
-                                                    className='max-w-[200px] truncate text-[10px] text-muted-foreground/80'
+                                                    className='line-clamp-2 max-w-[230px] text-[10px] leading-[14px] text-muted-foreground/80'
                                                     title={secondaryEn}
                                                   >
                                                     {secondaryEn}
                                                   </div>
                                                 ) : null}
-                                              </>
-                                            );
-                                          })()}
-                                        </td>
-                                        <td className='px-2.5 py-2'>
-                                          <select
-                                            value={comp.role}
-                                            disabled={mutations.setCompetitor.isPending}
-                                            onChange={(e) =>
-                                              void handleChangeCompetitorRole(
-                                                comp.product.asin,
-                                                e.target.value as CompetitorRole,
-                                                comp.selected
-                                              )
-                                            }
-                                            className='rounded border bg-background px-1.5 py-0.5 text-[11px]'
-                                          >
-                                            {ROLE_ORDER.map((r) => (
-                                              <option key={r} value={r}>
-                                                {ROLE_LABELS[r]}
-                                              </option>
-                                            ))}
-                                          </select>
-                                        </td>
-                                        <td className='px-2.5 py-2'>
-                                          <div>{formatMinorUSD(comp.product.priceMinor)}</div>
-                                          <div className='text-[10px] text-muted-foreground'>
-                                            {formatDateTimeShort(comp.product.priceAsOf)}
-                                          </div>
-                                        </td>
-                                        <td className='px-2.5 py-2'>
-                                          {formatRating(comp.product.ratingHundredths)} /{' '}
-                                          {formatInteger(comp.product.reviewCount)}
-                                        </td>
-                                        <td className='px-2.5 py-2'>
-                                          {comp.stats.avgMonthlySalesLowerBound ? '≥ ' : ''}
-                                          {formatInteger(comp.stats.avgMonthlySales)}
-                                        </td>
-                                        <td className='px-2.5 py-2'>
-                                          {TREND_LABELS[comp.stats.trend]}
-                                        </td>
-                                        <td className='px-2.5 py-2'>
-                                          <div className='flex items-center gap-2'>
-                                            {isCurrentSubject ? (
-                                              <span className='rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary'>
-                                                当前主体
-                                              </span>
-                                            ) : (
+                                              </div>
+                                            </div>
+                                          </td>
+                                          <td className='px-2.5 py-2'>
+                                            <select
+                                              aria-label={`${comp.product.asin} 竞品角色`}
+                                              value={comp.role}
+                                              disabled={mutations.setCompetitor.isPending}
+                                              onChange={(e) =>
+                                                void handleChangeCompetitorRole(
+                                                  comp.product.asin,
+                                                  e.target.value as CompetitorRole,
+                                                  comp.selected
+                                                )
+                                              }
+                                              className='rounded border bg-background px-1.5 py-0.5 text-[11px]'
+                                            >
+                                              {ROLE_ORDER.map((r) => (
+                                                <option key={r} value={r}>
+                                                  {ROLE_LABELS[r]}
+                                                </option>
+                                              ))}
+                                            </select>
+                                          </td>
+                                          <td className='px-2.5 py-2'>
+                                            <div>{formatMinorUSD(comp.product.priceMinor)}</div>
+                                            <div className='text-[10px] text-muted-foreground'>
+                                              {formatDateTimeShort(comp.product.priceAsOf)}
+                                            </div>
+                                          </td>
+                                          <td className='px-2.5 py-2'>
+                                            {formatRating(comp.product.ratingHundredths)} /{' '}
+                                            {formatInteger(comp.product.reviewCount)}
+                                          </td>
+                                          <td className='px-2.5 py-2'>
+                                            {comp.stats.avgMonthlySalesLowerBound ? '≥ ' : ''}
+                                            {formatInteger(comp.stats.avgMonthlySales)}
+                                          </td>
+                                          <td className='px-2.5 py-2'>
+                                            {TREND_LABELS[comp.stats.trend]}
+                                          </td>
+                                          <td className='px-2.5 py-2'>
+                                            <div className='flex flex-wrap items-center gap-2'>
+                                              {opts.isExpandedSibling && parentKey ? (
+                                                <button
+                                                  type='button'
+                                                  onClick={() =>
+                                                    handleSelectDisplayChild(
+                                                      parentKey,
+                                                      comp.product.asin
+                                                    )
+                                                  }
+                                                  className='rounded border border-primary/35 bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/15'
+                                                >
+                                                  设为展示
+                                                </button>
+                                              ) : null}
+                                              {isCurrentSubject ? (
+                                                <span className='rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary'>
+                                                  当前主体
+                                                </span>
+                                              ) : (
+                                                <button
+                                                  type='button'
+                                                  onClick={() => {
+                                                    setActiveAsin(comp.product.asin);
+                                                    selectTab('overview');
+                                                  }}
+                                                  className='text-primary hover:underline'
+                                                >
+                                                  切为主体
+                                                </button>
+                                              )}
+                                              <ExtensionSlot
+                                                slot='research-product-profile'
+                                                variant='link'
+                                                asin={comp.product.asin}
+                                                marketplace={marketplace}
+                                                researchId={detail.record.id}
+                                                busy={amazonFetchingAsin === comp.product.asin}
+                                                disabled={amazonFetchingAsin !== ''}
+                                                onAction={() =>
+                                                  void handleFetchAmazonProduct(comp.product.asin)
+                                                }
+                                              />
                                               <button
                                                 type='button'
-                                                onClick={() => {
-                                                  setActiveAsin(comp.product.asin);
-                                                  selectTab('overview');
-                                                }}
-                                                className='text-primary hover:underline'
+                                                disabled={mutations.removeCompetitor.isPending}
+                                                onClick={() =>
+                                                  void handleRemoveCompetitor(comp.product.asin)
+                                                }
+                                                className='text-destructive hover:underline'
                                               >
-                                                切为主体
+                                                移除
                                               </button>
-                                            )}
-                                            <ExtensionSlot
-                                              slot='research-product-profile'
-                                              variant='link'
-                                              asin={comp.product.asin}
-                                              marketplace={marketplace}
-                                              researchId={detail.record.id}
-                                              busy={amazonFetchingAsin === comp.product.asin}
-                                              disabled={amazonFetchingAsin !== ''}
-                                              onAction={() =>
-                                                void handleFetchAmazonProduct(comp.product.asin)
-                                              }
-                                            />
-                                            <button
-                                              type='button'
-                                              disabled={mutations.removeCompetitor.isPending}
-                                              onClick={() =>
-                                                void handleRemoveCompetitor(comp.product.asin)
-                                              }
-                                              className='text-destructive hover:underline'
-                                            >
-                                              移除
-                                            </button>
-                                          </div>
-                                        </td>
-                                      </tr>
+                                            </div>
+                                          </td>
+                                        </tr>
+                                      );
+                                    };
+
+                                    return (
+                                      <Fragment key={group.groupKey}>
+                                        {renderCompetitorRow(group.representative, {
+                                          isGroupRepresentative: group.isFoldable,
+                                          isExpandedSibling: false
+                                        })}
+                                        {isExpanded
+                                          ? group.others.map((sibling) =>
+                                              renderCompetitorRow(sibling, {
+                                                isGroupRepresentative: false,
+                                                isExpandedSibling: true
+                                              })
+                                            )
+                                          : null}
+                                      </Fragment>
                                     );
                                   })
                                 )}
@@ -3830,6 +3998,86 @@ export default function ResearchDetailDrawer({
                         />
                       </label>
                     </div>
+
+                    {statusDraft === 'STATUS_REJECTED' && detail.competitors.length > 0 && (
+                      <fieldset className='space-y-2 rounded-md border border-rose-200/80 bg-rose-50/40 p-3 dark:border-rose-900/60 dark:bg-rose-950/20'>
+                        <legend className='px-1 text-xs font-medium text-rose-800 dark:text-rose-200'>
+                          顺手放弃同质竞品（仅标记调研结论为放弃，不影响初筛结论）
+                        </legend>
+                        <div className='grid gap-1.5 sm:grid-cols-2'>
+                          {detail.competitors.map((comp) => {
+                            const asin = comp.product.asin;
+                            const hasOwnResearch = Boolean(comp.hasResearch);
+                            const alreadyRejected =
+                              !hasOwnResearch && comp.researchStatus === 'STATUS_REJECTED';
+                            const disabled = hasOwnResearch || alreadyRejected;
+                            const checked = rejectCompAsins.includes(asin);
+                            const inputId = `reject-comp-${detail.record.id}-${asin}`;
+                            const labelId = `${inputId}-label`;
+                            const statusHint = hasOwnResearch
+                              ? `已有独立调研 · ${STATUS_LABELS[comp.researchStatus || 'STATUS_PENDING']}`
+                              : alreadyRejected
+                                ? '已标记放弃'
+                                : null;
+                            return (
+                              <div
+                                key={asin}
+                                className={cn(
+                                  'flex items-start gap-2 rounded border bg-background px-2.5 py-1.5 text-xs',
+                                  disabled && 'opacity-65'
+                                )}
+                              >
+                                <input
+                                  id={inputId}
+                                  type='checkbox'
+                                  name='rejectCompetitorAsins'
+                                  value={asin}
+                                  aria-labelledby={labelId}
+                                  disabled={disabled}
+                                  checked={checked}
+                                  onChange={(e) => {
+                                    const nextChecked = e.target.checked;
+                                    setRejectCompAsins((prev) =>
+                                      nextChecked
+                                        ? prev.includes(asin)
+                                          ? prev
+                                          : [...prev, asin]
+                                        : prev.filter((item) => item !== asin)
+                                    );
+                                  }}
+                                  className='mt-0.5 size-3.5 shrink-0 accent-rose-600'
+                                />
+                                <label
+                                  id={labelId}
+                                  htmlFor={inputId}
+                                  className={cn(
+                                    'min-w-0 flex-1 space-y-0.5',
+                                    disabled ? 'cursor-not-allowed' : 'cursor-pointer'
+                                  )}
+                                >
+                                  <span className='flex flex-wrap items-center gap-1.5'>
+                                    <span className='font-mono font-medium'>{asin}</span>
+                                    <span className='rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground'>
+                                      {ROLE_LABELS[comp.role] || comp.role}
+                                    </span>
+                                    {statusHint && (
+                                      <span className='text-[10px] text-muted-foreground'>
+                                        {statusHint}
+                                      </span>
+                                    )}
+                                  </span>
+                                  {(comp.product.titleZh || comp.product.title) && (
+                                    <span className='block truncate text-[11px] text-muted-foreground'>
+                                      {comp.product.titleZh || comp.product.title}
+                                    </span>
+                                  )}
+                                </label>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </fieldset>
+                    )}
 
                     <div className='flex items-center justify-between'>
                       <span className='text-[11px] text-muted-foreground'>

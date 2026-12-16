@@ -264,6 +264,7 @@ type ScreeningItemMonthlyMetric = ProductMonthlyMetric
 type ScreeningItem struct {
 	HasResearch      bool           `gorm:"column:has_research"`
 	ResearchStatus   string         `gorm:"column:research_status"`
+	ResearchNote     string         `gorm:"column:note_summary"`
 	ProfitSourceData datatypes.JSON `gorm:"column:profit_source_data"`
 	SourceData       datatypes.JSON `gorm:"column:source_data"`
 	SourceFamilyRank int            `gorm:"column:source_family_rank"`

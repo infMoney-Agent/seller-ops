@@ -122,6 +122,7 @@ message Product {
   optional int64 review_count = 10;
   optional string title_zh = 11;
   optional string title_en = 12;
+  optional string image_url = 13;
 }
 
 message MonthlyPoint {
@@ -200,6 +201,8 @@ message Competitor {
   int32 sort_order = 4;
   Stats stats = 5;
   repeated MonthlyPoint points = 6;
+  bool has_research = 7;
+  Status research_status = 8;
 }
 
 message Comparison {
@@ -403,6 +406,7 @@ message SaveConclusionRequest {
   string note_trend = 3;
   string note_diff = 4;
   string note_summary = 5;
+  repeated string reject_competitor_asins = 6;
 }
 
 message SaveConclusionResponse {

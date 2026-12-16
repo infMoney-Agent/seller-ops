@@ -24,6 +24,7 @@ type ProductFact struct {
 	Title            *string
 	TitleZh          *string
 	TitleEn          *string
+	ImageURL         *string
 	Currency         string
 	PriceMinor       *int64
 	PriceAsOf        *time.Time
@@ -214,11 +215,12 @@ type ReorderKeywordsInput struct {
 }
 
 type SaveConclusionInput struct {
-	Meta        MutationMetaInput
-	Status      domain.Status
-	NoteTrend   string
-	NoteDiff    string
-	NoteSummary string
+	Meta                  MutationMetaInput
+	Status                domain.Status
+	NoteTrend             string
+	NoteDiff              string
+	NoteSummary           string
+	RejectCompetitorASINs []string
 }
 
 type ListResearchInput struct {
@@ -314,13 +316,20 @@ type SubjectKeywordsDTO struct {
 	KeywordIDs []uint64
 }
 
+type CompetitorEvalState struct {
+	HasResearch    bool
+	ResearchStatus domain.Status
+}
+
 type CompetitorDetailDTO struct {
-	Product   ProductFact
-	Role      domain.Role
-	Selected  bool
-	SortOrder int32
-	Stats     domain.WindowStats
-	Points    []domain.MonthlyPointView
+	Product        ProductFact
+	Role           domain.Role
+	Selected       bool
+	SortOrder      int32
+	Stats          domain.WindowStats
+	Points         []domain.MonthlyPointView
+	HasResearch    bool
+	ResearchStatus domain.Status
 }
 
 type ResearchDetailDTO struct {

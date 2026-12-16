@@ -450,6 +450,10 @@ export async function dispatchResearchRPC(
   m = method === 'PUT' ? new RegExp(`^records/${uintId}/conclusion$`).exec(path) : null;
   if (m) {
     const body = await readJsonBody(request);
+    const rawRejectAsins = body.rejectCompetitorAsins ?? body.reject_competitor_asins;
+    const rejectCompetitorAsins = Array.isArray(rawRejectAsins)
+      ? rawRejectAsins.map((v) => String(v || '').trim()).filter(Boolean)
+      : [];
     const req = fromJson(
       SaveConclusionRequestSchema,
       {
@@ -457,7 +461,8 @@ export async function dispatchResearchRPC(
         status: body.status || 'STATUS_PENDING',
         noteTrend: String(body.noteTrend ?? body.note_trend ?? ''),
         noteDiff: String(body.noteDiff ?? body.note_diff ?? ''),
-        noteSummary: String(body.noteSummary ?? body.note_summary ?? '')
+        noteSummary: String(body.noteSummary ?? body.note_summary ?? ''),
+        rejectCompetitorAsins
       },
       { ignoreUnknownFields: true }
     );

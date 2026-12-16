@@ -357,6 +357,7 @@ export async function saveConclusion(params: {
   noteTrend: string;
   noteDiff: string;
   noteSummary: string;
+  rejectCompetitorAsins?: string[];
 }): Promise<MutationResult> {
   const res = await researchFetch<{ result: MutationResult }>(
     `records/${encodeURIComponent(params.researchId)}/conclusion`,
@@ -369,7 +370,8 @@ export async function saveConclusion(params: {
         status: params.status,
         noteTrend: params.noteTrend,
         noteDiff: params.noteDiff,
-        noteSummary: params.noteSummary
+        noteSummary: params.noteSummary,
+        rejectCompetitorAsins: params.rejectCompetitorAsins ?? []
       })
     }
   );

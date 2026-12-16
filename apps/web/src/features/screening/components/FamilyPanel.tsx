@@ -51,7 +51,7 @@ export default function FamilyPanel({
         <table className='w-full text-left text-sm'>
           <thead>
             <tr>
-              {['子 ASIN', '规格', '价格 USD', '销量', '人工结论'].map((v) => (
+              {['子 ASIN', '规格', '价格 USD', '销量', '初筛结论'].map((v) => (
                 <th key={v} className='whitespace-nowrap p-2'>
                   {v}
                 </th>
