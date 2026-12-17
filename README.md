@@ -93,6 +93,6 @@ NEXT_PUBLIC_SENTRY_DISABLED=true npm run build
 
 ## 设计与许可证
 
-[产品初筛](docs/product-screening.md) · [九表数据库设计](docs/product-screening-database.md) · [OpenAPI](docs/screening-openapi.json)
+[后端 DDD 架构](docs/backend-architecture.md) · [性能防踩坑规范](docs/performance-lessons.md) · [产品初筛](docs/product-screening.md) · [九表数据库设计](docs/product-screening-database.md) · [OpenAPI](docs/screening-openapi.json)
 
-历史验证记录保存在 `docs/archive`。仓库许可证见 [LICENSE](LICENSE)，引入的 EcomAgent MIT 许可证见 [后端](apps/backend/internal/ecom/LICENSE)和[前端](apps/web/src/features/ecom/LICENSE)。[上游项目](https://github.com/yoligehude14753/ecom-agent)的原始导入记录保留在 Git 历史中。
+仓库许可证见 [LICENSE](LICENSE)，引入的 EcomAgent MIT 许可证见 [后端](apps/backend/internal/ecom/LICENSE)和[前端](apps/web/src/features/ecom/LICENSE)。[上游项目](https://github.com/yoligehude14753/ecom-agent)的原始导入记录保留在 Git 历史中。
