@@ -3,30 +3,24 @@ package domain
 import (
 	"math"
 	"strings"
+
+	"seller-ops/backend/internal/domain/marketdata"
 )
 
 const (
-	MaxRawReviewsPerResearch      = 500
-	MaxCuratedInsightsPerResearch = 100
-	MaxReviewInsightsPerResearch  = MaxRawReviewsPerResearch
+	MaxRawReviewsPerResearch      = marketdata.MaxRawReviewsPerResearch
+	MaxCuratedInsightsPerResearch = marketdata.MaxCuratedInsightsPerResearch
+	MaxReviewInsightsPerResearch  = marketdata.MaxReviewInsightsPerResearch
 
-	InsightTypeReview       = "review"
-	InsightTypePainPoint    = "pain_point"
-	InsightTypeDelightPoint = "delight_point"
+	InsightTypeReview       = marketdata.InsightTypeReview
+	InsightTypePainPoint    = marketdata.InsightTypePainPoint
+	InsightTypeDelightPoint = marketdata.InsightTypeDelightPoint
 
-	ReviewSourceManual = "manual"
-	ReviewSourceLLM    = "llm"
+	ReviewSourceManual = marketdata.ReviewSourceManual
+	ReviewSourceLLM    = marketdata.ReviewSourceLLM
 )
 
-type ReviewInsightInput struct {
-	CompetitorASIN  string  `json:"competitor_asin"`
-	InsightType     string  `json:"insight_type"`
-	Tag             string  `json:"tag"`
-	MentionCount    int32   `json:"mention_count"`
-	MentionRatioPct float64 `json:"mention_ratio_pct"`
-	SampleQuote     string  `json:"sample_quote"`
-	ActionAdvice    string  `json:"action_advice"`
-}
+type ReviewInsightInput = marketdata.ReviewInsightInput
 
 // ValidateAndNormalizeReviewInsightInput 校验并归一化评论洞察输入。
 func ValidateAndNormalizeReviewInsightInput(in ReviewInsightInput) (ReviewInsightInput, error) {
