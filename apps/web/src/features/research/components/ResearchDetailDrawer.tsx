@@ -26,7 +26,13 @@ import {
   openLoginTabViaExtension
 } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
-import { listLogs, useKeywordSearch, useResearchDetail, useResearchMutations } from '../queries';
+import {
+  listLogs,
+  registerOpenResearchDrawer,
+  useKeywordSearch,
+  useResearchDetail,
+  useResearchMutations
+} from '../queries';
 import { AmazonFieldSyncCard } from '@/features/screening/components/AmazonFieldSyncCard';
 import ProductImagePreview from '@/features/screening/components/ProductImagePreview';
 import { FamilyToggleButton } from '@/features/screening/components/shared';
@@ -226,6 +232,11 @@ export default function ResearchDetailDrawer({
     }
   }, [activeTab, detail]);
   const mutations = useResearchMutations(marketplace, researchId || '0');
+
+  useEffect(() => {
+    if (!open) return;
+    return registerOpenResearchDrawer();
+  }, [open]);
 
   // Conclusion draft state
   const [statusDraft, setStatusDraft] = useState<ResearchStatus>('STATUS_PENDING');

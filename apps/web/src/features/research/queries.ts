@@ -136,6 +136,23 @@ export function useEnsureResearch() {
   });
 }
 
+let openResearchDrawerCount = 0;
+
+/**
+ * 标记详情抽屉处于打开状态。
+ * 抽屉打开期间，列表缓存仅标脏不立即后台重拉；一旦抽屉已关闭（计数归零），
+ * 晚于关闭才返回的变更请求会自动触发 active 刷新，避免列表停留在旧数据。
+ */
+export function registerOpenResearchDrawer(): () => void {
+  openResearchDrawerCount += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    openResearchDrawerCount = Math.max(0, openResearchDrawerCount - 1);
+  };
+}
+
 export function useResearchMutations(marketplace: string, researchId: string) {
   const session = useSellerSession();
   const qc = useQueryClient();
@@ -150,12 +167,12 @@ export function useResearchMutations(marketplace: string, researchId: string) {
       })
     ]);
 
-  // 抽屉内变更仅将列表缓存标脏（refetchType: 'none'），避免每次小操作都在后台重拉整张列表；
-  // 列表页在抽屉关闭时通过 refetchQueries({ stale: true }) 合并为单次刷新。
+  // 抽屉打开期间变更仅将列表缓存标脏（refetchType: 'none'），关闭时合并为单次刷新；
+  // 若请求在抽屉关闭后才完成（openResearchDrawerCount === 0），立即触发 active 刷新。
   const markListsStale = (targetMarketplace = marketplace) =>
     qc.invalidateQueries({
       queryKey: researchKeys.lists(session.workspaceId, targetMarketplace),
-      refetchType: 'none'
+      refetchType: openResearchDrawerCount > 0 ? 'none' : 'active'
     });
 
   const invalidateRecord = () => Promise.all([invalidateDetailAndLogs(), markListsStale()]);

@@ -194,7 +194,7 @@ func (s *service) gormReviewMembers(ctx context.Context, ws uint64, params url.V
 	}
 	missingCatIDs := make([]uint64, 0)
 	for _, r := range rows {
-		if strings.TrimSpace(r.CategoryPath) == "" {
+		if r.CategoryPath == "" {
 			missingCatIDs = append(missingCatIDs, r.ID)
 		}
 	}
@@ -222,7 +222,7 @@ func (s *service) gormReviewMembers(ctx context.Context, ws uint64, params url.V
 			}
 		}
 		for i := range rows {
-			if strings.TrimSpace(rows[i].CategoryPath) == "" {
+			if rows[i].CategoryPath == "" {
 				if fc, ok := fallbackByID[rows[i].ID]; ok {
 					rows[i].CategoryPath = fc.CategoryPath
 					rows[i].MainCategory = fc.MainCategory

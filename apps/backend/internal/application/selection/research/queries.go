@@ -230,12 +230,10 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 			firstKWIDs := make([]uint64, 0, len(pageItems)*2)
 			kwSeen := map[uint64]bool{}
 			for _, links := range kwLinksByRec {
-				visibleCount := 0
 				for _, link := range links {
-					if !link.IsVisible || visibleCount >= 5 {
+					if !link.IsVisible {
 						continue
 					}
-					visibleCount++
 					if !kwSeen[link.KeywordID] {
 						kwSeen[link.KeywordID] = true
 						firstKWIDs = append(firstKWIDs, link.KeywordID)
