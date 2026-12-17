@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"context"
 	"encoding/json"
+	"golang.org/x/sync/errgroup"
 	"gorm.io/gorm/clause"
 	"net/url"
 	"seller-ops/backend/internal/model"
@@ -176,7 +177,9 @@ func (s *service) gormReviewMembers(ctx context.Context, ws uint64, params url.V
 			}
 		}
 	}
-	columns := "products.id,products.asin,products.parent_asin,product_evaluations.manual_status,products.source_family_rank,products.child_sales,product_evaluations.reviewed_at,products.updated_at,products.category_zh,CAST(products.id AS CHAR) AS source_id,CASE WHEN products.category_path <> '' THEN products.category_path ELSE COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(products.source_data,'$.category_path')),'null'),'') END AS category_path,CASE WHEN products.category_path <> '' THEN '' ELSE COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(products.source_data,'$.main_category')),'null'),'') END AS main_category"
+	// 仅查结构化列，避免在全表扫描阶段触发大体积 products.source_data JSON 溢出页读取；
+	// 仅对 category_path 为空的极少数行按 ID 批量补查 source_data 兜底字段。
+	columns := "products.id,products.asin,products.parent_asin,product_evaluations.manual_status,products.source_family_rank,products.child_sales,product_evaluations.reviewed_at,products.updated_at,products.category_zh,CAST(products.id AS CHAR) AS source_id,products.category_path"
 	if temporal {
 		columns += ",products.source_data"
 	}
@@ -188,6 +191,44 @@ func (s *service) gormReviewMembers(ctx context.Context, ws uint64, params url.V
 	var rows []gormReviewMember
 	if err := q.Select(columns).Find(&rows).Error; err != nil {
 		return nil, err
+	}
+	missingCatIDs := make([]uint64, 0)
+	for _, r := range rows {
+		if strings.TrimSpace(r.CategoryPath) == "" {
+			missingCatIDs = append(missingCatIDs, r.ID)
+		}
+	}
+	if len(missingCatIDs) > 0 {
+		type fallbackCat struct {
+			ID           uint64
+			CategoryPath string
+			MainCategory string
+		}
+		fallbackByID := make(map[uint64]fallbackCat, len(missingCatIDs))
+		for start := 0; start < len(missingCatIDs); start += 500 {
+			end := start + 500
+			if end > len(missingCatIDs) {
+				end = len(missingCatIDs)
+			}
+			var batch []fallbackCat
+			if err := s.gormStore.DB().WithContext(ctx).Table("products").
+				Select("id,COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.category_path')),'null'),'') AS category_path,COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.main_category')),'null'),'') AS main_category").
+				Where("id IN ?", missingCatIDs[start:end]).
+				Find(&batch).Error; err != nil {
+				return nil, err
+			}
+			for _, fc := range batch {
+				fallbackByID[fc.ID] = fc
+			}
+		}
+		for i := range rows {
+			if strings.TrimSpace(rows[i].CategoryPath) == "" {
+				if fc, ok := fallbackByID[rows[i].ID]; ok {
+					rows[i].CategoryPath = fc.CategoryPath
+					rows[i].MainCategory = fc.MainCategory
+				}
+			}
+		}
 	}
 	if temporal {
 		filtered := rows[:0]
@@ -348,14 +389,20 @@ func (s *service) gormReviewObjects(ctx context.Context, ws uint64, members []go
 			vals[i] = id
 		}
 		var items []model.ScreeningItem
-		if err := s.gormStore.DB().WithContext(ctx).
-			Scopes(gormrepo.ScreeningJoined(ws)).
-			Where("products.id IN ?", chunk).
-			Find(&items).Error; err != nil {
-			return nil, err
-		}
-		profits, err := s.gormStore.ProfitCalcs().GetActiveByItemIDs(ctx, ws, chunk)
-		if err != nil {
+		var profits map[uint64]model.ProfitCalculation
+		eg, gctx := errgroup.WithContext(ctx)
+		eg.Go(func() error {
+			return s.gormStore.DB().WithContext(gctx).
+				Scopes(gormrepo.ScreeningJoined(ws)).
+				Where("products.id IN ?", chunk).
+				Find(&items).Error
+		})
+		eg.Go(func() error {
+			var err error
+			profits, err = s.gormStore.ProfitCalcs().GetActiveByItemIDs(gctx, ws, chunk)
+			return err
+		})
+		if err := eg.Wait(); err != nil {
 			return nil, err
 		}
 		for _, item := range items {

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"golang.org/x/sync/errgroup"
 	"gorm.io/gorm"
 	"seller-ops/backend/internal/model"
 	"seller-ops/backend/internal/storage/gormrepo"
@@ -115,25 +116,32 @@ func (s *service) gormProductsUsecase(ctx context.Context, a identity, params ur
 	}
 
 	fullByID := make(map[uint64]model.ScreeningItem, len(pageIDs))
+	var metricsByItem map[uint64][]model.ScreeningItemMonthlyMetric
+	var profitsByItem map[uint64]model.ProfitCalculation
 	if len(pageIDs) > 0 {
 		var fullItems []model.ScreeningItem
-		if err := gdb.Scopes(gormrepo.ScreeningJoined(wsID)).
-			Where("products.id IN ?", pageIDs).
-			Find(&fullItems).Error; err != nil {
+		eg, gctx := errgroup.WithContext(ctx)
+		eg.Go(func() error {
+			return s.gormStore.DB().WithContext(gctx).Scopes(gormrepo.ScreeningJoined(wsID)).
+				Where("products.id IN ?", pageIDs).
+				Find(&fullItems).Error
+		})
+		eg.Go(func() error {
+			var err error
+			metricsByItem, err = s.gormStore.MonthlyMetrics().ListByItemIDs(gctx, wsID, pageIDs)
+			return err
+		})
+		eg.Go(func() error {
+			var err error
+			profitsByItem, err = s.gormStore.ProfitCalcs().GetActiveByItemIDs(gctx, wsID, pageIDs)
+			return err
+		})
+		if err := eg.Wait(); err != nil {
 			return nil, err
 		}
 		for _, it := range fullItems {
 			fullByID[it.ID] = it
 		}
-	}
-
-	metricsByItem, err := s.gormStore.MonthlyMetrics().ListByItemIDs(ctx, wsID, pageIDs)
-	if err != nil {
-		return nil, err
-	}
-	profitsByItem, err := s.gormStore.ProfitCalcs().GetActiveByItemIDs(ctx, wsID, pageIDs)
-	if err != nil {
-		return nil, err
 	}
 
 	items := make([]Object, 0, len(pageGroups))
