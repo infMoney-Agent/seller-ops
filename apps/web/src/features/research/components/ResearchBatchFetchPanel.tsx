@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icons } from '@/components/icons';
+import { Button } from '@/components/ui/button';
+import { TaskProgressBanner } from '@/components/ui/task-progress-banner';
 import {
   ExtensionBridgeError,
   fetchAmazonProductViaExtension,
@@ -1599,28 +1601,32 @@ export function ResearchBatchFetchPanel({
             串行节流防风控 · 刷新可续跑 · 空字段自动入库 · 冲突人工确认
           </span>
           {targetAsins && targetAsins.length > 0 && onClearScope && !task ? (
-            <button
+            <Button
               type='button'
+              variant='link'
+              size='xs'
               onClick={onClearScope}
-              className='text-[11px] font-medium text-primary hover:underline'
+              className='h-auto px-0 text-[11px]'
             >
               切换为全池 ({subjects.length})
-            </button>
+            </Button>
           ) : null}
         </div>
-        <button
+        <Button
           type='button'
+          variant='ghost'
+          size='icon-xs'
           onClick={() => {
             if (runningRef.current) {
               pausedRef.current = true;
             }
             onClose();
           }}
-          className='rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground'
+          className='text-muted-foreground hover:text-foreground'
           aria-label='关闭批量获取面板'
         >
           <Icons.close className='size-3.5' aria-hidden='true' />
-        </button>
+        </Button>
       </div>
 
       {lockedByOtherTab ? (
@@ -1686,36 +1692,38 @@ export function ResearchBatchFetchPanel({
               </div>
             </div>
             <div className='flex flex-wrap items-center gap-1.5'>
-              <button
+              <Button
                 type='button'
+                size='sm'
                 disabled={lockedByOtherTab || verifyingResume}
                 onClick={() => void handleResumeSavedTask(hasPendingAcquisition(savedTaskPrompt))}
-                className='rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
               >
                 {verifyingResume
                   ? '核验服务端状态中…'
                   : hasPendingAcquisition(savedTaskPrompt)
                     ? '恢复并继续未完成步骤'
                     : '恢复待确认 / 待导入结果'}
-              </button>
+              </Button>
               {hasPendingAcquisition(savedTaskPrompt) ? (
-                <button
+                <Button
                   type='button'
+                  variant='outline'
+                  size='sm'
                   disabled={lockedByOtherTab || verifyingResume}
                   onClick={() => void handleResumeSavedTask(false)}
-                  className='rounded-md border bg-background px-2.5 py-1.5 font-medium hover:bg-muted disabled:opacity-50'
                 >
                   仅查看已采集结果
-                </button>
+                </Button>
               ) : null}
-              <button
+              <Button
                 type='button'
+                variant='destructive'
+                size='sm'
                 disabled={verifyingResume}
                 onClick={handleDiscardSavedTask}
-                className='rounded-md border px-2.5 py-1.5 text-destructive hover:bg-destructive/10 disabled:opacity-50'
               >
                 放弃任务
-              </button>
+              </Button>
             </div>
           </div>
           <p className='text-[11px] text-muted-foreground'>
@@ -1767,120 +1775,120 @@ export function ResearchBatchFetchPanel({
               <span>仅获取缺失商品（月度不足 6 期或基础资料不全）</span>
             </label>
           </div>
-          <button
+          <Button
             type='button'
+            size='sm'
             disabled={
               (!fetchAmazon && !fetchMonthly) || scopedSubjects.length === 0 || lockedByOtherTab
             }
             onClick={() => startBatch(scopedSubjects)}
-            className='rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
           >
             {scopeLabel ? `开始补齐 (${scopedSubjects.length})` : '开始批量获取'}
-          </button>
+          </Button>
         </div>
       ) : stats ? (
         <div className='space-y-2.5'>
-          <div className='flex flex-wrap items-center justify-between gap-2'>
-            <div className='flex flex-wrap items-center gap-2'>
-              <span className='font-medium'>
-                {task.status === 'running'
-                  ? `进行中 ${stats.completedCount} / ${stats.totalCount}`
-                  : task.status === 'paused'
-                    ? `已暂停 ${stats.completedCount} / ${stats.totalCount}`
-                    : `已完成 ${stats.completedCount} / ${stats.totalCount}`}
-              </span>
-              {currentAsin ? (
-                <span className='font-mono text-muted-foreground'>
-                  {currentAsin} · {currentStepLabel}
-                </span>
-              ) : null}
-              <span className='text-muted-foreground'>
-                （有数据 {stats.successCount} · 已入库 {stats.persistedCount} · 待确认{' '}
-                {pendingDiffItems.length} · 待导入 {remainingMonthlyItems.length} · 无数据{' '}
-                {noDataItems.length} · 跳过 {skippedAsins.length} · 失败 {failureItems.length}
-                {stats.filledTotal > 0 ? ` · 自动补空 ${stats.filledTotal} 字段` : ''}）
-              </span>
-            </div>
-            <div className='flex flex-wrap items-center gap-1.5'>
-              {task.status === 'running' ? (
-                <button
-                  type='button'
-                  onClick={() => {
-                    pausedRef.current = true;
-                  }}
-                  className='rounded border bg-background px-2.5 py-1 hover:bg-muted'
-                >
-                  暂停
-                </button>
-              ) : null}
-              {canContinueQueue ? (
-                <button
-                  type='button'
-                  disabled={lockedByOtherTab}
-                  onClick={() => void runLoop()}
-                  className='rounded bg-primary px-2.5 py-1 text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
-                >
-                  继续队列
-                </button>
-              ) : null}
-              {task.status === 'running' || task.status === 'paused' ? (
-                <button
-                  type='button'
-                  onClick={handleCancelTask}
-                  className='rounded border px-2.5 py-1 text-destructive hover:bg-destructive/10'
-                >
-                  取消任务
-                </button>
-              ) : null}
-              {task.status !== 'running' && unresolvedFailures.length > 0 ? (
-                <button
-                  type='button'
-                  disabled={lockedByOtherTab}
-                  onClick={handleRetryFailed}
-                  className='rounded border bg-background px-2.5 py-1 font-medium hover:bg-muted disabled:opacity-50'
-                >
-                  重试待处理失败项（{unresolvedFailures.length}）
-                </button>
-              ) : null}
-              {task.status === 'done' ? (
-                <button
-                  type='button'
-                  onClick={handleDiscardSavedTask}
-                  className='rounded border bg-background px-2.5 py-1 hover:bg-muted'
-                >
-                  重新配置
-                </button>
-              ) : null}
-            </div>
-          </div>
-
-          <progress
-            aria-label='批量采集进度'
+          <TaskProgressBanner
+            status={
+              task.status === 'running' ? 'running' : task.status === 'paused' ? 'paused' : 'done'
+            }
+            ariaLabel='批量采集进度'
             value={stats.completedCount}
             max={Math.max(1, stats.totalCount)}
-            className={cn(
-              'block h-1.5 w-full overflow-hidden rounded-full accent-primary',
-              task.status === 'paused' && 'accent-amber-500'
-            )}
-          />
-
-          {task.pauseReason ? (
-            <div
-              role='alert'
-              className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200'
-            >
-              <span>{task.pauseReason}</span>
-              {task.pauseActionUrl ? (
-                <button
-                  type='button'
-                  onClick={() => void openLoginTabViaExtension(task.pauseActionUrl!)}
-                  className='rounded border border-amber-500/40 bg-background px-2.5 py-1 font-medium text-foreground hover:bg-muted'
-                >
-                  前往登录 / 验证
-                </button>
-              ) : null}
-            </div>
-          ) : null}
+            title={
+              task.status === 'running'
+                ? `进行中 ${stats.completedCount} / ${stats.totalCount}`
+                : task.status === 'paused'
+                  ? `已暂停 ${stats.completedCount} / ${stats.totalCount}`
+                  : `已完成 ${stats.completedCount} / ${stats.totalCount}`
+            }
+            meta={
+              <>
+                {currentAsin ? (
+                  <span className='mr-1 font-mono'>
+                    {currentAsin} · {currentStepLabel}
+                  </span>
+                ) : null}
+                <span>
+                  （有数据 {stats.successCount} · 已入库 {stats.persistedCount} · 待确认{' '}
+                  {pendingDiffItems.length} · 待导入 {remainingMonthlyItems.length} · 无数据{' '}
+                  {noDataItems.length} · 跳过 {skippedAsins.length} · 失败 {failureItems.length}
+                  {stats.filledTotal > 0 ? ` · 自动补空 ${stats.filledTotal} 字段` : ''}）
+                </span>
+              </>
+            }
+            actions={
+              <>
+                {task.status === 'running' ? (
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='xs'
+                    onClick={() => {
+                      pausedRef.current = true;
+                    }}
+                  >
+                    暂停
+                  </Button>
+                ) : null}
+                {canContinueQueue ? (
+                  <Button
+                    type='button'
+                    size='xs'
+                    disabled={lockedByOtherTab}
+                    onClick={() => void runLoop()}
+                  >
+                    继续队列
+                  </Button>
+                ) : null}
+                {task.status === 'running' || task.status === 'paused' ? (
+                  <Button type='button' variant='destructive' size='xs' onClick={handleCancelTask}>
+                    取消任务
+                  </Button>
+                ) : null}
+                {task.status !== 'running' && unresolvedFailures.length > 0 ? (
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='xs'
+                    disabled={lockedByOtherTab}
+                    onClick={handleRetryFailed}
+                  >
+                    重试待处理失败项（{unresolvedFailures.length}）
+                  </Button>
+                ) : null}
+                {task.status === 'done' ? (
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='xs'
+                    onClick={handleDiscardSavedTask}
+                  >
+                    重新配置
+                  </Button>
+                ) : null}
+              </>
+            }
+          >
+            {task.pauseReason ? (
+              <div
+                role='alert'
+                className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200'
+              >
+                <span>{task.pauseReason}</span>
+                {task.pauseActionUrl ? (
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='xs'
+                    onClick={() => void openLoginTabViaExtension(task.pauseActionUrl!)}
+                  >
+                    前往登录 / 验证
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+          </TaskProgressBanner>
 
           {monthlyItems.length > 0 && task.status !== 'running' && onImportMonthlyCsv ? (
             <div className='space-y-2 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-emerald-900 dark:text-emerald-200'>
@@ -1895,13 +1903,14 @@ export function ResearchBatchFetchPanel({
                     已入库
                   </span>
                 ) : readyMonthlyItems.length > 1 ? (
-                  <button
+                  <Button
                     type='button'
+                    size='xs'
                     onClick={() => handleOpenMergedMonthlyImport(readyMonthlyItems)}
-                    className='rounded bg-emerald-600 px-3 py-1 font-semibold text-white shadow-2xs hover:bg-emerald-700'
+                    className='bg-emerald-600 font-semibold text-white shadow-2xs hover:bg-emerald-700'
                   >
                     一键整体导入全部（{readyMonthlyItems.length} 款）
-                  </button>
+                  </Button>
                 ) : null}
               </div>
               {!allMonthlyImported ? (
@@ -1940,25 +1949,29 @@ export function ResearchBatchFetchPanel({
                         ) : mStatus === 'submitting' ? (
                           <div className='flex flex-wrap items-center gap-1.5'>
                             {item.monthly.importBatchId && onCheckImportBatchStatus ? (
-                              <button
+                              <Button
                                 type='button'
+                                variant='outline'
+                                size='xs'
                                 disabled={verifyingResume}
                                 onClick={() => void handleReverifyMonthlyBatches()}
                                 aria-label={`核验 ${item.asin} 的导入批次状态`}
-                                className='rounded border border-amber-600/40 bg-background px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-500/15 disabled:opacity-50 dark:text-amber-200'
+                                className='border-amber-600/40 text-amber-900 hover:bg-amber-500/15 dark:text-amber-200'
                               >
                                 {verifyingResume ? '核验中…' : '核验批次状态'}
-                              </button>
+                              </Button>
                             ) : null}
                             {item.monthly.csvText ? (
-                              <button
+                              <Button
                                 type='button'
+                                variant='outline'
+                                size='xs'
                                 onClick={() => handleOpenMonthlyImport(item)}
                                 aria-label={`人工核对后重新预览 ${item.asin}`}
-                                className='rounded border border-emerald-600/40 bg-background px-2.5 py-1 font-medium text-emerald-800 hover:bg-emerald-500/15 dark:text-emerald-200'
+                                className='border-emerald-600/40 text-emerald-800 hover:bg-emerald-500/15 dark:text-emerald-200'
                               >
                                 人工核对后重新预览
-                              </button>
+                              </Button>
                             ) : (
                               <span className='inline-flex items-center rounded border border-amber-600/30 bg-amber-500/15 px-2.5 py-1 font-medium text-amber-800 dark:text-amber-200'>
                                 结果待核验
@@ -1966,29 +1979,32 @@ export function ResearchBatchFetchPanel({
                             )}
                           </div>
                         ) : item.monthly.csvTruncated || !item.monthly.csvText ? (
-                          <button
+                          <Button
                             type='button'
+                            variant='outline'
+                            size='xs'
                             disabled={lockedByOtherTab}
                             onClick={() => handleRetrySingleAsin(item.asin, 'monthly')}
                             aria-label={`重新采集 ${item.asin} 的月度趋势`}
-                            className='rounded border border-amber-600/40 bg-background px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-500/15 disabled:opacity-50 dark:text-amber-200'
+                            className='border-amber-600/40 text-amber-900 hover:bg-amber-500/15 dark:text-amber-200'
                           >
                             重新采集
-                          </button>
+                          </Button>
                         ) : (
-                          <button
+                          <Button
                             type='button'
+                            variant={readyMonthlyItems.length > 1 ? 'outline' : 'default'}
+                            size='xs'
                             onClick={() => handleOpenMonthlyImport(item)}
                             aria-label={`单个导入月度趋势 ${item.asin}`}
-                            className={cn(
-                              'rounded px-2.5 py-1 font-medium',
+                            className={
                               readyMonthlyItems.length > 1
-                                ? 'border border-emerald-600/40 bg-background text-emerald-800 hover:bg-emerald-500/15 dark:text-emerald-200'
+                                ? 'border-emerald-600/40 text-emerald-800 hover:bg-emerald-500/15 dark:text-emerald-200'
                                 : 'bg-emerald-600 text-white hover:bg-emerald-700'
-                            )}
+                            }
                           >
                             单个导入月度趋势
-                          </button>
+                          </Button>
                         )}
                       </li>
                     );
@@ -2004,14 +2020,14 @@ export function ResearchBatchFetchPanel({
                 <span className='font-medium'>
                   待确认字段变更（{pendingDiffItems.length} 款商品存在已有字段更新）
                 </span>
-                <button
+                <Button
                   type='button'
+                  size='xs'
                   disabled={confirmingAll || Boolean(rebuildingAsin)}
                   onClick={() => void handleConfirmAllDiffs()}
-                  className='rounded bg-primary px-2.5 py-1 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
                 >
                   {confirmingAll ? '应用中…' : '一键全部采用'}
-                </button>
+                </Button>
               </div>
               <div className='max-h-48 space-y-1.5 overflow-y-auto'>
                 {pendingDiffItems.map((item) => {
@@ -2056,18 +2072,22 @@ export function ResearchBatchFetchPanel({
                       </div>
                       <div className='flex items-center gap-1.5'>
                         {expired ? (
-                          <button
+                          <Button
                             type='button'
+                            variant='outline'
+                            size='xs'
                             disabled={confirmingAll || isRebuilding}
                             onClick={() => void handleRebuildAmazonPreview(item.asin)}
                             aria-label={`重建预览 ${item.asin}`}
-                            className='rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-medium text-amber-900 hover:bg-amber-500/20 disabled:opacity-50 dark:text-amber-200'
+                            className='border-amber-500/40 bg-amber-500/10 text-amber-900 hover:bg-amber-500/20 dark:text-amber-200'
                           >
                             {isRebuilding ? '重建中…' : '重建预览'}
-                          </button>
+                          </Button>
                         ) : (
-                          <button
+                          <Button
                             type='button'
+                            variant='outline'
+                            size='xs'
                             disabled={confirmingAll || isRebuilding}
                             onClick={() => void handleConfirmSingleDiff(item)}
                             aria-label={
@@ -2075,10 +2095,9 @@ export function ResearchBatchFetchPanel({
                                 ? `核验并采用 ${item.asin}`
                                 : `采用 ${item.asin} 的字段变更`
                             }
-                            className='rounded border bg-background px-2 py-0.5 hover:bg-muted disabled:opacity-50'
                           >
                             {isConfirming ? '核验并采用' : '采用'}
-                          </button>
+                          </Button>
                         )}
                       </div>
                     </div>
@@ -2181,45 +2200,49 @@ export function ResearchBatchFetchPanel({
                         ) : (
                           <>
                             {f.redirectedAsin && !f.isPrimary && onReplaceCompetitor ? (
-                              <button
+                              <Button
                                 type='button'
+                                size='xs'
                                 disabled={busyRow || task.status === 'running'}
                                 onClick={() =>
                                   void handleReplaceRedirected(f.asin, f.redirectedAsin!, f.step)
                                 }
-                                className='rounded bg-primary px-2 py-0.5 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
                               >
                                 {busyRow ? '替换中…' : `替换为 ${f.redirectedAsin}`}
-                              </button>
+                              </Button>
                             ) : null}
                             {!f.isPrimary && onRemoveCompetitor ? (
-                              <button
+                              <Button
                                 type='button'
+                                variant='destructive'
+                                size='xs'
                                 disabled={busyRow || task.status === 'running'}
                                 onClick={() => void handleRemoveDelisted(f.asin, f.step)}
-                                className='rounded border border-destructive/40 bg-destructive/10 px-2 py-0.5 font-medium text-destructive hover:bg-destructive/20 disabled:opacity-50'
                               >
                                 {busyRow ? '处理中…' : '从商品库下架并移出竞品'}
-                              </button>
+                              </Button>
                             ) : null}
-                            <button
+                            <Button
                               type='button'
+                              variant='outline'
+                              size='xs'
                               disabled={busyRow}
                               onClick={() => handleMarkKept(f.asin, f.step)}
                               aria-label={`确认保留 ${f.asin}`}
-                              className='rounded border bg-background px-2 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50'
+                              className='text-muted-foreground hover:text-foreground'
                             >
                               确认保留
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type='button'
+                              variant='outline'
+                              size='xs'
                               disabled={busyRow || task.status === 'running' || lockedByOtherTab}
                               onClick={() => handleRetrySingleAsin(f.asin, f.step)}
                               aria-label={`重试 ${f.asin}`}
-                              className='rounded border bg-background px-2 py-0.5 hover:bg-muted disabled:opacity-50'
                             >
                               重试
-                            </button>
+                            </Button>
                           </>
                         )}
                       </div>

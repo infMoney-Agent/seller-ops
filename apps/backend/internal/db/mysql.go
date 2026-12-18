@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/redis/go-redis/v9"
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -60,23 +59,4 @@ func CloseMySQL(gdb *gorm.DB) error {
 		return err
 	}
 	return sqlDB.Close()
-}
-
-// OpenRedis 打开 Redis 连接并校验 PING。
-func OpenRedis(ctx context.Context, cfg Config) (*redis.Client, error) {
-	if cfg.RedisAddr == "" {
-		return nil, fmt.Errorf("REDIS_ADDR is empty")
-	}
-	client := redis.NewClient(&redis.Options{
-		Addr:     cfg.RedisAddr,
-		Password: cfg.RedisPassword,
-		DB:       cfg.RedisDB,
-	})
-	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	if err := client.Ping(pingCtx).Err(); err != nil {
-		_ = client.Close()
-		return nil, fmt.Errorf("ping redis: %w", err)
-	}
-	return client, nil
 }

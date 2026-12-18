@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"seller-ops/backend/internal/domain/screening"
+	"seller-ops/backend/internal/domain/selection/screening"
 	"seller-ops/backend/internal/screening/data"
 )
 

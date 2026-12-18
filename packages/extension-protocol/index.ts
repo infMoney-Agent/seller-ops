@@ -93,8 +93,18 @@ export interface FetchSellerSpriteProductMonthlyPayload {
 }
 
 export interface FetchSellerSpriteKeywordMonthlyPayload {
+  sourceAsin?: string;
   keyword: string;
   marketplace: string;
+}
+
+export interface ApiResponseCapture {
+  endpoint: string;
+  status?: number;
+  capturedAt?: string;
+  summary?: string;
+  byEntityKey?: Record<string, unknown>;
+  rawSample?: unknown;
 }
 
 export interface SellerSpriteCsvResult {
@@ -107,6 +117,7 @@ export interface SellerSpriteCsvResult {
   strategy: 'fetch' | 'tab';
   capturedAt: string;
   coreKeywords?: CoreKeywordCapture[];
+  apiResponses?: ApiResponseCapture[];
 }
 
 export interface FetchSellerSpriteReviewsPayload {
@@ -142,6 +153,7 @@ export interface ImportCsvFile {
   fileName: string;
   csvText: string;
   rowCount: number;
+  apiResponses?: ApiResponseCapture[];
 }
 
 export interface CoreKeywordCapture {
@@ -170,6 +182,7 @@ export interface PendingPushItem {
   fileName?: string;
   csvText?: string;
   rowCount?: number;
+  apiResponses?: ApiResponseCapture[];
   files?: ImportCsvFile[];
   coreKeywords?: CoreKeywordCapture[];
 }

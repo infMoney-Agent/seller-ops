@@ -1,7 +1,7 @@
 package screening
 
 import (
-	domain "seller-ops/backend/internal/domain/screening"
+	domain "seller-ops/backend/internal/domain/selection/screening"
 	"seller-ops/backend/internal/model"
 	"strconv"
 	"strings"

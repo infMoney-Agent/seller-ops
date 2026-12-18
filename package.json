@@ -16,6 +16,7 @@
     "prepare": "husky",
     "guidance": "npx --yes modern-web-guidance@1.0.1",
     "guidance:check": "node scripts/check-web-guidance.mjs",
+    "ui:check": "node scripts/check-ui-primitives.mjs",
     "test:web-guidance": "node scripts/test-web-guidance.mjs",
     "proto:gen": "node scripts/proto.mjs generate",
     "proto:check": "node scripts/proto.mjs check",

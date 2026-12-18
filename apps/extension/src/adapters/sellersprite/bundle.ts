@@ -1,13 +1,14 @@
 import { readChartMonthly, type ChartMonthlyRow } from './chart-monthly.js';
 import { isZeroMoneyValue, moneyForCsv, priceForCsv } from './money.js';
 import { buildKeywordMonthlyCsv, escapeCsvCell, isBlankOrNAMetric, type KeywordMonthlyRow } from './csv-builder.js';
-import type { CoreKeywordCapture, ImportCsvFile } from '../../protocol/messages.js';
+import type { ApiResponseCapture, CoreKeywordCapture, ImportCsvFile } from '../../protocol/messages.js';
 
 export interface BundleMonthlyRow extends ChartMonthlyRow { child?: ChartMonthlyRow }
 export interface CapturedBundle {
   asin: string; title: string; parentAsin: string; rows: BundleMonthlyRow[];
   keywords: CoreKeywordCapture[]; keywordRows: KeywordMonthlyRow[];
   childError?: string; keywordError?: string;
+  keywordApiPayload?: unknown;
 }
 
 export async function waitForMonthly(pane: HTMLElement, asin?: string, child = false): Promise<ReturnType<typeof readChartMonthly>> {
@@ -86,9 +87,15 @@ export async function captureBundle(activePane: HTMLElement): Promise<CapturedBu
     const url = `/v3/api/product-research/keywordTrend/1?t=3&nrn=3&asin=${encodeURIComponent(parent.asin)}`;
     const response = await fetch(url, { credentials: 'include' });
     if (!response.ok) throw new Error('核心关键词读取失败，请确认卖家精灵登录状态。');
-    const history = parseCoreKeywordHistory(await response.json());
+    const keywordPayload = await response.json();
+    bundle.keywordApiPayload = keywordPayload;
+    const history = parseCoreKeywordHistory(keywordPayload);
     bundle.keywords = history.keywords;
     bundle.keywordRows = history.rows;
+    if (!(await chrome.storage.local.get('allowTrafficTab')).allowTrafficTab) {
+      bundle.keywordError = '未采集浏览占比，保留已有值。可在扩展设置中启用临时标签页采集。';
+      return bundle;
+    }
     const traffic = await chrome.runtime.sendMessage({ type: 'SELLEROPS_CAPTURE_KEYWORD_TRAFFIC', asin: parent.asin, keywords: bundle.keywords.map(k => k.keyword) });
     if (traffic?.ok) for (const keyword of bundle.keywords) {
       const found = traffic.data.find((r: { keyword: string }) => r.keyword.toLowerCase() === keyword.keyword.toLowerCase());
@@ -102,30 +109,111 @@ export async function captureBundle(activePane: HTMLElement): Promise<CapturedBu
 export function buildBundleFiles(bundle: CapturedBundle, selectedMonths: Set<string>, includeChild: boolean, includeKeywords: boolean): ImportCsvFile[] {
   const asOf = new Date().toISOString();
   const profile = [ ['asin','title','parent_asin','currency','source_as_of'], [bundle.asin,bundle.title,bundle.parentAsin,'USD',asOf] ].map(r=>r.map(escapeCsvCell).join(',')).join('\n')+'\n';
-  const headers = ['asin','stat_month','currency','monthly_sales','monthly_revenue','avg_price','child_sales','child_revenue','child_sales_lower_bound','child_revenue_lower_bound','source_as_of'];
+  const headers = ['asin','stat_month','currency','monthly_sales','monthly_revenue','avg_price','child_sales','child_sales_is_lower_bound','child_revenue','child_revenue_is_lower_bound','source_as_of'];
   const lines = [headers.join(',')];
   const normalizeAvgPrice = (val: number | string | null | undefined) =>
     val == null || val === '' || isZeroMoneyValue(val) ? null : val;
+  const monthlyByKey: Record<string, unknown> = {};
   for (const row of bundle.rows.filter(r=>selectedMonths.has(r.statMonth))) {
+    monthlyByKey[`${bundle.asin}|${row.statMonth}`] = {
+      parent: {
+        monthlySales: row.monthlySales ?? null,
+        monthlyRevenue: row.monthlyRevenue ?? null,
+        avgPrice: row.avgPrice ?? null,
+        warnings: row.warnings
+      },
+      ...(includeChild && row.child
+        ? {
+            child: {
+              monthlySales: row.child.monthlySales ?? null,
+              monthlyRevenue: row.child.monthlyRevenue ?? null,
+              avgPrice: row.child.avgPrice ?? null,
+              salesLowerBound: row.child.salesLowerBound ?? false,
+              revenueLowerBound: row.child.revenueLowerBound ?? false,
+              warnings: row.child.warnings
+            }
+          }
+        : {})
+    };
     const c = includeChild ? row.child : undefined;
-    const avgPrice = normalizeAvgPrice(row.avgPrice) ?? normalizeAvgPrice(c?.avgPrice);
-    const values = [bundle.asin,row.statMonth,'USD',row.monthlySales,row.monthlyRevenue,avgPrice,
-      c?.salesLowerBound ? null : c?.monthlySales, c?.revenueLowerBound ? null : c?.monthlyRevenue,
-      c?.salesLowerBound ? c.monthlySales : null, c?.revenueLowerBound ? c.monthlyRevenue : null,asOf];
-    for (const index of [4, 7, 9]) values[index] = moneyForCsv(values[index]);
-    values[5] = priceForCsv(values[5]);
-    if (values.slice(3, 10).every(isBlankOrNAMetric)) continue;
+    const monthlyRevenue = moneyForCsv(row.monthlyRevenue);
+    const avgPrice = priceForCsv(normalizeAvgPrice(row.avgPrice) ?? normalizeAvgPrice(c?.avgPrice));
+    const childSales = c?.monthlySales ?? null;
+    const childSalesFlag = !isBlankOrNAMetric(childSales) ? String(Boolean(c?.salesLowerBound)) : '';
+    const childRevenue = moneyForCsv(c?.monthlyRevenue);
+    const childRevenueFlag = !isBlankOrNAMetric(childRevenue) ? String(Boolean(c?.revenueLowerBound)) : '';
+    if ([row.monthlySales, monthlyRevenue, avgPrice, childSales, childRevenue].every(isBlankOrNAMetric)) continue;
+    const values = [
+      bundle.asin,
+      row.statMonth,
+      'USD',
+      row.monthlySales,
+      monthlyRevenue,
+      avgPrice,
+      childSales,
+      childSalesFlag,
+      childRevenue,
+      childRevenueFlag,
+      asOf
+    ];
     lines.push(values.map(escapeCsvCell).join(','));
   }
   if (lines.length < 2) throw new Error('请选择至少一个有数据的月份。');
+  const monthlyApiResponses: ApiResponseCapture[] =
+    Object.keys(monthlyByKey).length > 0
+      ? [{ endpoint: 'sellersprite:chart-drawer', capturedAt: asOf, byEntityKey: monthlyByKey }]
+      : [];
   const files: ImportCsvFile[] = [
     { kind:'product_profile',fileName:`${bundle.asin}_profile.csv`,csvText:profile,rowCount:1 },
-    { kind:'product_monthly',fileName:`${bundle.asin}_monthly.csv`,csvText:lines.join('\n')+'\n',rowCount:lines.length-1 }
+    {
+      kind:'product_monthly',
+      fileName:`${bundle.asin}_monthly.csv`,
+      csvText:lines.join('\n')+'\n',
+      rowCount:lines.length-1,
+      ...(monthlyApiResponses.length > 0 ? { apiResponses: monthlyApiResponses } : {})
+    }
   ];
   if (includeKeywords && bundle.keywordRows.length) {
     const built = buildKeywordMonthlyCsv(bundle.keywordRows);
     if (built.rowCount > 0) {
-      files.push({kind:'keyword_monthly',fileName:`${bundle.asin}_keywords.csv`,...built});
+      const kwByKey: Record<string, unknown> = {};
+      const kwList = (
+        bundle.keywordApiPayload as {
+          data?: Array<{ keyword?: unknown; months?: unknown[]; searches?: unknown[] }>;
+        } | null
+      )?.data;
+      if (Array.isArray(kwList)) {
+        for (const entry of kwList.slice(0, 5)) {
+          const kw = typeof entry?.keyword === 'string' ? entry.keyword.trim().toLowerCase() : '';
+          if (!kw || !Array.isArray(entry.months) || !Array.isArray(entry.searches)) continue;
+          entry.months.forEach((m, idx) => {
+            const month = String(m || '');
+            if (/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+              kwByKey[`${kw}|${month}`] = {
+                keyword: entry.keyword,
+                month,
+                searches: entry.searches?.[idx] ?? null
+              };
+            }
+          });
+        }
+      }
+      const kwApiResponses: ApiResponseCapture[] =
+        Object.keys(kwByKey).length > 0
+          ? [
+              {
+                endpoint: '/v3/api/product-research/keywordTrend/1',
+                capturedAt: asOf,
+                byEntityKey: kwByKey
+              }
+            ]
+          : [];
+      files.push({
+        kind:'keyword_monthly',
+        fileName:`${bundle.asin}_keywords.csv`,
+        ...built,
+        ...(kwApiResponses.length > 0 ? { apiResponses: kwApiResponses } : {})
+      });
     }
   }
   return files;

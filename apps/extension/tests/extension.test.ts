@@ -307,7 +307,7 @@ test('joint bundle preserves child lower bounds and omits weekly ABA', () => {
  assert.equal(history.rows[0].abaRank,undefined);
  const files=buildBundleFiles({asin:'B07XT288Y5',title:'Test',parentAsin:'B0DN7RTMHR',rows:[{...parent,child}],keywords:history.keywords,keywordRows:history.rows},new Set(['2026-10']),true,true);
  assert.equal(files.length,3);
- assert.ok(files[1].csvText.includes('B07XT288Y5,2026-10,USD,26647,253945.90,9.53,,,10000,95300.00,'));
+ assert.ok(files[1].csvText.includes('B07XT288Y5,2026-10,USD,26647,253945.90,9.53,10000,true,95300.00,true,'));
  assert.ok(files[2].csvText.includes('paper towels,2026-10,4473968,,,,'));
  assert.throws(()=>parseCoreKeywordHistory({code:'OK',data:[{keyword:'x',months:['2026-10'],searches:[]}]}),/未完整加载/);
 });
@@ -420,8 +420,8 @@ test('joint bundle separates exact child metrics, omits child when disabled, and
   const withChild = buildBundleFiles(bundle, new Set(['2026-10', '2026-11', '2026-12']), true, false);
   assert.equal(withChild.length, 2);
   assert.equal(withChild[1].rowCount, 2);
-  assert.ok(withChild[1].csvText.includes('B07XT288Y5,2026-10,USD,1200,24000.00,20.00,350,7000.00,,,'));
-  assert.ok(withChild[1].csvText.includes('B07XT288Y5,2026-11,USD,,,20.00,,,400,8000.00,'));
+  assert.ok(withChild[1].csvText.includes('B07XT288Y5,2026-10,USD,1200,24000.00,20.00,350,false,7000.00,false,'));
+  assert.ok(withChild[1].csvText.includes('B07XT288Y5,2026-11,USD,,,20.00,400,true,8000.00,true,'));
 
   const withoutChild = buildBundleFiles(bundle, new Set(['2026-10', '2026-11']), false, false);
   assert.equal(withoutChild[1].rowCount, 1);
@@ -592,5 +592,53 @@ test('pending push consume is idempotent per pushId and bundle push rejects untr
     assert.deepEqual(queue.map((i) => i.id), ['push-2']);
   } finally {
     globalThis.chrome = originalChrome;
+  }
+});
+
+import { fetchSellerSpriteKeywordMonthly } from '../src/adapters/sellersprite/client.js';
+
+test('keyword sync stays in worker, matches only requested history and records safe diagnostics', async () => {
+  const savedFetch = globalThis.fetch;
+  const savedChrome = Object.getOwnPropertyDescriptor(globalThis, 'chrome');
+  let log: string[] = Array(30).fill('old');
+  const local = {
+    get: async () => ({ trendLog: log }),
+    set: async (data: {trendLog: string[]}) => { log = data.trendLog; }
+  };
+  Object.defineProperty(globalThis, 'chrome', { configurable: true, value: { storage: { local } } });
+  const calls: string[] = [];
+  const replies: Response[] = [];
+  globalThis.fetch = async url => {
+    calls.push(String(url));
+    return replies.shift()!;
+  };
+  try {
+    replies.push(Response.json({code:'OK', data:['other', 'Mini Nail Files'].map(keyword => ({
+      keyword, months:['2026-10'], searches:[100]
+    }))}));
+    const result = await fetchSellerSpriteKeywordMonthly('mini nail files', 'US', 'B012345678');
+    assert.equal(calls.length, 1);
+    assert.match(calls[0], /asin=B012345678/);
+    assert.match(result.csvText, /Mini Nail Files/);
+    assert.doesNotMatch(result.csvText, /other/);
+    replies.push(Response.json({data:[]}), Response.json({data:[{month:'2026-10',searches:50}]}));
+    const fallback = await fetchSellerSpriteKeywordMonthly('mini nail files', 'US');
+    assert.equal(fallback.rowCount, 1);
+    assert.ok(calls[2].includes('/v3/api/keyword-miner/history'));
+    assert.equal(log.length, 30);
+    assert.doesNotMatch(log.join(''), /mini|B012345678|other/i);
+    for (const status of [401, 429]) {
+      replies.push(new Response('', {status}));
+      await assert.rejects(fetchSellerSpriteKeywordMonthly('mini nail files', 'US'),
+        (err: any) => err.payload.code === (status === 401 ? 'LOGIN_REQUIRED' : 'RATE_LIMITED'));
+    }
+    replies.push(Response.json({data:[]}), Response.json({data:[]}));
+    await assert.rejects(fetchSellerSpriteKeywordMonthly('mini nail files', 'US'),
+      (err: any) => err.payload.code === 'PARSE_FAILED' && !err.payload.actionUrl);
+    assert.equal(calls.length, 7);
+  } finally {
+    globalThis.fetch = savedFetch;
+    if (savedChrome) Object.defineProperty(globalThis, 'chrome', savedChrome);
+    else Reflect.deleteProperty(globalThis, 'chrome');
   }
 });

@@ -17,7 +17,7 @@ import (
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/transform"
 
-	"seller-ops/backend/internal/domain/screening"
+	"seller-ops/backend/internal/domain/selection/screening"
 	"seller-ops/backend/internal/screening/data"
 )
 
@@ -222,11 +222,6 @@ func NormalizeRow(raw domain.Object, mapping domain.Object) (domain.Object, []st
 	normalizeImportedColumns(out)
 	out["specs"] = domain.Object{"详细参数": domain.Str(raw["详细参数"])}
 	return out, errs
-}
-
-// ParseSource 解析外部上传文件并逐行回调归一化结果。
-func ParseSource(content []byte, name string, mapping domain.Object, emit func(SourceRow) error) error {
-	return ParseSourceReport(content, name, mapping, emit, nil)
 }
 
 // ParseSourceReport 解析外部 CSV/XLSX/ZIP 文件并汇报跳过的说明工作表。

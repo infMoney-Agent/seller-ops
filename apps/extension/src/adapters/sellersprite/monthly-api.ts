@@ -48,9 +48,11 @@ export function parseMonthlyApiResponses(asin: string, parentPayload: unknown, c
     seen.add(month);
     const row = rows.get(month) ?? { asin, statMonth: month, currency: 'USD' };
     // Amazon unit trends are purchase-band lower bounds, as in the existing
-    // child chart import. Never promote these values to exact child sales.
-    row.childSalesLowerBound = metric(item.unit, true);
-    row.childRevenueLowerBound = metric(item.amount);
+    // child chart import. Mark non-null values with *_is_lower_bound = true.
+    row.childSales = metric(item.unit, true);
+    row.childSalesIsLowerBound = row.childSales !== null;
+    row.childRevenue = metric(item.amount);
+    row.childRevenueIsLowerBound = row.childRevenue !== null;
     rows.set(month, row);
   }
   return Array.from(rows.values()).sort((a, b) => a.statMonth.localeCompare(b.statMonth));

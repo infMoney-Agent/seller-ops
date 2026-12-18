@@ -9,8 +9,10 @@ export interface ProductMonthlyRow {
   avgPrice?: number | string | null;
   bsrRank?: number | string | null;
   bsrCategory?: string | null;
-  childSalesLowerBound?: number | null;
-  childRevenueLowerBound?: number | null;
+  childSales?: number | null;
+  childSalesIsLowerBound?: boolean;
+  childRevenue?: number | null;
+  childRevenueIsLowerBound?: boolean;
   sourceAsOf?: string | null;
 }
 
@@ -67,7 +69,7 @@ export function buildProductMonthlyCsv(rows: ProductMonthlyRow[]): {
   csvText: string;
   rowCount: number;
 } {
-  const includeChild = rows.some(row => row.childSalesLowerBound !== undefined || row.childRevenueLowerBound !== undefined);
+  const includeChild = rows.some(row => row.childSales !== undefined || row.childRevenue !== undefined);
   const header = [
     'asin',
     'stat_month',
@@ -77,7 +79,7 @@ export function buildProductMonthlyCsv(rows: ProductMonthlyRow[]): {
     'avg_price',
     'bsr_rank',
     'bsr_category',
-    ...(includeChild ? ['child_sales_lower_bound', 'child_revenue_lower_bound'] : []),
+    ...(includeChild ? ['child_sales', 'child_sales_is_lower_bound', 'child_revenue', 'child_revenue_is_lower_bound'] : []),
     'source_as_of'
   ];
   const lines = [header.join(',')];
@@ -91,7 +93,11 @@ export function buildProductMonthlyCsv(rows: ProductMonthlyRow[]): {
 
     const monthlyRevenue = moneyForCsv(row.monthlyRevenue);
     const avgPrice = priceForCsv(row.avgPrice);
-    const childRevenueLowerBound = includeChild ? moneyForCsv(row.childRevenueLowerBound) : '';
+    const childRevenue = includeChild ? moneyForCsv(row.childRevenue) : '';
+    const childSalesFlag =
+      includeChild && !isBlankOrNAMetric(row.childSales) ? String(Boolean(row.childSalesIsLowerBound)) : '';
+    const childRevenueFlag =
+      includeChild && !isBlankOrNAMetric(childRevenue) ? String(Boolean(row.childRevenueIsLowerBound)) : '';
     const hasMetric =
       !isBlankOrNAMetric(row.monthlySales) ||
       !isBlankOrNAMetric(monthlyRevenue) ||
@@ -99,8 +105,8 @@ export function buildProductMonthlyCsv(rows: ProductMonthlyRow[]): {
       !isBlankOrNAMetric(row.bsrRank) ||
       !isBlankOrNAMetric(row.bsrCategory) ||
       (includeChild &&
-        (!isBlankOrNAMetric(row.childSalesLowerBound) ||
-          !isBlankOrNAMetric(childRevenueLowerBound)));
+        (!isBlankOrNAMetric(row.childSales) ||
+          !isBlankOrNAMetric(childRevenue)));
     if (!hasMetric) continue;
 
     lines.push(
@@ -113,7 +119,7 @@ export function buildProductMonthlyCsv(rows: ProductMonthlyRow[]): {
         avgPrice,
         row.bsrRank ?? '',
         row.bsrCategory ?? '',
-        ...(includeChild ? [row.childSalesLowerBound, childRevenueLowerBound] : []),
+        ...(includeChild ? [row.childSales, childSalesFlag, childRevenue, childRevenueFlag] : []),
         row.sourceAsOf || today
       ]
         .map(escapeCsvCell)

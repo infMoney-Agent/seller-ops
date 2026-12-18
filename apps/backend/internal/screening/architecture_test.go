@@ -24,7 +24,7 @@ func TestDDDLayerBoundaries(t *testing.T) {
 	}
 	rules := []layerRule{
 		{
-			relDir: filepath.Join("domain", "screening"),
+			relDir: filepath.Join("domain", "selection", "screening"),
 			forbidden: []string{
 				"net/http",
 				"gorm.io/",
@@ -38,7 +38,7 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("domain", "research"),
+			relDir: filepath.Join("domain", "selection", "research"),
 			forbidden: []string{
 				"net/http",
 				"net/url",
@@ -83,7 +83,54 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("application", "screening"),
+			relDir: filepath.Join("domain", "llm"),
+			forbidden: []string{
+				"net/http",
+				"net/url",
+				"gorm.io/",
+				"connectrpc.com/",
+				"seller-ops/contracts/",
+				"seller-ops/backend/internal/model",
+				"seller-ops/backend/internal/storage/",
+				"seller-ops/backend/internal/application/",
+				"seller-ops/backend/internal/infrastructure/",
+				"seller-ops/backend/internal/interfaces/",
+			},
+		},
+		{
+			relDir: filepath.Join("domain", "operations"),
+			forbidden: []string{
+				"net/http",
+				"net/url",
+				"gorm.io/",
+				"github.com/redis/",
+				"connectrpc.com/",
+				"seller-ops/contracts/",
+				"seller-ops/backend/internal/model",
+				"seller-ops/backend/internal/storage/",
+				"seller-ops/backend/internal/application/",
+				"seller-ops/backend/internal/infrastructure/",
+				"seller-ops/backend/internal/interfaces/",
+			},
+		},
+		{
+			relDir: filepath.Join("domain", "marketdata"),
+			forbidden: []string{
+				"net/http",
+				"net/url",
+				"gorm.io/",
+				"github.com/redis/",
+				"connectrpc.com/",
+				"seller-ops/contracts/",
+				"seller-ops/backend/internal/model",
+				"seller-ops/backend/internal/storage/",
+				"seller-ops/backend/internal/application/",
+				"seller-ops/backend/internal/infrastructure/",
+				"seller-ops/backend/internal/interfaces/",
+			},
+		},
+		{
+			relDir: filepath.Join("application", "selection", "screening"),
 			forbidden: []string{
 				"net/http",
 				"net/url",
@@ -97,7 +144,7 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("application", "research"),
+			relDir: filepath.Join("application", "selection", "research"),
 			forbidden: []string{
 				"net/http",
 				"net/url",
@@ -111,7 +158,37 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("infrastructure", "screening"),
+			relDir: filepath.Join("application", "operations"),
+			forbidden: []string{
+				"net/http",
+				"net/url",
+				"gorm.io/",
+				"github.com/redis/",
+				"connectrpc.com/",
+				"seller-ops/contracts/",
+				"seller-ops/backend/internal/model",
+				"seller-ops/backend/internal/storage/",
+				"seller-ops/backend/internal/infrastructure/",
+				"seller-ops/backend/internal/interfaces/",
+			},
+		},
+		{
+			relDir: filepath.Join("application", "marketdata"),
+			forbidden: []string{
+				"net/http",
+				"net/url",
+				"gorm.io/",
+				"github.com/redis/",
+				"connectrpc.com/",
+				"seller-ops/contracts/",
+				"seller-ops/backend/internal/model",
+				"seller-ops/backend/internal/storage/",
+				"seller-ops/backend/internal/infrastructure/",
+				"seller-ops/backend/internal/interfaces/",
+			},
+		},
+		{
+			relDir: filepath.Join("infrastructure", "selection", "screening"),
 			forbidden: []string{
 				"net/http",
 				"connectrpc.com/",
@@ -120,7 +197,27 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("infrastructure", "research"),
+			relDir: filepath.Join("infrastructure", "selection", "research"),
+			forbidden: []string{
+				"net/http",
+				"connectrpc.com/",
+				"github.com/chromedp/",
+				"seller-ops/contracts/",
+				"seller-ops/backend/internal/interfaces/",
+			},
+		},
+		{
+			relDir: filepath.Join("infrastructure", "operations"),
+			forbidden: []string{
+				"gorm.io/",
+				"connectrpc.com/",
+				"github.com/chromedp/",
+				"seller-ops/contracts/",
+				"seller-ops/backend/internal/interfaces/",
+			},
+		},
+		{
+			relDir: filepath.Join("infrastructure", "marketdata"),
 			forbidden: []string{
 				"net/http",
 				"connectrpc.com/",
@@ -177,7 +274,19 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("interfaces", "screening"),
+			relDir: filepath.Join("infrastructure", "acl", "llm"),
+			forbidden: []string{
+				"gorm.io/",
+				"connectrpc.com/",
+				"github.com/chromedp/",
+				"seller-ops/contracts/",
+				"seller-ops/backend/internal/model",
+				"seller-ops/backend/internal/storage/",
+				"seller-ops/backend/internal/interfaces/",
+			},
+		},
+		{
+			relDir: filepath.Join("interfaces", "selection", "screening"),
 			forbidden: []string{
 				"gorm.io/",
 				"seller-ops/backend/internal/model",
@@ -186,9 +295,19 @@ func TestDDDLayerBoundaries(t *testing.T) {
 			},
 		},
 		{
-			relDir: filepath.Join("interfaces", "research"),
+			relDir: filepath.Join("interfaces", "selection", "research"),
 			forbidden: []string{
 				"gorm.io/",
+				"seller-ops/backend/internal/model",
+				"seller-ops/backend/internal/storage/",
+				"seller-ops/backend/internal/infrastructure/",
+			},
+		},
+		{
+			relDir: filepath.Join("interfaces", "operations"),
+			forbidden: []string{
+				"gorm.io/",
+				"github.com/redis/",
 				"seller-ops/backend/internal/model",
 				"seller-ops/backend/internal/storage/",
 				"seller-ops/backend/internal/infrastructure/",

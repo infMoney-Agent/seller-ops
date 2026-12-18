@@ -3,18 +3,22 @@
 /* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- Named scroll region must support keyboard scrolling. */
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useQueryClient } from '@tanstack/react-query';
+import { useSellerSession } from '@/features/auth/session';
 import AsinTools, { ParentAsinBadge } from '@/features/screening/components/AsinTools';
 import BilingualProductTitle from '@/features/screening/components/BilingualProductTitle';
 import ProductImagePreview from '@/features/screening/components/ProductImagePreview';
 import { Badge } from '@/features/screening/components/shared';
 import { Icons } from '@/components/icons';
+import { Button } from '@/components/ui/button';
 import {
   consumePendingExtensionPush,
   subscribeExtensionPushes,
   type ExtensionPendingPush
 } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
-import { useEnsureResearch, useResearchList } from '../queries';
+import { researchKeys, useEnsureResearch, useResearchList } from '../queries';
 import { fetchResearchProductFromAmazon } from '../service';
 import {
   STATUS_LABELS,
@@ -28,10 +32,14 @@ import {
   type ResearchListItem,
   type ResearchStatus
 } from '../types';
-import ResearchDetailDrawer, { type DetailTabKey } from './ResearchDetailDrawer';
-import ResearchImportDialog from './ResearchImportDialog';
-import ResearchBundleImportDialog from './ResearchBundleImportDialog';
-import ResearchSellerSpriteReviewImportDialog from './ResearchSellerSpriteReviewImportDialog';
+import type { DetailTabKey } from './ResearchDetailDrawer';
+
+const ResearchDetailDrawer = dynamic(() => import('./ResearchDetailDrawer'));
+const ResearchImportDialog = dynamic(() => import('./ResearchImportDialog'));
+const ResearchBundleImportDialog = dynamic(() => import('./ResearchBundleImportDialog'));
+const ResearchSellerSpriteReviewImportDialog = dynamic(
+  () => import('./ResearchSellerSpriteReviewImportDialog')
+);
 
 const ALL_STATUSES: ResearchStatus[] = [
   'STATUS_PENDING',
@@ -418,6 +426,8 @@ export default function ResearchWorkspace({
   initialRecordId,
   onInitialRecordConsumed
 }: ResearchWorkspaceProps) {
+  const session = useSellerSession();
+  const qc = useQueryClient();
   const marketplace = 'US';
   const [months, setMonths] = useState<12 | 24>(12);
   const [endMonth, setEndMonth] = useState('');
@@ -446,6 +456,9 @@ export default function ResearchWorkspace({
   const [importInitialKind, setImportInitialKind] = useState<
     'product_profile' | 'product_monthly' | 'keyword_monthly' | undefined
   >(undefined);
+  const [importInitialApiResponses, setImportInitialApiResponses] = useState<
+    import('@/lib/extension-bridge').ExtensionApiResponseCapture[] | undefined
+  >(undefined);
   const [activeRecordId, setActiveRecordId] = useState<string | null>(null);
   const [activeRecordTab, setActiveRecordTab] = useState<DetailTabKey>('overview');
 
@@ -473,6 +486,7 @@ export default function ResearchWorkspace({
       const file = new File([item.csvText], item.fileName, { type: 'text/csv;charset=utf-8' });
       setImportInitialKind(item.csvKind || 'product_monthly');
       setImportInitialFile(file);
+      setImportInitialApiResponses(item.apiResponses);
       setImportOpen(true);
       return;
     }
@@ -591,6 +605,7 @@ export default function ResearchWorkspace({
             US 站 · USD
           </span>
           <div className='inline-flex rounded-md border p-0.5 text-xs'>
+            {/* ui-guard-ignore: segmented period tab trigger */}
             <button
               type='button'
               onClick={() => {
@@ -606,6 +621,7 @@ export default function ResearchWorkspace({
             >
               近 12 个月
             </button>
+            {/* ui-guard-ignore: segmented period tab trigger */}
             <button
               type='button'
               onClick={() => {
@@ -653,28 +669,33 @@ export default function ResearchWorkspace({
               placeholder='输入 ASIN 新建/打开调研'
               className='w-44 rounded-md border bg-background px-2.5 py-1.5 font-mono text-xs'
             />
-            <button
+            <Button
               type='button'
+              variant='outline'
+              size='sm'
               disabled={ensureMutation.isPending}
               onClick={() => void handleQuickEnsure()}
-              className='inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50'
+              className='text-xs'
             >
               <Icons.ecomPlus className='size-3.5' />
               开始调研
-            </button>
+            </Button>
           </div>
-          <button
+          <Button
             type='button'
+            variant='default'
+            size='sm'
             onClick={() => {
               setImportInitialFile(null);
               setImportInitialKind(undefined);
+              setImportInitialApiResponses(undefined);
               setImportOpen(true);
             }}
-            className='inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90'
+            className='text-xs'
           >
             <Icons.ecomFileText className='size-3.5' />
             导入数据
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -749,6 +770,7 @@ export default function ResearchWorkspace({
           </div>
 
           <div className='flex flex-wrap items-center gap-1.5'>
+            {/* ui-guard-ignore: selectable status filter chip */}
             <button
               type='button'
               aria-pressed={statuses.length === 0}
@@ -768,6 +790,7 @@ export default function ResearchWorkspace({
             {ALL_STATUSES.map((st) => {
               const active = statuses.includes(st);
               return (
+                // ui-guard-ignore: selectable status filter chip
                 <button
                   key={st}
                   type='button'
@@ -857,13 +880,14 @@ export default function ResearchWorkspace({
               <option value='profit_margin'>按上游毛利率</option>
               <option value='price_gap'>按竞品价格差</option>
             </select>
-            <button
+            <Button
               type='button'
+              variant='outline'
+              size='xs'
               onClick={() => setDescending((d) => !d)}
-              className='rounded-md border px-2 py-1 hover:bg-muted'
             >
               {descending ? '降序' : '升序'}
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -1120,14 +1144,14 @@ export default function ResearchWorkspace({
                       className='border-b px-3 py-4 text-right align-top'
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <button
+                      <Button
                         type='button'
                         onClick={() => openRecord(item.record.id, 'overview')}
                         aria-label={'深度调研 ' + item.record.targetAsin}
                         className='min-h-8 whitespace-nowrap rounded-lg bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90'
                       >
                         深度调研
-                      </button>
+                      </Button>
                     </td>
                   </tr>
                 ))
@@ -1142,72 +1166,86 @@ export default function ResearchWorkspace({
             共 {total} 条 · 第 {page} / {totalPages} 页
           </span>
           <div className='flex items-center gap-2'>
-            <button
+            <Button
               type='button'
+              variant='outline'
+              size='xs'
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className='rounded border px-2.5 py-1 hover:bg-muted disabled:opacity-40'
             >
               上一页
-            </button>
-            <button
+            </Button>
+            <Button
               type='button'
+              variant='outline'
+              size='xs'
               disabled={page >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className='rounded border px-2.5 py-1 hover:bg-muted disabled:opacity-40'
             >
               下一页
-            </button>
+            </Button>
           </div>
         </div>
       </div>
 
-      <ResearchDetailDrawer
-        open={Boolean(activeRecordId)}
-        marketplace={marketplace}
-        researchId={activeRecordId}
-        initialTab={activeRecordTab}
-        months={months}
-        endMonth={endMonth || undefined}
-        onImportCsvFile={(kind, file, onCommitted, lifecycle) => {
-          importCallbacksRef.current = {
-            onCommitted,
-            onSubmitting: lifecycle?.onSubmitting,
-            onCommitFailed: lifecycle?.onCommitFailed
-          };
-          setImportInitialKind(kind);
-          setImportInitialFile(file);
-          setImportOpen(true);
-        }}
-        onClose={() => {
-          setActiveRecordId(null);
-          setActiveRecordTab('overview');
-        }}
-      />
+      {activeRecordId ? (
+        <ResearchDetailDrawer
+          open
+          marketplace={marketplace}
+          researchId={activeRecordId}
+          initialTab={activeRecordTab}
+          months={months}
+          endMonth={endMonth || undefined}
+          onImportCsvFile={(kind, file, onCommitted, lifecycle, apiResponses) => {
+            importCallbacksRef.current = {
+              onCommitted,
+              onSubmitting: lifecycle?.onSubmitting,
+              onCommitFailed: lifecycle?.onCommitFailed
+            };
+            setImportInitialKind(kind);
+            setImportInitialFile(file);
+            setImportInitialApiResponses(apiResponses);
+            setImportOpen(true);
+          }}
+          onClose={() => {
+            setActiveRecordId(null);
+            setActiveRecordTab('overview');
+            void qc.refetchQueries({
+              queryKey: researchKeys.lists(session.workspaceId, marketplace),
+              type: 'active',
+              stale: true
+            });
+          }}
+        />
+      ) : null}
 
-      <ResearchImportDialog
-        open={importOpen}
-        marketplace={marketplace}
-        initialFile={importInitialFile}
-        initialKind={importInitialKind}
-        onSubmitting={(meta) => {
-          importCallbacksRef.current.onSubmitting?.(meta);
-        }}
-        onCommitted={() => {
-          const cb = importCallbacksRef.current.onCommitted;
-          importCallbacksRef.current = {};
-          cb?.();
-        }}
-        onCommitFailed={(message, meta) => {
-          importCallbacksRef.current.onCommitFailed?.(message, meta);
-        }}
-        onClose={() => {
-          importCallbacksRef.current = {};
-          setImportOpen(false);
-          setImportInitialFile(null);
-          setImportInitialKind(undefined);
-        }}
-      />
+      {importOpen ? (
+        <ResearchImportDialog
+          open
+          marketplace={marketplace}
+          initialFile={importInitialFile}
+          initialKind={importInitialKind}
+          initialApiResponses={importInitialApiResponses}
+          onSubmitting={(meta) => {
+            importCallbacksRef.current.onSubmitting?.(meta);
+          }}
+          onCommitted={() => {
+            const cb = importCallbacksRef.current.onCommitted;
+            importCallbacksRef.current = {};
+            cb?.();
+          }}
+          onCommitFailed={(message, meta) => {
+            importCallbacksRef.current.onCommitFailed?.(message, meta);
+          }}
+          onClose={() => {
+            importCallbacksRef.current = {};
+            setImportOpen(false);
+            setImportInitialFile(null);
+            setImportInitialKind(undefined);
+            setImportInitialApiResponses(undefined);
+          }}
+        />
+      ) : null}
 
       {reviewImport ? (
         <ResearchSellerSpriteReviewImportDialog

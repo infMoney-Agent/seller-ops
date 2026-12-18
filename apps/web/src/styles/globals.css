@@ -741,3 +741,41 @@
   inset: auto 0 0;
   border-block-end: 2.5px solid var(--primary);
 }
+
+/* Modern Web Guidance (progress):
+   Indeterminate progress indicator uses container-type: inline-size + cqi translate
+   (compositor-friendly, RTL-safe) and slows down under prefers-reduced-motion rather
+   than disabling animation completely. */
+.ui-progress-track {
+  container-type: inline-size;
+  --ui-progress-indeterminate-size: 34%;
+  --ui-progress-indeterminate-duration: 1.4s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-progress-track {
+    --ui-progress-indeterminate-duration: 8s;
+  }
+}
+
+@keyframes ui-progress-indeterminate {
+  from,
+  to {
+    inline-size: var(--ui-progress-indeterminate-size);
+    margin-right: auto;
+  }
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 100cqi;
+  }
+}
+
+.ui-progress-indeterminate {
+  animation: ui-progress-indeterminate var(--ui-progress-indeterminate-duration) infinite linear;
+}
+
+.ui-progress-track:dir(rtl) .ui-progress-indeterminate {
+  animation-direction: reverse;
+}

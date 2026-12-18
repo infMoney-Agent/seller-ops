@@ -1,0 +1,954 @@
+package application
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"seller-ops/backend/internal/domain/amazon"
+	domainllm "seller-ops/backend/internal/domain/llm"
+	"seller-ops/backend/internal/domain/selection/research"
+	domaintranslate "seller-ops/backend/internal/domain/translate"
+)
+
+const MaxImportFileBytes = 10 * 1024 * 1024 // 10 MiB
+
+type ImportTableParser func(fileName string, data []byte, mappingJSON string) (ParsedTable, error)
+
+type Service struct {
+	uow                  UnitOfWork
+	clock                Clock
+	tableParser          ImportTableParser
+	amazonSource         amazon.SourcePort
+	confirmSecret        string
+	translator           domaintranslate.Translator
+	llmClient            domainllm.Client
+	reviewPromptMaxChars int
+}
+
+// NewService 创建应用服务实例。
+func NewService(uow UnitOfWork, clock Clock) *Service {
+	if clock == nil {
+		clock = RealClock{}
+	}
+	return &Service{uow: uow, clock: clock}
+}
+
+// SetTableParser 注入外部表格解析器实现。
+func (s *Service) SetTableParser(parser ImportTableParser) {
+	s.tableParser = parser
+}
+
+// SetAmazonSource 注入亚马逊商品与评论采集防腐层端口及确认令牌签名密钥。
+func (s *Service) SetAmazonSource(source amazon.SourcePort, confirmSecret string) {
+	s.amazonSource = source
+	s.confirmSecret = confirmSecret
+}
+
+// SetTranslator 注入英文标题与评论的中文翻译端口。
+func (s *Service) SetTranslator(t domaintranslate.Translator) {
+	s.translator = t
+}
+
+// SetLLMClient 注入评论 AI 分析使用的大模型 JSON 补全客户端。
+func (s *Service) SetLLMClient(c domainllm.Client) {
+	s.llmClient = c
+}
+
+// ParseImportTable 调用已注入的解析器解析上传表格文件。
+func (s *Service) ParseImportTable(fileName string, data []byte, mappingJSON string) (ParsedTable, error) {
+	if s.tableParser == nil {
+		return ParsedTable{}, domain.Internal("导入解析器未配置", nil)
+	}
+	return s.tableParser(fileName, data, mappingJSON)
+}
+
+// requireWriteAccess 校验操作人具备当前工作区写入权限。
+func requireWriteAccess(actor Actor) error {
+	if actor.WorkspaceID == 0 || actor.UserID <= 0 {
+		return domain.Unauthenticated("无有效登录会话")
+	}
+	if actor.Role != "owner" && actor.Role != "member" {
+		return domain.PermissionDenied("当前空间无写入权限")
+	}
+	return nil
+}
+
+// requireReadAccess 校验操作人具备当前工作区读取权限。
+func requireReadAccess(actor Actor) error {
+	if actor.WorkspaceID == 0 || actor.UserID <= 0 {
+		return domain.Unauthenticated("无有效登录会话")
+	}
+	return nil
+}
+
+// hashCanonicalRequest 计算规范化请求体的 SHA-256 哈希用于幂等校验。
+func hashCanonicalRequest(payload any) string {
+	raw, _ := json.Marshal(payload)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// marshalJSON 将数据序列化为 JSON 字节。
+func marshalJSON(v any) []byte {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return []byte("{}")
+	}
+	return b
+}
+
+// EnsureResearch 幂等创建或返回已有调研记录，串行检查 2,000 条容量上限。
+func (s *Service) EnsureResearch(ctx context.Context, actor Actor, marketplace, asin string) (*domain.ResearchAggregate, error) {
+	if err := requireWriteAccess(actor); err != nil {
+		return nil, err
+	}
+	spec, err := domain.NormalizeMarketplace(marketplace)
+	if err != nil {
+		return nil, err
+	}
+	normASIN, err := domain.NormalizeASIN(asin)
+	if err != nil {
+		return nil, err
+	}
+
+	var result *domain.ResearchAggregate
+	err = s.uow.Within(ctx, func(st Stores) error {
+		now := s.clock.Now().UTC()
+		// 锁定当前空间站点已有记录以串行执行 2,000 条容量检查
+		count, err := st.Research.CountForUpdate(ctx, actor.WorkspaceID, spec.Code)
+		if err != nil {
+			return err
+		}
+		existing, err := st.Research.GetByASIN(ctx, actor.WorkspaceID, spec.Code, normASIN)
+		if err != nil {
+			return err
+		}
+		if existing != nil {
+			result = existing
+			return nil
+		}
+		if count >= domain.MaxResearchPerScope {
+			return domain.ResourceExhausted(domain.ReasonCapacityExceeded, "当前空间该站点调研池已达 2,000 条上限")
+		}
+		if err := st.Facts.EnsureProductPlaceholder(ctx, actor.WorkspaceID, spec.Code, spec.Currency, normASIN, now); err != nil {
+			return err
+		}
+		rec := &domain.ResearchAggregate{
+			WorkspaceID: actor.WorkspaceID,
+			Marketplace: spec.Code,
+			TargetASIN:  normASIN,
+			Status:      domain.StatusPending,
+			Version:     1,
+			UpdatedBy:   actor.ActorID,
+			UpdatedAt:   now,
+		}
+		if err := st.Research.CreateRecord(ctx, rec); err != nil {
+			return err
+		}
+		// 默认自动关联同父体下的其他子体（角色为 sibling，默认不纳入外部竞品均价）
+		if siblings, serr := st.Facts.ListSiblingASINs(ctx, actor.WorkspaceID, spec.Code, normASIN); serr == nil {
+			for idx, sibASIN := range siblings {
+				if idx >= domain.MaxCompetitorsPerResearch {
+					break
+				}
+				if err := st.Facts.EnsureProductPlaceholder(ctx, actor.WorkspaceID, spec.Code, spec.Currency, sibASIN, now); err != nil {
+					return err
+				}
+				if err := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rec.ID, domain.CompetitorRel{
+					CompetitorASIN: sibASIN,
+					Role:           domain.RoleSibling,
+					IsSelected:     false,
+					SortOrder:      int32(idx + 1),
+				}); err != nil {
+					return err
+				}
+			}
+		}
+		resDTO := MutationResultDTO{Version: rec.Version, UpdatedAt: rec.UpdatedAt}
+		logEntry := &AuditLogEntry{
+			WorkspaceID:      actor.WorkspaceID,
+			Marketplace:      spec.Code,
+			ResearchID:       rec.ID,
+			OperationID:      domain.SystemCreateOperationID,
+			CommandType:      "EnsureResearch",
+			RequestHash:      hashCanonicalRequest(map[string]any{"marketplace": spec.Code, "asin": normASIN}),
+			ActorID:          actor.ActorID,
+			ActorDisplayName: actor.DisplayName,
+			BeforeJSON:       []byte("{}"),
+			AfterJSON:        marshalJSON(map[string]any{"target_asin": normASIN, "status": rec.Status}),
+			ResultJSON:       marshalJSON(resDTO),
+			ResultVersion:    rec.Version,
+			CreatedAt:        now,
+		}
+		if err := st.Audit.CreateLog(ctx, logEntry); err != nil {
+			return err
+		}
+		result = rec
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// runRootMutation 严格执行方案 5.2 的 9 步锁根、幂等、乐观锁、局部保存和审计提交协议。
+func (s *Service) runRootMutation(
+	ctx context.Context,
+	actor Actor,
+	meta MutationMetaInput,
+	commandType string,
+	canonicalReq any,
+	fn func(st Stores, rec *domain.ResearchAggregate, now time.Time) (before any, after any, err error),
+) (*MutationResultDTO, error) {
+	if err := requireWriteAccess(actor); err != nil {
+		return nil, err
+	}
+	spec, err := domain.NormalizeMarketplace(meta.Marketplace)
+	if err != nil {
+		return nil, err
+	}
+	if meta.ResearchID == 0 {
+		return nil, domain.InvalidArgument("research_id 无效", domain.FieldViolation{Field: "key.research_id", Description: "必须为正整数"})
+	}
+	opID, err := domain.ValidateOperationID(meta.OperationID)
+	if err != nil {
+		return nil, err
+	}
+	reqHash := hashCanonicalRequest(map[string]any{
+		"command":          commandType,
+		"marketplace":      spec.Code,
+		"research_id":      meta.ResearchID,
+		"expected_version": meta.ExpectedVersion,
+		"payload":          canonicalReq,
+	})
+
+	var out MutationResultDTO
+	err = s.uow.Within(ctx, func(st Stores) error {
+		now := s.clock.Now().UTC()
+		rec, err := st.Research.GetByIDForUpdate(ctx, actor.WorkspaceID, spec.Code, meta.ResearchID)
+		if err != nil {
+			return err
+		}
+		// 检查同 operation_id 幂等凭据
+		prevLog, err := st.Audit.GetByOperationID(ctx, actor.WorkspaceID, spec.Code, meta.ResearchID, opID)
+		if err != nil {
+			return err
+		}
+		if prevLog != nil {
+			if prevLog.RequestHash != reqHash {
+				return domain.AlreadyExists(domain.ReasonIdempotencyKeyReused, "operation_id 已被不同请求内容使用")
+			}
+			if err := json.Unmarshal(prevLog.ResultJSON, &out); err != nil {
+				out = MutationResultDTO{Version: prevLog.ResultVersion, UpdatedAt: prevLog.CreatedAt}
+			}
+			return nil
+		}
+		// 乐观锁版本校验
+		if rec.Version != meta.ExpectedVersion {
+			v := rec.Version
+			return domain.Aborted(domain.ReasonVersionConflict, "数据已被他人更新，请刷新后重试", &v)
+		}
+
+		beforeObj, afterObj, err := fn(st, rec, now)
+		if err != nil {
+			return err
+		}
+
+		expectedVer := rec.Version
+		rec.Version++
+		rec.UpdatedBy = actor.ActorID
+		rec.UpdatedAt = now
+		if err := st.Research.UpdateRecordVersioned(ctx, rec, expectedVer); err != nil {
+			return err
+		}
+
+		out = MutationResultDTO{Version: rec.Version, UpdatedAt: now}
+		logEntry := &AuditLogEntry{
+			WorkspaceID:      actor.WorkspaceID,
+			Marketplace:      spec.Code,
+			ResearchID:       rec.ID,
+			OperationID:      opID,
+			CommandType:      commandType,
+			RequestHash:      reqHash,
+			ActorID:          actor.ActorID,
+			ActorDisplayName: actor.DisplayName,
+			BeforeJSON:       marshalJSON(beforeObj),
+			AfterJSON:        marshalJSON(afterObj),
+			ResultJSON:       marshalJSON(out),
+			ResultVersion:    rec.Version,
+			CreatedAt:        now,
+		}
+		return st.Audit.CreateLog(ctx, logEntry)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SetCompetitor 设置竞品。
+func (s *Service) SetCompetitor(ctx context.Context, actor Actor, in SetCompetitorInput) (*MutationResultDTO, error) {
+	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
+	if err != nil {
+		return nil, err
+	}
+	normASIN, err := domain.NormalizeASIN(in.ASIN)
+	if err != nil {
+		return nil, err
+	}
+	return s.runRootMutation(ctx, actor, in.Meta, "SetCompetitor", map[string]any{
+		"asin": normASIN, "role": in.Role, "selected": in.Selected, "sort_order": in.SortOrder,
+	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+		existing, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		rel, existed, err := rec.ValidateSetCompetitor(existing, normASIN, in.Role, in.Selected, in.SortOrder)
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := st.Facts.EnsureProductPlaceholder(ctx, actor.WorkspaceID, spec.Code, spec.Currency, normASIN, now); err != nil {
+			return nil, nil, err
+		}
+		if err := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rec.ID, rel); err != nil {
+			return nil, nil, err
+		}
+		var before any = map[string]any{"existed": false, "asin": normASIN}
+		if existed {
+			for _, e := range existing {
+				if e.CompetitorASIN == normASIN {
+					before = e
+					break
+				}
+			}
+		}
+		return before, rel, nil
+	})
+}
+
+// BatchSetCompetitors 在单次事务与乐观锁保护下批量关联或更新竞品。
+func (s *Service) BatchSetCompetitors(ctx context.Context, actor Actor, in BatchSetCompetitorsInput) (*BatchSetCompetitorsResultDTO, error) {
+	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
+	if err != nil {
+		return nil, err
+	}
+	if len(in.Items) == 0 {
+		return nil, domain.InvalidArgument("请至少选择一个竞品", domain.FieldViolation{Field: "items", Description: "不能为空"})
+	}
+	if len(in.Items) > domain.MaxCompetitorsPerResearch {
+		return nil, domain.InvalidArgument(
+			fmt.Sprintf("单次最多批量添加 %d 个竞品", domain.MaxCompetitorsPerResearch),
+			domain.FieldViolation{Field: "items", Description: "超出单次批量上限"},
+		)
+	}
+	normalized := make([]CompetitorInputItem, 0, len(in.Items))
+	seen := make(map[string]struct{}, len(in.Items))
+	for i, item := range in.Items {
+		normASIN, err := domain.NormalizeASIN(item.ASIN)
+		if err != nil {
+			return nil, err
+		}
+		if err := domain.ValidateRole(item.Role); err != nil {
+			return nil, domain.InvalidArgument(
+				fmt.Sprintf("第 %d 项竞品角色无效", i+1),
+				domain.FieldViolation{Field: "items", Description: "角色无效"},
+			)
+		}
+		if _, dup := seen[normASIN]; dup {
+			continue
+		}
+		seen[normASIN] = struct{}{}
+		normalized = append(normalized, CompetitorInputItem{
+			ASIN:     normASIN,
+			Role:     item.Role,
+			Selected: item.Selected,
+		})
+	}
+
+	var addedCount, updatedCount int32
+	skipped := make([]string, 0)
+
+	res, err := s.runRootMutation(ctx, actor, in.Meta, "BatchSetCompetitors", map[string]any{
+		"items": normalized,
+	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+		existing, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		existingMap := make(map[string]domain.CompetitorRel, len(existing))
+		var maxOrder int32
+		for _, c := range existing {
+			existingMap[c.CompetitorASIN] = c
+			if c.SortOrder > maxOrder {
+				maxOrder = c.SortOrder
+			}
+		}
+
+		var newCount int
+		for _, item := range normalized {
+			if item.ASIN == rec.TargetASIN {
+				continue
+			}
+			if _, ok := existingMap[item.ASIN]; !ok {
+				newCount++
+			}
+		}
+		if len(existing)+newCount > domain.MaxCompetitorsPerResearch {
+			remaining := domain.MaxCompetitorsPerResearch - len(existing)
+			if remaining < 0 {
+				remaining = 0
+			}
+			return nil, nil, domain.InvalidArgument(
+				fmt.Sprintf("当前已有 %d 个竞品，最多还可新增 %d 个（单条调研上限 %d 个）", len(existing), remaining, domain.MaxCompetitorsPerResearch),
+				domain.FieldViolation{Field: "items", Description: "超出 50 个竞品上限"},
+			)
+		}
+
+		beforeList := make([]any, 0, len(normalized))
+		afterList := make([]domain.CompetitorRel, 0, len(normalized))
+		addedCount = 0
+		updatedCount = 0
+		skipped = skipped[:0]
+
+		for _, item := range normalized {
+			if item.ASIN == rec.TargetASIN {
+				skipped = append(skipped, item.ASIN)
+				continue
+			}
+			var rel domain.CompetitorRel
+			if prev, ok := existingMap[item.ASIN]; ok {
+				beforeList = append(beforeList, prev)
+				rel = prev
+				rel.Role = item.Role
+				rel.IsSelected = item.Selected
+				updatedCount++
+			} else {
+				beforeList = append(beforeList, map[string]any{"existed": false, "asin": item.ASIN})
+				maxOrder++
+				order := maxOrder
+				if order > domain.MaxCompetitorsPerResearch {
+					order = domain.MaxCompetitorsPerResearch
+				}
+				rel = domain.CompetitorRel{
+					CompetitorASIN: item.ASIN,
+					Role:           item.Role,
+					IsSelected:     item.Selected,
+					SortOrder:      order,
+				}
+				addedCount++
+			}
+			if err := st.Facts.EnsureProductPlaceholder(ctx, actor.WorkspaceID, spec.Code, spec.Currency, item.ASIN, now); err != nil {
+				return nil, nil, err
+			}
+			if err := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rec.ID, rel); err != nil {
+				return nil, nil, err
+			}
+			afterList = append(afterList, rel)
+		}
+
+		return map[string]any{"items": beforeList}, map[string]any{
+			"items":         afterList,
+			"added_count":   addedCount,
+			"updated_count": updatedCount,
+			"skipped_asins": skipped,
+		}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &BatchSetCompetitorsResultDTO{
+		Result:       *res,
+		AddedCount:   addedCount,
+		UpdatedCount: updatedCount,
+		SkippedASINs: skipped,
+	}, nil
+}
+
+// RemoveCompetitor 移除竞品。
+func (s *Service) RemoveCompetitor(ctx context.Context, actor Actor, in RemoveCompetitorInput) (*MutationResultDTO, error) {
+	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
+	if err != nil {
+		return nil, err
+	}
+	normASIN, err := domain.NormalizeASIN(in.ASIN)
+	if err != nil {
+		return nil, err
+	}
+	canonicalReq := map[string]any{"asin": normASIN}
+	if in.DelistFromLibrary {
+		canonicalReq["delist_from_library"] = true
+	}
+	return s.runRootMutation(ctx, actor, in.Meta, "RemoveCompetitor", canonicalReq,
+		func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+			if in.DelistFromLibrary && normASIN == rec.TargetASIN {
+				return nil, nil, domain.InvalidArgument("不能通过竞品移出操作下架调研主商品")
+			}
+			deleted, err := st.Research.DeleteCompetitor(ctx, actor.WorkspaceID, spec.Code, rec.ID, normASIN)
+			if err != nil {
+				return nil, nil, err
+			}
+			if in.DelistFromLibrary {
+				if !deleted {
+					return nil, nil, domain.InvalidArgument("竞品不存在，不能从商品库下架")
+				}
+				if err := st.Facts.RemoveProductFromLibrary(ctx, actor.WorkspaceID, spec.Code, normASIN, now); err != nil {
+					return nil, nil, err
+				}
+			}
+			return map[string]any{"asin": normASIN, "existed": deleted}, map[string]any{"removed": deleted, "delisted_from_library": in.DelistFromLibrary}, nil
+		})
+}
+
+// SwitchPrimarySubject 持久化切换调研主款 ASIN（将竞品池内指定 ASIN 升为主款，原主款退回竞品池）。
+func (s *Service) SwitchPrimarySubject(ctx context.Context, actor Actor, in SwitchPrimarySubjectInput) (*SwitchPrimarySubjectResultDTO, error) {
+	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
+	if err != nil {
+		return nil, err
+	}
+	normASIN, err := domain.NormalizeASIN(in.TargetASIN)
+	if err != nil {
+		return nil, err
+	}
+
+	var prevTargetASIN string
+	res, err := s.runRootMutation(ctx, actor, in.Meta, "SwitchPrimarySubject", map[string]any{
+		"target_asin": normASIN,
+	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+		if normASIN == rec.TargetASIN {
+			return nil, nil, domain.InvalidArgument("目标 ASIN 已是当前调研主款", domain.FieldViolation{Field: "target_asin", Description: "不能与当前主款相同"})
+		}
+		existing, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		var matched *domain.CompetitorRel
+		for i := range existing {
+			if existing[i].CompetitorASIN == normASIN {
+				matched = &existing[i]
+				break
+			}
+		}
+		if matched == nil {
+			return nil, nil, domain.InvalidArgument("目标 ASIN 不在当前调研竞品池中", domain.FieldViolation{Field: "target_asin", Description: "须为已添加的竞品 ASIN"})
+		}
+
+		otherRec, err := st.Research.GetByASIN(ctx, actor.WorkspaceID, spec.Code, normASIN)
+		if err != nil {
+			return nil, nil, err
+		}
+		if otherRec != nil && otherRec.ID != rec.ID {
+			return nil, nil, domain.AlreadyExists(
+				"TARGET_ASIN_ALREADY_HAS_RESEARCH",
+				fmt.Sprintf("商品 %s 已存在独立深度调研记录（#%d），无法切换为主款", normASIN, otherRec.ID),
+			)
+		}
+
+		prevTargetASIN = rec.TargetASIN
+		var newSiblings []string
+		newSiblingSet := map[string]bool{}
+		if st.Facts != nil {
+			if siblings, serr := st.Facts.ListSiblingASINs(ctx, actor.WorkspaceID, spec.Code, normASIN); serr == nil {
+				newSiblings = siblings
+				for _, sibASIN := range siblings {
+					newSiblingSet[sibASIN] = true
+				}
+			}
+		}
+
+		sameParentSwitch := matched.Role == domain.RoleSibling || newSiblingSet[prevTargetASIN]
+		oldPrimaryRole := domain.RoleDirect
+		if sameParentSwitch {
+			oldPrimaryRole = domain.RoleSibling
+		}
+		oldPrimarySortOrder := matched.SortOrder
+		if oldPrimarySortOrder < 1 {
+			oldPrimarySortOrder = 1
+		}
+
+		if err := st.Research.SwitchTargetASIN(
+			ctx,
+			actor.WorkspaceID,
+			spec.Code,
+			spec.Currency,
+			rec.ID,
+			normASIN,
+			oldPrimaryRole,
+			oldPrimarySortOrder,
+			now,
+		); err != nil {
+			return nil, nil, err
+		}
+
+		// 联动同步竞品池中的同父体子体关系：
+		// 1. 跨父体切换时，将原主款的同父体子体降级为直接竞品（保留其 IsSelected，不误入外部均价）；
+		// 2. 将池内与新主款同父体的竞品标记为同父体子体（默认不计入外部均价）；
+		// 3. 在上限内自动补入新主款已入库的其他同父体子体。
+		poolASINs := map[string]bool{prevTargetASIN: true}
+		maxSort := oldPrimarySortOrder
+		for _, comp := range existing {
+			if comp.CompetitorASIN == normASIN {
+				continue
+			}
+			poolASINs[comp.CompetitorASIN] = true
+			if comp.SortOrder > maxSort {
+				maxSort = comp.SortOrder
+			}
+			if newSiblingSet[comp.CompetitorASIN] {
+				if comp.Role != domain.RoleSibling || comp.IsSelected {
+					if err := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rec.ID, domain.CompetitorRel{
+						CompetitorASIN: comp.CompetitorASIN,
+						Role:           domain.RoleSibling,
+						IsSelected:     false,
+						SortOrder:      comp.SortOrder,
+					}); err != nil {
+						return nil, nil, err
+					}
+				}
+			} else if !sameParentSwitch && comp.Role == domain.RoleSibling {
+				if err := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rec.ID, domain.CompetitorRel{
+					CompetitorASIN: comp.CompetitorASIN,
+					Role:           domain.RoleDirect,
+					IsSelected:     comp.IsSelected,
+					SortOrder:      comp.SortOrder,
+				}); err != nil {
+					return nil, nil, err
+				}
+			}
+		}
+
+		if st.Facts != nil {
+			for _, sibASIN := range newSiblings {
+				if sibASIN == normASIN || poolASINs[sibASIN] {
+					continue
+				}
+				if len(poolASINs) >= domain.MaxCompetitorsPerResearch {
+					break
+				}
+				if err := st.Facts.EnsureProductPlaceholder(ctx, actor.WorkspaceID, spec.Code, spec.Currency, sibASIN, now); err != nil {
+					return nil, nil, err
+				}
+				maxSort++
+				if err := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rec.ID, domain.CompetitorRel{
+					CompetitorASIN: sibASIN,
+					Role:           domain.RoleSibling,
+					IsSelected:     false,
+					SortOrder:      maxSort,
+				}); err != nil {
+					return nil, nil, err
+				}
+				poolASINs[sibASIN] = true
+			}
+		}
+
+		rec.TargetASIN = normASIN
+		return map[string]any{
+				"target_asin": prevTargetASIN,
+			}, map[string]any{
+				"target_asin":          normASIN,
+				"previous_target_asin": prevTargetASIN,
+				"previous_target_role": oldPrimaryRole,
+			}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &SwitchPrimarySubjectResultDTO{
+		Result:             *res,
+		TargetASIN:         normASIN,
+		PreviousTargetASIN: prevTargetASIN,
+	}, nil
+}
+
+// AttachKeyword 关联关键词。
+func (s *Service) AttachKeyword(ctx context.Context, actor Actor, in AttachKeywordInput) (*MutationResultDTO, error) {
+	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
+	if err != nil {
+		return nil, err
+	}
+	var trafficDate *time.Time
+	if in.TrafficAsOf != nil && *in.TrafficAsOf != "" {
+		t, err := time.Parse("2006-01-02", *in.TrafficAsOf)
+		if err != nil {
+			return nil, domain.InvalidArgument("traffic_as_of 须为 YYYY-MM-DD", domain.FieldViolation{Field: "traffic_as_of", Description: "日期格式无效"})
+		}
+		d := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+		trafficDate = &d
+	}
+	var normDisplay, normKey string
+	if in.KeywordID == 0 {
+		if strings.TrimSpace(in.KeywordText) == "" {
+			return nil, domain.InvalidArgument("请提供关键词或 keyword_id", domain.FieldViolation{Field: "keyword_text", Description: "不能为空"})
+		}
+		var nerr error
+		normDisplay, normKey, nerr = domain.NormalizeKeyword(in.KeywordText)
+		if nerr != nil {
+			return nil, nerr
+		}
+	}
+	subjectASIN := strings.ToUpper(strings.TrimSpace(in.SubjectASIN))
+	if subjectASIN != "" {
+		var aerr error
+		subjectASIN, aerr = domain.NormalizeASIN(subjectASIN)
+		if aerr != nil {
+			return nil, aerr
+		}
+	}
+	return s.runRootMutation(ctx, actor, in.Meta, "AttachKeyword", map[string]any{
+		"keyword_id": in.KeywordID, "keyword_text": normDisplay, "traffic_share_bp": in.TrafficShareBP, "traffic_as_of": in.TrafficAsOf, "subject_asin": subjectASIN,
+	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+		var kw *KeywordFact
+		if in.KeywordID > 0 {
+			var gerr error
+			kw, gerr = st.Keywords.GetByID(ctx, actor.WorkspaceID, spec.Code, in.KeywordID)
+			if gerr != nil {
+				return nil, nil, gerr
+			}
+			if kw == nil {
+				return nil, nil, domain.NotFound("关键词不存在于当前空间与站点")
+			}
+		} else {
+			var eerr error
+			kw, eerr = st.Keywords.EnsureKeyword(ctx, actor.WorkspaceID, spec.Code, normDisplay, normKey, "manual_link", nil, nil, now)
+			if eerr != nil {
+				return nil, nil, eerr
+			}
+		}
+		targetIsCompetitor := subjectASIN != "" && subjectASIN != rec.TargetASIN
+		if targetIsCompetitor {
+			comps, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+			if err != nil {
+				return nil, nil, err
+			}
+			inPool := false
+			for _, c := range comps {
+				if c.CompetitorASIN == subjectASIN {
+					inPool = true
+					break
+				}
+			}
+			if !inPool {
+				return nil, nil, domain.InvalidArgument("目标主体 ASIN 不在当前调研竞品池中", domain.FieldViolation{Field: "subject_asin", Description: "须为主款或已添加的竞品 ASIN"})
+			}
+			linksByASIN, err := st.Research.ListKeywordLinksByASINs(ctx, actor.WorkspaceID, spec.Code, []string{subjectASIN})
+			if err != nil {
+				return nil, nil, err
+			}
+			existing := linksByASIN[subjectASIN]
+			link, noop, err := rec.ValidateAttachKeyword(existing, kw.ID, in.TrafficShareBP, trafficDate)
+			if err != nil {
+				return nil, nil, err
+			}
+			if noop {
+				return link, map[string]any{"noop": true, "keyword_id": kw.ID, "subject_asin": subjectASIN}, nil
+			}
+			if err := st.Research.CreateKeywordLinkForASIN(ctx, actor.WorkspaceID, spec.Code, spec.Currency, subjectASIN, link, now); err != nil {
+				return nil, nil, err
+			}
+			return map[string]any{"attached": false, "subject_asin": subjectASIN}, link, nil
+		}
+		existing, err := st.Research.ListKeywordLinks(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		link, noop, err := rec.ValidateAttachKeyword(existing, kw.ID, in.TrafficShareBP, trafficDate)
+		if err != nil {
+			return nil, nil, err
+		}
+		if noop {
+			return link, map[string]any{"noop": true, "keyword_id": kw.ID}, nil
+		}
+		if err := st.Research.CreateKeywordLink(ctx, actor.WorkspaceID, spec.Code, rec.ID, link); err != nil {
+			return nil, nil, err
+		}
+		return map[string]any{"attached": false}, link, nil
+	})
+}
+
+// RemoveKeyword 移除关键词。
+func (s *Service) RemoveKeyword(ctx context.Context, actor Actor, in RemoveKeywordInput) (*MutationResultDTO, error) {
+	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
+	if err != nil {
+		return nil, err
+	}
+	if in.KeywordID == 0 {
+		return nil, domain.InvalidArgument("keyword_id 无效")
+	}
+	subjectASIN := strings.ToUpper(strings.TrimSpace(in.SubjectASIN))
+	if subjectASIN != "" {
+		var aerr error
+		subjectASIN, aerr = domain.NormalizeASIN(subjectASIN)
+		if aerr != nil {
+			return nil, aerr
+		}
+	}
+	return s.runRootMutation(ctx, actor, in.Meta, "RemoveKeyword", map[string]any{"keyword_id": in.KeywordID, "subject_asin": subjectASIN},
+		func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+			if subjectASIN != "" && subjectASIN != rec.TargetASIN {
+				comps, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+				if err != nil {
+					return nil, nil, err
+				}
+				inPool := false
+				for _, c := range comps {
+					if c.CompetitorASIN == subjectASIN {
+						inPool = true
+						break
+					}
+				}
+				if !inPool {
+					return nil, nil, domain.InvalidArgument("目标主体 ASIN 不在当前调研竞品池中", domain.FieldViolation{Field: "subject_asin", Description: "须为主款或已添加的竞品 ASIN"})
+				}
+				deleted, err := st.Research.DeleteKeywordLinkForASIN(ctx, actor.WorkspaceID, spec.Code, subjectASIN, in.KeywordID)
+				if err != nil {
+					return nil, nil, err
+				}
+				if deleted {
+					linksByASIN, err := st.Research.ListKeywordLinksByASINs(ctx, actor.WorkspaceID, spec.Code, []string{subjectASIN})
+					if err != nil {
+						return nil, nil, err
+					}
+					remaining := linksByASIN[subjectASIN]
+					for i := range remaining {
+						remaining[i].RankOrder = int32(i + 1)
+					}
+					if err := st.Research.UpdateKeywordRanksForASIN(ctx, actor.WorkspaceID, spec.Code, subjectASIN, remaining); err != nil {
+						return nil, nil, err
+					}
+				}
+				return map[string]any{"keyword_id": in.KeywordID, "subject_asin": subjectASIN, "existed": deleted}, map[string]any{"removed": deleted, "subject_asin": subjectASIN}, nil
+			}
+			deleted, err := st.Research.DeleteKeywordLink(ctx, actor.WorkspaceID, spec.Code, rec.ID, in.KeywordID)
+			if err != nil {
+				return nil, nil, err
+			}
+			if deleted {
+				remaining, err := st.Research.ListKeywordLinks(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+				if err != nil {
+					return nil, nil, err
+				}
+				for i := range remaining {
+					remaining[i].RankOrder = int32(i + 1)
+				}
+				if err := st.Research.UpdateKeywordRanks(ctx, actor.WorkspaceID, spec.Code, rec.ID, remaining); err != nil {
+					return nil, nil, err
+				}
+			}
+			return map[string]any{"keyword_id": in.KeywordID, "existed": deleted}, map[string]any{"removed": deleted}, nil
+		})
+}
+
+// SetKeywordVisibility 设置关键词显隐状态。
+func (s *Service) SetKeywordVisibility(ctx context.Context, actor Actor, in SetKeywordVisibilityInput) (*MutationResultDTO, error) {
+	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
+	if err != nil {
+		return nil, err
+	}
+	if in.KeywordID == 0 {
+		return nil, domain.InvalidArgument("keyword_id 无效")
+	}
+	if in.Visible == nil {
+		return nil, domain.InvalidArgument("必须显式提供 visible 布尔值", domain.FieldViolation{Field: "visible", Description: "必填"})
+	}
+	return s.runRootMutation(ctx, actor, in.Meta, "SetKeywordVisibility", map[string]any{
+		"keyword_id": in.KeywordID, "visible": *in.Visible,
+	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+		found, err := st.Research.UpdateKeywordVisibility(ctx, actor.WorkspaceID, spec.Code, rec.ID, in.KeywordID, *in.Visible)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !found {
+			return nil, nil, domain.NotFound("关键词关联不存在")
+		}
+		return map[string]any{"keyword_id": in.KeywordID}, map[string]any{"keyword_id": in.KeywordID, "visible": *in.Visible}, nil
+	})
+}
+
+// ReorderKeywords 重新排序关键词列表。
+func (s *Service) ReorderKeywords(ctx context.Context, actor Actor, in ReorderKeywordsInput) (*MutationResultDTO, error) {
+	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
+	if err != nil {
+		return nil, err
+	}
+	return s.runRootMutation(ctx, actor, in.Meta, "ReorderKeywords", map[string]any{"keyword_ids": in.KeywordIDs},
+		func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+			existing, err := st.Research.ListKeywordLinks(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+			if err != nil {
+				return nil, nil, err
+			}
+			reordered, err := rec.ValidateReorderKeywords(existing, in.KeywordIDs)
+			if err != nil {
+				return nil, nil, err
+			}
+			if err := st.Research.UpdateKeywordRanks(ctx, actor.WorkspaceID, spec.Code, rec.ID, reordered); err != nil {
+				return nil, nil, err
+			}
+			return existing, reordered, nil
+		})
+}
+
+// SaveConclusion 保存调研结论。
+func (s *Service) SaveConclusion(ctx context.Context, actor Actor, in SaveConclusionInput) (*MutationResultDTO, error) {
+	return s.runRootMutation(ctx, actor, in.Meta, "SaveConclusion", map[string]any{
+		"status": in.Status, "note_trend": in.NoteTrend, "note_diff": in.NoteDiff, "note_summary": in.NoteSummary,
+		"reject_competitor_asins": in.RejectCompetitorASINs,
+	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+		before := map[string]any{
+			"status": rec.Status, "note_trend": rec.NoteTrend, "note_diff": rec.NoteDiff, "note_summary": rec.NoteSummary,
+		}
+		if err := rec.ApplyConclusion(in.Status, in.NoteTrend, in.NoteDiff, in.NoteSummary, actor.ActorID, now); err != nil {
+			return nil, nil, err
+		}
+		var rejectedCompetitors []string
+		if in.Status == domain.StatusRejected && len(in.RejectCompetitorASINs) > 0 {
+			comps, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, rec.Marketplace, rec.ID)
+			if err != nil {
+				return nil, nil, err
+			}
+			allowed := make(map[string]struct{}, len(comps))
+			for _, c := range comps {
+				allowed[strings.ToUpper(strings.TrimSpace(c.CompetitorASIN))] = struct{}{}
+			}
+			targets := make([]string, 0, len(in.RejectCompetitorASINs))
+			seen := make(map[string]struct{}, len(in.RejectCompetitorASINs))
+			for _, raw := range in.RejectCompetitorASINs {
+				asin := strings.ToUpper(strings.TrimSpace(raw))
+				if asin == "" || asin == strings.ToUpper(rec.TargetASIN) {
+					continue
+				}
+				if _, ok := allowed[asin]; !ok {
+					continue
+				}
+				if _, dup := seen[asin]; dup {
+					continue
+				}
+				seen[asin] = struct{}{}
+				targets = append(targets, asin)
+			}
+			if len(targets) > 0 {
+				compNote := fmt.Sprintf("随主品 %s 调研放弃", rec.TargetASIN)
+				if summary := strings.TrimSpace(rec.NoteSummary); summary != "" {
+					compNote = fmt.Sprintf("随主品 %s 调研放弃：%s", rec.TargetASIN, summary)
+				}
+				rejectedCompetitors, err = st.Research.RejectCompetitorsFromConclusion(
+					ctx, actor.WorkspaceID, rec.Marketplace, targets, compNote, actor.ActorID, now,
+				)
+				if err != nil {
+					return nil, nil, err
+				}
+			}
+		}
+		after := map[string]any{
+			"status": rec.Status, "note_trend": rec.NoteTrend, "note_diff": rec.NoteDiff, "note_summary": rec.NoteSummary,
+		}
+		if len(rejectedCompetitors) > 0 {
+			after["rejected_competitor_asins"] = rejectedCompetitors
+		}
+		return before, after, nil
+	})
+}

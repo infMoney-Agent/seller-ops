@@ -4,6 +4,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Button } from '@/components/ui/button';
 import type { ExtensionPendingPush } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
 import ImportRowDetail, {
@@ -169,6 +170,39 @@ export default function ResearchBundleImportDialog({
     }
   }
 
+  async function skipAllEmptyRowsInBatch(batch: Batch, rowNumbers: number[]) {
+    if (!batch.preview.previewToken || busy || done || rowNumbers.length === 0) return;
+    setBusy(true);
+    setSkippingKey(`${batch.preview.batchId}:all`);
+    setError('');
+    try {
+      const next = await resolveImportConflicts({
+        marketplace,
+        batchId: batch.preview.batchId,
+        previewToken: batch.preview.previewToken,
+        resolutions: rowNumbers.map((rowNumber) => ({
+          rowNumber,
+          choice: 'CONFLICT_CHOICE_SKIP_EMPTY_ROW' as const
+        }))
+      });
+      const preview = {
+        ...next,
+        previewToken: batch.preview.previewToken
+      };
+      setBatches((old) =>
+        old.map((b) => (b.preview.batchId === preview.batchId ? { ...b, preview } : b))
+      );
+      setStatus(
+        `已批量跳过「${labels[batch.file.kind]}」中 ${rowNumbers.length} 行空指标错误，提交时不会写入数据库。`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '批量跳过空指标行失败。');
+    } finally {
+      setBusy(false);
+      setSkippingKey(null);
+    }
+  }
+
   async function commitAll() {
     if (
       loading ||
@@ -304,143 +338,170 @@ export default function ResearchBundleImportDialog({
           </label>
         </section>
       ) : null}
-      {batches.map((batch) => (
-        <section
-          key={batch.preview.batchId}
-          className='my-3 space-y-2 rounded-md border p-3 text-xs'
-        >
-          <h3 className='font-medium'>
-            {labels[batch.file.kind]} · 批次 #{batch.preview.batchId}
-            {committedIds.includes(batch.preview.batchId) ? ' · 已提交' : ''}
-          </h3>
-          <p>
-            共 {batch.preview.rowCount} 行 · 错误 {batch.preview.errorCount} 行 · 冲突{' '}
-            {batch.preview.conflictCount} 行
-          </p>
-          <div
-            role='region'
-            aria-label={`${labels[batch.file.kind]}预览表`}
-            tabIndex={0}
-            className='max-h-60 overflow-auto rounded border'
+      {batches.map((batch) => {
+        const skippableEmptyRowNums = batch.preview.rows
+          .filter((r) => isSkippableEmptyMetricRow(r.action, r.issues))
+          .map((r) => r.rowNumber);
+        const batchCommitted = committedIds.includes(batch.preview.batchId);
+        return (
+          <section
+            key={batch.preview.batchId}
+            className='my-3 space-y-2 rounded-md border p-3 text-xs'
           >
-            <table className='w-full min-w-[680px] text-left text-xs'>
-              <caption className='sr-only'>{labels[batch.file.kind]}全部预览数据</caption>
-              <thead className='sticky top-0 bg-muted'>
-                <tr>
-                  {['对象', '动作', '标准化字段 / 问题', '冲突处理'].map((label) => (
-                    <th key={label} scope='col' className='p-2'>
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {batch.preview.rows.map((row) => {
-                  const badge = IMPORT_ACTION_BADGES[row.action] || {
-                    label: row.action,
-                    className: 'bg-muted text-muted-foreground'
-                  };
-                  const rowKey = `${batch.preview.batchId}:${row.rowNumber}`;
-                  const canSkipRow =
-                    isSkippableEmptyMetricRow(row.action, row.issues) &&
-                    Boolean(batch.preview.previewToken) &&
-                    !done &&
-                    !committedIds.includes(batch.preview.batchId);
-                  return (
-                    <tr key={row.rowNumber} className='border-t align-top'>
-                      <td className='p-2 font-mono whitespace-nowrap'>{row.entityKey}</td>
-                      <td className='p-2 whitespace-nowrap'>
-                        <span
-                          className={cn(
-                            'inline-flex rounded px-1.5 py-0.5 text-[11px] font-medium',
-                            badge.className
-                          )}
-                        >
-                          {badge.label}
-                        </span>
-                      </td>
-                      <td className='min-w-[280px] max-w-[500px] p-2'>
-                        <ImportRowDetail
-                          action={row.action}
-                          issues={row.issues}
-                          normalizedJson={row.normalizedJson}
-                          rowNumber={row.rowNumber}
-                          entityKey={row.entityKey}
-                          onSkipEmptyRow={
-                            canSkipRow
-                              ? () => void skipEmptyRow(batch, row.rowNumber, row.entityKey)
-                              : undefined
-                          }
-                          skipping={skippingKey === rowKey}
-                          skipDisabled={busy || done}
-                        />
-                      </td>
-                      <td className='p-2'>
-                        {row.action === 'conflict' ? (
-                          <select
-                            aria-label={`批次 ${batch.preview.batchId} 第 ${row.rowNumber} 行冲突处理`}
-                            disabled={busy || done || committedIds.includes(batch.preview.batchId)}
-                            value={
-                              choices[rowKey] ||
-                              (row.resolution === 'keep_existing'
-                                ? 'CONFLICT_CHOICE_KEEP_EXISTING'
-                                : row.resolution === 'use_incoming'
-                                  ? 'CONFLICT_CHOICE_USE_INCOMING'
-                                  : '')
-                            }
-                            onChange={(e) =>
-                              setChoices((old) => ({
-                                ...old,
-                                [rowKey]: e.target.value as ConflictChoice
-                              }))
-                            }
-                            className='rounded border bg-background p-1'
-                          >
-                            <option value=''>请选择</option>
-                            <option value='CONFLICT_CHOICE_KEEP_EXISTING'>保留现有</option>
-                            <option value='CONFLICT_CHOICE_USE_INCOMING'>使用本次值</option>
-                          </select>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {batch.preview.conflictCount > 0 && !committedIds.includes(batch.preview.batchId) ? (
-            <button
-              type='button'
-              disabled={busy || done}
-              onClick={() => void saveConflicts(batch)}
-              className='rounded border px-3 py-1.5'
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <div>
+                <h3 className='font-medium'>
+                  {labels[batch.file.kind]} · 批次 #{batch.preview.batchId}
+                  {batchCommitted ? ' · 已提交' : ''}
+                </h3>
+                <p>
+                  共 {batch.preview.rowCount} 行 · 错误 {batch.preview.errorCount} 行 · 冲突{' '}
+                  {batch.preview.conflictCount} 行
+                </p>
+              </div>
+              {skippableEmptyRowNums.length > 0 &&
+              batch.preview.previewToken &&
+              !done &&
+              !batchCommitted ? (
+                <Button
+                  variant='outline'
+                  size='xs'
+                  type='button'
+                  disabled={busy || done}
+                  onClick={() => void skipAllEmptyRowsInBatch(batch, skippableEmptyRowNums)}
+                  className='rounded border border-destructive/40 bg-background px-2.5 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50'
+                >
+                  {skippingKey === `${batch.preview.batchId}:all`
+                    ? '跳过中…'
+                    : `批量跳过本组空指标行 (${skippableEmptyRowNums.length})`}
+                </Button>
+              ) : null}
+            </div>
+            <div
+              role='region'
+              aria-label={`${labels[batch.file.kind]}预览表`}
+              tabIndex={0}
+              className='max-h-60 overflow-auto rounded border'
             >
-              保存本组冲突处理
-            </button>
-          ) : null}
-        </section>
-      ))}
+              <table className='w-full min-w-[680px] text-left text-xs'>
+                <caption className='sr-only'>{labels[batch.file.kind]}全部预览数据</caption>
+                <thead className='sticky top-0 bg-muted'>
+                  <tr>
+                    {['对象', '动作', '标准化字段 / 问题', '冲突处理'].map((label) => (
+                      <th key={label} scope='col' className='p-2'>
+                        {label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {batch.preview.rows.map((row) => {
+                    const badge = IMPORT_ACTION_BADGES[row.action] || {
+                      label: row.action,
+                      className: 'bg-muted text-muted-foreground'
+                    };
+                    const rowKey = `${batch.preview.batchId}:${row.rowNumber}`;
+                    const canSkipRow =
+                      isSkippableEmptyMetricRow(row.action, row.issues) &&
+                      Boolean(batch.preview.previewToken) &&
+                      !done &&
+                      !committedIds.includes(batch.preview.batchId);
+                    return (
+                      <tr key={row.rowNumber} className='border-t align-top'>
+                        <td className='p-2 font-mono whitespace-nowrap'>{row.entityKey}</td>
+                        <td className='p-2 whitespace-nowrap'>
+                          <span
+                            className={cn(
+                              'inline-flex rounded px-1.5 py-0.5 text-[11px] font-medium',
+                              badge.className
+                            )}
+                          >
+                            {badge.label}
+                          </span>
+                        </td>
+                        <td className='min-w-[280px] max-w-[500px] p-2'>
+                          <ImportRowDetail
+                            action={row.action}
+                            issues={row.issues}
+                            normalizedJson={row.normalizedJson}
+                            rowNumber={row.rowNumber}
+                            entityKey={row.entityKey}
+                            apiResponses={batch.file.apiResponses}
+                            onSkipEmptyRow={
+                              canSkipRow
+                                ? () => void skipEmptyRow(batch, row.rowNumber, row.entityKey)
+                                : undefined
+                            }
+                            skipping={skippingKey === rowKey}
+                            skipDisabled={busy || done}
+                          />
+                        </td>
+                        <td className='p-2'>
+                          {row.action === 'conflict' ? (
+                            <select
+                              aria-label={`批次 ${batch.preview.batchId} 第 ${row.rowNumber} 行冲突处理`}
+                              disabled={
+                                busy || done || committedIds.includes(batch.preview.batchId)
+                              }
+                              value={
+                                choices[rowKey] ||
+                                (row.resolution === 'keep_existing'
+                                  ? 'CONFLICT_CHOICE_KEEP_EXISTING'
+                                  : row.resolution === 'use_incoming'
+                                    ? 'CONFLICT_CHOICE_USE_INCOMING'
+                                    : '')
+                              }
+                              onChange={(e) =>
+                                setChoices((old) => ({
+                                  ...old,
+                                  [rowKey]: e.target.value as ConflictChoice
+                                }))
+                              }
+                              className='rounded border bg-background p-1'
+                            >
+                              <option value=''>请选择</option>
+                              <option value='CONFLICT_CHOICE_KEEP_EXISTING'>保留现有</option>
+                              <option value='CONFLICT_CHOICE_USE_INCOMING'>使用本次值</option>
+                            </select>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {batch.preview.conflictCount > 0 && !committedIds.includes(batch.preview.batchId) ? (
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                disabled={busy || done}
+                onClick={() => void saveConflicts(batch)}
+              >
+                保存本组冲突处理
+              </Button>
+            ) : null}
+          </section>
+        );
+      })}
       <div className='mt-4 flex justify-end gap-2'>
-        <button
+        <Button
           ref={closeRef}
           type='button'
+          variant='outline'
+          size='sm'
           disabled={busy}
           onClick={onClose}
-          className='rounded-md border px-3 py-2 text-xs'
         >
           关闭
-        </button>
+        </Button>
         {!done ? (
-          <button
-            type='button'
-            disabled={!canCommit}
-            onClick={() => void commitAll()}
-            className='rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground disabled:opacity-50'
-          >
+          <Button type='button' size='sm' disabled={!canCommit} onClick={() => void commitAll()}>
             {busy ? '正在提交…' : committedIds.length ? '重试未完成步骤' : '确认提交全部数据'}
-          </button>
+          </Button>
         ) : null}
       </div>
     </dialog>
