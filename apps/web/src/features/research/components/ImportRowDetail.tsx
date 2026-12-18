@@ -1,5 +1,8 @@
 'use client';
 
+/* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- Scrollable <pre role="region"> blocks require tabindex="0" for keyboard scrolling per Modern Web Guidance html guide. */
+
+import type { ExtensionApiResponseCapture } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
 
 const FIELD_LABELS: Record<string, string> = {
@@ -15,8 +18,6 @@ const FIELD_LABELS: Record<string, string> = {
   avg_price: '平均单价',
   child_sales: '子体销量',
   child_revenue: '子体销售额',
-  child_sales_lower_bound: '子体销量下限',
-  child_revenue_lower_bound: '子体销售额下限',
   bsr_rank: 'BSR 排名',
   bsr_category: 'BSR 类目',
   search_volume: '月搜索量',
@@ -25,15 +26,14 @@ const FIELD_LABELS: Record<string, string> = {
   aba_rank: 'ABA 排名'
 };
 
-const MINOR_USD_FIELDS = new Set([
-  'price',
-  'monthly_revenue',
-  'avg_price',
-  'child_revenue',
-  'child_revenue_lower_bound'
-]);
+const MINOR_USD_FIELDS = new Set(['price', 'monthly_revenue', 'avg_price', 'child_revenue']);
 
-const LOWER_BOUND_FIELDS = new Set(['child_sales_lower_bound', 'child_revenue_lower_bound']);
+const LOWER_BOUND_FLAG_BY_FIELD: Record<string, string> = {
+  child_sales: 'child_sales_is_lower_bound',
+  child_revenue: 'child_revenue_is_lower_bound'
+};
+
+const LOWER_BOUND_FLAG_FIELDS = new Set(Object.values(LOWER_BOUND_FLAG_BY_FIELD));
 
 const ISSUE_REASON_LABELS: Record<string, string> = {
   SOURCE_CONFLICT: '来源不同',
@@ -72,9 +72,14 @@ export function isSkippableEmptyMetricRow(action: string, issues: string[]): boo
   );
 }
 
-function formatFieldValue(field: string, value: unknown): string {
+function isLowerBoundFlag(source: Record<string, unknown>, field: string): boolean {
+  const flagField = LOWER_BOUND_FLAG_BY_FIELD[field];
+  return flagField ? Boolean(source[flagField]) : false;
+}
+
+function formatFieldValue(field: string, value: unknown, isLowerBound = false): string {
   if (value === null || value === undefined || value === '') return '空';
-  const suffix = LOWER_BOUND_FIELDS.has(field) ? '+' : '';
+  const suffix = isLowerBound ? '+' : '';
   if (typeof value === 'number' && Number.isFinite(value)) {
     if (MINOR_USD_FIELDS.has(field)) {
       return `$${(value / 100).toLocaleString('en-US', {
@@ -119,9 +124,20 @@ function parseIssueMeta(issues: string[]): {
   return { conflictByField, otherIssues };
 }
 
+export type EmptyRowVerdict = 'confirmed_empty' | 'unmapped_non_empty' | 'no_metric_columns';
+
+interface EmptyRowDiagnostic {
+  verdict?: string;
+  present_metric_cols?: number;
+  metric_raw_values?: Record<string, string>;
+  unmapped_non_empty?: Record<string, string>;
+}
+
 interface ParsedNormalized {
   fields: Record<string, unknown>;
   existing: Record<string, unknown>;
+  rawCells?: Record<string, string>;
+  emptyDiagnostic?: EmptyRowDiagnostic;
 }
 
 function parseNormalized(raw: string): ParsedNormalized | null {
@@ -130,13 +146,75 @@ function parseNormalized(raw: string): ParsedNormalized | null {
     const parsed = JSON.parse(raw) as {
       fields?: Record<string, unknown>;
       existing?: Record<string, unknown>;
+      raw_cells?: Record<string, string>;
+      empty_diagnostic?: EmptyRowDiagnostic;
     };
     return {
       fields: parsed.fields && typeof parsed.fields === 'object' ? parsed.fields : {},
-      existing: parsed.existing && typeof parsed.existing === 'object' ? parsed.existing : {}
+      existing: parsed.existing && typeof parsed.existing === 'object' ? parsed.existing : {},
+      rawCells:
+        parsed.raw_cells && typeof parsed.raw_cells === 'object' ? parsed.raw_cells : undefined,
+      emptyDiagnostic:
+        parsed.empty_diagnostic && typeof parsed.empty_diagnostic === 'object'
+          ? parsed.empty_diagnostic
+          : undefined
     };
   } catch {
     return null;
+  }
+}
+
+export function getEmptyRowVerdict(normalizedJson: string): EmptyRowVerdict | null {
+  const verdict = parseNormalized(normalizedJson)?.emptyDiagnostic?.verdict;
+  if (
+    verdict === 'confirmed_empty' ||
+    verdict === 'unmapped_non_empty' ||
+    verdict === 'no_metric_columns'
+  ) {
+    return verdict;
+  }
+  return null;
+}
+
+function findMatchedApiPayload(
+  apiResponses: ExtensionApiResponseCapture[] | undefined,
+  entityKey: string | undefined
+): Array<{ endpoint: string; payload: unknown; isRowMatch: boolean }> {
+  if (!apiResponses?.length) return [];
+  const candidates = entityKey
+    ? Array.from(new Set([entityKey, entityKey.toLowerCase(), entityKey.toUpperCase()]))
+    : [];
+  const matched: Array<{ endpoint: string; payload: unknown; isRowMatch: boolean }> = [];
+  for (const capture of apiResponses) {
+    let found: unknown;
+    if (capture.byEntityKey && candidates.length > 0) {
+      for (const key of candidates) {
+        if (key in capture.byEntityKey) {
+          found = capture.byEntityKey[key];
+          break;
+        }
+      }
+    }
+    if (found !== undefined) {
+      matched.push({ endpoint: capture.endpoint, payload: found, isRowMatch: true });
+    } else if (capture.summary || capture.rawSample !== undefined) {
+      matched.push({
+        endpoint: capture.endpoint,
+        payload: capture.rawSample ?? capture.summary,
+        isRowMatch: false
+      });
+    }
+  }
+  return matched;
+}
+
+function formatJsonPreview(value: unknown): string {
+  if (typeof value === 'string') return value;
+  try {
+    const serialized = JSON.stringify(value, null, 2);
+    return serialized.length > 2000 ? `${serialized.slice(0, 2000)}\n…（已截断）` : serialized;
+  } catch {
+    return String(value);
   }
 }
 
@@ -165,10 +243,13 @@ export function isEmptyToZeroOnlyRow(
   if (action !== 'update' || issues.length > 0) return false;
   const parsed = parseNormalized(normalizedJson);
   if (!parsed) return false;
-  const entries = Object.entries(parsed.fields).filter(([, v]) => v !== undefined);
+  const entries = Object.entries(parsed.fields).filter(
+    ([field, v]) => v !== undefined && !LOWER_BOUND_FLAG_FIELDS.has(field)
+  );
   const changed = entries.filter(([field, incoming]) => {
     if (!(field in parsed.existing)) return true;
-    return parsed.existing[field] !== incoming;
+    if (parsed.existing[field] !== incoming) return true;
+    return isLowerBoundFlag(parsed.existing, field) !== isLowerBoundFlag(parsed.fields, field);
   });
   if (changed.length === 0) return false;
   return changed.every(([field, incoming]) =>
@@ -182,6 +263,7 @@ interface ImportRowDetailProps {
   normalizedJson: string;
   rowNumber?: number;
   entityKey?: string;
+  apiResponses?: ExtensionApiResponseCapture[];
   onSkipEmptyRow?: () => void;
   skipping?: boolean;
   skipDisabled?: boolean;
@@ -193,6 +275,7 @@ export default function ImportRowDetail({
   normalizedJson,
   rowNumber,
   entityKey,
+  apiResponses,
   onSkipEmptyRow,
   skipping = false,
   skipDisabled = false
@@ -206,12 +289,35 @@ export default function ImportRowDetail({
       rowNumber !== undefined
         ? `确认无数据，跳过此行（第 ${rowNumber} 行${entityKey ? ` ${entityKey}` : ''}）`
         : '确认无数据，跳过此行';
+    const diag = parsed?.emptyDiagnostic;
+    const rawCells = parsed?.rawCells;
+    const matchedApi = findMatchedApiPayload(apiResponses, entityKey);
+    const unmappedEntries = diag?.unmapped_non_empty
+      ? Object.entries(diag.unmapped_non_empty)
+      : [];
+    const hasDiagnosticDetails = Boolean(
+      (rawCells && Object.keys(rawCells).length > 0) || matchedApi.length > 0
+    );
+
     return (
       <div className='space-y-1.5 text-[11px]'>
         <div className='flex flex-wrap items-center gap-2'>
           <span className='text-destructive'>
             {issues.length > 0 ? issues.join('；') : '数据校验失败'}
           </span>
+          {diag?.verdict === 'confirmed_empty' ? (
+            <span className='inline-flex rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-foreground'>
+              确认为无数据
+            </span>
+          ) : diag?.verdict === 'unmapped_non_empty' ? (
+            <span className='inline-flex rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300'>
+              疑似解析/映射异常
+            </span>
+          ) : diag?.verdict === 'no_metric_columns' ? (
+            <span className='inline-flex rounded bg-destructive/15 px-1.5 py-0.5 text-[10px] font-medium text-destructive'>
+              未识别到指标列
+            </span>
+          ) : null}
           {canSkip ? (
             <button
               type='button'
@@ -224,10 +330,70 @@ export default function ImportRowDetail({
             </button>
           ) : null}
         </div>
-        {canSkip ? (
+        {diag?.verdict === 'confirmed_empty' ? (
+          <p className='text-[11px] text-muted-foreground'>
+            已识别到 {diag.present_metric_cols ?? 0} 个指标列，该行原始值均为空（空白 / -- /
+            N/A），且无未映射的非空列，可安全跳过。
+          </p>
+        ) : diag?.verdict === 'unmapped_non_empty' ? (
+          <p className='text-[11px] text-amber-700 dark:text-amber-300'>
+            检测到未映射的非空原始列（
+            {unmappedEntries
+              .slice(0, 4)
+              .map(([k, v]) => `${k}=${v}`)
+              .join('、')}
+            {unmappedEntries.length > 4 ? ` 等 ${unmappedEntries.length} 列` : ''}
+            ），请核对表头是否变更，避免误跳过。
+          </p>
+        ) : diag?.verdict === 'no_metric_columns' ? (
+          <p className='text-[11px] text-destructive'>
+            该行未包含任何可识别的目标指标列，请检查导入类型或源文件表头是否正确。
+          </p>
+        ) : canSkip ? (
           <p className='text-[11px] text-muted-foreground'>
             人工确认该行无指标后可跳过，不写入数据库；若源数据实际有指标，请修正采集或解析后重新预览。
           </p>
+        ) : null}
+        {hasDiagnosticDetails ? (
+          <details className='rounded border border-border/70 bg-muted/30 px-2 py-1'>
+            <summary className='cursor-pointer select-none text-[11px] font-medium text-foreground'>
+              {matchedApi.length > 0 ? '查看原始行数据与接口返回' : '查看原始行数据'}
+            </summary>
+            <div className='mt-1.5 space-y-2'>
+              {rawCells && Object.keys(rawCells).length > 0 ? (
+                <div>
+                  <div className='mb-0.5 text-[10px] font-medium text-muted-foreground'>
+                    导入文件原始单元格
+                  </div>
+                  <pre
+                    role='region'
+                    aria-label={`第 ${rowNumber ?? ''} 行原始单元格数据`}
+                    tabIndex={0}
+                    className='max-h-36 overflow-auto rounded bg-background p-1.5 font-mono text-[10px] leading-relaxed text-foreground'
+                  >
+                    <code>{formatJsonPreview(rawCells)}</code>
+                  </pre>
+                </div>
+              ) : null}
+              {matchedApi.map((entry, idx) => (
+                <div key={`${entry.endpoint}-${idx}`}>
+                  <div className='mb-0.5 text-[10px] font-medium text-muted-foreground'>
+                    {entry.isRowMatch
+                      ? `卖家精灵接口原始返回（${entry.endpoint}）`
+                      : `接口返回摘要（${entry.endpoint}）`}
+                  </div>
+                  <pre
+                    role='region'
+                    aria-label={`第 ${rowNumber ?? ''} 行接口返回结果`}
+                    tabIndex={0}
+                    className='max-h-36 overflow-auto rounded bg-background p-1.5 font-mono text-[10px] leading-relaxed text-foreground'
+                  >
+                    <code>{formatJsonPreview(entry.payload)}</code>
+                  </pre>
+                </div>
+              ))}
+            </div>
+          </details>
         ) : null}
       </div>
     );
@@ -250,7 +416,9 @@ export default function ImportRowDetail({
     );
   }
 
-  const entries = Object.entries(parsed.fields).filter(([, v]) => v !== undefined);
+  const entries = Object.entries(parsed.fields).filter(
+    ([field, v]) => v !== undefined && !LOWER_BOUND_FLAG_FIELDS.has(field)
+  );
   const changedEntries = entries.filter(([field, incoming]) => {
     const hasExisting = field in parsed.existing;
     const existingVal = parsed.existing[field];
@@ -258,7 +426,8 @@ export default function ImportRowDetail({
       return false;
     }
     if (!hasExisting) return action === 'update' || action === 'conflict';
-    return existingVal !== incoming;
+    if (existingVal !== incoming) return true;
+    return isLowerBoundFlag(parsed.existing, field) !== isLowerBoundFlag(parsed.fields, field);
   });
 
   if (action === 'conflict' || action === 'update') {
@@ -282,8 +451,18 @@ export default function ImportRowDetail({
           {diffsToShow.map(([field, incoming]) => {
             const label = FIELD_LABELS[field] || field;
             const hasExisting = field in parsed.existing;
-            const oldText = hasExisting ? formatFieldValue(field, parsed.existing[field]) : '空';
-            const newText = formatFieldValue(field, incoming);
+            const oldText = hasExisting
+              ? formatFieldValue(
+                  field,
+                  parsed.existing[field],
+                  isLowerBoundFlag(parsed.existing, field)
+                )
+              : '空';
+            const newText = formatFieldValue(
+              field,
+              incoming,
+              isLowerBoundFlag(parsed.fields, field)
+            );
             const reason = conflictByField[field];
             const isConflict = Boolean(reason);
             return (
@@ -334,7 +513,7 @@ export default function ImportRowDetail({
             >
               <span>{FIELD_LABELS[field] || field}</span>
               <span className='font-mono font-medium text-foreground'>
-                {formatFieldValue(field, val)}
+                {formatFieldValue(field, val, isLowerBoundFlag(parsed.fields, field))}
               </span>
             </span>
           ))

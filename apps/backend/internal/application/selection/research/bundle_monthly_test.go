@@ -5,24 +5,29 @@ import (
 	"time"
 )
 
-func TestBundleMonthlyConsolidatesLowerBoundsIntoUnifiedChildFields(t *testing.T) {
+func TestBundleMonthlyUnifiedChildLowerBoundFields(t *testing.T) {
 	fact := ProductMonthlyFact{}
 	patch := parsedRowPayload{Source: "sellersprite", Fields: map[string]any{
 		"monthly_sales": int64(26647), "monthly_revenue": int64(25394590),
-		"child_sales_lower_bound": int64(10000), "child_revenue_lower_bound": int64(9530000),
+		"child_sales": int64(10000), "child_sales_is_lower_bound": true,
+		"child_revenue": int64(9530000), "child_revenue_is_lower_bound": true,
 	}}
 	applyProductMonthlyPatch(&fact, patch, 1, time.Now())
 	if fact.MonthlySales == nil || *fact.MonthlySales != 26647 {
 		t.Fatal("parent sales not preserved")
 	}
 	if fact.ChildSales == nil || *fact.ChildSales != 10000 || !fact.ChildSalesIsLowerBound {
-		t.Fatal("child lower bound not consolidated into unified child_sales")
+		t.Fatal("child lower bound not saved into unified child_sales")
 	}
 	if fact.ChildRevenueMinor == nil || *fact.ChildRevenueMinor != 9530000 || !fact.ChildRevenueIsLowerBound {
-		t.Fatal("child revenue lower bound not consolidated into unified child_revenue_minor")
+		t.Fatal("child revenue lower bound not saved into unified child_revenue_minor")
 	}
 	if fact.FieldProvenance["child_sales"].Source != "sellersprite" {
 		t.Fatal("missing unified provenance for child_sales")
+	}
+	snap := snapshotProductMonthlyExistingFields(fact)
+	if snap["child_sales_is_lower_bound"] != true || snap["child_revenue_is_lower_bound"] != true {
+		t.Fatalf("existing snapshot missing lower-bound flags: %+v", snap)
 	}
 	action, _ := classifyProductMonthlyDiff(fact, patch.Fields, "sellersprite", nil)
 	if action != "noop" {

@@ -454,7 +454,3 @@ func gormProfitSortValue(it Object, field string) *big.Rat {
 	}
 	return profitRowSortValue(it, field)
 }
-
-// Keep numeric identifiers in scenario responses even for imported snapshots.
-// gormScenarioID 在基础设施层处理测算方案ID。
-func gormScenarioID(id uint64) string { return strconv.FormatUint(id, 10) }

@@ -1,6 +1,10 @@
 import { parseMonthlyApiResponses } from './monthly-api.js';
 import { normalizePositivePrice } from './money.js';
-import type { CoreKeywordCapture, SellerSpriteCsvResult } from '../../protocol/messages.js';
+import type {
+  ApiResponseCapture,
+  CoreKeywordCapture,
+  SellerSpriteCsvResult
+} from '../../protocol/messages.js';
 import { normalizeASIN, normalizeMarketplace } from '../../protocol/validators.js';
 import { AdapterError, waitForTabComplete } from '../amazon/client.js';
 import { parseCoreKeywordHistory } from './bundle.js';
@@ -518,6 +522,79 @@ async function tryPostSellerSpriteFormJsonWithDiag(
   return null;
 }
 
+function buildProductMonthlyApiCapture(
+  asin: string,
+  chartJson: unknown,
+  unitJson: unknown,
+  diag: string[],
+  capturedAt: string
+): ApiResponseCapture[] {
+  const byEntityKey: Record<string, Record<string, unknown>> = {};
+  const chartData = (chartJson as { data?: { chartData?: Record<string, unknown> } } | null)?.data
+    ?.chartData;
+  if (chartData && typeof chartData === 'object' && !Array.isArray(chartData)) {
+    for (const [month, item] of Object.entries(chartData)) {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) continue;
+      const key = `${asin}|${month}`;
+      byEntityKey[key] = { ...(byEntityKey[key] || {}), parent: item };
+    }
+  }
+  const childTrend = (unitJson as { data?: { trend?: Array<Record<string, unknown>> } } | null)?.data
+    ?.trend;
+  if (Array.isArray(childTrend)) {
+    for (const item of childTrend) {
+      if (!item || typeof item !== 'object') continue;
+      const month = String(item.date || '');
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) continue;
+      const key = `${asin}|${month}`;
+      byEntityKey[key] = { ...(byEntityKey[key] || {}), child: item };
+    }
+  }
+  return [
+    {
+      endpoint: '/v2/competitor-lookup/chart-monthly.json + /v3/api/trends/amz-unit-trend/1',
+      capturedAt,
+      summary: diag.join('\n'),
+      ...(Object.keys(byEntityKey).length > 0 ? { byEntityKey } : {})
+    }
+  ];
+}
+
+function buildCoreKeywordApiCapture(
+  endpoint: string,
+  payload: unknown,
+  diag: string[],
+  capturedAt: string
+): ApiResponseCapture {
+  const byEntityKey: Record<string, unknown> = {};
+  const list = (
+    payload as {
+      data?: Array<{ keyword?: unknown; months?: unknown[]; searches?: unknown[] }>;
+    } | null
+  )?.data;
+  if (Array.isArray(list)) {
+    for (const entry of list.slice(0, 5)) {
+      const kw = typeof entry?.keyword === 'string' ? entry.keyword.trim().toLowerCase() : '';
+      if (!kw || !Array.isArray(entry.months) || !Array.isArray(entry.searches)) continue;
+      entry.months.forEach((m, idx) => {
+        const month = String(m || '');
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return;
+        byEntityKey[`${kw}|${month}`] = {
+          keyword: entry.keyword,
+          month,
+          searches: entry.searches?.[idx] ?? null
+        };
+      });
+    }
+  }
+  return {
+    endpoint,
+    capturedAt,
+    summary: diag.join('\n') || undefined,
+    ...(Object.keys(byEntityKey).length > 0 ? { byEntityKey } : { rawSample: payload })
+  };
+}
+
 export async function fetchSellerSpriteProductMonthly(
   rawAsin: string,
   rawMarketplace: string
@@ -559,6 +636,7 @@ export async function fetchSellerSpriteProductMonthly(
   }
 
   const built = buildProductMonthlyCsv(rows);
+  const capturedAt = new Date().toISOString();
   return {
     kind: 'product_monthly',
     marketplace: market,
@@ -567,7 +645,8 @@ export async function fetchSellerSpriteProductMonthly(
     rowCount: built.rowCount,
     source: 'sellersprite',
     strategy: 'fetch',
-    capturedAt: new Date().toISOString()
+    capturedAt,
+    apiResponses: buildProductMonthlyApiCapture(asin, chartJson, unitJson, diag, capturedAt)
   };
 }
 
@@ -595,14 +674,19 @@ export async function fetchSellerSpriteKeywordMonthly(
   let strategy: 'fetch' | 'tab' = 'fetch';
   let rows: KeywordMonthlyRow[] = [];
   let coreKeywords: CoreKeywordCapture[] | undefined;
+  const diag: string[] = [];
+  const apiResponses: ApiResponseCapture[] = [];
+  const capturedAt = new Date().toISOString();
 
   // Fast path: when user enters an ASIN, directly fetch SellerSprite's core keyword trend API
   const maybeAsin = normalizeASIN(keyword);
   if (maybeAsin) {
-    const json = await tryFetchSellerSpriteJson([
-      `${SELLERSPRITE_BASE}/v3/api/product-research/keywordTrend/1?t=3&nrn=3&asin=${encodeURIComponent(maybeAsin)}`
-    ]);
+    const kwUrl = `${SELLERSPRITE_BASE}/v3/api/product-research/keywordTrend/1?t=3&nrn=3&asin=${encodeURIComponent(maybeAsin)}`;
+    const json = await tryFetchSellerSpriteJsonWithDiag([kwUrl], diag);
     if (json) {
+      apiResponses.push(
+        buildCoreKeywordApiCapture('/v3/api/product-research/keywordTrend/1', json, diag, capturedAt)
+      );
       try {
         const parsed = parseCoreKeywordHistory(json);
         rows = parsed.rows;
@@ -620,8 +704,14 @@ export async function fetchSellerSpriteKeywordMonthly(
       `${SELLERSPRITE_BASE}/v2/keyword-miner/trend?market=${market}&keyword=${encodeURIComponent(keyword)}`,
       `${SELLERSPRITE_BASE}/v3/api/keyword-miner/history?market=${market}&keyword=${encodeURIComponent(keyword)}`
     ];
-    const json = await tryFetchSellerSpriteJson(endpoints);
+    const json = await tryFetchSellerSpriteJsonWithDiag(endpoints, diag);
     if (json) {
+      apiResponses.push({
+        endpoint: '/v2/keyword-miner/trend',
+        capturedAt,
+        summary: diag.join('\n') || undefined,
+        rawSample: json
+      });
       rows = extractKeywordMonthlyRowsFromJson(keyword, json);
     }
   }
@@ -638,6 +728,12 @@ export async function fetchSellerSpriteKeywordMonthly(
         provider: 'sellersprite'
       });
     }
+    apiResponses.push({
+      endpoint: pageUrl,
+      capturedAt,
+      summary: `DOM 表格采集（${dom.rows.length} 行）`,
+      rawSample: { headers: dom.headers, sampleRows: dom.rows.slice(0, 5) }
+    });
     rows = mapDomTableToKeywordMonthlyRows(keyword, dom.headers, dom.rows);
   }
 
@@ -662,7 +758,8 @@ export async function fetchSellerSpriteKeywordMonthly(
     rowCount: built.rowCount,
     source: 'sellersprite',
     strategy,
-    capturedAt: new Date().toISOString(),
-    ...(coreKeywords ? { coreKeywords } : {})
+    capturedAt,
+    ...(coreKeywords ? { coreKeywords } : {}),
+    ...(apiResponses.length > 0 ? { apiResponses } : {})
   };
 }

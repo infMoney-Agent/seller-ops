@@ -2,6 +2,7 @@ import {
   EXTENSION_BRIDGE_SOURCE_EXT,
   EXTENSION_BRIDGE_SOURCE_WEB,
   EXTENSION_PROTOCOL_VERSION,
+  type ApiResponseCapture,
   type ExtensionErrorCode as ProtocolExtensionErrorCode,
   type FetchAmazonProductResult,
   type FetchSellerSpriteReviewsResult,
@@ -55,6 +56,7 @@ export type ExtensionAmazonSnapshot = FetchAmazonProductResult;
 export type ExtensionSellerSpriteReviewSnapshot = FetchSellerSpriteReviewsResult;
 export type ExtensionSellerSpriteCsv = SellerSpriteCsvResult;
 export type ExtensionPendingPush = PendingPushItem;
+export type ExtensionApiResponseCapture = ApiResponseCapture;
 
 type BridgeResponse<T> = { ok: true; data: T } | { ok: false; error: ExtensionErrorPayload };
 

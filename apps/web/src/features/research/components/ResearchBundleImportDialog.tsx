@@ -169,6 +169,39 @@ export default function ResearchBundleImportDialog({
     }
   }
 
+  async function skipAllEmptyRowsInBatch(batch: Batch, rowNumbers: number[]) {
+    if (!batch.preview.previewToken || busy || done || rowNumbers.length === 0) return;
+    setBusy(true);
+    setSkippingKey(`${batch.preview.batchId}:all`);
+    setError('');
+    try {
+      const next = await resolveImportConflicts({
+        marketplace,
+        batchId: batch.preview.batchId,
+        previewToken: batch.preview.previewToken,
+        resolutions: rowNumbers.map((rowNumber) => ({
+          rowNumber,
+          choice: 'CONFLICT_CHOICE_SKIP_EMPTY_ROW' as const
+        }))
+      });
+      const preview = {
+        ...next,
+        previewToken: batch.preview.previewToken
+      };
+      setBatches((old) =>
+        old.map((b) => (b.preview.batchId === preview.batchId ? { ...b, preview } : b))
+      );
+      setStatus(
+        `已批量跳过「${labels[batch.file.kind]}」中 ${rowNumbers.length} 行空指标错误，提交时不会写入数据库。`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '批量跳过空指标行失败。');
+    } finally {
+      setBusy(false);
+      setSkippingKey(null);
+    }
+  }
+
   async function commitAll() {
     if (
       loading ||
@@ -304,19 +337,43 @@ export default function ResearchBundleImportDialog({
           </label>
         </section>
       ) : null}
-      {batches.map((batch) => (
+      {batches.map((batch) => {
+        const skippableEmptyRowNums = batch.preview.rows
+          .filter((r) => isSkippableEmptyMetricRow(r.action, r.issues))
+          .map((r) => r.rowNumber);
+        const batchCommitted = committedIds.includes(batch.preview.batchId);
+        return (
         <section
           key={batch.preview.batchId}
           className='my-3 space-y-2 rounded-md border p-3 text-xs'
         >
-          <h3 className='font-medium'>
-            {labels[batch.file.kind]} · 批次 #{batch.preview.batchId}
-            {committedIds.includes(batch.preview.batchId) ? ' · 已提交' : ''}
-          </h3>
-          <p>
-            共 {batch.preview.rowCount} 行 · 错误 {batch.preview.errorCount} 行 · 冲突{' '}
-            {batch.preview.conflictCount} 行
-          </p>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <div>
+              <h3 className='font-medium'>
+                {labels[batch.file.kind]} · 批次 #{batch.preview.batchId}
+                {batchCommitted ? ' · 已提交' : ''}
+              </h3>
+              <p>
+                共 {batch.preview.rowCount} 行 · 错误 {batch.preview.errorCount} 行 · 冲突{' '}
+                {batch.preview.conflictCount} 行
+              </p>
+            </div>
+            {skippableEmptyRowNums.length > 0 &&
+            batch.preview.previewToken &&
+            !done &&
+            !batchCommitted ? (
+              <button
+                type='button'
+                disabled={busy || done}
+                onClick={() => void skipAllEmptyRowsInBatch(batch, skippableEmptyRowNums)}
+                className='rounded border border-destructive/40 bg-background px-2.5 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50'
+              >
+                {skippingKey === `${batch.preview.batchId}:all`
+                  ? '跳过中…'
+                  : `批量跳过本组空指标行 (${skippableEmptyRowNums.length})`}
+              </button>
+            ) : null}
+          </div>
           <div
             role='region'
             aria-label={`${labels[batch.file.kind]}预览表`}
@@ -366,6 +423,7 @@ export default function ResearchBundleImportDialog({
                           normalizedJson={row.normalizedJson}
                           rowNumber={row.rowNumber}
                           entityKey={row.entityKey}
+                          apiResponses={batch.file.apiResponses}
                           onSkipEmptyRow={
                             canSkipRow
                               ? () => void skipEmptyRow(batch, row.rowNumber, row.entityKey)
@@ -421,7 +479,8 @@ export default function ResearchBundleImportDialog({
             </button>
           ) : null}
         </section>
-      ))}
+        );
+      })}
       <div className='mt-4 flex justify-end gap-2'>
         <button
           ref={closeRef}

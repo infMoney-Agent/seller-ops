@@ -208,11 +208,6 @@ func referralOptions() []ReferralCategoryOption { return domain.ReferralCategory
 // decodeJobPayload 解码后台任务载荷数据。
 func decodeJobPayload[T any](job Object) (T, error) { return domain.DecodeJobPayload[T](job) }
 
-// newRat 将十进制数字字符串解析为高精度有理数。
-func newRat(raw string) (*big.Rat, bool) {
-	return new(big.Rat).SetString(raw)
-}
-
 // sortedHeaders 返回按字典序排序的表头列表。
 func sortedHeaders(headers map[string]bool) []string {
 	result := make([]string, 0, len(headers))

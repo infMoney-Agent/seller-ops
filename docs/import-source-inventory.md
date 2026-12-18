@@ -23,7 +23,7 @@
 | kind | 核心字段 |
 | --- | --- |
 | product_profile | asin、currency；可选 title、parent_asin、price、price_as_of、fulfillment、launch_date、rating、review_count、source_as_of |
-| product_monthly | asin、stat_month、currency；monthly_sales、monthly_revenue、avg_price、child_sales、child_revenue、child_sales_lower_bound、child_revenue_lower_bound、bsr_rank、bsr_category、source_as_of |
+| product_monthly | asin、stat_month、currency；monthly_sales、monthly_revenue、avg_price、child_sales、child_sales_is_lower_bound、child_revenue、child_revenue_is_lower_bound、bsr_rank、bsr_category、source_as_of |
 | keyword_monthly | keyword、stat_month；search_volume、purchase_volume、purchase_rate、aba_rank、source_as_of |
 
 插件 sellersprite_bundle 组合商品资料、父体/子体月度数据、前五核心词月搜索量，并附核心词顺序及浏览占比。确认文件批次后，通过 EnsureResearch / AttachKeyword（用户明确选择替换时 RemoveKeyword）写 product_evaluations、keywords、product_evaluation_keywords 的关联、traffic_share_bp 与 traffic_as_of。月度 ABA 缺失仍保持空白，周 ABA 不冒充月度值。

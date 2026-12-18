@@ -98,9 +98,11 @@ func snapshotProductMonthlyExistingFields(cur ProductMonthlyFact) map[string]any
 	}
 	if cur.ChildSales != nil {
 		out["child_sales"] = *cur.ChildSales
+		out["child_sales_is_lower_bound"] = cur.ChildSalesIsLowerBound
 	}
 	if cur.ChildRevenueMinor != nil {
 		out["child_revenue"] = *cur.ChildRevenueMinor
+		out["child_revenue_is_lower_bound"] = cur.ChildRevenueIsLowerBound
 	}
 	if cur.BSRRank != nil {
 		out["bsr_rank"] = *cur.BSRRank
@@ -129,7 +131,8 @@ func snapshotKeywordMonthlyExistingFields(cur KeywordMonthlyFact) map[string]any
 	return out
 }
 
-// normalizeChildMetricFields 将旧的 child_*_lower_bound 输入列收口到统一的 child_sales / child_revenue 及下限标记。
+// normalizeChildMetricFields 规范化子体销量/销售额与下限标记的配对关系：
+// 提供数值时默认补齐 is_lower_bound=false；清空或未提供数值时复位/移除孤立的下限标记。
 func normalizeChildMetricFields(fields map[string]any) map[string]any {
 	if len(fields) == 0 {
 		return fields
@@ -138,25 +141,23 @@ func normalizeChildMetricFields(fields map[string]any) map[string]any {
 	for k, v := range fields {
 		out[k] = v
 	}
-	if _, hasExact := out["child_sales"]; hasExact {
-		if _, hasFlag := out["child_sales_is_lower_bound"]; !hasFlag {
+	if val, hasSales := out["child_sales"]; hasSales {
+		if val == nil {
+			out["child_sales_is_lower_bound"] = false
+		} else if _, hasFlag := out["child_sales_is_lower_bound"]; !hasFlag {
 			out["child_sales_is_lower_bound"] = false
 		}
-		delete(out, "child_sales_lower_bound")
-	} else if boundVal, hasBound := out["child_sales_lower_bound"]; hasBound {
-		out["child_sales"] = boundVal
-		out["child_sales_is_lower_bound"] = boundVal != nil
-		delete(out, "child_sales_lower_bound")
+	} else {
+		delete(out, "child_sales_is_lower_bound")
 	}
-	if _, hasExact := out["child_revenue"]; hasExact {
-		if _, hasFlag := out["child_revenue_is_lower_bound"]; !hasFlag {
+	if val, hasRev := out["child_revenue"]; hasRev {
+		if val == nil {
+			out["child_revenue_is_lower_bound"] = false
+		} else if _, hasFlag := out["child_revenue_is_lower_bound"]; !hasFlag {
 			out["child_revenue_is_lower_bound"] = false
 		}
-		delete(out, "child_revenue_lower_bound")
-	} else if boundVal, hasBound := out["child_revenue_lower_bound"]; hasBound {
-		out["child_revenue"] = boundVal
-		out["child_revenue_is_lower_bound"] = boundVal != nil
-		delete(out, "child_revenue_lower_bound")
+	} else {
+		delete(out, "child_revenue_is_lower_bound")
 	}
 	return out
 }
