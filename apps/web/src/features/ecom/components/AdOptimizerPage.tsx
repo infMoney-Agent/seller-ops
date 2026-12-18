@@ -3,6 +3,7 @@
 import { useId, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Icons } from '@/components/icons';
+import { Button } from '@/components/ui/button';
 import { adsApi } from '../api';
 import { cn } from '@/lib/utils';
 import type { AdReport } from '../types';
@@ -85,18 +86,20 @@ export default function AdOptimizerPage() {
             className='w-32 bg-slate-800 border border-slate-700 text-white text-sm rounded-lg px-3 py-2.5 focus:ring-1 focus:ring-rose-500 outline-none'
           />
         </div>
-        <button
+        <Button
+          type='button'
+          size='lg'
           onClick={() => mutation.mutate()}
           disabled={mutation.isPending}
-          className='flex items-center gap-2 px-6 py-2 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-medium rounded-lg transition-colors'
+          className='bg-rose-600 px-6 text-white hover:bg-rose-500'
         >
           {mutation.isPending ? (
-            <Loader2 className='w-4 h-4 animate-spin' />
+            <Loader2 className='size-4 animate-spin' />
           ) : (
-            <Megaphone className='w-4 h-4' />
+            <Megaphone className='size-4' />
           )}
           {mutation.isPending ? '分析中…' : '开始优化'}
-        </button>
+        </Button>
       </div>
 
       {mutation.isError && (

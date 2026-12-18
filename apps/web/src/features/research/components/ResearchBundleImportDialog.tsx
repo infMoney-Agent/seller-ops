@@ -4,6 +4,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Button } from '@/components/ui/button';
 import type { ExtensionPendingPush } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
 import ImportRowDetail from './ImportRowDetail';
@@ -361,36 +362,26 @@ export default function ResearchBundleImportDialog({
             </table>
           </div>
           {batch.preview.conflictCount > 0 && !committedIds.includes(batch.preview.batchId) ? (
-            <button
+            <Button
               type='button'
+              variant='outline'
+              size='sm'
               disabled={busy || done}
               onClick={() => void saveConflicts(batch)}
-              className='rounded border px-3 py-1.5'
             >
               保存本组冲突处理
-            </button>
+            </Button>
           ) : null}
         </section>
       ))}
       <div className='mt-4 flex justify-end gap-2'>
-        <button
-          ref={closeRef}
-          type='button'
-          disabled={busy}
-          onClick={onClose}
-          className='rounded-md border px-3 py-2 text-xs'
-        >
+        <Button ref={closeRef} type='button' variant='outline' size='sm' disabled={busy} onClick={onClose}>
           关闭
-        </button>
+        </Button>
         {!done ? (
-          <button
-            type='button'
-            disabled={!canCommit}
-            onClick={() => void commitAll()}
-            className='rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground disabled:opacity-50'
-          >
+          <Button type='button' size='sm' disabled={!canCommit} onClick={() => void commitAll()}>
             {busy ? '正在提交…' : committedIds.length ? '重试未完成步骤' : '确认提交全部数据'}
-          </button>
+          </Button>
         ) : null}
       </div>
     </dialog>

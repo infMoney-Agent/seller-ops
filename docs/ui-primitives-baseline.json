@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "description": "Ratchet baseline for legacy native <button> usage in apps/web/src/features. New files and increases are forbidden; use @/components/ui/button instead. Native <progress> is strictly 0.",
+  "rawButtonMaxByFile": {}
+}

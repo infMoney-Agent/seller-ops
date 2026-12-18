@@ -8,6 +8,7 @@ import BilingualProductTitle from '@/features/screening/components/BilingualProd
 import ProductImagePreview from '@/features/screening/components/ProductImagePreview';
 import { Badge } from '@/features/screening/components/shared';
 import { Icons } from '@/components/icons';
+import { Button } from '@/components/ui/button';
 import {
   consumePendingExtensionPush,
   subscribeExtensionPushes,
@@ -420,6 +421,7 @@ export default function ResearchWorkspace({
             US 站 · USD
           </span>
           <div className='inline-flex rounded-md border p-0.5 text-xs'>
+            {/* ui-guard-ignore: segmented period tab trigger */}
             <button
               type='button'
               onClick={() => {
@@ -435,6 +437,7 @@ export default function ResearchWorkspace({
             >
               近 12 个月
             </button>
+            {/* ui-guard-ignore: segmented period tab trigger */}
             <button
               type='button'
               onClick={() => {
@@ -482,28 +485,32 @@ export default function ResearchWorkspace({
               placeholder='输入 ASIN 新建/打开调研'
               className='w-44 rounded-md border bg-background px-2.5 py-1.5 font-mono text-xs'
             />
-            <button
+            <Button
               type='button'
+              variant='outline'
+              size='sm'
               disabled={ensureMutation.isPending}
               onClick={() => void handleQuickEnsure()}
-              className='inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50'
+              className='text-xs'
             >
               <Icons.ecomPlus className='size-3.5' />
               开始调研
-            </button>
+            </Button>
           </div>
-          <button
+          <Button
             type='button'
+            variant='default'
+            size='sm'
             onClick={() => {
               setImportInitialFile(null);
               setImportInitialKind(undefined);
               setImportOpen(true);
             }}
-            className='inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90'
+            className='text-xs'
           >
             <Icons.ecomFileText className='size-3.5' />
             导入数据
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -578,6 +585,7 @@ export default function ResearchWorkspace({
           </div>
 
           <div className='flex flex-wrap items-center gap-1.5'>
+            {/* ui-guard-ignore: selectable status filter chip */}
             <button
               type='button'
               aria-pressed={statuses.length === 0}
@@ -597,6 +605,7 @@ export default function ResearchWorkspace({
             {ALL_STATUSES.map((st) => {
               const active = statuses.includes(st);
               return (
+                // ui-guard-ignore: selectable status filter chip
                 <button
                   key={st}
                   type='button'
@@ -686,13 +695,14 @@ export default function ResearchWorkspace({
               <option value='profit_margin'>按上游毛利率</option>
               <option value='price_gap'>按竞品价格差</option>
             </select>
-            <button
+            <Button
               type='button'
+              variant='outline'
+              size='xs'
               onClick={() => setDescending((d) => !d)}
-              className='rounded-md border px-2 py-1 hover:bg-muted'
             >
               {descending ? '降序' : '升序'}
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -783,14 +793,9 @@ export default function ResearchWorkspace({
                         />
                         <div className='min-w-0 flex-1 space-y-1.5'>
                           <div className='flex flex-wrap items-center gap-1.5 text-xs'>
-                            <button
-                              type='button'
-                              className='break-all font-mono text-xs font-semibold tracking-tight underline-offset-4 hover:underline'
-                              title='打开调研详情抽屉'
-                              onClick={() => setActiveRecordId(item.record.id)}
-                            >
+                            <span className='break-all font-mono text-xs font-semibold tracking-tight'>
                               {item.record.targetAsin}
-                            </button>
+                            </span>
                             <AsinTools
                               asin={item.record.targetAsin}
                               marketplace={item.record.marketplace}
@@ -801,25 +806,17 @@ export default function ResearchWorkspace({
                               </span>
                             ) : null}
                           </div>
-                          <button
-                            type='button'
-                            aria-label={`打开 ${item.record.targetAsin} 调研详情抽屉`}
-                            className='block w-full text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-primary'
-                            title='打开调研详情抽屉'
-                            onClick={() => setActiveRecordId(item.record.id)}
-                          >
-                            <BilingualProductTitle
-                              product={{
-                                title:
-                                  item.product.titleEn ||
-                                  item.product.title ||
-                                  item.product.titleZh ||
-                                  '暂无商品标题',
-                                title_zh: item.product.titleZh || null
-                              }}
-                              singleLineSecondary
-                            />
-                          </button>
+                          <BilingualProductTitle
+                            product={{
+                              title:
+                                item.product.titleEn ||
+                                item.product.title ||
+                                item.product.titleZh ||
+                                '暂无商品标题',
+                              title_zh: item.product.titleZh || null
+                            }}
+                            singleLineSecondary
+                          />
                           {item.product.parentAsin ? (
                             <ParentAsinBadge parentAsin={item.product.parentAsin} />
                           ) : null}
@@ -943,14 +940,16 @@ export default function ResearchWorkspace({
                       className='border-b px-5 py-5 text-right align-top'
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <button
+                      <Button
                         type='button'
+                        variant='default'
+                        size='sm'
                         onClick={() => setActiveRecordId(item.record.id)}
                         aria-label={'深度调研 ' + item.record.targetAsin}
-                        className='min-h-9 whitespace-nowrap rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90'
+                        className='min-h-9 px-3 text-xs'
                       >
                         深度调研
-                      </button>
+                      </Button>
                     </td>
                   </tr>
                 ))
@@ -965,22 +964,24 @@ export default function ResearchWorkspace({
             共 {total} 条 · 第 {page} / {totalPages} 页
           </span>
           <div className='flex items-center gap-2'>
-            <button
+            <Button
               type='button'
+              variant='outline'
+              size='xs'
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className='rounded border px-2.5 py-1 hover:bg-muted disabled:opacity-40'
             >
               上一页
-            </button>
-            <button
+            </Button>
+            <Button
               type='button'
+              variant='outline'
+              size='xs'
               disabled={page >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className='rounded border px-2.5 py-1 hover:bg-muted disabled:opacity-40'
             >
               下一页
-            </button>
+            </Button>
           </div>
         </div>
       </div>

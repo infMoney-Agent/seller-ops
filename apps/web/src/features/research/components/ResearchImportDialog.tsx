@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Icons } from '@/components/icons';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { previewImportFile } from '../service';
 import { useCommitImport, useResolveImportConflicts } from '../queries';
@@ -274,14 +275,16 @@ export default function ResearchImportDialog({
               确认提交」闭环，绝不覆盖已有人工结论。
             </p>
           </div>
-          <button
+          <Button
             type='button'
+            variant='ghost'
+            size='icon-sm'
             onClick={handleClose}
             aria-label='关闭导入窗口'
-            className='rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground'
+            className='text-muted-foreground hover:text-foreground'
           >
             <Icons.close className='size-4' />
-          </button>
+          </Button>
         </div>
 
         <div className='flex-1 space-y-4 overflow-y-auto px-5 py-4'>
@@ -332,6 +335,7 @@ export default function ResearchImportDialog({
             </div>
             <div className='grid gap-2 sm:grid-cols-3'>
               {KIND_OPTIONS.map((opt) => (
+                // ui-guard-ignore: import kind selectable card
                 <button
                   key={opt.value}
                   type='button'
@@ -384,11 +388,11 @@ export default function ResearchImportDialog({
                 }}
                 className='block flex-1 text-xs file:mr-3 file:rounded-md file:border file:border-border file:bg-muted file:px-3 file:py-1.5 file:text-xs file:font-medium hover:file:bg-muted/80'
               />
-              <button
+              <Button
                 type='button'
+                size='sm'
                 disabled={!file || uploading}
                 onClick={() => void handlePreview()}
-                className='inline-flex items-center gap-1.5 rounded-md bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
               >
                 {uploading ? (
                   <Icons.spinner className='size-3.5 animate-spin' />
@@ -396,7 +400,7 @@ export default function ResearchImportDialog({
                   <Icons.ecomSearch className='size-3.5' />
                 )}
                 生成预览
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -450,8 +454,10 @@ export default function ResearchImportDialog({
                     行数据与现有记录存在差异，请逐行选择后保存冲突处理。
                   </span>
                   <div className='flex items-center gap-2'>
-                    <button
+                    <Button
                       type='button'
+                      variant='outline'
+                      size='xs'
                       onClick={() => {
                         const next: Record<number, ConflictChoice> = {};
                         for (const r of conflictRows) {
@@ -459,12 +465,13 @@ export default function ResearchImportDialog({
                         }
                         setChoices(next);
                       }}
-                      className='rounded border bg-background px-2 py-1 text-[11px] hover:bg-muted'
                     >
                       全部使用本次值
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type='button'
+                      variant='outline'
+                      size='xs'
                       onClick={() => {
                         const next: Record<number, ConflictChoice> = {};
                         for (const r of conflictRows) {
@@ -472,18 +479,18 @@ export default function ResearchImportDialog({
                         }
                         setChoices(next);
                       }}
-                      className='rounded border bg-background px-2 py-1 text-[11px] hover:bg-muted'
                     >
                       全部保留现有
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type='button'
+                      size='xs'
                       disabled={resolveMutation.isPending}
                       onClick={() => void handleSaveResolutions()}
-                      className='rounded bg-amber-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-amber-700 disabled:opacity-50'
+                      className='bg-amber-600 text-white hover:bg-amber-700'
                     >
                       {resolveMutation.isPending ? '保存中...' : '保存冲突处理'}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ) : null}
@@ -501,19 +508,18 @@ export default function ResearchImportDialog({
                       ['error', `仅看错误 (${preview.errorCount})`]
                     ] as const
                   ).map(([key, label]) => (
-                    <button
+                    <Button
                       key={key}
                       type='button'
+                      size='xs'
+                      variant={rowFilter === key ? 'secondary' : 'outline'}
                       onClick={() => setRowFilter(key)}
                       className={cn(
-                        'rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
-                        rowFilter === key
-                          ? 'border-primary bg-primary/10 text-primary'
-                          : 'border-border bg-background text-muted-foreground hover:bg-muted'
+                        rowFilter === key && 'border-primary/40 bg-primary/10 text-primary'
                       )}
                     >
                       {label}
-                    </button>
+                    </Button>
                   ))}
                 </div>
                 <span className='text-[11px] text-muted-foreground'>
@@ -577,40 +583,40 @@ export default function ResearchImportDialog({
                           <td className='px-3 py-2'>
                             {row.action === 'conflict' ? (
                               <div className='flex items-center gap-1.5'>
-                                <button
+                                <Button
                                   type='button'
+                                  size='xs'
+                                  variant={
+                                    chosen === 'CONFLICT_CHOICE_KEEP_EXISTING'
+                                      ? 'default'
+                                      : 'outline'
+                                  }
                                   onClick={() =>
                                     setChoices((prev) => ({
                                       ...prev,
                                       [row.rowNumber]: 'CONFLICT_CHOICE_KEEP_EXISTING'
                                     }))
                                   }
-                                  className={cn(
-                                    'rounded border px-2 py-0.5 text-[11px]',
-                                    chosen === 'CONFLICT_CHOICE_KEEP_EXISTING'
-                                      ? 'border-primary bg-primary text-primary-foreground'
-                                      : 'hover:bg-muted'
-                                  )}
                                 >
                                   保留现有
-                                </button>
-                                <button
+                                </Button>
+                                <Button
                                   type='button'
+                                  size='xs'
+                                  variant={
+                                    chosen === 'CONFLICT_CHOICE_USE_INCOMING'
+                                      ? 'default'
+                                      : 'outline'
+                                  }
                                   onClick={() =>
                                     setChoices((prev) => ({
                                       ...prev,
                                       [row.rowNumber]: 'CONFLICT_CHOICE_USE_INCOMING'
                                     }))
                                   }
-                                  className={cn(
-                                    'rounded border px-2 py-0.5 text-[11px]',
-                                    chosen === 'CONFLICT_CHOICE_USE_INCOMING'
-                                      ? 'border-primary bg-primary text-primary-foreground'
-                                      : 'hover:bg-muted'
-                                  )}
                                 >
                                   使用本次值
-                                </button>
+                                </Button>
                               </div>
                             ) : (
                               <span className='text-muted-foreground'>-</span>
@@ -635,19 +641,15 @@ export default function ResearchImportDialog({
                 : ''}
           </div>
           <div className='flex items-center gap-2'>
-            <button
-              type='button'
-              onClick={handleClose}
-              className='rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted'
-            >
+            <Button type='button' variant='outline' size='sm' onClick={handleClose}>
               关闭
-            </button>
+            </Button>
             {!commitResult ? (
-              <button
+              <Button
                 type='button'
+                size='sm'
                 disabled={!canCommit || commitMutation.isPending}
                 onClick={() => void handleCommit()}
-                className='inline-flex items-center gap-1.5 rounded-md bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
               >
                 {commitMutation.isPending ? (
                   <Icons.spinner className='size-3.5 animate-spin' />
@@ -655,7 +657,7 @@ export default function ResearchImportDialog({
                   <Icons.check className='size-3.5' />
                 )}
                 确认提交导入
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>

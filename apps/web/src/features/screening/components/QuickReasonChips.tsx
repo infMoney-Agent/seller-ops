@@ -60,6 +60,7 @@ export function ReviewDecisionCards({
       {DECISION_OPTIONS.map((option) => {
         const active = value === option.value;
         return (
+          // ui-guard-ignore: custom radio decision card
           <button
             key={option.value}
             type='button'
@@ -100,6 +101,7 @@ export function QuickReasonChips({
       {QUICK_REVIEW_REASONS.map((chip) => {
         const active = currentReason.trim() === chip.label;
         return (
+          // ui-guard-ignore: quick reason selectable chip
           <button
             key={chip.label}
             type='button'

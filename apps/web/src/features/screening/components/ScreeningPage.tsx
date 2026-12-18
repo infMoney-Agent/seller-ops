@@ -629,7 +629,6 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
             product={row.original}
             expanded={isFamilyExpanded(row.original.id)}
             onToggleFamily={toggleFamilyRow}
-            onOpenReview={openReview}
           />
         )
       },
@@ -698,17 +697,14 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
           const isPending = row.original.review_status === 'pending';
           return (
             <div className='space-y-1'>
-              <button
-                type='button'
-                title='点击修改人工复核结论'
-                onClick={() => openReview(row.original)}
+              <span
                 className={cn(
-                  'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset transition-colors',
+                  'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset',
                   row.original.review_status === 'kept'
-                    ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20 hover:bg-emerald-100/80 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20'
+                    ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300'
                     : row.original.review_status === 'excluded'
-                      ? 'bg-red-50 text-red-700 ring-red-600/20 hover:bg-red-100/80 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20'
-                      : 'bg-amber-50 text-amber-700 ring-amber-600/25 hover:bg-amber-100/80 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20'
+                      ? 'bg-red-50 text-red-700 ring-red-600/20 dark:bg-red-500/10 dark:text-red-300'
+                      : 'bg-amber-50 text-amber-700 ring-amber-600/25 dark:bg-amber-500/10 dark:text-amber-300'
                 )}
               >
                 {isPending && (
@@ -718,7 +714,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                   />
                 )}
                 <span>{labels[row.original.review_status] || row.original.review_status}</span>
-              </button>
+              </span>
               {row.original.has_research && (
                 <span className='block text-[11px] font-medium text-sky-700 dark:text-sky-300'>
                   {row.original.research_status === 'approved'
@@ -758,14 +754,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
               {(Number(margin) * 100).toFixed(2)}%
             </span>
           ) : (
-            <button
-              type='button'
-              title='尚未测算，点击前往利润测算补充成本'
-              onClick={() => openProfit(row.original)}
-              className='text-muted-foreground hover:text-foreground text-xs underline decoration-dotted underline-offset-2'
-            >
-              待测算
-            </button>
+            <span className='text-muted-foreground text-xs'>待测算</span>
           );
         }
       },
@@ -779,14 +768,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                 ${row.original.profit_output.profit_usd}
               </span>
             ) : (
-              <button
-                type='button'
-                title='尚未测算，点击前往利润测算补充成本'
-                onClick={() => openProfit(row.original)}
-                className='text-muted-foreground hover:text-foreground text-xs underline decoration-dotted underline-offset-2'
-              >
-                待测算
-              </button>
+              <span className='text-muted-foreground text-xs'>待测算</span>
             )}
             {row.original.profit_data_revision !== null &&
               (row.original.profit_data_revision !== row.original.data_revision ||
@@ -867,11 +849,13 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
         pageDescription='覆盖商品导入、规则初筛、人工复核、利润测算与竞品深度调研的完整选品流程。'
         pageHeaderAction={
           <div className='flex flex-wrap items-center justify-end gap-2'>
-            <button
+            <Button
               type='button'
+              size='sm'
+              variant='outline'
               title='查看或调整初筛规则版本'
               onClick={() => setTab(4)}
-              className='bg-muted/70 text-foreground hover:border-primary/40 hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors sm:inline-flex'
+              className='hidden sm:inline-flex'
             >
               <span aria-hidden='true' className='size-1.5 rounded-full bg-emerald-500' />
               <span>
@@ -879,7 +863,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                   ? `规则库 ${activePolicy.name} v${activePolicy.version} · 机筛后人工复核`
                   : '规则库默认策略 · 机筛后人工复核'}
               </span>
-            </button>
+            </Button>
             <Button
               size='sm'
               variant='outline'
@@ -913,6 +897,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
             aria-label='初筛工作台'
           >
             {tabs.map(({ title, id: i }) => (
+              // ui-guard-ignore: segmented workspace tab trigger
               <button
                 key={title}
                 type='button'
@@ -1026,18 +1011,20 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                       />
                       <span>待复核</span>
                     </span>
-                    <button
+                    <Button
                       type='button'
+                      variant='link'
+                      size='xs'
                       onClick={() =>
                         filter(
                           'review_status',
                           filters.review_status === 'pending' ? '' : 'pending'
                         )
                       }
-                      className='text-xs font-semibold text-amber-700 underline-offset-2 hover:underline dark:text-amber-300'
+                      className='h-auto p-0 font-semibold text-amber-700 dark:text-amber-300'
                     >
                       {filters.review_status === 'pending' ? '显示全部 →' : '仅看待复核 →'}
-                    </button>
+                    </Button>
                   </div>
                   <p className='mt-2 font-mono text-2xl font-bold tabular-nums text-amber-700 dark:text-amber-300'>
                     {counts.data?.pending_displayed?.toLocaleString('zh-CN') ?? '—'}
@@ -1254,8 +1241,14 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                   >
                     {allFamiliesExpanded ? '全部收起子体' : '全部展开子体'}
                   </Button>
-                  <button
+                  <Button
                     type='button'
+                    size='sm'
+                    variant={
+                      filters.machine === 'passed' && filters.review_status === 'pending'
+                        ? 'secondary'
+                        : 'outline'
+                    }
                     onClick={() => {
                       const active =
                         filters.machine === 'passed' && filters.review_status === 'pending';
@@ -1267,15 +1260,14 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                       setPage(1);
                     }}
                     className={cn(
-                      'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-all',
                       filters.machine === 'passed' && filters.review_status === 'pending'
-                        ? 'border-amber-500 bg-amber-500/20 text-amber-800 ring-2 ring-amber-500/25 dark:text-amber-200'
-                        : 'border-amber-500/35 bg-amber-500/[0.08] text-amber-700 hover:bg-amber-500/15 dark:text-amber-300'
+                        ? 'border-amber-500/50 bg-amber-500/15 text-amber-800 hover:bg-amber-500/20 dark:text-amber-200'
+                        : 'border-amber-500/35 text-amber-700 hover:bg-amber-500/10 dark:text-amber-300'
                     )}
                   >
                     <span aria-hidden='true' className='size-1.5 rounded-full bg-amber-500' />
                     <span>仅看机器通过待人工复核</span>
-                  </button>
+                  </Button>
                   <Button
                     size='sm'
                     variant='outline'
@@ -1355,6 +1347,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                                   )}
                                 >
                                   {sortFields[h.column.id] ? (
+                                    // ui-guard-ignore: table header sort trigger
                                     <button
                                       type='button'
                                       className={cn(
@@ -1392,6 +1385,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                                     </span>
                                   )}
                                   {h.column.getCanResize() && (
+                                    // ui-guard-ignore: table column resize handle
                                     <button
                                       type='button'
                                       data-column-resize
@@ -1699,13 +1693,11 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
 function ProductIdentityCell({
   product,
   expanded,
-  onToggleFamily,
-  onOpenReview
+  onToggleFamily
 }: {
   product: Product;
   expanded: boolean;
   onToggleFamily: (id: string) => void;
-  onOpenReview: (product: Product) => void;
 }) {
   const childCtx = useContext(ChildRowContext);
   const hasFamily = !childCtx.isChild && (product.family_count || 1) > 1;
@@ -1739,14 +1731,9 @@ function ProductIdentityCell({
               子体 {childCtx.index}
             </span>
           )}
-          <button
-            type='button'
-            className='break-all font-mono text-xs font-semibold tracking-tight underline-offset-4 hover:underline'
-            title='打开商品复核抽屉'
-            onClick={() => onOpenReview(product)}
-          >
+          <span className='break-all font-mono text-xs font-semibold tracking-tight'>
             {product.asin}
-          </button>
+          </span>
           <AsinTools asin={product.asin} />
           <span
             className='bg-muted text-muted-foreground max-w-full truncate rounded border px-1.5 py-0.5 text-[11px]'
@@ -1755,15 +1742,7 @@ function ProductIdentityCell({
             {trademark.label}
           </span>
         </div>
-        <button
-          type='button'
-          aria-label={`打开 ${product.asin} 商品复核抽屉`}
-          className='block w-full text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-primary'
-          title='打开商品复核抽屉'
-          onClick={() => onOpenReview(product)}
-        >
-          <BilingualProductTitle product={product} compact extraLines />
-        </button>
+        <BilingualProductTitle product={product} compact extraLines />
       </div>
     </div>
   );

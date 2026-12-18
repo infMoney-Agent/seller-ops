@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { Button } from '@/components/ui/button';
 import { request, signOut, type SellerSession } from './session';
 type JoinStatus = {
   companyName: string;
@@ -50,9 +51,10 @@ export default function CompanyRequiredActions() {
                 : '申请已批准，请刷新状态进入工作台。'}
           </p>
           {status.note && <p>{status.note}</p>}
-          <button
+          <Button
             type='button'
-            className='min-h-11 underline'
+            variant='link'
+            className='min-h-11 px-0'
             disabled={busy}
             onClick={() => {
               setBusy(true);
@@ -63,7 +65,7 @@ export default function CompanyRequiredActions() {
             }}
           >
             刷新审批状态
-          </button>
+          </Button>
         </div>
       )}
       {status?.state !== 'pending' && (
@@ -96,9 +98,9 @@ export default function CompanyRequiredActions() {
             maxLength={128}
             placeholder='公司名称或编号'
           />
-          <button type='submit' className='min-h-11 rounded border px-4' disabled={busy}>
+          <Button type='submit' size='lg' className='min-h-11 px-4' disabled={busy}>
             提交加入申请
-          </button>
+          </Button>
         </form>
       )}
       <div className='flex flex-wrap gap-4'>
@@ -108,15 +110,16 @@ export default function CompanyRequiredActions() {
         >
           继续接受邀请
         </Link>
-        <button
+        <Button
           type='button'
-          className='min-h-11 underline focus-visible:outline-2'
+          variant='link'
+          className='min-h-11 px-0'
           onClick={() => {
             void signOut().catch((error) => setMessage(String(error)));
           }}
         >
           退出登录
-        </button>
+        </Button>
       </div>
       {message && (
         <p role='alert' className='text-sm text-destructive'>

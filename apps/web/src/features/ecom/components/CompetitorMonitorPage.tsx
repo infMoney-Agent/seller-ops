@@ -3,6 +3,7 @@
 import { useId, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Icons } from '@/components/icons';
+import { Button } from '@/components/ui/button';
 import { monitorApi } from '../api';
 import {
   LineChart,
@@ -178,18 +179,20 @@ export default function CompetitorMonitorPage() {
                   />
                 </div>
               </div>
-              <button
+              <Button
+                type='button'
+                size='lg'
                 onClick={() => addMutation.mutate()}
                 disabled={addMutation.isPending || !newAsin}
-                className='w-full flex items-center justify-center gap-2 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-colors'
+                className='w-full bg-emerald-600 text-white hover:bg-emerald-500'
               >
                 {addMutation.isPending ? (
-                  <Loader2 className='w-4 h-4 animate-spin' />
+                  <Loader2 className='size-4 animate-spin' />
                 ) : (
-                  <Plus className='w-4 h-4' />
+                  <Plus className='size-4' />
                 )}
                 添加监控
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -207,6 +210,7 @@ export default function CompetitorMonitorPage() {
                 )}
               >
                 <div className='flex items-center justify-between'>
+                  {/* ui-guard-ignore: full-card selection trigger */}
                   <button
                     type='button'
                     onClick={() => setSelectedAsin(m.asin)}
@@ -220,24 +224,28 @@ export default function CompetitorMonitorPage() {
                     )}
                   </button>
                   <div className='flex gap-1'>
-                    <button
+                    <Button
+                      variant='ghost'
+                      size='icon-sm'
                       onClick={(e) => {
                         e.stopPropagation();
                         snapshotMutation.mutate(m.asin);
                       }}
-                      className='p-1.5 text-slate-500 hover:text-emerald-400 transition-colors'
+                      className='text-slate-400 hover:bg-slate-800 hover:text-emerald-400'
                       type='button'
                       disabled={snapshotMutation.isPending}
                       aria-label={'立即记录 ' + m.asin}
                       title='立即记录'
                     >
                       {snapshotMutation.isPending ? (
-                        <Loader2 className='w-4 h-4 animate-spin' />
+                        <Loader2 className='size-4 animate-spin' />
                       ) : (
-                        <RefreshCw className='w-4 h-4' />
+                        <RefreshCw className='size-4' />
                       )}
-                    </button>
-                    <button
+                    </Button>
+                    <Button
+                      variant='ghost'
+                      size='icon-sm'
                       onClick={(e) => {
                         e.stopPropagation();
                         removeMutation.mutate(m.asin);
@@ -245,10 +253,10 @@ export default function CompetitorMonitorPage() {
                       type='button'
                       aria-label={'删除监控 ' + m.asin}
                       disabled={removeMutation.isPending}
-                      className='min-h-6 min-w-6 p-1.5 text-slate-500 hover:text-red-400 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400'
+                      className='text-slate-400 hover:bg-slate-800 hover:text-red-400'
                     >
-                      <Trash2 className='w-4 h-4' />
-                    </button>
+                      <Trash2 className='size-4' />
+                    </Button>
                   </div>
                 </div>
               </div>

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Icons } from '@/components/icons';
+import { Button } from '@/components/ui/button';
 import { listingApi } from '../api';
 import { cn } from '@/lib/utils';
 import type { GeneratedListing } from '../types';
@@ -56,19 +57,21 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   }
   return (
     <span className='inline-flex items-center gap-2'>
-      <button
+      <Button
         type='button'
+        variant='ghost'
+        size='icon-xs'
         aria-label={'复制' + label}
         aria-describedby={statusId}
         onClick={() => void copy()}
-        className='inline-flex min-h-6 min-w-6 items-center justify-center rounded text-slate-400 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400'
+        className='text-slate-400 hover:bg-slate-800 hover:text-white'
       >
         {feedback.startsWith('已复制') ? (
-          <Check aria-hidden='true' className='h-4 w-4 text-emerald-400' />
+          <Check aria-hidden='true' className='size-4 text-emerald-400' />
         ) : (
-          <Copy aria-hidden='true' className='h-4 w-4' />
+          <Copy aria-hidden='true' className='size-4' />
         )}
-      </button>
+      </Button>
       <span id={statusId} role='status' aria-atomic='true' className='text-xs text-slate-300'>
         {feedback}
       </span>
@@ -130,18 +133,21 @@ export default function ListingGeneratorPage() {
       {/* Mode toggle */}
       <div className='flex gap-2 mb-6'>
         {(['generate', 'optimize'] as const).map((m) => (
-          <button
+          <Button
             key={m}
+            type='button'
+            size='lg'
+            variant={mode === m ? 'default' : 'secondary'}
             onClick={() => setMode(m)}
             className={cn(
-              'px-4 py-2 rounded-lg text-sm font-medium transition-colors',
+              'px-4',
               mode === m
-                ? 'bg-purple-600 text-white'
-                : 'bg-slate-800 text-slate-400 hover:text-white'
+                ? 'bg-purple-600 text-white hover:bg-purple-500'
+                : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white'
             )}
           >
             {m === 'generate' ? '按关键词生成' : '按 ASIN 优化'}
-          </button>
+          </Button>
         ))}
       </div>
 
@@ -229,18 +235,16 @@ export default function ListingGeneratorPage() {
               ))}
             </select>
           </div>
-          <button
+          <Button
+            type='button'
+            size='lg'
             onClick={handleSubmit}
             disabled={isPending || (mode === 'generate' ? !keyword : !asin)}
-            className='flex items-center gap-2 px-6 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-medium rounded-lg transition-colors'
+            className='bg-purple-600 px-6 text-white hover:bg-purple-500'
           >
-            {isPending ? (
-              <Loader2 className='w-4 h-4 animate-spin' />
-            ) : (
-              <Wand2 className='w-4 h-4' />
-            )}
+            {isPending ? <Loader2 className='size-4 animate-spin' /> : <Wand2 className='size-4' />}
             {isPending ? '处理中…' : mode === 'generate' ? '生成商品页面文案' : '优化商品页面文案'}
-          </button>
+          </Button>
         </div>
       </div>
 

@@ -1,43 +1,103 @@
 'use client';
 
 import { Progress as ProgressPrimitive } from '@base-ui/react/progress';
+import { cva, type VariantProps } from 'class-variance-authority';
 
 import { cn } from '@/lib/utils';
 
-function Progress({ className, children, value, ...props }: ProgressPrimitive.Root.Props) {
+const progressTrackVariants = cva(
+  'ui-progress-track relative flex w-full items-center overflow-hidden rounded-full bg-muted',
+  {
+    variants: {
+      size: {
+        sm: 'h-1',
+        default: 'h-1.5'
+      }
+    },
+    defaultVariants: {
+      size: 'default'
+    }
+  }
+);
+
+const progressIndicatorVariants = cva(
+  'h-full rounded-full transition-[width] duration-300 ease-out',
+  {
+    variants: {
+      tone: {
+        default: 'bg-primary',
+        warning: 'bg-amber-500',
+        success: 'bg-emerald-600 dark:bg-emerald-500',
+        muted: 'bg-muted-foreground/60'
+      }
+    },
+    defaultVariants: {
+      tone: 'default'
+    }
+  }
+);
+
+type ProgressProps = Omit<ProgressPrimitive.Root.Props, 'value'> &
+  VariantProps<typeof progressTrackVariants> &
+  VariantProps<typeof progressIndicatorVariants> & {
+    value?: number | null;
+    trackClassName?: string;
+    indicatorClassName?: string;
+  };
+
+function Progress({
+  className,
+  children,
+  value = null,
+  size = 'default',
+  tone = 'default',
+  trackClassName,
+  indicatorClassName,
+  ...props
+}: ProgressProps) {
+  const isIndeterminate = value === null || value === undefined;
+
   return (
     <ProgressPrimitive.Root
       value={value}
       data-slot='progress'
-      className={cn('flex flex-wrap gap-3', className)}
+      className={cn('flex flex-wrap gap-2', className)}
       {...props}
     >
       {children}
-      <ProgressTrack>
-        <ProgressIndicator />
+      <ProgressTrack size={size} className={trackClassName}>
+        <ProgressIndicator
+          tone={tone}
+          className={cn(isIndeterminate && 'ui-progress-indeterminate', indicatorClassName)}
+        />
       </ProgressTrack>
     </ProgressPrimitive.Root>
   );
 }
 
-function ProgressTrack({ className, ...props }: ProgressPrimitive.Track.Props) {
+function ProgressTrack({
+  className,
+  size,
+  ...props
+}: ProgressPrimitive.Track.Props & VariantProps<typeof progressTrackVariants>) {
   return (
     <ProgressPrimitive.Track
-      className={cn(
-        'relative flex h-1 w-full items-center overflow-x-hidden rounded-full bg-muted',
-        className
-      )}
+      className={cn(progressTrackVariants({ size }), className)}
       data-slot='progress-track'
       {...props}
     />
   );
 }
 
-function ProgressIndicator({ className, ...props }: ProgressPrimitive.Indicator.Props) {
+function ProgressIndicator({
+  className,
+  tone,
+  ...props
+}: ProgressPrimitive.Indicator.Props & VariantProps<typeof progressIndicatorVariants>) {
   return (
     <ProgressPrimitive.Indicator
       data-slot='progress-indicator'
-      className={cn('h-full bg-primary transition-all', className)}
+      className={cn(progressIndicatorVariants({ tone }), className)}
       {...props}
     />
   );

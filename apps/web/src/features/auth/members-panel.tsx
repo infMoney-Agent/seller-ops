@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { request, type Role } from './session';
 
 export type Member = { id: number; name: string; email: string; role: Role };
@@ -93,9 +94,10 @@ export function MembersPanel({
                     </p>
                   </div>
                   <div className='flex gap-2'>
-                    <button
+                    <Button
                       type='button'
-                      className='min-h-11 rounded-md border px-4 focus-visible:outline-2'
+                      variant='outline'
+                      className='min-h-11 px-4'
                       disabled={busy}
                       aria-label={`批准 ${item.name} 加入公司`}
                       onClick={() =>
@@ -105,10 +107,11 @@ export function MembersPanel({
                       }
                     >
                       批准
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type='button'
-                      className='min-h-11 rounded-md border px-4 text-red-600 focus-visible:outline-2'
+                      variant='destructive'
+                      className='min-h-11 px-4'
                       disabled={busy}
                       aria-label={`拒绝 ${item.name} 加入公司`}
                       onClick={() =>
@@ -118,7 +121,7 @@ export function MembersPanel({
                       }
                     >
                       拒绝
-                    </button>
+                    </Button>
                   </div>
                 </li>
               ))}
@@ -146,9 +149,10 @@ export function MembersPanel({
                   <option value='owner'>所有者</option>
                   <option value='member'>成员</option>
                 </select>
-                <button
+                <Button
                   type='button'
-                  className='underline'
+                  variant='link'
+                  size='sm'
                   disabled={busy}
                   onClick={() => {
                     if (window.confirm(`移除 ${member.email} 从此工作区移除吗？`)) {
@@ -157,7 +161,7 @@ export function MembersPanel({
                   }}
                 >
                   移除
-                </button>
+                </Button>
               </>
             ) : (
               <span>{member.role}</span>
@@ -187,27 +191,28 @@ export function MembersPanel({
               value={email}
               onChange={(event) => setEmail(event.target.value)}
             />
-            <button className='underline' disabled={busy}>
+            <Button type='submit' size='sm' disabled={busy}>
               创建邀请
-            </button>
+            </Button>
           </form>
           {link && <p className='break-all'>请将此链接分享给受邀成员： {link}</p>}
           <ul className='space-y-2'>
             {currentInvites.map((invite) => (
-              <li key={invite.id} className='flex gap-3'>
+              <li key={invite.id} className='flex items-center gap-3'>
                 <span>
                   {invite.email} · 到期时间 {invite.expiresAt.slice(0, 10)}
                 </span>
-                <button
+                <Button
                   type='button'
-                  className='underline'
+                  variant='link'
+                  size='sm'
                   disabled={busy}
                   onClick={() =>
                     void mutate(() => request(`/api/invitations/${invite.id}`, 'DELETE'))
                   }
                 >
                   撤销
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
