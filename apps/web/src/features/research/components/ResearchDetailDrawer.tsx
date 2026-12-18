@@ -14,6 +14,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent
 } from 'react';
+import dynamic from 'next/dynamic';
 import ExtensionSlot from '@/components/ExtensionSlot';
 import { Icons } from '@/components/icons';
 import {
@@ -25,12 +26,16 @@ import {
   openLoginTabViaExtension
 } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
-import { listLogs, useKeywordSearch, useResearchDetail, useResearchMutations } from '../queries';
+import {
+  listLogs,
+  registerOpenResearchDrawer,
+  useKeywordSearch,
+  useResearchDetail,
+  useResearchMutations
+} from '../queries';
 import { AmazonFieldSyncCard } from '@/features/screening/components/AmazonFieldSyncCard';
 import ProductImagePreview from '@/features/screening/components/ProductImagePreview';
 import { FamilyToggleButton } from '@/features/screening/components/shared';
-import { ResearchCostPlanSection } from './ResearchCostPlanSection';
-import ResearchCompetitorPickerDialog from './ResearchCompetitorPickerDialog';
 import {
   groupCompetitorsByParent,
   loadPreferredCompetitorChildren,
@@ -50,14 +55,47 @@ import {
   type BatchSubjectItem,
   type MonthlyImportLifecycleCallbacks
 } from './ResearchBatchFetchPanel';
-import { ResearchReviewSection } from './ResearchReviewSection';
-import { ResearchSalesComparisonChart } from './ResearchSalesComparisonChart';
 import {
   DEFAULT_MAX_AGE_MONTHS,
   DEFAULT_SALES_TARGET,
   NewEntryFilterControls,
   ResearchNewEntryOpportunityPanel
 } from './ResearchNewEntryOpportunityPanel';
+
+const sectionLoadingFallback = () => (
+  <div className='text-muted-foreground flex items-center justify-center py-12 text-sm'>
+    正在加载模块…
+  </div>
+);
+
+const ResearchCostPlanSection = dynamic(
+  () => import('./ResearchCostPlanSection').then((m) => m.ResearchCostPlanSection),
+  { loading: sectionLoadingFallback }
+);
+const ResearchCompetitorPickerDialog = dynamic(() => import('./ResearchCompetitorPickerDialog'));
+const ResearchReviewSection = dynamic(
+  () => import('./ResearchReviewSection').then((m) => m.ResearchReviewSection),
+  { loading: sectionLoadingFallback }
+);
+const ResearchSalesComparisonChart = dynamic(
+  () => import('./ResearchSalesComparisonChart').then((m) => m.ResearchSalesComparisonChart),
+  { loading: sectionLoadingFallback }
+);
+const KeywordTrendChart = dynamic(
+  () => import('./ResearchKeywordTrendChart').then((m) => m.KeywordTrendChart),
+  { loading: sectionLoadingFallback }
+);
+import {
+  KEYWORD_COLORS,
+  MAX_COMPETITORS,
+  MAX_RESEARCH_KEYWORDS,
+  ROLE_ORDER,
+  STATUS_ORDER,
+  buildMonthSlots,
+  countValidMonthlyPoints,
+  mergeKeywordMonthlyCsvs,
+  parseBatchCompetitorAsins
+} from '../detail-helpers';
 import { getImportPreview, type BatchCompetitorItemInput } from '../service';
 import {
   COMMAND_LABELS,
@@ -77,558 +115,8 @@ import {
   type CompetitorItem,
   type CompetitorRole,
   type FetchResearchProductFromAmazonResult,
-  type KeywordLink,
-  type MonthlyPoint,
   type ResearchStatus
 } from '../types';
-
-const STATUS_ORDER: ResearchStatus[] = [
-  'STATUS_PENDING',
-  'STATUS_IN_PROGRESS',
-  'STATUS_APPROVED',
-  'STATUS_REJECTED'
-];
-
-const MAX_COMPETITORS = 50;
-const ASIN_PATTERN = /^[A-Z0-9]{10}$/;
-
-function parseBatchCompetitorAsins(
-  raw: string,
-  targetAsin: string,
-  existingAsins: Set<string>
-): {
-  validNew: string[];
-  skippedExisting: string[];
-  skippedTarget: boolean;
-  invalidTokens: string[];
-  totalTokens: number;
-} {
-  const tokens = raw
-    .split(/[\s,，;；\r\n]+/)
-    .map((s) => s.trim().toUpperCase())
-    .filter(Boolean);
-  const target = targetAsin.toUpperCase();
-  const seen = new Set<string>();
-  const validNew: string[] = [];
-  const skippedExisting: string[] = [];
-  const invalidTokens: string[] = [];
-  let skippedTarget = false;
-
-  for (const token of tokens) {
-    if (seen.has(token)) continue;
-    seen.add(token);
-    if (!ASIN_PATTERN.test(token)) {
-      invalidTokens.push(token);
-      continue;
-    }
-    if (token === target) {
-      skippedTarget = true;
-      continue;
-    }
-    if (existingAsins.has(token)) {
-      skippedExisting.push(token);
-      continue;
-    }
-    validNew.push(token);
-  }
-
-  return {
-    validNew,
-    skippedExisting,
-    skippedTarget,
-    invalidTokens,
-    totalTokens: tokens.length
-  };
-}
-
-const ROLE_ORDER: CompetitorRole[] = [
-  'ROLE_SIBLING',
-  'ROLE_BENCHMARK',
-  'ROLE_DIRECT',
-  'ROLE_BUDGET',
-  'ROLE_OTHER'
-];
-
-const MAX_RESEARCH_KEYWORDS = 30;
-
-const KEYWORD_COLORS = ['#f59e0b', '#3b82f6', '#10b981', '#8b5cf6', '#f43f5e'];
-const KEYWORD_PILL_STYLES = [
-  'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200',
-  'border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-800/60 dark:bg-sky-950/40 dark:text-sky-200',
-  'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-200',
-  'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-800/60 dark:bg-indigo-950/40 dark:text-indigo-200',
-  'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-200'
-];
-
-function countValidMonthlyPoints(points: MonthlyPoint[]): number {
-  return points.filter((p) => p.sales !== undefined || p.avgPriceMinor !== undefined).length;
-}
-
-function parseCsvFields(line: string): string[] {
-  const fields: string[] = [];
-  let cur = '';
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (inQuotes) {
-      if (ch === '"') {
-        if (line[i + 1] === '"') {
-          cur += '"';
-          i += 1;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        cur += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ',') {
-      fields.push(cur);
-      cur = '';
-    } else {
-      cur += ch;
-    }
-  }
-  fields.push(cur);
-  return fields;
-}
-
-function isEmptyOrZeroCell(raw: string | undefined): boolean {
-  const trimmed = (raw || '').trim();
-  if (!trimmed) return true;
-  const num = Number(trimmed.replace(/,/g, ''));
-  return Number.isFinite(num) && num === 0;
-}
-
-function mergeKeywordMonthlyCsvs(csvTexts: string[]): {
-  csvText: string;
-  keptRows: number;
-  droppedZeroRows: number;
-  droppedDupRows: number;
-} {
-  let headerLine = '';
-  let kwIdx = 0;
-  let monthIdx = 1;
-  let svIdx = 2;
-  let pvIdx = 3;
-  let abaIdx = 5;
-  const seenKeys = new Set<string>();
-  const keptLines: string[] = [];
-  let droppedZeroRows = 0;
-  let droppedDupRows = 0;
-
-  for (const raw of csvTexts) {
-    const lines = raw
-      .replace(/^\uFEFF/, '')
-      .split(/\r?\n/)
-      .filter((line) => line.trim().length > 0);
-    if (lines.length <= 1) continue;
-    const headers = parseCsvFields(lines[0]).map((h) => h.trim().toLowerCase());
-    if (!headerLine) {
-      headerLine = lines[0];
-      const findIdx = (names: string[], fallback: number) => {
-        const idx = headers.findIndex((h) => names.includes(h));
-        return idx >= 0 ? idx : fallback;
-      };
-      kwIdx = findIdx(['keyword', '关键词'], 0);
-      monthIdx = findIdx(['stat_month', 'month', '月份'], 1);
-      svIdx = findIdx(['search_volume', '月搜索量'], 2);
-      pvIdx = findIdx(['purchase_volume', '月购买量'], 3);
-      abaIdx = findIdx(['aba_rank', 'aba排名', 'aba 排名'], 5);
-    }
-    for (let i = 1; i < lines.length; i++) {
-      const cols = parseCsvFields(lines[i]);
-      const kw = (cols[kwIdx] || '').trim().toLowerCase();
-      const month = (cols[monthIdx] || '').trim();
-      if (!kw || !month) continue;
-      // 月搜索量为 0（且无购买量/ABA排名）不入库，过滤掉无效 0 值行
-      if (
-        isEmptyOrZeroCell(cols[svIdx]) &&
-        isEmptyOrZeroCell(cols[pvIdx]) &&
-        isEmptyOrZeroCell(cols[abaIdx])
-      ) {
-        droppedZeroRows += 1;
-        continue;
-      }
-      // 按 (keyword, stat_month) 去重，避免不同 ASIN 带不同 source_as_of 导致主键重复报错
-      const key = `${kw}|${month}`;
-      if (seenKeys.has(key)) {
-        droppedDupRows += 1;
-        continue;
-      }
-      seenKeys.add(key);
-      keptLines.push(lines[i]);
-    }
-  }
-
-  if (!headerLine || keptLines.length === 0) {
-    return { csvText: '', keptRows: 0, droppedZeroRows, droppedDupRows };
-  }
-  return {
-    csvText: '\uFEFF' + [headerLine, ...keptLines].join('\n'),
-    keptRows: keptLines.length,
-    droppedZeroRows,
-    droppedDupRows
-  };
-}
-
-function shortMonthLabel(ym: string): string {
-  return ym.length === 7 ? ym.slice(2) : ym;
-}
-
-function formatWanAxis(val: number): string {
-  if (val <= 0) return '0';
-  if (val >= 10000) return `${Number((val / 10000).toFixed(1))}万`;
-  return val.toLocaleString('zh-CN');
-}
-
-function buildMonthSlots(endMonth: string, count: number): string[] {
-  const match = /^(\d{4})-(\d{2})$/.exec(endMonth);
-  if (!match) return [];
-  let year = Number(match[1]);
-  let month = Number(match[2]);
-  const out: string[] = [];
-  for (let i = 0; i < count; i++) {
-    out.unshift(`${year}-${String(month).padStart(2, '0')}`);
-    month -= 1;
-    if (month === 0) {
-      month = 12;
-      year -= 1;
-    }
-  }
-  return out;
-}
-
-function KeywordTrendChart({
-  keywords,
-  endMonth,
-  months,
-  onToggleVisible,
-  busy,
-  visibleKeywordIds,
-  highlightedKeywordIds,
-  activeSubjectAsin,
-  hasPoolSubjects,
-  onShowOnlySubject,
-  onShowAllKeywords
-}: {
-  keywords: KeywordLink[];
-  endMonth: string;
-  months: 12 | 24 | 60;
-  onToggleVisible: (keywordId: string, next: boolean) => void;
-  busy: boolean;
-  visibleKeywordIds: Set<string>;
-  highlightedKeywordIds: Set<string>;
-  activeSubjectAsin?: string;
-  hasPoolSubjects?: boolean;
-  onShowOnlySubject?: () => void;
-  onShowAllKeywords?: () => void;
-}) {
-  const visible = useMemo(
-    () => keywords.filter((k) => visibleKeywordIds.has(k.keyword.id)),
-    [keywords, visibleKeywordIds]
-  );
-  const slots = useMemo(() => buildMonthSlots(endMonth, months), [endMonth, months]);
-  const [hoveredMonth, setHoveredMonth] = useState<string>('');
-
-  const maxVol = useMemo(() => {
-    let max = 0;
-    for (const kw of visible) {
-      for (const p of kw.points) {
-        if (slots.includes(p.month) && p.searchVolume !== undefined) {
-          const n = Number(p.searchVolume);
-          if (Number.isFinite(n) && n > max) max = n;
-        }
-      }
-    }
-    return max * 1.12;
-  }, [visible, slots]);
-
-  const width = 800;
-  const height = 245;
-  const padLeft = 62;
-  const padRight = 24;
-  const padTop = 22;
-  const padBottom = 34;
-  const innerW = width - padLeft - padRight;
-  const innerH = height - padTop - padBottom;
-  const step = slots.length > 1 ? innerW / (slots.length - 1) : 0;
-  const labelStep = slots.length <= 12 ? 1 : slots.length <= 24 ? 2 : 6;
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((r) => ({
-    y: padTop + innerH * (1 - r),
-    label: formatWanAxis(maxVol * r)
-  }));
-
-  const showSubjectFilterBar =
-    Boolean(hasPoolSubjects) &&
-    highlightedKeywordIds.size > 0 &&
-    keywords.length > highlightedKeywordIds.size;
-
-  return (
-    <div className='space-y-2.5'>
-      {showSubjectFilterBar ? (
-        <div className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/20 bg-primary/[0.04] px-3 py-1.5 text-xs'>
-          <div className='flex flex-wrap items-center gap-1.5 text-muted-foreground'>
-            <span className='inline-flex items-center rounded bg-primary/15 px-1.5 py-0.5 text-[11px] font-semibold text-primary'>
-              当前主体 {activeSubjectAsin}
-            </span>
-            <span>
-              高亮显示所属核心词{' '}
-              <strong className='text-foreground'>{highlightedKeywordIds.size}</strong> 个，全池共{' '}
-              <strong className='text-foreground'>{keywords.length}</strong> 个去重关键词
-            </span>
-          </div>
-          <div className='flex items-center gap-1.5'>
-            <button
-              type='button'
-              onClick={onShowOnlySubject}
-              className='rounded-md border border-primary/30 bg-background px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10'
-            >
-              仅看当前主体 ({highlightedKeywordIds.size})
-            </button>
-            <button
-              type='button'
-              onClick={onShowAllKeywords}
-              className='rounded-md border bg-background px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-muted'
-            >
-              显示全池 ({keywords.length})
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Interactive colored pill toggles matching Demo */}
-      {keywords.length > 0 ? (
-        <div className='flex flex-wrap items-center justify-center gap-2 py-1'>
-          {keywords.map((kw, idx) => {
-            const color = KEYWORD_COLORS[idx % KEYWORD_COLORS.length];
-            const pillStyle = KEYWORD_PILL_STYLES[idx % KEYWORD_PILL_STYLES.length];
-            const isVisible = visibleKeywordIds.has(kw.keyword.id);
-            const isHighlighted = highlightedKeywordIds.has(kw.keyword.id);
-            return (
-              <button
-                key={kw.keyword.id}
-                type='button'
-                disabled={busy}
-                aria-pressed={isVisible}
-                onClick={() => onToggleVisible(kw.keyword.id, !isVisible)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 min-h-8 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
-                  isVisible
-                    ? pillStyle
-                    : isHighlighted
-                      ? 'border-primary/40 bg-primary/[0.06] text-foreground/80 line-through'
-                      : 'border-dashed border-border/80 bg-muted/30 text-muted-foreground/80',
-                  isHighlighted && 'ring-1 ring-primary/45 shadow-xs'
-                )}
-              >
-                <span
-                  className='inline-block size-2 rounded-full border-2 bg-white'
-                  style={{ borderColor: isVisible || isHighlighted ? color : 'currentColor' }}
-                />
-                <span>{kw.keyword.text}</span>
-                {isHighlighted && hasPoolSubjects ? (
-                  <span className='rounded bg-primary/15 px-1 py-0.5 text-[10px] leading-none font-semibold text-primary no-underline'>
-                    主体
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {/* Hover hint / live comparison bar */}
-      <div className='min-h-11 rounded-xl border border-border/50 bg-muted/35 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground'>
-        {hoveredMonth && visible.length > 0 ? (
-          <div className='flex flex-wrap items-center gap-3'>
-            <strong className='font-mono text-foreground'>{hoveredMonth}</strong>
-            {visible.map((kw) => {
-              const idx = keywords.findIndex((item) => item.keyword.id === kw.keyword.id);
-              const pt = kw.points.find((p) => p.month === hoveredMonth);
-              return (
-                <span key={kw.keyword.id} className='inline-flex items-center gap-1'>
-                  <span
-                    className='inline-block size-2 rounded-full'
-                    style={{ backgroundColor: KEYWORD_COLORS[idx % KEYWORD_COLORS.length] }}
-                  />
-                  <span>{kw.keyword.text}：</span>
-                  <strong className='text-foreground'>
-                    {pt?.searchVolume !== undefined ? formatInteger(pt.searchVolume) : '无数据'}
-                  </strong>
-                </span>
-              );
-            })}
-          </div>
-        ) : (
-          <span>
-            将鼠标移至下方折线图任意月份节点，可对比各核心词当月搜索量；点击上方大词图例胶囊可暂时隐藏大词以放大观察细分词趋势
-          </span>
-        )}
-      </div>
-
-      {visible.length === 0 ? (
-        <div className='rounded-md border border-dashed py-8 text-center text-xs text-muted-foreground'>
-          当前没有可见的关键词曲线，请点击上方关键词胶囊或绑定关键词。
-        </div>
-      ) : (
-        <div className='overflow-x-auto'>
-          <svg
-            viewBox={`0 0 ${width} ${height}`}
-            className='h-auto w-full min-w-[560px] select-none'
-            role='img'
-            aria-label='核心关键词月度搜索量趋势，可使用下方月份选择器查看各词精确数值'
-            onMouseLeave={() => setHoveredMonth('')}
-          >
-            {yTicks.map((t, i) => (
-              <g key={i}>
-                <line
-                  x1={padLeft}
-                  y1={t.y}
-                  x2={width - padRight}
-                  y2={t.y}
-                  stroke='currentColor'
-                  strokeOpacity={0.08}
-                />
-                <text
-                  x={padLeft - 6}
-                  y={t.y + 3}
-                  textAnchor='end'
-                  fill='#0284c7'
-                  fillOpacity={0.75}
-                  fontSize={10}
-                >
-                  {t.label}
-                </text>
-              </g>
-            ))}
-
-            {visible.map((kw) => {
-              const origIdx = keywords.findIndex((k) => k.keyword.id === kw.keyword.id);
-              const color = KEYWORD_COLORS[(origIdx >= 0 ? origIdx : 0) % KEYWORD_COLORS.length];
-              const map = new Map<string, number>();
-              for (const p of kw.points) {
-                if (p.searchVolume !== undefined) map.set(p.month, Number(p.searchVolume));
-              }
-              const segs: string[] = [];
-              let cur = '';
-              slots.forEach((m, idx) => {
-                const v = map.get(m);
-                if (v === undefined || maxVol <= 0) {
-                  if (cur) {
-                    segs.push(cur);
-                    cur = '';
-                  }
-                  return;
-                }
-                const x = padLeft + idx * step;
-                const y = padTop + innerH - (v / maxVol) * innerH;
-                cur += cur
-                  ? ` L ${x.toFixed(1)} ${y.toFixed(1)}`
-                  : `M ${x.toFixed(1)} ${y.toFixed(1)}`;
-              });
-              if (cur) segs.push(cur);
-
-              return (
-                <g key={kw.keyword.id}>
-                  {segs.map((d, i) => (
-                    <path
-                      key={i}
-                      d={d}
-                      fill='none'
-                      stroke={color}
-                      strokeWidth={2.2}
-                      strokeLinecap='round'
-                      strokeLinejoin='round'
-                    />
-                  ))}
-                  {slots.map((m, idx) => {
-                    const v = map.get(m);
-                    if (v === undefined || maxVol <= 0) return null;
-                    const x = padLeft + idx * step;
-                    const y = padTop + innerH - (v / maxVol) * innerH;
-                    return (
-                      <circle
-                        key={`${kw.keyword.id}-${m}`}
-                        cx={x}
-                        cy={y}
-                        r={hoveredMonth === m ? 4.5 : 3.2}
-                        fill='#ffffff'
-                        stroke={color}
-                        strokeWidth={2}
-                        pointerEvents='none'
-                      />
-                    );
-                  })}
-                </g>
-              );
-            })}
-
-            {hoveredMonth && slots.includes(hoveredMonth) ? (
-              <line
-                x1={padLeft + slots.indexOf(hoveredMonth) * step}
-                x2={padLeft + slots.indexOf(hoveredMonth) * step}
-                y1={padTop}
-                y2={padTop + innerH}
-                stroke='currentColor'
-                strokeOpacity={0.35}
-                strokeDasharray='3 3'
-                pointerEvents='none'
-              />
-            ) : null}
-            {/* Hover hit zones & X-axis labels */}
-            {slots.map((m, idx) => {
-              const x = padLeft + idx * step;
-              return (
-                <g key={m} onMouseEnter={() => setHoveredMonth(m)}>
-                  <rect
-                    x={x - Math.max(step / 2, 8)}
-                    y={padTop}
-                    width={Math.max(step, 16)}
-                    height={innerH}
-                    fill={hoveredMonth === m ? 'currentColor' : 'transparent'}
-                    fillOpacity={hoveredMonth === m ? 0.04 : 0}
-                  />
-                  {idx % labelStep === 0 || idx === slots.length - 1 ? (
-                    <text
-                      x={x}
-                      y={height - 7}
-                      textAnchor='middle'
-                      fill='currentColor'
-                      fillOpacity={hoveredMonth === m ? 0.9 : 0.5}
-                      fontSize={10}
-                    >
-                      {shortMonthLabel(m)}
-                    </text>
-                  ) : null}
-                </g>
-              );
-            })}
-          </svg>
-        </div>
-      )}
-      {keywords.length > 0 ? (
-        <label className='flex items-center justify-end gap-2 text-[11px] text-muted-foreground'>
-          查看月份
-          <select
-            aria-label='关键词图月份'
-            value={hoveredMonth}
-            onChange={(e) => setHoveredMonth(e.target.value)}
-            className='min-h-7 rounded-lg border bg-card px-2 text-foreground'
-          >
-            <option value=''>选择月份查看搜索量</option>
-            {slots.map((month) => (
-              <option key={month} value={month}>
-                {month}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
-    </div>
-  );
-}
 
 export type DetailTabKey =
   | 'overview'
@@ -744,6 +232,11 @@ export default function ResearchDetailDrawer({
     }
   }, [activeTab, detail]);
   const mutations = useResearchMutations(marketplace, researchId || '0');
+
+  useEffect(() => {
+    if (!open) return;
+    return registerOpenResearchDrawer();
+  }, [open]);
 
   // Conclusion draft state
   const [statusDraft, setStatusDraft] = useState<ResearchStatus>('STATUS_PENDING');
@@ -4159,9 +3652,9 @@ export default function ResearchDetailDrawer({
           ) : null}
         </div>
       </div>
-      {detail ? (
+      {detail && compPickerOpen ? (
         <ResearchCompetitorPickerDialog
-          open={compPickerOpen}
+          open
           marketplace={marketplace}
           targetAsin={detail.record.targetAsin}
           targetParentAsin={detail.product.parentAsin}

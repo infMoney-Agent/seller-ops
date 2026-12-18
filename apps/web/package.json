@@ -22,7 +22,6 @@
     "test:imports-connect": "bun test tests/import-connect.test.mjs tests/rpc-compat.test.mjs tests/rpc-coverage.test.mjs"
   },
   "dependencies": {
-    "@ai-sdk/react": "^4.0.47",
     "@base-ui/react": "^1.6.0",
     "@bufbuild/protobuf": "2.17.0",
     "@connectrpc/connect": "2.3.0",
@@ -42,7 +41,6 @@
     "@tanstack/react-query": "^5.95.2",
     "@tanstack/react-query-devtools": "^5.95.2",
     "@tanstack/react-table": "^8.21.3",
-    "ai": "^7.0.44",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
@@ -51,7 +49,6 @@
     "input-otp": "^1.4.2",
     "kbar": "^0.1.0-beta.48",
     "match-sorter": "^8.2.0",
-    "motion": "^11.18.2",
     "next": "16.2.12",
     "next-themes": "^0.4.6",
     "nextjs-toploader": "^3.9.17",
@@ -63,7 +60,6 @@
     "react-dropzone": "^14.4.1",
     "react-is": "^19.3.0",
     "react-resizable-panels": "^4.12.2",
-    "react-responsive": "^10.0.1",
     "recharts": "3.8.0",
     "sharp": "^0.35.3",
     "sonner": "^1.7.4",
@@ -73,7 +69,6 @@
     "tailwindcss-animate": "^1.0.7",
     "typescript": "5.7.2",
     "uuid": "^11.1.0",
-    "vaul": "^1.1.2",
     "zod": "^4.3.6",
     "zustand": "^5.0.12"
   },

@@ -13,8 +13,8 @@ import (
 	"strings"
 
 	"github.com/xuri/excelize/v2"
-	"seller-ops/backend/internal/application/research"
-	"seller-ops/backend/internal/domain/research"
+	"seller-ops/backend/internal/application/selection/research"
+	"seller-ops/backend/internal/domain/selection/research"
 )
 
 const (

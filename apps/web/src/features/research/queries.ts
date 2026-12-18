@@ -136,6 +136,23 @@ export function useEnsureResearch() {
   });
 }
 
+let openResearchDrawerCount = 0;
+
+/**
+ * 标记详情抽屉处于打开状态。
+ * 抽屉打开期间，列表缓存仅标脏不立即后台重拉；一旦抽屉已关闭（计数归零），
+ * 晚于关闭才返回的变更请求会自动触发 active 刷新，避免列表停留在旧数据。
+ */
+export function registerOpenResearchDrawer(): () => void {
+  openResearchDrawerCount += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    openResearchDrawerCount = Math.max(0, openResearchDrawerCount - 1);
+  };
+}
+
 export function useResearchMutations(marketplace: string, researchId: string) {
   const session = useSellerSession();
   const qc = useQueryClient();
@@ -150,13 +167,15 @@ export function useResearchMutations(marketplace: string, researchId: string) {
       })
     ]);
 
-  const invalidateRecord = () =>
-    Promise.all([
-      invalidateDetailAndLogs(),
-      qc.invalidateQueries({
-        queryKey: researchKeys.lists(session.workspaceId, marketplace)
-      })
-    ]);
+  // 抽屉打开期间变更仅将列表缓存标脏（refetchType: 'none'），关闭时合并为单次刷新；
+  // 若请求在抽屉关闭后才完成（openResearchDrawerCount === 0），立即触发 active 刷新。
+  const markListsStale = (targetMarketplace = marketplace) =>
+    qc.invalidateQueries({
+      queryKey: researchKeys.lists(session.workspaceId, targetMarketplace),
+      refetchType: openResearchDrawerCount > 0 ? 'none' : 'active'
+    });
+
+  const invalidateRecord = () => Promise.all([invalidateDetailAndLogs(), markListsStale()]);
 
   return {
     setCompetitor: useMutation({
@@ -257,9 +276,7 @@ export function useResearchMutations(marketplace: string, researchId: string) {
               variables.asin
             )
           }),
-          qc.invalidateQueries({
-            queryKey: researchKeys.lists(session.workspaceId, variables.marketplace)
-          })
+          markListsStale(variables.marketplace)
         ]);
       }
     }),
@@ -277,7 +294,7 @@ export function useResearchMutations(marketplace: string, researchId: string) {
   };
 }
 
-export function useCommitImport(marketplace: string) {
+export function useCommitImport(_marketplace: string) {
   const session = useSellerSession();
   const qc = useQueryClient();
   return useMutation({
@@ -285,9 +302,6 @@ export function useCommitImport(marketplace: string) {
     onSuccess: () => {
       void qc.invalidateQueries({
         queryKey: researchKeys.all(session.workspaceId)
-      });
-      void qc.invalidateQueries({
-        queryKey: researchKeys.lists(session.workspaceId, marketplace)
       });
     }
   });

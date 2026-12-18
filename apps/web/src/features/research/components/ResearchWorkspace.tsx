@@ -3,6 +3,9 @@
 /* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- Named scroll region must support keyboard scrolling. */
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useQueryClient } from '@tanstack/react-query';
+import { useSellerSession } from '@/features/auth/session';
 import AsinTools, { ParentAsinBadge } from '@/features/screening/components/AsinTools';
 import BilingualProductTitle from '@/features/screening/components/BilingualProductTitle';
 import ProductImagePreview from '@/features/screening/components/ProductImagePreview';
@@ -14,7 +17,7 @@ import {
   type ExtensionPendingPush
 } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
-import { useEnsureResearch, useResearchList } from '../queries';
+import { researchKeys, useEnsureResearch, useResearchList } from '../queries';
 import { fetchResearchProductFromAmazon } from '../service';
 import {
   STATUS_LABELS,
@@ -28,10 +31,14 @@ import {
   type ResearchListItem,
   type ResearchStatus
 } from '../types';
-import ResearchDetailDrawer, { type DetailTabKey } from './ResearchDetailDrawer';
-import ResearchImportDialog from './ResearchImportDialog';
-import ResearchBundleImportDialog from './ResearchBundleImportDialog';
-import ResearchSellerSpriteReviewImportDialog from './ResearchSellerSpriteReviewImportDialog';
+import type { DetailTabKey } from './ResearchDetailDrawer';
+
+const ResearchDetailDrawer = dynamic(() => import('./ResearchDetailDrawer'));
+const ResearchImportDialog = dynamic(() => import('./ResearchImportDialog'));
+const ResearchBundleImportDialog = dynamic(() => import('./ResearchBundleImportDialog'));
+const ResearchSellerSpriteReviewImportDialog = dynamic(
+  () => import('./ResearchSellerSpriteReviewImportDialog')
+);
 
 const ALL_STATUSES: ResearchStatus[] = [
   'STATUS_PENDING',
@@ -418,6 +425,8 @@ export default function ResearchWorkspace({
   initialRecordId,
   onInitialRecordConsumed
 }: ResearchWorkspaceProps) {
+  const session = useSellerSession();
+  const qc = useQueryClient();
   const marketplace = 'US';
   const [months, setMonths] = useState<12 | 24>(12);
   const [endMonth, setEndMonth] = useState('');
@@ -1162,52 +1171,61 @@ export default function ResearchWorkspace({
         </div>
       </div>
 
-      <ResearchDetailDrawer
-        open={Boolean(activeRecordId)}
-        marketplace={marketplace}
-        researchId={activeRecordId}
-        initialTab={activeRecordTab}
-        months={months}
-        endMonth={endMonth || undefined}
-        onImportCsvFile={(kind, file, onCommitted, lifecycle) => {
-          importCallbacksRef.current = {
-            onCommitted,
-            onSubmitting: lifecycle?.onSubmitting,
-            onCommitFailed: lifecycle?.onCommitFailed
-          };
-          setImportInitialKind(kind);
-          setImportInitialFile(file);
-          setImportOpen(true);
-        }}
-        onClose={() => {
-          setActiveRecordId(null);
-          setActiveRecordTab('overview');
-        }}
-      />
+      {activeRecordId ? (
+        <ResearchDetailDrawer
+          open
+          marketplace={marketplace}
+          researchId={activeRecordId}
+          initialTab={activeRecordTab}
+          months={months}
+          endMonth={endMonth || undefined}
+          onImportCsvFile={(kind, file, onCommitted, lifecycle) => {
+            importCallbacksRef.current = {
+              onCommitted,
+              onSubmitting: lifecycle?.onSubmitting,
+              onCommitFailed: lifecycle?.onCommitFailed
+            };
+            setImportInitialKind(kind);
+            setImportInitialFile(file);
+            setImportOpen(true);
+          }}
+          onClose={() => {
+            setActiveRecordId(null);
+            setActiveRecordTab('overview');
+            void qc.refetchQueries({
+              queryKey: researchKeys.lists(session.workspaceId, marketplace),
+              type: 'active',
+              stale: true
+            });
+          }}
+        />
+      ) : null}
 
-      <ResearchImportDialog
-        open={importOpen}
-        marketplace={marketplace}
-        initialFile={importInitialFile}
-        initialKind={importInitialKind}
-        onSubmitting={(meta) => {
-          importCallbacksRef.current.onSubmitting?.(meta);
-        }}
-        onCommitted={() => {
-          const cb = importCallbacksRef.current.onCommitted;
-          importCallbacksRef.current = {};
-          cb?.();
-        }}
-        onCommitFailed={(message, meta) => {
-          importCallbacksRef.current.onCommitFailed?.(message, meta);
-        }}
-        onClose={() => {
-          importCallbacksRef.current = {};
-          setImportOpen(false);
-          setImportInitialFile(null);
-          setImportInitialKind(undefined);
-        }}
-      />
+      {importOpen ? (
+        <ResearchImportDialog
+          open
+          marketplace={marketplace}
+          initialFile={importInitialFile}
+          initialKind={importInitialKind}
+          onSubmitting={(meta) => {
+            importCallbacksRef.current.onSubmitting?.(meta);
+          }}
+          onCommitted={() => {
+            const cb = importCallbacksRef.current.onCommitted;
+            importCallbacksRef.current = {};
+            cb?.();
+          }}
+          onCommitFailed={(message, meta) => {
+            importCallbacksRef.current.onCommitFailed?.(message, meta);
+          }}
+          onClose={() => {
+            importCallbacksRef.current = {};
+            setImportOpen(false);
+            setImportInitialFile(null);
+            setImportInitialKind(undefined);
+          }}
+        />
+      ) : null}
 
       {reviewImport ? (
         <ResearchSellerSpriteReviewImportDialog

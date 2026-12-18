@@ -1,0 +1,166 @@
+package operations
+
+import (
+	"context"
+	"encoding/json"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+
+	app "seller-ops/backend/internal/application/operations"
+	domain "seller-ops/backend/internal/domain/operations"
+)
+
+// RedisMonitorStore 基于 Redis 实现电商商品监控与快照持久化端口。
+type RedisMonitorStore struct {
+	client *redis.Client
+}
+
+// NewRedisMonitorStore 创建 Redis 监控仓储。
+func NewRedisMonitorStore(client *redis.Client) *RedisMonitorStore {
+	return &RedisMonitorStore{client: client}
+}
+
+// Ping 检查 Redis 连通性。
+func (r *RedisMonitorStore) Ping(ctx context.Context) error {
+	return r.client.Ping(ctx).Err()
+}
+
+// ListMonitors 扫描并读取指定前缀下的全部商品监控配置。
+func (r *RedisMonitorStore) ListMonitors(ctx context.Context, prefix string) ([]domain.Obj, error) {
+	out := []domain.Obj{}
+	iter := r.client.Scan(ctx, 0, prefix+":monitor:*", 100).Iterator()
+	for iter.Next(ctx) {
+		raw, err := r.client.Get(ctx, iter.Val()).Bytes()
+		if err == redis.Nil {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		var v domain.Obj
+		if err = json.Unmarshal(raw, &v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	if err := iter.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// SaveMonitor 保存商品监控配置。
+func (r *RedisMonitorStore) SaveMonitor(ctx context.Context, prefix, asin string, value domain.Obj) error {
+	return r.client.Set(ctx, prefix+":monitor:"+asin, domain.JSONBytes(value), 0).Err()
+}
+
+// DeleteMonitor 删除商品监控配置。
+func (r *RedisMonitorStore) DeleteMonitor(ctx context.Context, prefix, asin string) (bool, error) {
+	n, err := r.client.Del(ctx, prefix+":monitor:"+asin).Result()
+	return n > 0, err
+}
+
+// GetMonitor 读取单个商品监控配置。
+func (r *RedisMonitorStore) GetMonitor(ctx context.Context, prefix, asin string) (domain.Obj, bool, error) {
+	raw, err := r.client.Get(ctx, prefix+":monitor:"+asin).Bytes()
+	if err == redis.Nil {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	var v domain.Obj
+	if err = json.Unmarshal(raw, &v); err != nil {
+		return nil, false, err
+	}
+	return v, true, nil
+}
+
+// ListSnapshots 按最新优先顺序查询商品历史快照。
+func (r *RedisMonitorStore) ListSnapshots(ctx context.Context, prefix, asin string, limit int) ([]domain.Obj, error) {
+	rows, err := r.client.LRange(ctx, prefix+":snapshots:"+asin, 0, int64(limit-1)).Result()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Obj, 0, len(rows))
+	for _, raw := range rows {
+		var v domain.Obj
+		if err = json.Unmarshal([]byte(raw), &v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// LatestSnapshot 获取最近一条商品快照。
+func (r *RedisMonitorStore) LatestSnapshot(ctx context.Context, prefix, asin string) (domain.Obj, bool, error) {
+	last, err := r.client.LIndex(ctx, prefix+":snapshots:"+asin, 0).Bytes()
+	if err == redis.Nil {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	var v domain.Obj
+	if err = json.Unmarshal(last, &v); err != nil {
+		return nil, false, err
+	}
+	return v, true, nil
+}
+
+// PushSnapshot 将最新快照写入列表头部并按上限裁剪。
+func (r *RedisMonitorStore) PushSnapshot(ctx context.Context, prefix, asin string, snapshot domain.Obj, maxKeep int64) error {
+	_, err := r.client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+		pipe.LPush(ctx, prefix+":snapshots:"+asin, domain.JSONBytes(snapshot))
+		pipe.LTrim(ctx, prefix+":snapshots:"+asin, 0, maxKeep-1)
+		return nil
+	})
+	return err
+}
+
+// AcquireSnapshotLock 获取单商品采集分布式锁。
+func (r *RedisMonitorStore) AcquireSnapshotLock(ctx context.Context, lockKey, token string, ttl time.Duration) (bool, error) {
+	return r.client.SetNX(ctx, lockKey, token, ttl).Result()
+}
+
+// ReleaseSnapshotLock 校验令牌后原子释放采集分布式锁。
+func (r *RedisMonitorStore) ReleaseSnapshotLock(ctx context.Context, lockKey, token string) error {
+	return r.client.Eval(
+		ctx,
+		"if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('del',KEYS[1]) end return 0",
+		[]string{lockKey},
+		token,
+	).Err()
+}
+
+// ScanMonitorTargets 扫描所有待巡检的用户监控目标。
+func (r *RedisMonitorStore) ScanMonitorTargets(ctx context.Context) ([]app.MonitorTarget, error) {
+	targets := []app.MonitorTarget{}
+	iter := r.client.Scan(ctx, 0, "seller:*:monitor:*", 100).Iterator()
+	for iter.Next(ctx) {
+		parts := strings.Split(iter.Val(), ":")
+		if len(parts) != 4 {
+			continue
+		}
+		userID, err := strconv.ParseInt(parts[1], 10, 64)
+		if err != nil {
+			continue
+		}
+		if !domain.IsValidASIN(parts[3]) {
+			continue
+		}
+		targets = append(targets, app.MonitorTarget{
+			UserID: userID,
+			Prefix: strings.Join(parts[:2], ":"),
+			ASIN:   parts[3],
+		})
+	}
+	if err := iter.Err(); err != nil {
+		return targets, err
+	}
+	return targets, nil
+}

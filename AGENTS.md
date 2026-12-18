@@ -4,7 +4,7 @@
 
 - apps/web 是 Next.js 前端，提供简体中文仪表盘和同域业务 API 代理。
 - apps/auth 是 Go 认证服务，负责 Casdoor OIDC、会话、工作区、成员和邀请。apps/auth/casdoor 保存部署配置。
-- apps/backend 是统一 Go 业务进程；internal/ecom 负责五个电商模块，internal/screening 负责初筛。两个后台任务循环在同一进程运行，共用一个监听端口，初筛使用独立 MySQL 业务库和 GORM 仓储；认证服务（apps/auth 与 Casdoor）也已统一使用独立 MySQL 数据库（`seller_ops` 与 `casdoor`），与业务库保持隔离。
+- apps/backend 是统一 Go 业务进程，按顶层 DDD 四层（`internal/{domain,application,infrastructure,interfaces}`）划分业务域：`selection/{screening,research}` 对应选品研究（商品库/分组复核/利润测算 + 商品调研），`marketdata` 为跨场景共享事实域（商品事实/月度销量/关键词/评论洞察），`operations` 对应运营侧（文案/监控/广告），`internal/screening` 与 `internal/ecom` 作为组合根与门禁入口，详见 [docs/backend-architecture.md](docs/backend-architecture.md)。两个后台任务循环在同一进程运行，共用一个监听端口，业务库使用独立 MySQL + GORM；认证服务（apps/auth 与 Casdoor）使用独立 MySQL 数据库（`seller_ops` 与 `casdoor`），与业务库保持隔离。
 - README.md 是使用入口，docs/deployment.md 是部署说明。根目录 compose.yaml 启动整套服务。
 
 修改业务 API 时，同时检查 apps/web 的客户端调用、代理和服务端契约。浏览器通过已验证的会话访问业务 API，工作区和账号标识由服务端校验。生产凭据使用环境配置，测试使用独立的数据源。

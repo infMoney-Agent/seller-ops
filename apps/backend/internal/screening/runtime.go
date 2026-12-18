@@ -6,17 +6,17 @@ import (
 	"net/http"
 	"os"
 
-	researchapp "seller-ops/backend/internal/application/research"
-	"seller-ops/backend/internal/application/screening"
+	researchapp "seller-ops/backend/internal/application/selection/research"
+	"seller-ops/backend/internal/application/selection/screening"
 	"seller-ops/backend/internal/db"
-	"seller-ops/backend/internal/domain/screening"
+	"seller-ops/backend/internal/domain/selection/screening"
 	amazonacl "seller-ops/backend/internal/infrastructure/acl/amazon"
 	llmacl "seller-ops/backend/internal/infrastructure/acl/llm"
 	sellerspriteacl "seller-ops/backend/internal/infrastructure/acl/sellersprite"
-	researchinfra "seller-ops/backend/internal/infrastructure/research"
-	"seller-ops/backend/internal/infrastructure/screening"
+	researchinfra "seller-ops/backend/internal/infrastructure/selection/research"
+	"seller-ops/backend/internal/infrastructure/selection/screening"
 	translateacl "seller-ops/backend/internal/infrastructure/acl/translate"
-	"seller-ops/backend/internal/interfaces/screening"
+	"seller-ops/backend/internal/interfaces/selection/screening"
 	"seller-ops/backend/internal/storage/gormrepo"
 )
 

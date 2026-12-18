@@ -17,7 +17,7 @@ import (
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/transform"
 
-	"seller-ops/backend/internal/domain/screening"
+	"seller-ops/backend/internal/domain/selection/screening"
 	"seller-ops/backend/internal/screening/data"
 )
 

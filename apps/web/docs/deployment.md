@@ -1,6 +1,6 @@
 # 前端部署
 
-Seller Ops 的入口由 Next.js 提供，并通过内部网络连接 Go 认证服务和 FastAPI 业务后端。完整部署步骤见 [项目部署说明](../../../docs/deployment.md)。
+Seller Ops 的入口由 Next.js 提供，并通过内部网络连接 Go 认证服务和统一 Go 业务后端。完整部署步骤见 [项目部署说明](../../../docs/deployment.md)。
 
 独立构建前端镜像时，从仓库根目录执行：
 
