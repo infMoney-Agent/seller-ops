@@ -123,6 +123,7 @@ export default function ReviewCategoryTree({
           />
         ))}
       </ul>
+      {/* ui-guard-ignore: vertical resize handle */}
       <button
         type='button'
         data-category-resize
@@ -190,6 +191,7 @@ function CategoryBranch({
         )}
       >
         {node.children.length > 0 ? (
+          // ui-guard-ignore: tree node expand toggle
           <button
             type='button'
             className='mt-0.5 size-7 shrink-0 rounded hover:bg-muted focus-visible:outline-2'
@@ -203,6 +205,7 @@ function CategoryBranch({
         ) : (
           <span className='w-7 shrink-0' />
         )}
+        {/* ui-guard-ignore: tree node selection trigger */}
         <button
           type='button'
           aria-current={active ? 'true' : undefined}

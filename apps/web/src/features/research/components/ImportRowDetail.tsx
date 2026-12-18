@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui/button';
 /* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- Scrollable <pre role="region"> blocks require tabindex="0" for keyboard scrolling per Modern Web Guidance html guide. */
 
 import type { ExtensionApiResponseCapture } from '@/lib/extension-bridge';
@@ -292,9 +293,7 @@ export default function ImportRowDetail({
     const diag = parsed?.emptyDiagnostic;
     const rawCells = parsed?.rawCells;
     const matchedApi = findMatchedApiPayload(apiResponses, entityKey);
-    const unmappedEntries = diag?.unmapped_non_empty
-      ? Object.entries(diag.unmapped_non_empty)
-      : [];
+    const unmappedEntries = diag?.unmapped_non_empty ? Object.entries(diag.unmapped_non_empty) : [];
     const hasDiagnosticDetails = Boolean(
       (rawCells && Object.keys(rawCells).length > 0) || matchedApi.length > 0
     );
@@ -319,7 +318,9 @@ export default function ImportRowDetail({
             </span>
           ) : null}
           {canSkip ? (
-            <button
+            <Button
+              variant='outline'
+              size='xs'
               type='button'
               disabled={skipping || skipDisabled}
               onClick={onSkipEmptyRow}
@@ -327,7 +328,7 @@ export default function ImportRowDetail({
               className='inline-flex min-h-6 items-center rounded border border-destructive/40 bg-background px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50'
             >
               {skipping ? '跳过中…' : '确认无数据，跳过此行'}
-            </button>
+            </Button>
           ) : null}
         </div>
         {diag?.verdict === 'confirmed_empty' ? (

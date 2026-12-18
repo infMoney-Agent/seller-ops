@@ -4,6 +4,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Button } from '@/components/ui/button';
 import type { ExtensionPendingPush } from '@/lib/extension-bridge';
 import { ensureResearch, fetchResearchReviewsFromAmazon, getResearchDetail } from '../service';
 
@@ -155,23 +156,22 @@ export default function ResearchSellerSpriteReviewImportDialog({
         </p>
       ) : null}
       <div className='mt-4 flex justify-end gap-2'>
-        <button
+        <Button
           type='button'
+          variant='outline'
           autoFocus
           disabled={busy}
           onClick={() => ref.current?.close()}
-          className='rounded-md border px-4 py-2 text-sm disabled:opacity-50'
         >
           {done ? '关闭' : '取消'}
-        </button>
-        <button
+        </Button>
+        <Button
           type='button'
           disabled={busy || done || !rows.length}
           onClick={() => void importReviews()}
-          className='rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50'
         >
           {busy ? '正在导入…' : done ? '已处理' : '确认导入新评论'}
-        </button>
+        </Button>
       </div>
     </dialog>
   );

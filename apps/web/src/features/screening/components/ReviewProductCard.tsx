@@ -44,6 +44,7 @@ export default function ReviewProductCard({
   children?: ReactNode;
 }) {
   const asinHeading = onOpenReview ? (
+    // ui-guard-ignore: inline ASIN text trigger
     <button
       type='button'
       className='break-all font-mono text-xs font-semibold tracking-tight underline-offset-4 hover:underline'
@@ -94,6 +95,7 @@ export default function ReviewProductCard({
               <Badge value={p.review_status} />
             </div>
             {onOpenReview ? (
+              // ui-guard-ignore: inline product title text trigger
               <button
                 type='button'
                 aria-label={`打开 ${p.asin} 商品复核抽屉`}
@@ -192,6 +194,7 @@ export default function ReviewProductCard({
             {!onCheck && <Badge value={p.review_status} />}
           </div>
           {onOpenReview ? (
+            // ui-guard-ignore: inline product title text trigger
             <button
               type='button'
               aria-label={`打开 ${p.asin} 商品复核抽屉`}

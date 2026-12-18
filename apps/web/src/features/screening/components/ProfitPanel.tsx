@@ -365,6 +365,7 @@ export default function ProfitPanel({
                       )}
                     >
                       {spec.sort ? (
+                        // ui-guard-ignore: table header sort trigger
                         <button
                           type='button'
                           className='min-h-11 w-full px-2 font-semibold focus-visible:outline-2 focus-visible:outline-primary'
@@ -381,6 +382,7 @@ export default function ProfitPanel({
                       ) : (
                         flexRender(header.column.columnDef.header, header.getContext())
                       )}
+                      {/* ui-guard-ignore: table column resize handle */}
                       <button
                         type='button'
                         aria-label={'调整' + spec.label + '列宽'}
@@ -806,27 +808,12 @@ const ProfitTableRow = memo(function ProfitTableRow({
           </div>
           <div className='min-w-0 flex-1 space-y-1'>
             <div className='flex flex-wrap items-center gap-1'>
-              <button
-                type='button'
-                disabled={busy}
-                className='break-all font-mono text-xs font-semibold tracking-tight underline-offset-4 hover:underline disabled:opacity-50'
-                title='打开测算参数与历史'
-                onClick={() => openEditor(p)}
-              >
+              <span className='break-all font-mono text-xs font-semibold tracking-tight'>
                 {p.asin}
-              </button>
+              </span>
               <AsinTools asin={p.asin} />
             </div>
-            <button
-              type='button'
-              disabled={busy}
-              aria-label={`打开 ${p.asin} 测算参数与历史`}
-              className='block w-full text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50'
-              title='打开测算参数与历史'
-              onClick={() => openEditor(p)}
-            >
-              <BilingualProductTitle product={p} compact className='space-y-0.5 [&_p]:leading-4' />
-            </button>
+            <BilingualProductTitle product={p} compact className='space-y-0.5 [&_p]:leading-4' />
             <div className='flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground'>
               <ParentAsinBadge parentAsin={p.parent_asin} />
               <span>· 销量 {childSales(p)}</span>
@@ -1055,10 +1042,8 @@ const ProfitTableRow = memo(function ProfitTableRow({
             {profitNumber(output.profit_cny)}
           </p>
         ) : (
-          <button
-            type='button'
-            className='text-[11px] font-medium underline underline-offset-2'
-            onClick={() => openEditor(p)}
+          <span
+            className='text-muted-foreground text-[11px] font-medium'
             title={
               output?.missing?.map((key) => profitFieldLabels[key] || key).join('、') || '测算参数'
             }
@@ -1066,7 +1051,7 @@ const ProfitTableRow = memo(function ProfitTableRow({
             {output?.missing?.length === 1 && output.missing[0] === 'purchase_cny'
               ? '待填写供货价'
               : '待补充参数'}
-          </button>
+          </span>
         )}
         <p className='mt-1 text-[10px] leading-3 text-muted-foreground'>CNY</p>
       </td>

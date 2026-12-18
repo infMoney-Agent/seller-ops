@@ -17,6 +17,7 @@ import {
 import dynamic from 'next/dynamic';
 import ExtensionSlot from '@/components/ExtensionSlot';
 import { Icons } from '@/components/icons';
+import { Button } from '@/components/ui/button';
 import {
   ExtensionBridgeError,
   fetchAmazonProductViaExtension,
@@ -1633,13 +1634,15 @@ export default function ResearchDetailDrawer({
                     ))}
                   </select>
                   {!activeSubject.isPrimary ? (
-                    <button
+                    <Button
                       type='button'
+                      variant='outline'
+                      size='xs'
                       onClick={() => setActiveAsin('')}
-                      className='rounded border bg-background px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground'
+                      className='text-[11px] text-muted-foreground hover:text-foreground'
                     >
                       返回主款
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
               ) : null}
@@ -1677,8 +1680,10 @@ export default function ResearchDetailDrawer({
                       {primaryTitle}
                     </p>
                     {canBackfillTitle && detail ? (
-                      <button
+                      <Button
                         type='button'
+                        variant='outline'
+                        size='xs'
                         disabled={mutations.translateContent.isPending}
                         onClick={() =>
                           void mutations.translateContent.mutateAsync({
@@ -1688,7 +1693,7 @@ export default function ResearchDetailDrawer({
                             includeReviews: false
                           })
                         }
-                        className='inline-flex shrink-0 items-center gap-1 rounded border border-border/80 bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-muted disabled:opacity-50'
+                        className='h-5 shrink-0 px-1.5 text-[10px]'
                       >
                         {mutations.translateContent.isPending ? (
                           <Icons.spinner className='size-2.5 animate-spin' />
@@ -1696,7 +1701,7 @@ export default function ResearchDetailDrawer({
                           <Icons.sparkles className='size-2.5 text-amber-500' />
                         )}
                         翻译标题
-                      </button>
+                      </Button>
                     ) : null}
                   </div>
                   {secondaryEn ? (
@@ -1739,14 +1744,16 @@ export default function ResearchDetailDrawer({
                 ) : null}
               </>
             ) : null}
-            <button
+            <Button
               type='button'
+              variant='ghost'
+              size='icon-sm'
               onClick={handleRequestClose}
               aria-label='关闭调研详情'
-              className='rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground'
+              className='text-muted-foreground hover:text-foreground'
             >
               <Icons.close className='size-4' />
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -1783,6 +1790,7 @@ export default function ResearchDetailDrawer({
                 const selected = activeTab === tab.key;
                 const badge = tabBadge(tab.key);
                 return (
+                  // ui-guard-ignore: drawer navigation tab
                   <button
                     key={tab.key}
                     ref={(el) => {
@@ -1845,13 +1853,15 @@ export default function ResearchDetailDrawer({
                         <span>{actionError}</span>
                       </div>
                       {extActionUrl ? (
-                        <button
+                        <Button
                           type='button'
+                          variant='outline'
+                          size='xs'
                           onClick={() => void openLoginTabViaExtension(extActionUrl)}
-                          className='rounded-md border border-destructive/40 bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted'
+                          className='border-destructive/40 text-foreground'
                         >
                           前往登录 / 验证
-                        </button>
+                        </Button>
                       ) : null}
                     </div>
                   ) : null}
@@ -1870,8 +1880,10 @@ export default function ResearchDetailDrawer({
                         );
                         if (pendingAdded.length === 0) return null;
                         return (
-                          <button
+                          <Button
                             type='button'
+                            variant='outline'
+                            size='xs'
                             onClick={() => {
                               setActionNoticeFetchAsins([]);
                               openBatchFetch('missing', {
@@ -1879,10 +1891,10 @@ export default function ResearchDetailDrawer({
                                 scopeLabel: '刚添加的竞品'
                               });
                             }}
-                            className='rounded-md border border-emerald-500/40 bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted'
+                            className='border-emerald-500/40 text-foreground'
                           >
                             立即补齐刚添加的 {pendingAdded.length} 个竞品
-                          </button>
+                          </Button>
                         );
                       })()}
                     </div>
@@ -1914,15 +1926,13 @@ export default function ResearchDetailDrawer({
                     检测到本调研存在未完成的批量采集任务，可从上次中断步骤继续（已完成步骤将自动跳过）。
                   </span>
                   <div className='flex items-center gap-1.5'>
-                    <button
-                      type='button'
-                      onClick={() => openBatchFetch('all')}
-                      className='rounded-md bg-primary px-2.5 py-1 font-medium text-primary-foreground hover:bg-primary/90'
-                    >
+                    <Button type='button' size='xs' onClick={() => openBatchFetch('all')}>
                       恢复批量采集任务
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type='button'
+                      variant='destructive'
+                      size='xs'
                       onClick={() => {
                         deleteBatchFetchTask({
                           workspaceId: session.workspaceId,
@@ -1932,10 +1942,9 @@ export default function ResearchDetailDrawer({
                         });
                         setHasSavedBatchTask(false);
                       }}
-                      className='rounded-md border bg-background px-2.5 py-1 text-destructive hover:bg-destructive/10'
                     >
                       放弃任务
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ) : null}
@@ -2150,6 +2159,7 @@ export default function ResearchDetailDrawer({
                         ) : null}
                         <div className='inline-flex shrink-0 rounded-xl border border-border/60 bg-muted/60 p-1 text-xs'>
                           {([12, 24, 60] as const).map((r) => (
+                            // ui-guard-ignore: segmented chart range toggle
                             <button
                               key={r}
                               type='button'
@@ -2274,6 +2284,7 @@ export default function ResearchDetailDrawer({
                                 {kwSearch.data.items.map((kw) => {
                                   const already = activeSubjectAllSet.has(kw.id);
                                   return (
+                                    // ui-guard-ignore: keyword autocomplete option
                                     <button
                                       key={kw.id}
                                       type='button'
@@ -2296,6 +2307,7 @@ export default function ResearchDetailDrawer({
                                   (k) =>
                                     k.text.trim().toLowerCase() === kwQuery.trim().toLowerCase()
                                 ) ? (
+                                  // ui-guard-ignore: keyword autocomplete create option
                                   <button
                                     type='button'
                                     disabled={mutations.attachKeyword.isPending}
@@ -2313,8 +2325,9 @@ export default function ResearchDetailDrawer({
                               </div>
                             ) : null}
                           </div>
-                          <button
+                          <Button
                             type='button'
+                            size='xs'
                             disabled={
                               !kwQuery.trim() ||
                               activeSubjectKeywordIds.length >= MAX_RESEARCH_KEYWORDS ||
@@ -2322,10 +2335,9 @@ export default function ResearchDetailDrawer({
                               kwBatchBusy
                             }
                             onClick={() => void handleAttachKeyword(undefined, kwQuery)}
-                            className='rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
                           >
                             绑定
-                          </button>
+                          </Button>
                           <ExtensionSlot
                             slot='research-keyword-monthly'
                             keyword={kwQuery.trim() || activeSubject?.asin || detail.product.asin}
@@ -2354,16 +2366,17 @@ export default function ResearchDetailDrawer({
                               }
                             }}
                           />
-                          <button
+                          <Button
                             type='button'
+                            variant='outline'
+                            size='xs'
                             disabled={
                               activeSubjectKeywordIds.length >= MAX_RESEARCH_KEYWORDS || kwBatchBusy
                             }
                             onClick={() => setKwBatchOpen((v) => !v)}
-                            className='rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50'
                           >
                             批量粘贴
-                          </button>
+                          </Button>
                         </div>
                       </div>
 
@@ -2379,13 +2392,15 @@ export default function ResearchDetailDrawer({
                               )}{' '}
                               个）
                             </span>
-                            <button
+                            <Button
                               type='button'
+                              variant='ghost'
+                              size='xs'
                               onClick={() => setKwBatchOpen(false)}
-                              className='text-muted-foreground hover:text-foreground'
+                              className='h-auto px-1.5 py-0.5 text-muted-foreground hover:text-foreground'
                             >
                               收起
-                            </button>
+                            </Button>
                           </div>
                           <textarea
                             rows={5}
@@ -2398,28 +2413,29 @@ export default function ResearchDetailDrawer({
                             className='w-full rounded-md border bg-background p-2 font-mono text-xs'
                           />
                           <div className='flex justify-end gap-2'>
-                            <button
+                            <Button
                               type='button'
+                              variant='outline'
+                              size='xs'
                               disabled={kwBatchBusy}
                               onClick={() => {
                                 setKwBatchText('');
                                 setKwBatchOpen(false);
                               }}
-                              className='rounded-md border px-2.5 py-1 text-xs hover:bg-muted'
                             >
                               取消
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type='button'
+                              size='xs'
                               disabled={!kwBatchText.trim() || kwBatchBusy}
                               onClick={() => void handleBatchAttachKeywords(kwBatchText)}
-                              className='inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
                             >
                               {kwBatchBusy ? (
                                 <Icons.spinner className='size-3 animate-spin' />
                               ) : null}
                               一键批量绑定
-                            </button>
+                            </Button>
                           </div>
                         </div>
                       ) : null}
@@ -2573,57 +2589,63 @@ export default function ResearchDetailDrawer({
                                             )
                                           }
                                         />
-                                        <button
+                                        <Button
                                           type='button'
+                                          variant='outline'
+                                          size='xs'
                                           aria-pressed={isVisible}
                                           aria-label={`${isVisible ? '隐藏' : '显示'}关键词 ${link.keyword.text} 曲线`}
                                           onClick={() =>
                                             handleToggleKeywordVisible(link.keyword.id, !isVisible)
                                           }
-                                          className='min-h-7 rounded-md border px-2 text-[11px] hover:bg-muted disabled:opacity-40'
+                                          className='text-[11px]'
                                         >
                                           {isVisible ? '已显示' : '已隐藏'}
-                                        </button>
+                                        </Button>
                                         {isPrimarySubject && primaryIdx >= 0 ? (
                                           <>
-                                            <button
+                                            <Button
                                               type='button'
+                                              variant='outline'
+                                              size='icon-xs'
                                               aria-label={'上移关键词 ' + link.keyword.text}
                                               disabled={
                                                 primaryIdx === 0 ||
                                                 mutations.reorderKeywords.isPending
                                               }
                                               onClick={() => void handleMoveKeyword(idx, -1)}
-                                              className='min-h-7 min-w-7 rounded-md border hover:bg-muted disabled:opacity-40'
                                             >
                                               ↑
-                                            </button>
-                                            <button
+                                            </Button>
+                                            <Button
                                               type='button'
+                                              variant='outline'
+                                              size='icon-xs'
                                               aria-label={'下移关键词 ' + link.keyword.text}
                                               disabled={
                                                 primaryIdx === primaryIds.length - 1 ||
                                                 mutations.reorderKeywords.isPending
                                               }
                                               onClick={() => void handleMoveKeyword(idx, 1)}
-                                              className='min-h-7 min-w-7 rounded-md border hover:bg-muted disabled:opacity-40'
                                             >
                                               ↓
-                                            </button>
+                                            </Button>
                                           </>
                                         ) : null}
                                         {belongsToActiveSubject ? (
-                                          <button
+                                          <Button
                                             type='button'
+                                            variant='ghost'
+                                            size='xs'
                                             aria-label={`从当前主体移除关键词 ${link.keyword.text}`}
                                             disabled={mutations.removeKeyword.isPending}
                                             onClick={() =>
                                               void handleRemoveKeyword(link.keyword.id)
                                             }
-                                            className='min-h-7 rounded-md px-2 text-[11px] text-destructive hover:bg-destructive/10 disabled:opacity-40'
+                                            className='text-[11px] text-destructive hover:bg-destructive/10 hover:text-destructive'
                                           >
                                             移除
-                                          </button>
+                                          </Button>
                                         ) : null}
                                       </div>
                                     </td>
@@ -2794,8 +2816,10 @@ export default function ResearchDetailDrawer({
                               </div>
                             </div>
                             <div className='flex flex-wrap items-center gap-1.5'>
-                              <button
+                              <Button
+                                variant='outline'
                                 type='button'
+                                size='xs'
                                 disabled={
                                   mutations.batchSetCompetitors.isPending ||
                                   detail.competitors.length >= 50
@@ -2805,7 +2829,7 @@ export default function ResearchDetailDrawer({
                               >
                                 <Icons.search className='size-3.5' />
                                 从商品库挑选
-                              </button>
+                              </Button>
                               <input
                                 type='text'
                                 aria-label='竞品 ASIN（支持回车添加或粘贴多个 ASIN）'
@@ -3452,21 +3476,24 @@ export default function ResearchDetailDrawer({
                             ? `（最新版本号 v${conflictBanner.currentVersion}）`
                             : ''}
                         </span>
-                        <button
+                        <Button
                           type='button'
+                          variant='outline'
+                          size='xs'
                           onClick={() => {
                             setConflictBanner(null);
                             void detailQuery.refetch();
                           }}
-                          className='rounded border bg-background px-2.5 py-1 text-[11px] font-medium hover:bg-muted'
+                          className='text-[11px]'
                         >
                           刷新最新数据（保留草稿）
-                        </button>
+                        </Button>
                       </div>
                     ) : null}
 
                     <div className='flex flex-wrap gap-2'>
                       {STATUS_ORDER.map((st) => (
+                        // ui-guard-ignore: segmented status selector chip
                         <button
                           key={st}
                           type='button'
@@ -3604,11 +3631,11 @@ export default function ResearchDetailDrawer({
                       <span className='text-[11px] text-muted-foreground'>
                         {isConclusionDirty ? '有未保存的修改' : '与服务端一致'}
                       </span>
-                      <button
+                      <Button
                         type='button'
+                        size='sm'
                         disabled={mutations.saveConclusion.isPending}
                         onClick={() => void handleSaveConclusion()}
-                        className='inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
                       >
                         {mutations.saveConclusion.isPending ? (
                           <Icons.spinner className='size-3.5 animate-spin' />
@@ -3616,7 +3643,7 @@ export default function ResearchDetailDrawer({
                           <Icons.check className='size-3.5' />
                         )}
                         保存人工结论
-                      </button>
+                      </Button>
                     </div>
                   </section>
 
@@ -3648,14 +3675,16 @@ export default function ResearchDetailDrawer({
                       </div>
                     )}
                     {allLogs.length >= 10 && logsCursor !== '' ? (
-                      <button
+                      <Button
                         type='button'
+                        variant='link'
+                        size='xs'
                         disabled={loadingLogs}
                         onClick={() => void handleLoadMoreLogs()}
-                        className='text-xs font-medium text-primary hover:underline disabled:opacity-50'
+                        className='h-auto px-0'
                       >
                         {loadingLogs ? '加载中...' : '加载更多历史日志'}
-                      </button>
+                      </Button>
                     ) : null}
                   </section>
                 </div>

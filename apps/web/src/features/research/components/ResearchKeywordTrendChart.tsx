@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui/button';
 import { useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import {
@@ -91,20 +92,24 @@ export function KeywordTrendChart({
             </span>
           </div>
           <div className='flex items-center gap-1.5'>
-            <button
+            <Button
+              variant='outline'
+              size='xs'
               type='button'
               onClick={onShowOnlySubject}
               className='rounded-md border border-primary/30 bg-background px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10'
             >
               仅看当前主体 ({highlightedKeywordIds.size})
-            </button>
-            <button
+            </Button>
+            <Button
+              variant='outline'
+              size='xs'
               type='button'
               onClick={onShowAllKeywords}
               className='rounded-md border bg-background px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-muted'
             >
               显示全池 ({keywords.length})
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
@@ -118,6 +123,7 @@ export function KeywordTrendChart({
             const isVisible = visibleKeywordIds.has(kw.keyword.id);
             const isHighlighted = highlightedKeywordIds.has(kw.keyword.id);
             return (
+              // ui-guard-ignore: chart legend toggle chip
               <button
                 key={kw.keyword.id}
                 type='button'

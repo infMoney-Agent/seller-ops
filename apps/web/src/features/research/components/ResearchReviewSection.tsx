@@ -11,6 +11,9 @@ import {
 } from 'react';
 import ExtensionSlot from '@/components/ExtensionSlot';
 import { Icons } from '@/components/icons';
+import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
+import { TaskProgressBanner } from '@/components/ui/task-progress-banner';
 import { ExtensionBridgeError } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
 import {
@@ -884,11 +887,12 @@ export function ResearchReviewSection({
           ) : null}
 
           {onTranslateContent ? (
-            <button
+            <Button
               type='button'
+              variant='outline'
+              size='sm'
               disabled={translatingNow}
               onClick={() => void handleTranslateUntranslated()}
-              className='inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50'
             >
               {translatingNow ? (
                 <Icons.spinner className='size-3.5 animate-spin' />
@@ -900,19 +904,19 @@ export function ResearchReviewSection({
                 : translatingNow
                   ? '翻译中…'
                   : '一键翻译'}
-            </button>
+            </Button>
           ) : null}
 
-          <button
+          <Button
             type='button'
+            size='sm'
             aria-expanded={formOpen}
             aria-controls={`${uid}-form`}
             onClick={() => (formOpen && !editingId ? closeForm() : openCreateForm())}
-            className='inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90'
           >
             <Icons.ecomPlus className='size-3.5' />
             录入洞察
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -943,82 +947,87 @@ export function ResearchReviewSection({
               停止
             </button>
           </div>
-          <progress
+          <Progress
             value={translateProgress.completedBatches}
             max={translateProgress.totalBatches}
             aria-label='评论翻译进度'
-            className='w-full accent-primary'
+            className='w-full'
           />
         </div>
       ) : null}
 
       {/* Original review collection sources and filters */}
-      <div
-        className='space-y-2.5 rounded-xl border border-border/60 bg-muted/20 p-3 text-xs'
-        aria-busy={fetchingReviews}
-      >
-        {fetchingReviews ? <progress aria-label='原始评论采集进度' className='h-1 w-full' /> : null}
+      <div className='space-y-2.5 rounded-xl border border-border/60 bg-muted/20 p-3 text-xs'>
+        {fetchingReviews ? <Progress aria-label='原始评论采集进度' size='sm' /> : null}
         {batchReviewState ? (
-          <div className='space-y-2 rounded-lg border border-primary/25 bg-primary/[0.03] p-2.5 text-xs'>
-            <div className='flex flex-wrap items-center justify-between gap-2'>
-              <div>
-                <span className='font-medium'>
-                  {batchReviewState.running
-                    ? `批量获取评论中 ${batchReviewState.current}/${batchReviewState.total}（${batchReviewState.currentAsin}）`
-                    : `批量评论采集完成（有评论 ${batchReviewState.okCount} 款 · 新增 ${batchReviewState.insertedTotal} 条 · 无评论 ${batchReviewState.emptyAsins.length} 款 · 失败 ${batchReviewState.failures.length} 款）`}
-                </span>
-              </div>
-              <div className='flex items-center gap-1.5'>
-                {batchReviewState.running ? (
-                  <button
-                    type='button'
-                    onClick={() => {
-                      batchCancelRef.current = true;
-                    }}
-                    className='rounded border px-2 py-0.5 text-destructive hover:bg-destructive/10'
-                  >
-                    停止
-                  </button>
-                ) : (
-                  <button
-                    type='button'
-                    onClick={() => setBatchReviewState(null)}
-                    className='rounded border bg-background px-2 py-0.5 hover:bg-muted'
-                  >
-                    收起
-                  </button>
-                )}
-              </div>
-            </div>
+          <TaskProgressBanner
+            status={batchReviewState.running ? 'running' : 'done'}
+            ariaLabel='批量评论采集进度'
+            value={batchReviewState.running ? batchReviewState.current : batchReviewState.total}
+            max={Math.max(1, batchReviewState.total)}
+            title={
+              batchReviewState.running
+                ? `批量获取评论中 ${batchReviewState.current}/${batchReviewState.total}`
+                : '批量评论采集完成'
+            }
+            meta={
+              batchReviewState.running
+                ? `· ${batchReviewState.currentAsin}`
+                : `· 有评论 ${batchReviewState.okCount} 款 · 新增 ${batchReviewState.insertedTotal} 条 · 无评论 ${batchReviewState.emptyAsins.length} 款 · 失败 ${batchReviewState.failures.length} 款`
+            }
+            actions={
+              batchReviewState.running ? (
+                <Button
+                  type='button'
+                  variant='destructive'
+                  size='xs'
+                  onClick={() => {
+                    batchCancelRef.current = true;
+                  }}
+                >
+                  停止
+                </Button>
+              ) : (
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='xs'
+                  onClick={() => setBatchReviewState(null)}
+                >
+                  收起
+                </Button>
+              )
+            }
+          >
             {batchReviewState.emptyAsins.length > 0 ? (
-              <div className='rounded border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-950 dark:text-amber-200'>
+              <div className='rounded-md border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-950 dark:text-amber-200'>
                 以下 {batchReviewState.emptyAsins.length} 个单子体暂无可采集评论：
                 <span className='ml-1 font-mono'>{batchReviewState.emptyAsins.join('、')}</span>
               </div>
             ) : null}
             {batchReviewState.pendingDiffs.some((d) => !d.confirmed) ? (
-              <div className='flex flex-wrap items-center justify-between gap-2 rounded border bg-card px-2.5 py-1.5'>
+              <div className='flex flex-wrap items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1.5'>
                 <span>
                   有 {batchReviewState.pendingDiffs.filter((d) => !d.confirmed).length}{' '}
                   款商品存在评论差异待确认
                 </span>
-                <button
+                <Button
                   type='button'
+                  size='xs'
                   disabled={confirmingBatchDiffs}
                   onClick={() => void handleConfirmAllBatchReviewDiffs()}
-                  className='rounded bg-primary px-2.5 py-0.5 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
                 >
                   {confirmingBatchDiffs ? '应用中…' : '一键覆盖全部差异'}
-                </button>
+                </Button>
               </div>
             ) : null}
             {batchReviewState.failures.length > 0 ? (
-              <div className='rounded border border-destructive/30 bg-destructive/5 px-2.5 py-1.5 text-[11px] text-destructive'>
+              <div className='rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-1.5 text-xs text-destructive'>
                 失败（{batchReviewState.failures.length}）：
                 {batchReviewState.failures.map((f) => `${f.asin}(${f.message})`).join('；')}
               </div>
             ) : null}
-          </div>
+          </TaskProgressBanner>
         ) : null}
         <div className='flex flex-wrap items-center justify-between gap-2'>
           {onFetchReviews ? (
@@ -1109,13 +1118,15 @@ export function ResearchReviewSection({
                 <strong>{pendingReviewDiffs.length}</strong> 条差异待确认。
               </span>
               {fetchResult.overwrittenManualReviews.length > 0 ? (
-                <button
+                <Button
                   type='button'
+                  variant='link'
+                  size='xs'
                   onClick={() => setShowOverwrittenManuals((v) => !v)}
-                  className='text-primary hover:underline'
+                  className='h-auto px-0 text-[11px]'
                 >
                   {showOverwrittenManuals ? '收起被覆盖的人工记录' : '查看被覆盖的人工记录'}
-                </button>
+                </Button>
               ) : null}
             </div>
             {fetchResult.warnings.length > 0 ? (
@@ -1170,24 +1181,26 @@ export function ResearchReviewSection({
                   </label>
                 ))}
                 <div className='flex justify-end gap-2'>
-                  <button
+                  <Button
                     type='button'
+                    variant='outline'
+                    size='xs'
                     onClick={() => {
                       setPendingReviewDiffs([]);
                       setReviewConfirmToken('');
                     }}
-                    className='rounded border px-2 py-1 text-muted-foreground hover:bg-muted'
+                    className='text-muted-foreground'
                   >
                     忽略差异
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type='button'
+                    size='xs'
                     disabled={isConfirmingReviewDiffs}
                     onClick={() => void handleConfirmReviewDiffs()}
-                    className='rounded bg-primary px-2.5 py-1 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
                   >
                     {isConfirmingReviewDiffs ? '覆盖中...' : '确认覆盖选中评论'}
-                  </button>
+                  </Button>
                 </div>
               </div>
             ) : null}
@@ -1220,13 +1233,15 @@ export function ResearchReviewSection({
             <h4 id={formHeadingId} className='font-semibold'>
               {editingId ? '编辑评论洞察' : '新增竞品评论洞察'}
             </h4>
-            <button
+            <Button
               type='button'
+              variant='ghost'
+              size='xs'
               onClick={closeForm}
-              className='text-[11px] text-muted-foreground hover:text-foreground'
+              className='h-auto px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground'
             >
               取消
-            </button>
+            </Button>
           </div>
 
           <fieldset className='flex flex-wrap items-center gap-4'>
@@ -1415,25 +1430,17 @@ export function ResearchReviewSection({
           </div>
 
           <div className='flex items-center justify-end gap-2'>
-            <button
-              type='button'
-              onClick={closeForm}
-              className='rounded-md border px-3 py-1.5 text-xs hover:bg-muted'
-            >
+            <Button type='button' variant='outline' size='sm' onClick={closeForm}>
               取消
-            </button>
-            <button
-              type='submit'
-              disabled={isSaving}
-              className='inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
-            >
+            </Button>
+            <Button type='submit' size='sm' disabled={isSaving}>
               {isSaving ? (
                 <Icons.spinner className='size-3.5 animate-spin' />
               ) : (
                 <Icons.check className='size-3.5' />
               )}
               {editingId ? '保存修改' : '保存洞察'}
-            </button>
+            </Button>
           </div>
         </form>
       ) : null}

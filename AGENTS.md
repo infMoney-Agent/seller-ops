@@ -22,6 +22,7 @@
 - 业务功能放在 apps/web/src/features，优先使用服务端组件，只有浏览器 API 或 React Hooks 需要客户端组件。
 - 使用显式类型、功能已有的 API 层和 React Query。数据访问沿用 types、service、queries 分层。
 - 用 cn() 合并样式，优先通过组合扩展共享 UI。图标统一从 src/components/icons.tsx 的 Icons 使用。
+- 按钮与进度条统一规范：业务操作按钮必须复用 `@/components/ui/button`（`<Button variant=... size=...>`），禁止在 `apps/web/src/features` 新增原生 `<progress>`（必须使用 `@/components/ui/progress` 或 `@/components/ui/task-progress-banner`）；少量前置小图标按语义克制使用（AI/翻译类动作可用 `Icons.sparkles` + `text-amber-500`，核心创建/导入用单色线性图标，高频辅助/停止等小按钮保持纯文字）。根目录运行 `npm run ui:check` 校验，CI 强制拦截新增回退。
 - 现有布局用 PageContainer 提供标题与操作。复用表单字段、useAppForm 和组件已有的加载状态。
 - 面向用户的界面沿用简体中文。商品页面文案仍按用户选择的输出语言生成。
 - 列表与查询性能防踩坑规范见 [docs/performance-lessons.md](docs/performance-lessons.md)：禁止列表行默认展开触发 N+1 并发子请求；折叠筛选/弹窗内的字典接口必须按需加载；React Query 合理设置 `staleTime` 与 `refetchOnWindowFocus: false`；公网网关对 `/api/ecom/` 大体积 JSON 开启 gzip 压缩。
