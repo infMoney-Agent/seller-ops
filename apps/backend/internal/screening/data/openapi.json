@@ -6930,7 +6930,7 @@
           },
           "reason": {
             "type": "string",
-            "maxLength": 2000,
+            "maxLength": 255,
             "title": "Reason",
             "default": ""
           },
@@ -7569,7 +7569,7 @@
           },
           "reason": {
             "type": "string",
-            "maxLength": 2000,
+            "maxLength": 255,
             "title": "Reason",
             "default": ""
           },
