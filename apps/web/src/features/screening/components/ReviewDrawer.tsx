@@ -244,13 +244,18 @@ function ReviewDrawerBody({
               setStatus(suggestedStatus);
             }}
           />
-          <Field label={status === 'kept' ? '复核原因' : '复核原因（建议填写淘汰或待确认依据）'}>
+          <Field label={status === 'kept' ? '复核原因' : '复核原因（必填）'}>
             <Input
               value={reason}
+              required={status !== 'kept'}
+              maxLength={255}
               disabled={busy}
               placeholder='填写或点击上方快捷标签填入复核原因…'
               onChange={(e) => setReason(e.target.value)}
             />
+            <span className='text-right text-xs tabular-nums text-muted-foreground'>
+              {reason.length} / 255
+            </span>
           </Field>
         </div>
 
@@ -260,11 +265,15 @@ function ReviewDrawerBody({
             rows={3}
             aria-label='补充备注'
             value={note}
+            maxLength={10000}
             disabled={busy}
             placeholder='记录 1688 货源询价、模具差异或专利排查备注…'
             onChange={(e) => setNote(e.target.value)}
             className='border-input bg-background placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 w-full rounded-lg border px-3 py-2 text-xs outline-none focus-visible:ring-[3px]'
           />
+          <span className='text-right text-xs tabular-nums text-muted-foreground'>
+            {note.length} / 10000
+          </span>
         </Field>
 
         {/* 流转保护说明 */}

@@ -17,7 +17,7 @@ const ScreeningSelectColumns = "products.id, products.created_at, products.updat
 	"products.item_dimensions, products.package_dimensions, products.net_weight_grams, products.gross_weight_grams, " +
 	"products.last_import_task_id, products.source_data, products.source_family_rank, products.profit_source_data, " +
 	"product_evaluations.machine_result, product_evaluations.machine_rule_version, product_evaluations.machine_reasons, " +
-	"product_evaluations.manual_status, product_evaluations.manual_note, product_evaluations.reviewed_by, product_evaluations.reviewed_at, " +
+	"product_evaluations.manual_status, product_evaluations.manual_reason, product_evaluations.manual_note, product_evaluations.reviewed_by, product_evaluations.reviewed_at, " +
 	"product_evaluations.has_research, product_evaluations.research_status, product_evaluations.note_summary, product_evaluations.profit_calc_status, product_evaluations.latest_calc_id, product_evaluations.profit_margin, product_evaluations.estimated_profit"
 
 // WithWorkspace 强制注入工作空间隔离条件，杜绝跨空间越权读写。

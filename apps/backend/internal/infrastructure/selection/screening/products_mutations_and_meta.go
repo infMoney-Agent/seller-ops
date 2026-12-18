@@ -29,14 +29,12 @@ func (s *service) gormReviewProduct(ctx context.Context, a identity, id string, 
 	if err != nil {
 		return nil, err
 	}
-	note := strings.TrimSpace(cmd.Note)
-	if note == "" {
-		note = strings.TrimSpace(cmd.Reason)
-	}
+
 	updated, err := s.gormStore.Screening().BatchManualReview(ctx, wsID, gormrepo.BatchManualReviewRequest{
 		ItemIDs:    []uint64{itemID},
 		NextStatus: mapLegacyToGORMManual(string(cmd.Status)),
-		Note:       note,
+		Reason:     strings.TrimSpace(cmd.Reason),
+		Note:       strings.TrimSpace(cmd.Note),
 		OperatorID: fmt.Sprintf("user-%d", a.User),
 		ActionType: "single",
 		ReviewedAt: time.Now(),

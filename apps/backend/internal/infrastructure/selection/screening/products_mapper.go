@@ -206,6 +206,7 @@ func gormItemToObject(d gormrepo.ScreeningItemWithDetails) Object {
 		"research_status":        it.ResearchStatus,
 		"research_note":          strings.TrimSpace(it.ResearchNote),
 		"manual_status":          it.ManualStatus,
+		"review_reason":          "",
 		"review_note":            it.ManualNote,
 		"reviewed_by":            it.ReviewedBy,
 		"reviewed_at":            reviewedAt,
@@ -265,6 +266,9 @@ func gormItemToObject(d gormrepo.ScreeningItemWithDetails) Object {
 				out[key] = value
 			}
 		}
+	}
+	if it.ManualReason != nil {
+		out["review_reason"] = *it.ManualReason
 	}
 	var profitSource Object
 	if json.Unmarshal(it.ProfitSourceData, &profitSource) == nil {
@@ -481,4 +485,18 @@ func slimListProductObject(obj Object) Object {
 	delete(obj, "active_profit_calc")
 	stripLegacySnapshotFromSpecs(obj)
 	return obj
+}
+
+// screeningReviewReason 旧商品仅回读导入时的原因，不从补充备注猜测原因。
+func screeningReviewReason(it model.ScreeningItem) string {
+	if it.ManualReason != nil {
+		return *it.ManualReason
+	}
+	var source struct {
+		Reason string `json:"review_reason"`
+	}
+	if json.Unmarshal(it.SourceData, &source) != nil {
+		return ""
+	}
+	return source.Reason
 }

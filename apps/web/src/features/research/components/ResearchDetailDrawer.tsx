@@ -544,6 +544,23 @@ export default function ResearchDetailDrawer({
     }
   }, [detail, loadedRecordKey]);
 
+  const eligibleRejectAsins = useMemo(
+    () =>
+      new Set(
+        (detail?.competitors ?? [])
+          .filter((comp) => !comp.hasResearch && comp.researchStatus !== 'STATUS_REJECTED')
+          .map((comp) => comp.product.asin)
+      ),
+    [detail?.competitors]
+  );
+  const selectedRejectAsins = useMemo(
+    () =>
+      statusDraft === 'STATUS_REJECTED'
+        ? [...eligibleRejectAsins].filter((asin) => rejectCompAsins.includes(asin))
+        : [],
+    [eligibleRejectAsins, rejectCompAsins, statusDraft]
+  );
+
   const isConclusionDirty = useMemo(() => {
     if (!detail) return false;
     return (
@@ -551,9 +568,9 @@ export default function ResearchDetailDrawer({
       noteTrend !== (detail.record.noteTrend || '') ||
       noteDiff !== (detail.record.noteDiff || '') ||
       noteSummary !== (detail.record.noteSummary || '') ||
-      (statusDraft === 'STATUS_REJECTED' && rejectCompAsins.length > 0)
+      selectedRejectAsins.length > 0
     );
-  }, [detail, statusDraft, noteTrend, noteDiff, noteSummary, rejectCompAsins]);
+  }, [detail, statusDraft, noteTrend, noteDiff, noteSummary, selectedRejectAsins.length]);
 
   // Competitor add form
   const [compAsin, setCompAsin] = useState('');
@@ -669,9 +686,9 @@ export default function ResearchDetailDrawer({
         noteTrend,
         noteDiff,
         noteSummary,
-        rejectCompetitorAsins: statusDraft === 'STATUS_REJECTED' ? rejectCompAsins : []
+        rejectCompetitorAsins: selectedRejectAsins
       });
-      const rejectedCount = statusDraft === 'STATUS_REJECTED' ? rejectCompAsins.length : 0;
+      const rejectedCount = selectedRejectAsins.length;
       setRejectCompAsins([]);
       setLoadedRecordKey(`${detail.record.id}:${res.version}`);
       setActionNotice(
@@ -3548,18 +3565,62 @@ export default function ResearchDetailDrawer({
                     </div>
 
                     {statusDraft === 'STATUS_REJECTED' && detail.competitors.length > 0 && (
-                      <fieldset className='space-y-2 rounded-md border border-rose-200/80 bg-rose-50/40 p-3 dark:border-rose-900/60 dark:bg-rose-950/20'>
+                      <fieldset
+                        disabled={mutations.saveConclusion.isPending}
+                        className='space-y-2 rounded-md border border-rose-200/80 bg-rose-50/40 p-3 dark:border-rose-900/60 dark:bg-rose-950/20'
+                      >
                         <legend className='px-1 text-xs font-medium text-rose-800 dark:text-rose-200'>
                           顺手放弃同质竞品（仅标记调研结论为放弃，不影响初筛结论）
                         </legend>
+                        <div className='flex flex-wrap items-center gap-2'>
+                          <Button
+                            type='button'
+                            variant='outline'
+                            size='xs'
+                            disabled={selectedRejectAsins.length === eligibleRejectAsins.size}
+                            onClick={() => setRejectCompAsins([...eligibleRejectAsins])}
+                          >
+                            全选可放弃竞品
+                          </Button>
+                          <Button
+                            type='button'
+                            variant='outline'
+                            size='xs'
+                            disabled={!eligibleRejectAsins.size}
+                            onClick={() =>
+                              setRejectCompAsins((prev) =>
+                                [...eligibleRejectAsins].filter((asin) => !prev.includes(asin))
+                              )
+                            }
+                          >
+                            反选
+                          </Button>
+                          <Button
+                            type='button'
+                            variant='ghost'
+                            size='xs'
+                            disabled={!selectedRejectAsins.length}
+                            onClick={() => setRejectCompAsins([])}
+                          >
+                            清空选择
+                          </Button>
+                          <span
+                            role='status'
+                            className='ml-auto text-xs tabular-nums text-muted-foreground'
+                          >
+                            {eligibleRejectAsins.size
+                              ? `已选 ${selectedRejectAsins.length} / ${eligibleRejectAsins.size}`
+                              : '暂无可放弃的竞品'}
+                          </span>
+                        </div>
                         <div className='grid gap-1.5 sm:grid-cols-2'>
                           {detail.competitors.map((comp) => {
                             const asin = comp.product.asin;
                             const hasOwnResearch = Boolean(comp.hasResearch);
                             const alreadyRejected =
                               !hasOwnResearch && comp.researchStatus === 'STATUS_REJECTED';
-                            const disabled = hasOwnResearch || alreadyRejected;
-                            const checked = rejectCompAsins.includes(asin);
+                            const disabled = !eligibleRejectAsins.has(asin);
+                            const checked = selectedRejectAsins.includes(asin);
                             const inputId = `reject-comp-${detail.record.id}-${asin}`;
                             const labelId = `${inputId}-label`;
                             const statusHint = hasOwnResearch
