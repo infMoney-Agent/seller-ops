@@ -93,6 +93,7 @@ export interface FetchSellerSpriteProductMonthlyPayload {
 }
 
 export interface FetchSellerSpriteKeywordMonthlyPayload {
+  sourceAsin?: string;
   keyword: string;
   marketplace: string;
 }

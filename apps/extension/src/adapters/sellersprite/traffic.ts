@@ -1,6 +1,7 @@
 import { waitForTabComplete } from '../amazon/client.js';
 
 export async function captureKeywordTraffic(asin: string, keywords: string[]): Promise<Array<{keyword:string;trafficShareBp:number}>> {
+  if ((await chrome.storage.local.get('allowTrafficTab')).allowTrafficTab !== true) return [];
   const tab = await chrome.tabs.create({ url:`https://www.sellersprite.com/v3/keyword-reverse?marketId=1&q=${encodeURIComponent(asin)}`,active:false });
   if (tab.id == null) throw new Error('无法打开浏览占比数据页。');
   try {
