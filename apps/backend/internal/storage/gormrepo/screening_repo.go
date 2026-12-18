@@ -57,6 +57,7 @@ type ScreeningListResult struct {
 type BatchManualReviewRequest struct {
 	ItemIDs    []uint64
 	NextStatus string // pending / approved / rejected / unsure
+	Reason     string
 	Note       string
 	OperatorID string
 	BatchID    string
@@ -322,6 +323,7 @@ func (r *gormScreeningRepo) BatchManualReview(ctx context.Context, workspaceID u
 				PrevStatus:   ev.ManualStatus,
 				NextStatus:   req.NextStatus,
 				Note:         req.Note,
+				AfterJSON:    model.ScreeningReviewSnapshot(req.Reason, req.Note),
 				OperatorID:   req.OperatorID,
 				OperationID:  nil,
 			}
@@ -332,6 +334,7 @@ func (r *gormScreeningRepo) BatchManualReview(ctx context.Context, workspaceID u
 			Where("id IN ?", targetEvalIDs).
 			Updates(map[string]any{
 				"manual_status": req.NextStatus,
+				"manual_reason": req.Reason,
 				"manual_note":   req.Note,
 				"reviewed_by":   req.OperatorID,
 				"reviewed_at":   &reviewedAt,

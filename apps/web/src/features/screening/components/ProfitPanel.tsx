@@ -516,11 +516,12 @@ export default function ProfitPanel({
                 }, '商品已排除');
               }}
             >
-              <Field label='排除原因'>
+              <Field label={`排除原因（${excludeReason.length} / 255）`}>
                 <Input
                   required
                   disabled={busy}
                   value={excludeReason}
+                  maxLength={255}
                   onChange={(event) => setExcludeReason(event.target.value)}
                 />
               </Field>
