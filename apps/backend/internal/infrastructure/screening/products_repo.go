@@ -211,6 +211,7 @@ func gormItemToObject(d gormrepo.ScreeningItemWithDetails) Object {
 		"research_status":        it.ResearchStatus,
 		"research_note":          strings.TrimSpace(it.ResearchNote),
 		"manual_status":          it.ManualStatus,
+		"review_reason":          "",
 		"review_note":            it.ManualNote,
 		"reviewed_by":            it.ReviewedBy,
 		"reviewed_at":            reviewedAt,
@@ -270,6 +271,9 @@ func gormItemToObject(d gormrepo.ScreeningItemWithDetails) Object {
 				out[key] = value
 			}
 		}
+	}
+	if it.ManualReason != nil {
+		out["review_reason"] = *it.ManualReason
 	}
 	var profitSource Object
 	if json.Unmarshal(it.ProfitSourceData, &profitSource) == nil {
@@ -973,7 +977,12 @@ func (s *service) gormListProductHistoryUsecase(ctx context.Context, a identity,
 	}
 	items := make([]Object, 0, len(logs))
 	for _, l := range logs {
+		var after Object
+		if l.ActionType == "single" || l.ActionType == "batch" {
+			_ = json.Unmarshal(l.AfterJSON, &after)
+		}
 		items = append(items, Object{
+			"after_value": after,
 			"id":          strconv.FormatUint(l.ID, 10),
 			"product_id":  strconv.FormatUint(l.ProductID, 10),
 			"asin":        l.ASIN,
@@ -1032,14 +1041,12 @@ func (s *service) gormReviewProduct(ctx context.Context, a identity, id string, 
 	if err != nil {
 		return nil, err
 	}
-	note := strings.TrimSpace(cmd.Note)
-	if note == "" {
-		note = strings.TrimSpace(cmd.Reason)
-	}
+
 	updated, err := s.gormStore.Screening().BatchManualReview(ctx, wsID, gormrepo.BatchManualReviewRequest{
 		ItemIDs:    []uint64{itemID},
 		NextStatus: mapLegacyToGORMManual(string(cmd.Status)),
-		Note:       note,
+		Reason:     strings.TrimSpace(cmd.Reason),
+		Note:       strings.TrimSpace(cmd.Note),
 		OperatorID: fmt.Sprintf("user-%d", a.User),
 		ActionType: "single",
 		ReviewedAt: time.Now(),
@@ -1551,4 +1558,18 @@ func gormArchivedMonthlyToObject(row Object, productID string) Object {
 	}
 	out["product_id"] = productID
 	return out
+}
+
+// screeningReviewReason 旧商品仅回读导入时的原因，不从补充备注猜测原因。
+func screeningReviewReason(it model.ScreeningItem) string {
+	if it.ManualReason != nil {
+		return *it.ManualReason
+	}
+	var source struct {
+		Reason string `json:"review_reason"`
+	}
+	if json.Unmarshal(it.SourceData, &source) != nil {
+		return ""
+	}
+	return source.Reason
 }

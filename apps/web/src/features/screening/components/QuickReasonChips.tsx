@@ -43,7 +43,14 @@ export const QUICK_REVIEW_REASONS: {
   { label: '无差异化优势', suggestedStatus: 'excluded' },
   { label: '侵权/外观专利风险', suggestedStatus: 'unsure' },
   { label: '利润空间不足', suggestedStatus: 'excluded' },
-  { label: '季节性波动过大', suggestedStatus: 'unsure' }
+  { label: '季节性波动过大', suggestedStatus: 'unsure' },
+  { label: '政策严格（化学品）', suggestedStatus: 'excluded' },
+  { label: '政策严格（含电池）', suggestedStatus: 'excluded' },
+  { label: '政策严格（婴幼儿用品）', suggestedStatus: 'excluded' },
+  { label: '政策严格（食品接触）', suggestedStatus: 'excluded' },
+  { label: '政策严格（医疗宣称）', suggestedStatus: 'excluded' },
+  { label: '液体或粉末运输受限', suggestedStatus: 'unsure' },
+  { label: '认证资料待核实', suggestedStatus: 'unsure' }
 ];
 
 export function ReviewDecisionCards({
@@ -102,6 +109,7 @@ export function QuickReasonChips({
         return (
           <button
             key={chip.label}
+            aria-pressed={active}
             type='button'
             disabled={disabled}
             onClick={() => onPick(chip.label, chip.suggestedStatus)}

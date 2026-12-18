@@ -224,6 +224,7 @@ function BatchReviewForm({
       <Field label={mode === 'reference' || status === 'kept' ? '原因' : '原因（必填）'}>
         <Input
           name='reason'
+          maxLength={255}
           required={mode === 'direct' && status !== 'kept'}
           disabled={disabled || mode === 'reference'}
           value={mode === 'reference' ? reference?.review_reason || '' : reason}
@@ -232,10 +233,14 @@ function BatchReviewForm({
             edited();
           }}
         />
+        <span className='text-right text-xs tabular-nums text-muted-foreground'>
+          {(mode === 'reference' ? reference?.review_reason || '' : reason).length} / 255
+        </span>
       </Field>
       <Field label='备注'>
         <Input
           name='note'
+          maxLength={10000}
           disabled={disabled || mode === 'reference'}
           value={mode === 'reference' ? reference?.review_note || '' : note}
           onChange={(e) => {
@@ -243,6 +248,9 @@ function BatchReviewForm({
             edited();
           }}
         />
+        <span className='text-right text-xs tabular-nums text-muted-foreground'>
+          {(mode === 'reference' ? reference?.review_note || '' : note).length} / 10000
+        </span>
       </Field>
       {selected.length > 100 && (
         <p role='alert' className='text-sm text-destructive'>

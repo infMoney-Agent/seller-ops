@@ -177,3 +177,20 @@ func profitTableFixture() Object {
 	in["storage_usd"] = "0.10"
 	return in
 }
+
+// TestReviewCharacterLimits 验证中文原因、备注按字符数独立限制。
+func TestReviewCharacterLimits(t *testing.T) {
+	c := ReviewProductCommand{Status: ReviewExcluded, Reason: strings.Repeat("因", 255), Note: strings.Repeat("注", 10000)}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	c.Reason += "因"
+	if c.Validate() == nil {
+		t.Fatal("accepted overlong reason")
+	}
+	c.Reason = "含电池"
+	c.Note += "注"
+	if c.Validate() == nil {
+		t.Fatal("accepted overlong note")
+	}
+}
