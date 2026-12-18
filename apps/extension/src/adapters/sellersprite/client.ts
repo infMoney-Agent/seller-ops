@@ -2,7 +2,7 @@ import { parseMonthlyApiResponses } from './monthly-api.js';
 import { normalizePositivePrice } from './money.js';
 import type { CoreKeywordCapture, SellerSpriteCsvResult } from '../../protocol/messages.js';
 import { normalizeASIN, normalizeMarketplace } from '../../protocol/validators.js';
-import { AdapterError, waitForTabComplete } from '../amazon/client.js';
+import { AdapterError } from '../amazon/client.js';
 import { parseCoreKeywordHistory } from './bundle.js';
 import { parseChartMonthly, type ChartCell } from './chart-monthly.js';
 import {
@@ -268,105 +268,6 @@ export async function checkSellerSpriteLoginStatus(): Promise<{
   }
 }
 
-async function tryFetchSellerSpriteJson(endpoints: string[]): Promise<unknown | null> {
-  for (const endpoint of endpoints) {
-    try {
-      const res = await fetch(endpoint, {
-        method: 'GET',
-        credentials: 'include',
-        redirect: 'follow',
-        headers: { Accept: 'application/json, text/plain, */*' }
-      });
-      const text = await res.text();
-      if (isSellerSpriteAuthFailure(res.status, text, res.url)) {
-        throw new AdapterError({
-          code: 'LOGIN_REQUIRED',
-          message: '当前浏览器尚未登录卖家精灵或登录已过期，请登录后重试',
-          actionUrl: SELLERSPRITE_LOGIN_URL,
-          provider: 'sellersprite'
-        });
-      }
-      if (!res.ok) continue;
-      const json = JSON.parse(text) as unknown;
-      if (json && typeof json === 'object') {
-        return json;
-      }
-    } catch (err) {
-      if (err instanceof AdapterError) throw err;
-      // Try next candidate endpoint
-    }
-  }
-  return null;
-}
-
-async function extractTableRowsFromSellerSpriteTab(
-  targetUrl: string
-): Promise<{ headers: string[]; rows: string[][]; finalUrl: string; isLoginPage: boolean }> {
-  const tab = await chrome.tabs.create({ url: targetUrl, active: false });
-  const tabId = tab.id;
-  if (!tabId) {
-    throw new AdapterError({
-      code: 'INTERNAL_ERROR',
-      message: '无法打开卖家精灵后台采集标签页',
-      provider: 'sellersprite'
-    });
-  }
-
-  try {
-    await waitForTabComplete(tabId, 30_000);
-    await new Promise((r) => setTimeout(r, 2500));
-
-    const results = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: () => {
-        const finalUrl = window.location.href;
-        const bodyText = (document.body?.innerText || '').slice(0, 2000);
-        const isLoginPage =
-          finalUrl.toLowerCase().includes('/user/login') ||
-          Boolean(document.querySelector('input[type="password"]')) ||
-          bodyText.includes('扫码登录');
-
-        const tables = Array.from(document.querySelectorAll('table'));
-        let bestHeaders: string[] = [];
-        let bestRows: string[][] = [];
-
-        for (const table of tables) {
-          const headers = Array.from(table.querySelectorAll('thead th, tr:first-child th')).map(
-            (th) => (th.textContent || '').trim()
-          );
-          const bodyRows = Array.from(table.querySelectorAll('tbody tr')).map((tr) =>
-            Array.from(tr.querySelectorAll('td')).map((td) => (td.textContent || '').trim())
-          );
-          if (bodyRows.length > bestRows.length) {
-            bestHeaders = headers;
-            bestRows = bodyRows;
-          }
-        }
-        return { headers: bestHeaders, rows: bestRows, finalUrl, isLoginPage };
-      }
-    });
-
-    const data = results?.[0]?.result as
-      | { headers: string[]; rows: string[][]; finalUrl: string; isLoginPage: boolean }
-      | undefined;
-
-    if (!data) {
-      throw new AdapterError({
-        code: 'PARSE_FAILED',
-        message: '未能从卖家精灵页面读取到数据',
-        provider: 'sellersprite'
-      });
-    }
-    return data;
-  } finally {
-    try {
-      await chrome.tabs.remove(tabId);
-    } catch {
-      // Ignore already closed tab
-    }
-  }
-}
-
 export function mapDomTableToProductMonthlyRows(
   asin: string,
   headers: string[],
@@ -573,7 +474,8 @@ export async function fetchSellerSpriteProductMonthly(
 
 export async function fetchSellerSpriteKeywordMonthly(
   rawKeyword: string,
-  rawMarketplace: string
+  rawMarketplace: string,
+  sourceAsin?: string
 ): Promise<SellerSpriteCsvResult> {
   const market = normalizeMarketplace(rawMarketplace);
   if (!market) {
@@ -592,64 +494,91 @@ export async function fetchSellerSpriteKeywordMonthly(
     });
   }
 
-  let strategy: 'fetch' | 'tab' = 'fetch';
+  const started = Date.now();
+  const capturedAt = new Date(started).toISOString();
+  const maybeAsin = normalizeASIN(keyword);
+  const asin = maybeAsin || normalizeASIN(sourceAsin || '');
+  const diag: string[] = [];
   let rows: KeywordMonthlyRow[] = [];
   let coreKeywords: CoreKeywordCapture[] | undefined;
+  const endpoints: string[] = [];
+  if (asin) endpoints.push(`/v3/api/product-research/keywordTrend/1?t=3&nrn=3&asin=${asin}`);
+  if (!maybeAsin || !/^(B0[A-Z0-9]{8}|[0-9]{9}[0-9X])$/i.test(keyword)) {
+    endpoints.push(
+      `/v2/keyword-miner/trend?market=${market}&keyword=${encodeURIComponent(keyword)}`,
+      `/v3/api/keyword-miner/history?market=${market}&keyword=${encodeURIComponent(keyword)}`
+    );
+  }
 
-  // Fast path: when user enters an ASIN, directly fetch SellerSprite's core keyword trend API
-  const maybeAsin = normalizeASIN(keyword);
-  if (maybeAsin) {
-    const json = await tryFetchSellerSpriteJson([
-      `${SELLERSPRITE_BASE}/v3/api/product-research/keywordTrend/1?t=3&nrn=3&asin=${encodeURIComponent(maybeAsin)}`
-    ]);
-    if (json) {
+  let receivedResponse = false;
+  try {
+    for (const path of endpoints) {
+      const endpoint = path.split('?')[0];
+      const core = endpoint.includes('/keywordTrend/');
+      let status = '';
       try {
-        const parsed = parseCoreKeywordHistory(json);
-        rows = parsed.rows;
-        if (parsed.keywords.length > 0) {
-          coreKeywords = parsed.keywords.slice(0, 5);
+        const response = await fetch(SELLERSPRITE_BASE + path, {
+          credentials: 'include',
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(10_000)
+        });
+        status = `HTTP ${response.status}`;
+        const body = await response.text();
+        if (response.status === 429) {
+          diag.push(endpoint + ' ' + status);
+          throw new AdapterError({ code: 'RATE_LIMITED', provider: 'sellersprite', message: '卖家精灵请求过于频繁，请稍后重试。' });
         }
-      } catch {
-        rows = extractKeywordMonthlyRowsFromJson(maybeAsin, json);
+        if (isSellerSpriteAuthFailure(response.status, body, response.url)) {
+          diag.push(endpoint + ' ' + status + ' 登录或验证');
+          throw new AdapterError({
+            code: 'LOGIN_REQUIRED', provider: 'sellersprite', actionUrl: SELLERSPRITE_LOGIN_URL,
+            message: '卖家精灵要求登录或验证，请完成后重试。'
+          });
+        }
+        if (!response.ok) {
+          diag.push(endpoint + ' ' + status);
+          continue;
+        }
+        const json = JSON.parse(body);
+        receivedResponse = true;
+        if (core) {
+          const history = parseCoreKeywordHistory(json);
+          rows = history.rows;
+          if (maybeAsin) coreKeywords = history.keywords;
+        } else {
+          coreKeywords = undefined;
+          rows = extractKeywordMonthlyRowsFromJson(keyword, json);
+        }
+        rows = rows.filter(row => ((core && maybeAsin) || row.keyword.toLowerCase() === keyword.toLowerCase())
+          && Number(row.searchVolume) > 0);
+        diag.push(`${endpoint} ${status} 有效行 ${rows.length}`);
+        if (!rows.length) continue;
+        break;
+      } catch (error) {
+        if (error instanceof AdapterError) throw error;
+        const reason = error instanceof SyntaxError ? '非 JSON' :
+          error instanceof Error && error.name === 'TimeoutError' ? '超时' :
+          status ? '响应不完整或格式异常' : '网络异常';
+        diag.push(`${endpoint} ${status} ${reason}`);
       }
     }
-  }
-
-  if (rows.length === 0) {
-    const endpoints = [
-      `${SELLERSPRITE_BASE}/v2/keyword-miner/trend?market=${market}&keyword=${encodeURIComponent(keyword)}`,
-      `${SELLERSPRITE_BASE}/v3/api/keyword-miner/history?market=${market}&keyword=${encodeURIComponent(keyword)}`
-    ];
-    const json = await tryFetchSellerSpriteJson(endpoints);
-    if (json) {
-      rows = extractKeywordMonthlyRowsFromJson(keyword, json);
-    }
-  }
-
-  if (rows.length === 0) {
-    strategy = 'tab';
-    const pageUrl = `${SELLERSPRITE_BASE}/v3/keyword-miner?market=${market}&keyword=${encodeURIComponent(keyword)}`;
-    const dom = await extractTableRowsFromSellerSpriteTab(pageUrl);
-    if (dom.isLoginPage) {
+    if (!rows.length) {
       throw new AdapterError({
-        code: 'LOGIN_REQUIRED',
-        message: '请先在浏览器中登录卖家精灵后再同步关键词趋势',
-        actionUrl: SELLERSPRITE_LOGIN_URL,
+        code: receivedResponse ? 'PARSE_FAILED' : 'NETWORK_ERROR',
+        message: (receivedResponse ? `「${keyword}」未匹配到有效的月搜索量。` : '卖家精灵趋势接口不可用，请稍后重试。') +
+          '可在扩展设置中查看「关键词趋势诊断」。',
         provider: 'sellersprite'
       });
     }
-    rows = mapDomTableToKeywordMonthlyRows(keyword, dom.headers, dom.rows);
-  }
-
-  if (rows.length === 0) {
-    throw new AdapterError({
-      code: 'PARSE_FAILED',
-      message: `未在卖家精灵读取到「${keyword}」的关键词月度趋势，建议在卖家精灵打开该商品的「查看图表」后点击「推送到 Seller Ops」`,
-      actionUrl: maybeAsin
-        ? `${SELLERSPRITE_BASE}/v3/competitor-lookup?market=${market}&asin=${encodeURIComponent(maybeAsin)}`
-        : `${SELLERSPRITE_BASE}/v3/keyword-miner?market=${market}&keyword=${encodeURIComponent(keyword)}`,
-      provider: 'sellersprite'
-    });
+  } finally {
+    const entry = `${capturedAt} · ${Date.now() - started} ms\n${diag.join('\n')}`;
+    console.info('[SellerOps:ss]', entry);
+    try {
+      const { trendLog = [] } = await chrome.storage.local.get('trendLog');
+      await chrome.storage.local.set({ trendLog: [entry, ...trendLog].slice(0, 30) });
+    } catch {
+      console.warn('[SellerOps:ss] 无法保存关键词趋势诊断');
+    }
   }
 
   const built = buildKeywordMonthlyCsv(rows);
@@ -661,8 +590,8 @@ export async function fetchSellerSpriteKeywordMonthly(
     csvText: built.csvText,
     rowCount: built.rowCount,
     source: 'sellersprite',
-    strategy,
-    capturedAt: new Date().toISOString(),
+    strategy: 'fetch',
+    capturedAt,
     ...(coreKeywords ? { coreKeywords } : {})
   };
 }

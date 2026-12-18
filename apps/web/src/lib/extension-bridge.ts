@@ -155,10 +155,14 @@ export function fetchSellerSpriteProductMonthlyViaExtension(asin: string, market
   });
 }
 
-export function fetchSellerSpriteKeywordMonthlyViaExtension(keyword: string, marketplace = 'US') {
+export function fetchSellerSpriteKeywordMonthlyViaExtension(
+  keyword: string,
+  marketplace = 'US',
+  sourceAsin?: string
+) {
   return sendBridgeRequest<ExtensionSellerSpriteCsv>({
     action: 'FETCH_SELLERSPRITE_KEYWORD_MONTHLY',
-    payload: { keyword, marketplace }
+    payload: { keyword, marketplace, sourceAsin }
   });
 }
 

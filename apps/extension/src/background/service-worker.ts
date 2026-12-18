@@ -166,7 +166,7 @@ async function handleExtensionRequest(request: ExtensionRequest): Promise<Extens
 
       case 'FETCH_SELLERSPRITE_KEYWORD_MONTHLY': {
         const data = await sellerSpriteQueue.enqueue(() =>
-          fetchSellerSpriteKeywordMonthly(request.payload.keyword, request.payload.marketplace)
+          fetchSellerSpriteKeywordMonthly(request.payload.keyword, request.payload.marketplace, request.payload.sourceAsin)
         );
         return { ok: true, data };
       }

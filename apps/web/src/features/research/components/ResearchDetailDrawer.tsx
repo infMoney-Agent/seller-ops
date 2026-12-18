@@ -1745,6 +1745,14 @@ export default function ResearchDetailDrawer({
     });
   }
 
+  function keywordSourceAsin(word: string) {
+    const sources = detail?.keywords.find(
+      (link) => link.keyword.text.trim().toLowerCase() === word.toLowerCase()
+    )?.sourceAsins;
+    const current = activeSubject?.asin || detail?.product.asin;
+    return current && sources?.includes(current) ? current : sources?.[0] || current;
+  }
+
   async function handleSyncSellerSpriteMonthly(
     targetKind: 'product_monthly' | 'keyword_monthly',
     targetValue: string
@@ -1760,7 +1768,11 @@ export default function ResearchDetailDrawer({
       const csvRes =
         targetKind === 'product_monthly'
           ? await fetchSellerSpriteProductMonthlyViaExtension(trimmed, marketplace)
-          : await fetchSellerSpriteKeywordMonthlyViaExtension(trimmed, marketplace);
+          : await fetchSellerSpriteKeywordMonthlyViaExtension(
+              trimmed,
+              marketplace,
+              keywordSourceAsin(trimmed)
+            );
       if (
         targetKind === 'keyword_monthly' &&
         detail &&
@@ -1984,7 +1996,11 @@ export default function ResearchDetailDrawer({
         const kw = pendingKeywords[i];
         setActionNotice(`正在同步待补齐关键词（${i + 1}/${pendingKeywords.length}：${kw}）…`);
         try {
-          const csvRes = await fetchSellerSpriteKeywordMonthlyViaExtension(kw, marketplace);
+          const csvRes = await fetchSellerSpriteKeywordMonthlyViaExtension(
+            kw,
+            marketplace,
+            keywordSourceAsin(kw)
+          );
           const single = mergeKeywordMonthlyCsvs([csvRes.csvText || '']);
           if (single.keptRows === 0) {
             emptyWords.push(kw);

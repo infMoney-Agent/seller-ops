@@ -106,6 +106,13 @@
         <ul id="origin-list"></ul>
         <div id="status-msg" class="msg" role="status" aria-live="polite"></div>
       </section>
+      <section class="card">
+        <label><input type="checkbox" id="traffic-tab" /> 从卖家精灵图表推送时，允许临时打开后台标签页采集浏览占比</label>
+        <h2>关键词趋势诊断</h2>
+        <p>仅保存在本机，最近 30 次。按时间倒序显示接口、状态、有效行数和耗时。</p>
+        <pre id="trend-log" style="white-space:pre-wrap"></pre>
+        <button id="clear-log" type="button">清空记录</button>
+      </section>
     </main>
     <script type="module" src="./options.js"></script>
   </body>

@@ -594,3 +594,51 @@ test('pending push consume is idempotent per pushId and bundle push rejects untr
     globalThis.chrome = originalChrome;
   }
 });
+
+import { fetchSellerSpriteKeywordMonthly } from '../src/adapters/sellersprite/client.js';
+
+test('keyword sync stays in worker, matches only requested history and records safe diagnostics', async () => {
+  const savedFetch = globalThis.fetch;
+  const savedChrome = Object.getOwnPropertyDescriptor(globalThis, 'chrome');
+  let log: string[] = Array(30).fill('old');
+  const local = {
+    get: async () => ({ trendLog: log }),
+    set: async (data: {trendLog: string[]}) => { log = data.trendLog; }
+  };
+  Object.defineProperty(globalThis, 'chrome', { configurable: true, value: { storage: { local } } });
+  const calls: string[] = [];
+  const replies: Response[] = [];
+  globalThis.fetch = async url => {
+    calls.push(String(url));
+    return replies.shift()!;
+  };
+  try {
+    replies.push(Response.json({code:'OK', data:['other', 'Mini Nail Files'].map(keyword => ({
+      keyword, months:['2026-10'], searches:[100]
+    }))}));
+    const result = await fetchSellerSpriteKeywordMonthly('mini nail files', 'US', 'B012345678');
+    assert.equal(calls.length, 1);
+    assert.match(calls[0], /asin=B012345678/);
+    assert.match(result.csvText, /Mini Nail Files/);
+    assert.doesNotMatch(result.csvText, /other/);
+    replies.push(Response.json({data:[]}), Response.json({data:[{month:'2026-10',searches:50}]}));
+    const fallback = await fetchSellerSpriteKeywordMonthly('mini nail files', 'US');
+    assert.equal(fallback.rowCount, 1);
+    assert.ok(calls[2].includes('/v3/api/keyword-miner/history'));
+    assert.equal(log.length, 30);
+    assert.doesNotMatch(log.join(''), /mini|B012345678|other/i);
+    for (const status of [401, 429]) {
+      replies.push(new Response('', {status}));
+      await assert.rejects(fetchSellerSpriteKeywordMonthly('mini nail files', 'US'),
+        (err: any) => err.payload.code === (status === 401 ? 'LOGIN_REQUIRED' : 'RATE_LIMITED'));
+    }
+    replies.push(Response.json({data:[]}), Response.json({data:[]}));
+    await assert.rejects(fetchSellerSpriteKeywordMonthly('mini nail files', 'US'),
+      (err: any) => err.payload.code === 'PARSE_FAILED' && !err.payload.actionUrl);
+    assert.equal(calls.length, 7);
+  } finally {
+    globalThis.fetch = savedFetch;
+    if (savedChrome) Object.defineProperty(globalThis, 'chrome', savedChrome);
+    else Reflect.deleteProperty(globalThis, 'chrome');
+  }
+});

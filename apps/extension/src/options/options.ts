@@ -106,4 +106,17 @@ form.addEventListener('submit', async (e) => {
   }
 });
 
+const trafficTab = document.querySelector<HTMLInputElement>('#traffic-tab')!;
+const trendLog = document.querySelector<HTMLElement>('#trend-log')!;
+async function renderDiagnostics() {
+  const saved = await chrome.storage.local.get(['allowTrafficTab', 'trendLog']);
+  trafficTab.checked = saved.allowTrafficTab === true;
+  trendLog.textContent = saved.trendLog?.join('\n\n') || '暂无记录';
+}
+trafficTab.onchange = () => void chrome.storage.local.set({ allowTrafficTab: trafficTab.checked });
+document.querySelector('#clear-log')!.addEventListener('click', () => void chrome.storage.local.remove('trendLog'));
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && (changes.trendLog || changes.allowTrafficTab)) void renderDiagnostics();
+});
+void renderDiagnostics();
 void render();

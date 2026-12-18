@@ -89,6 +89,10 @@ export async function captureBundle(activePane: HTMLElement): Promise<CapturedBu
     const history = parseCoreKeywordHistory(await response.json());
     bundle.keywords = history.keywords;
     bundle.keywordRows = history.rows;
+    if (!(await chrome.storage.local.get('allowTrafficTab')).allowTrafficTab) {
+      bundle.keywordError = '未采集浏览占比，保留已有值。可在扩展设置中启用临时标签页采集。';
+      return bundle;
+    }
     const traffic = await chrome.runtime.sendMessage({ type: 'SELLEROPS_CAPTURE_KEYWORD_TRAFFIC', asin: parent.asin, keywords: bundle.keywords.map(k => k.keyword) });
     if (traffic?.ok) for (const keyword of bundle.keywords) {
       const found = traffic.data.find((r: { keyword: string }) => r.keyword.toLowerCase() === keyword.keyword.toLowerCase());
