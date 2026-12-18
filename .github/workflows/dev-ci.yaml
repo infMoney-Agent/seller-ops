@@ -270,6 +270,8 @@ jobs:
             apps/extension/dist/icons/icon-128.png; do
             test -s "$file"
           done
+      - name: Verify website extension download matches build
+        run: python3 .github/scripts/check-extension-download.py
   required:
     name: Dev CI required
     runs-on: ubuntu-latest
