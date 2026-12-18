@@ -4,7 +4,7 @@
 
 - apps/web 是 Next.js 前端，提供简体中文仪表盘和同域业务 API 代理。
 - apps/auth 是 Go 认证服务，负责 Casdoor OIDC、会话、工作区、成员和邀请。apps/auth/casdoor 保存部署配置。
-- apps/backend 是统一 Go 业务进程；internal/ecom 负责五个电商模块，internal/screening 负责初筛。两个后台任务循环在同一进程运行，共用一个监听端口，初筛使用独立 MySQL 业务库和 GORM 仓储；认证服务（apps/auth 与 Casdoor）也已统一使用独立 MySQL 数据库（`seller_ops` 与 `casdoor`），与业务库保持隔离。
+- apps/backend 是统一 Go 业务进程，按顶层 DDD 四层（`internal/{domain,application,infrastructure,interfaces}`）划分业务域：`selection/{screening,research}` 对应选品研究（商品库/分组复核/利润测算 + 商品调研），`marketdata` 为跨场景共享事实域（商品事实/月度销量/关键词/评论洞察），`operations` 对应运营侧（文案/监控/广告），`internal/screening` 与 `internal/ecom` 作为组合根与门禁入口，详见 [docs/backend-architecture.md](docs/backend-architecture.md)。两个后台任务循环在同一进程运行，共用一个监听端口，业务库使用独立 MySQL + GORM；认证服务（apps/auth 与 Casdoor）使用独立 MySQL 数据库（`seller_ops` 与 `casdoor`），与业务库保持隔离。
 - README.md 是使用入口，docs/deployment.md 是部署说明。根目录 compose.yaml 启动整套服务。
 
 修改业务 API 时，同时检查 apps/web 的客户端调用、代理和服务端契约。浏览器通过已验证的会话访问业务 API，工作区和账号标识由服务端校验。生产凭据使用环境配置，测试使用独立的数据源。
@@ -22,6 +22,7 @@
 - 业务功能放在 apps/web/src/features，优先使用服务端组件，只有浏览器 API 或 React Hooks 需要客户端组件。
 - 使用显式类型、功能已有的 API 层和 React Query。数据访问沿用 types、service、queries 分层。
 - 用 cn() 合并样式，优先通过组合扩展共享 UI。图标统一从 src/components/icons.tsx 的 Icons 使用。
+- 按钮与进度条统一规范：业务操作按钮必须复用 `@/components/ui/button`（`<Button variant=... size=...>`），禁止在 `apps/web/src/features` 新增原生 `<progress>`（必须使用 `@/components/ui/progress` 或 `@/components/ui/task-progress-banner`）；少量前置小图标按语义克制使用（AI/翻译类动作可用 `Icons.sparkles` + `text-amber-500`，核心创建/导入用单色线性图标，高频辅助/停止等小按钮保持纯文字）。根目录运行 `npm run ui:check` 校验，CI 强制拦截新增回退。
 - 现有布局用 PageContainer 提供标题与操作。复用表单字段、useAppForm 和组件已有的加载状态。
 - 面向用户的界面沿用简体中文。商品页面文案仍按用户选择的输出语言生成。
 - 列表与查询性能防踩坑规范见 [docs/performance-lessons.md](docs/performance-lessons.md)：禁止列表行默认展开触发 N+1 并发子请求；折叠筛选/弹窗内的字典接口必须按需加载；React Query 合理设置 `staleTime` 与 `refetchOnWindowFocus: false`；公网网关对 `/api/ecom/` 大体积 JSON 开启 gzip 压缩。

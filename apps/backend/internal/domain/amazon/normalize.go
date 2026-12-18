@@ -1,8 +1,6 @@
 package amazon
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"math"
 	"regexp"
@@ -149,10 +147,4 @@ func Round2(v float64) float64 {
 // EqualFloat2 判断两个浮点数在两位小数精度下是否相等。
 func EqualFloat2(a, b float64) bool {
 	return math.Abs(Round2(a)-Round2(b)) < 0.005
-}
-
-// ReviewContentFingerprint 计算无外部 ID 评论的稳定内容摘要。
-func ReviewContentFingerprint(title, body string) string {
-	h := sha256.Sum256([]byte(NormalizeReviewBodyExact(title) + "\x00" + NormalizeReviewBodyExact(body)))
-	return hex.EncodeToString(h[:16])
 }

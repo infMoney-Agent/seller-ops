@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "description": "Ratchet baseline for legacy native <button> usage in apps/web/src/features. New files and increases are forbidden; use @/components/ui/button instead. Native <progress> is strictly 0.",
+  "rawButtonMaxByFile": {
+    "apps/web/src/features/research/components/CartonPackingMiniCard.tsx": 6,
+    "apps/web/src/features/research/components/ResearchDetailDrawer.tsx": 12,
+    "apps/web/src/features/research/components/ResearchNewEntryOpportunityPanel.tsx": 7,
+    "apps/web/src/features/research/components/ResearchReviewAnalysisDrawer.tsx": 14,
+    "apps/web/src/features/research/components/ResearchReviewComparisonPanels.tsx": 31,
+    "apps/web/src/features/research/components/ResearchReviewSection.tsx": 3,
+    "apps/web/src/features/research/components/ResearchSalesComparisonChart.tsx": 2,
+    "apps/web/src/features/research/components/ResearchWorkspace.tsx": 3,
+    "apps/web/src/features/screening/components/ProfitPackingVisualizer.tsx": 5
+  }
+}

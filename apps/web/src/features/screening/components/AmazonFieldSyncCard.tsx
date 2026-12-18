@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { Icons } from '@/components/icons';
+import { Button } from '@/components/ui/button';
 
 export interface AmazonSyncFieldChange {
   field: string;
@@ -196,25 +197,22 @@ export function AmazonFieldSyncCard({
                 </div>
               ) : null}
             </div>
-            <button
+            <Button
               type='button'
+              variant='ghost'
+              size='icon-xs'
               onClick={onDismiss}
               aria-label='关闭提示'
-              className='rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground'
             >
               <Icons.close className='size-3.5' />
-            </button>
+            </Button>
           </div>
 
           {onApplyToDraft && (fetchResult.filledFields.length > 0 || appliedSummary.length > 0) ? (
             <div>
-              <button
-                type='button'
-                onClick={onApplyToDraft}
-                className='rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary hover:bg-primary/15'
-              >
+              <Button type='button' variant='secondary' size='xs' onClick={onApplyToDraft}>
                 应用最新参数到当前利润草稿并重新试算
-              </button>
+              </Button>
             </div>
           ) : null}
         </div>
@@ -248,14 +246,15 @@ export function AmazonFieldSyncCard({
                 。
               </p>
             </div>
-            <button
+            <Button
               type='button'
+              variant='ghost'
+              size='icon-sm'
               onClick={handleCloseDialog}
               aria-label='关闭差异确认弹窗'
-              className='rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground'
             >
               <Icons.close className='size-4' />
-            </button>
+            </Button>
           </div>
 
           <div className='flex-1 space-y-3 overflow-y-auto px-5 py-4 text-xs'>
@@ -326,23 +325,24 @@ export function AmazonFieldSyncCard({
           </div>
 
           <div className='flex items-center justify-end gap-2 border-t bg-card/60 px-5 py-3.5'>
-            <button
+            <Button
               type='button'
+              variant='outline'
+              size='sm'
               disabled={confirming}
               onClick={handleCloseDialog}
-              className='rounded-lg border px-3.5 py-1.5 text-xs text-muted-foreground hover:bg-muted disabled:opacity-50'
             >
               取消
-            </button>
-            <button
+            </Button>
+            <Button
               type='button'
+              size='sm'
               disabled={confirming || selectedList.length === 0}
               onClick={() => void handleConfirmSubmit()}
-              className='inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
             >
               {confirming ? <Icons.spinner className='size-3.5 animate-spin' /> : null}
               确认更新（{selectedList.length}）
-            </button>
+            </Button>
           </div>
         </div>
       </dialog>

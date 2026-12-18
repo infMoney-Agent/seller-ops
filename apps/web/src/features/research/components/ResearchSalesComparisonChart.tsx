@@ -13,6 +13,7 @@ import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent
 } from 'react';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import {
   formatBpPercent,
@@ -242,28 +243,34 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
         </div>
         <div className='flex flex-wrap items-center gap-1.5'>
           {totalCount > 3 ? (
-            <button
+            <Button
               type='button'
+              variant='outline'
+              size='sm'
               onClick={() => onSelectPreset('top3')}
-              className='min-h-7 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground transition hover:bg-muted'
+              className='text-[11px]'
             >
               推荐：主体 + Top2竞品 ({top3Count}款)
-            </button>
+            </Button>
           ) : null}
-          <button
+          <Button
             type='button'
+            variant='outline'
+            size='sm'
             onClick={() => onSelectPreset('onlyMain')}
-            className='min-h-7 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground transition hover:bg-muted'
+            className='text-[11px]'
           >
             仅看当前主体 (1款)
-          </button>
-          <button
+          </Button>
+          <Button
             type='button'
+            variant='outline'
+            size='sm'
             onClick={() => onSelectPreset('all')}
-            className='min-h-7 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground transition hover:bg-muted'
+            className='text-[11px]'
           >
             显示全池 ({totalCount}款)
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -292,6 +299,7 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
                 }
                 className='p-0 font-semibold'
               >
+                {/* ui-guard-ignore: sortable table column header trigger */}
                 <button
                   type='button'
                   onClick={() => onSortTable('avgSales', `${range}月月均销量`)}
@@ -315,6 +323,7 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
                 }
                 className='p-0 font-semibold'
               >
+                {/* ui-guard-ignore: sortable table column header trigger */}
                 <button
                   type='button'
                   onClick={() => onSortTable('avgPrice', `${range}月成交均价`)}
@@ -335,6 +344,7 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
                 }
                 className='p-0 font-semibold'
               >
+                {/* ui-guard-ignore: sortable table column header trigger */}
                 <button
                   type='button'
                   onClick={() => onSortTable('avgRevenue', `${range}月月均销售额`)}
@@ -1228,6 +1238,7 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
                   }
                 ] as const
               ).map((item) => (
+                // ui-guard-ignore: segmented metric tab trigger
                 <button
                   key={item.key}
                   type='button'
@@ -1308,6 +1319,7 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
               const isMain = p.asin === activeProduct.asin;
               const isSelected = Boolean(selectedMap[p.asin]);
               return (
+                // ui-guard-ignore: chart legend series toggle
                 <button
                   key={p.asin}
                   type='button'
@@ -1433,6 +1445,7 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
 
       {/* Collapsible Monthly Breakdown Table */}
       <div className='border-t pt-2'>
+        {/* ui-guard-ignore: collapsible monthly breakdown table trigger */}
         <button
           type='button'
           onClick={() => setTableOpen((v) => !v)}

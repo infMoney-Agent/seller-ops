@@ -307,7 +307,7 @@ test('joint bundle preserves child lower bounds and omits weekly ABA', () => {
  assert.equal(history.rows[0].abaRank,undefined);
  const files=buildBundleFiles({asin:'B07XT288Y5',title:'Test',parentAsin:'B0DN7RTMHR',rows:[{...parent,child}],keywords:history.keywords,keywordRows:history.rows},new Set(['2026-10']),true,true);
  assert.equal(files.length,3);
- assert.ok(files[1].csvText.includes('B07XT288Y5,2026-10,USD,26647,253945.90,9.53,,,10000,95300.00,'));
+ assert.ok(files[1].csvText.includes('B07XT288Y5,2026-10,USD,26647,253945.90,9.53,10000,true,95300.00,true,'));
  assert.ok(files[2].csvText.includes('paper towels,2026-10,4473968,,,,'));
  assert.throws(()=>parseCoreKeywordHistory({code:'OK',data:[{keyword:'x',months:['2026-10'],searches:[]}]}),/未完整加载/);
 });
@@ -420,8 +420,8 @@ test('joint bundle separates exact child metrics, omits child when disabled, and
   const withChild = buildBundleFiles(bundle, new Set(['2026-10', '2026-11', '2026-12']), true, false);
   assert.equal(withChild.length, 2);
   assert.equal(withChild[1].rowCount, 2);
-  assert.ok(withChild[1].csvText.includes('B07XT288Y5,2026-10,USD,1200,24000.00,20.00,350,7000.00,,,'));
-  assert.ok(withChild[1].csvText.includes('B07XT288Y5,2026-11,USD,,,20.00,,,400,8000.00,'));
+  assert.ok(withChild[1].csvText.includes('B07XT288Y5,2026-10,USD,1200,24000.00,20.00,350,false,7000.00,false,'));
+  assert.ok(withChild[1].csvText.includes('B07XT288Y5,2026-11,USD,,,20.00,400,true,8000.00,true,'));
 
   const withoutChild = buildBundleFiles(bundle, new Set(['2026-10', '2026-11']), false, false);
   assert.equal(withoutChild[1].rowCount, 1);

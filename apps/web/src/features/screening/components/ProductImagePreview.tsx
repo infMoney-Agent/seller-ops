@@ -94,6 +94,7 @@ export default function ProductImagePreview({
 
   return (
     <>
+      {/* ui-guard-ignore: thumbnail zoom preview trigger */}
       <button
         type='button'
         aria-label={`查看大图 ${asin}`}

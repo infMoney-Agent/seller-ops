@@ -1,7 +1,9 @@
 'use client';
 
+import { Button } from '@/components/ui/button';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Icons } from '@/components/icons';
+import type { ExtensionApiResponseCapture } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
 import { previewImportFile } from '../service';
 import { useCommitImport, useResolveImportConflicts } from '../queries';
@@ -15,6 +17,7 @@ import {
 } from '../types';
 import ImportRowDetail, {
   IMPORT_ACTION_BADGES,
+  getEmptyRowVerdict,
   isEmptyToZeroOnlyRow,
   isSkippableEmptyMetricRow
 } from './ImportRowDetail';
@@ -67,6 +70,7 @@ interface ResearchImportDialogProps {
   marketplace: string;
   initialFile?: File | null;
   initialKind?: ResearchImportKind;
+  initialApiResponses?: ExtensionApiResponseCapture[];
   onClose: () => void;
   onSubmitting?: (meta?: { batchId?: string }) => void;
   onCommitted?: () => void;
@@ -78,6 +82,7 @@ export default function ResearchImportDialog({
   marketplace,
   initialFile,
   initialKind,
+  initialApiResponses,
   onClose,
   onSubmitting,
   onCommitted,
@@ -88,6 +93,9 @@ export default function ResearchImportDialog({
   const fileHelpId = useId();
   const [kind, setKind] = useState<ResearchImportKind>(initialKind || 'product_profile');
   const [file, setFile] = useState<File | null>(null);
+  const [apiResponses, setApiResponses] = useState<ExtensionApiResponseCapture[] | undefined>(
+    initialApiResponses
+  );
   const [uploading, setUploading] = useState(false);
   const [preview, setPreview] = useState<ResearchImportPreview | null>(null);
   const [previewToken, setPreviewToken] = useState<string>('');
@@ -96,6 +104,7 @@ export default function ResearchImportDialog({
   const [error, setError] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
   const [skippingRow, setSkippingRow] = useState<number | null>(null);
+  const [batchSkipping, setBatchSkipping] = useState(false);
   const [rowFilter, setRowFilter] = useState<'all' | 'changed' | 'conflict' | 'error'>('all');
   const autoPreviewedRef = useRef<File | null>(null);
 
@@ -114,6 +123,7 @@ export default function ResearchImportDialog({
 
   function resetState() {
     setFile(null);
+    setApiResponses(undefined);
     setPreview(null);
     setPreviewToken('');
     setChoices({});
@@ -121,6 +131,7 @@ export default function ResearchImportDialog({
     setError('');
     setStatusMessage('');
     setSkippingRow(null);
+    setBatchSkipping(false);
     autoPreviewedRef.current = null;
   }
 
@@ -166,14 +177,16 @@ export default function ResearchImportDialog({
     const nextKind = initialKind || 'product_monthly';
     setKind(nextKind);
     setFile(initialFile);
+    setApiResponses(initialApiResponses);
     void runPreview(nextKind, initialFile);
-  }, [open, initialFile, initialKind, runPreview]);
+  }, [open, initialFile, initialKind, initialApiResponses, runPreview]);
 
   async function handlePreview() {
     if (!file) {
       setError('请先选择 CSV 或 XLSX 文件。');
       return;
     }
+    setApiResponses(undefined);
     await runPreview(kind, file);
   }
 
@@ -225,6 +238,30 @@ export default function ResearchImportDialog({
     }
   }
 
+  async function handleBatchSkipEmptyRows(targetRows: Array<{ rowNumber: number }>, label: string) {
+    if (!preview || !previewToken || targetRows.length === 0) return;
+    setError('');
+    setStatusMessage('');
+    setBatchSkipping(true);
+    try {
+      const updated = await resolveMutation.mutateAsync({
+        marketplace,
+        batchId: preview.batchId,
+        previewToken,
+        resolutions: targetRows.map((r) => ({
+          rowNumber: r.rowNumber,
+          choice: 'CONFLICT_CHOICE_SKIP_EMPTY_ROW' as const
+        }))
+      });
+      setPreview({ ...updated, previewToken });
+      setStatusMessage(`已批量跳过 ${targetRows.length} 行（${label}），提交时不会写入数据库。`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '批量跳过空指标行失败。');
+    } finally {
+      setBatchSkipping(false);
+    }
+  }
+
   async function handleCommit() {
     if (!preview) return;
     setError('');
@@ -264,6 +301,14 @@ export default function ResearchImportDialog({
   const allErrorsSkippable =
     errorRows.length > 0 && errorRows.every((r) => isSkippableEmptyMetricRow(r.action, r.issues));
   const hasSkippableErrors = errorRows.some((r) => isSkippableEmptyMetricRow(r.action, r.issues));
+  const skippableEmptyRows = errorRows.filter((r) => isSkippableEmptyMetricRow(r.action, r.issues));
+  const confirmedEmptyRows = skippableEmptyRows.filter(
+    (r) => getEmptyRowVerdict(r.normalizedJson) === 'confirmed_empty'
+  );
+  const suspectedParseErrorRows = skippableEmptyRows.filter((r) => {
+    const v = getEmptyRowVerdict(r.normalizedJson);
+    return v === 'unmapped_non_empty' || v === 'no_metric_columns';
+  });
   const visibleRows = displayableRows.filter((r) => {
     if (rowFilter === 'conflict') return r.action === 'conflict';
     if (rowFilter === 'error') return r.action === 'error';
@@ -312,14 +357,16 @@ export default function ResearchImportDialog({
               确认提交」闭环，绝不覆盖已有人工结论。
             </p>
           </div>
-          <button
+          <Button
             type='button'
+            variant='ghost'
+            size='icon-sm'
             onClick={handleClose}
             aria-label='关闭导入窗口'
-            className='rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground'
+            className='text-muted-foreground hover:text-foreground'
           >
             <Icons.close className='size-4' />
-          </button>
+          </Button>
         </div>
 
         <div className='flex-1 space-y-4 overflow-y-auto px-5 py-4'>
@@ -382,6 +429,7 @@ export default function ResearchImportDialog({
             </div>
             <div className='grid gap-2 sm:grid-cols-3'>
               {KIND_OPTIONS.map((opt) => (
+                // ui-guard-ignore: import kind selectable card
                 <button
                   key={opt.value}
                   type='button'
@@ -434,11 +482,11 @@ export default function ResearchImportDialog({
                 }}
                 className='block flex-1 text-xs file:mr-3 file:rounded-md file:border file:border-border file:bg-muted file:px-3 file:py-1.5 file:text-xs file:font-medium hover:file:bg-muted/80'
               />
-              <button
+              <Button
                 type='button'
+                size='sm'
                 disabled={!file || uploading}
                 onClick={() => void handlePreview()}
-                className='inline-flex items-center gap-1.5 rounded-md bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
               >
                 {uploading ? (
                   <Icons.spinner className='size-3.5 animate-spin' />
@@ -446,7 +494,7 @@ export default function ResearchImportDialog({
                   <Icons.ecomSearch className='size-3.5' />
                 )}
                 生成预览
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -500,8 +548,10 @@ export default function ResearchImportDialog({
                     行数据与现有记录存在差异，请逐行选择后保存冲突处理。
                   </span>
                   <div className='flex items-center gap-2'>
-                    <button
+                    <Button
                       type='button'
+                      variant='outline'
+                      size='xs'
                       onClick={() => {
                         const next: Record<number, ConflictChoice> = {};
                         for (const r of conflictRows) {
@@ -509,12 +559,13 @@ export default function ResearchImportDialog({
                         }
                         setChoices(next);
                       }}
-                      className='rounded border bg-background px-2 py-1 text-[11px] hover:bg-muted'
                     >
                       全部使用本次值
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type='button'
+                      variant='outline'
+                      size='xs'
                       onClick={() => {
                         const next: Record<number, ConflictChoice> = {};
                         for (const r of conflictRows) {
@@ -522,20 +573,112 @@ export default function ResearchImportDialog({
                         }
                         setChoices(next);
                       }}
-                      className='rounded border bg-background px-2 py-1 text-[11px] hover:bg-muted'
                     >
                       全部保留现有
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type='button'
+                      size='xs'
                       disabled={resolveMutation.isPending}
                       onClick={() => void handleSaveResolutions()}
-                      className='rounded bg-amber-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-amber-700 disabled:opacity-50'
+                      className='bg-amber-600 text-white hover:bg-amber-700'
                     >
                       {resolveMutation.isPending ? '保存中...' : '保存冲突处理'}
-                    </button>
+                    </Button>
                   </div>
                 </div>
+              ) : null}
+
+              {skippableEmptyRows.length > 0 && previewToken && !commitResult ? (
+                <div className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs'>
+                  <div className='space-y-0.5'>
+                    <div className='font-medium text-foreground'>
+                      检测到 {skippableEmptyRows.length} 行空指标错误（EMPTY_METRIC_ROW）
+                      {confirmedEmptyRows.length > 0 || suspectedParseErrorRows.length > 0 ? (
+                        <span className='ml-1.5 font-normal text-muted-foreground'>
+                          （{confirmedEmptyRows.length} 行确认为无数据
+                          {suspectedParseErrorRows.length > 0
+                            ? `，${suspectedParseErrorRows.length} 行疑似解析/映射异常，建议先展开核对`
+                            : ''}
+                          ）
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className='text-[11px] text-muted-foreground'>
+                      可展开单行「查看原始行数据
+                      {apiResponses?.length ? '与接口返回' : ''}
+                      」核对后，再逐行或批量跳过。
+                    </p>
+                  </div>
+                  <div className='flex flex-wrap items-center gap-2'>
+                    {confirmedEmptyRows.length > 0 &&
+                    confirmedEmptyRows.length < skippableEmptyRows.length ? (
+                      <Button
+                        variant='outline'
+                        size='xs'
+                        type='button'
+                        disabled={
+                          batchSkipping || resolveMutation.isPending || commitMutation.isPending
+                        }
+                        onClick={() =>
+                          void handleBatchSkipEmptyRows(confirmedEmptyRows, '确认为无数据行')
+                        }
+                        className='rounded border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-muted disabled:opacity-50'
+                      >
+                        {batchSkipping
+                          ? '跳过中…'
+                          : `仅跳过确认无数据行 (${confirmedEmptyRows.length})`}
+                      </Button>
+                    ) : null}
+                    <Button
+                      variant='outline'
+                      size='xs'
+                      type='button'
+                      disabled={
+                        batchSkipping || resolveMutation.isPending || commitMutation.isPending
+                      }
+                      onClick={() =>
+                        void handleBatchSkipEmptyRows(skippableEmptyRows, '全部可跳过空指标行')
+                      }
+                      className='rounded border border-destructive/40 bg-background px-2.5 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50'
+                    >
+                      {batchSkipping
+                        ? '跳过中…'
+                        : `批量跳过全部空指标行 (${skippableEmptyRows.length})`}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
+              {apiResponses && apiResponses.length > 0 ? (
+                <details className='rounded-md border border-border bg-muted/20 px-3 py-2 text-xs'>
+                  <summary className='cursor-pointer select-none font-medium text-foreground'>
+                    查看本次同步的卖家精灵接口返回摘要（{apiResponses.length} 个接口）
+                  </summary>
+                  <div className='mt-2 space-y-2'>
+                    {apiResponses.map((cap, idx) => (
+                      <div key={`${cap.endpoint}-${idx}`} className='space-y-1'>
+                        <div className='text-[11px] font-medium text-muted-foreground'>
+                          {cap.endpoint}
+                          {cap.byEntityKey
+                            ? ` · 已捕获 ${Object.keys(cap.byEntityKey).length} 条原始月份记录`
+                            : ''}
+                        </div>
+                        {cap.summary ? (
+                          <pre
+                            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Scrollable region requires keyboard access.
+                            tabIndex={0}
+                            role='region'
+                            aria-label={`${cap.endpoint} 接口返回摘要`}
+                            className='max-h-32 overflow-auto rounded bg-background p-2 font-mono text-[10px] leading-relaxed text-foreground'
+                          >
+                            <code>{cap.summary}</code>
+                          </pre>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                </details>
               ) : null}
 
               <div className='flex flex-wrap items-center justify-between gap-2 text-xs'>
@@ -548,19 +691,18 @@ export default function ResearchImportDialog({
                       ['error', `仅看错误 (${preview.errorCount})`]
                     ] as const
                   ).map(([key, label]) => (
-                    <button
+                    <Button
                       key={key}
                       type='button'
+                      size='xs'
+                      variant={rowFilter === key ? 'secondary' : 'outline'}
                       onClick={() => setRowFilter(key)}
                       className={cn(
-                        'rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
-                        rowFilter === key
-                          ? 'border-primary bg-primary/10 text-primary'
-                          : 'border-border bg-background text-muted-foreground hover:bg-muted'
+                        rowFilter === key && 'border-primary/40 bg-primary/10 text-primary'
                       )}
                     >
                       {label}
-                    </button>
+                    </Button>
                   ))}
                 </div>
                 <span className='text-[11px] text-muted-foreground'>
@@ -633,6 +775,7 @@ export default function ResearchImportDialog({
                               normalizedJson={row.normalizedJson}
                               rowNumber={row.rowNumber}
                               entityKey={row.entityKey}
+                              apiResponses={apiResponses}
                               onSkipEmptyRow={
                                 isSkippableEmptyMetricRow(row.action, row.issues) &&
                                 previewToken &&
@@ -641,46 +784,50 @@ export default function ResearchImportDialog({
                                   : undefined
                               }
                               skipping={skippingRow === row.rowNumber}
-                              skipDisabled={resolveMutation.isPending || commitMutation.isPending}
+                              skipDisabled={
+                                batchSkipping ||
+                                resolveMutation.isPending ||
+                                commitMutation.isPending
+                              }
                             />
                           </td>
                           <td className='px-3 py-2'>
                             {row.action === 'conflict' ? (
                               <div className='flex items-center gap-1.5'>
-                                <button
+                                <Button
                                   type='button'
+                                  size='xs'
+                                  variant={
+                                    chosen === 'CONFLICT_CHOICE_KEEP_EXISTING'
+                                      ? 'default'
+                                      : 'outline'
+                                  }
                                   onClick={() =>
                                     setChoices((prev) => ({
                                       ...prev,
                                       [row.rowNumber]: 'CONFLICT_CHOICE_KEEP_EXISTING'
                                     }))
                                   }
-                                  className={cn(
-                                    'rounded border px-2 py-0.5 text-[11px]',
-                                    chosen === 'CONFLICT_CHOICE_KEEP_EXISTING'
-                                      ? 'border-primary bg-primary text-primary-foreground'
-                                      : 'hover:bg-muted'
-                                  )}
                                 >
                                   保留现有
-                                </button>
-                                <button
+                                </Button>
+                                <Button
                                   type='button'
+                                  size='xs'
+                                  variant={
+                                    chosen === 'CONFLICT_CHOICE_USE_INCOMING'
+                                      ? 'default'
+                                      : 'outline'
+                                  }
                                   onClick={() =>
                                     setChoices((prev) => ({
                                       ...prev,
                                       [row.rowNumber]: 'CONFLICT_CHOICE_USE_INCOMING'
                                     }))
                                   }
-                                  className={cn(
-                                    'rounded border px-2 py-0.5 text-[11px]',
-                                    chosen === 'CONFLICT_CHOICE_USE_INCOMING'
-                                      ? 'border-primary bg-primary text-primary-foreground'
-                                      : 'hover:bg-muted'
-                                  )}
                                 >
                                   使用本次值
-                                </button>
+                                </Button>
                               </div>
                             ) : (
                               <span className='text-muted-foreground'>-</span>
@@ -709,19 +856,15 @@ export default function ResearchImportDialog({
                 : ''}
           </div>
           <div className='flex items-center gap-2'>
-            <button
-              type='button'
-              onClick={handleClose}
-              className='rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted'
-            >
+            <Button type='button' variant='outline' size='sm' onClick={handleClose}>
               关闭
-            </button>
+            </Button>
             {!commitResult ? (
-              <button
+              <Button
                 type='button'
+                size='sm'
                 disabled={!canCommit || commitMutation.isPending}
                 onClick={() => void handleCommit()}
-                className='inline-flex items-center gap-1.5 rounded-md bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
               >
                 {commitMutation.isPending ? (
                   <Icons.spinner className='size-3.5 animate-spin' />
@@ -729,7 +872,7 @@ export default function ResearchImportDialog({
                   <Icons.check className='size-3.5' />
                 )}
                 确认提交导入
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>

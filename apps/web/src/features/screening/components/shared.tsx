@@ -31,15 +31,15 @@ export function Badge({ value }: { value: string | null }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset',
+        'inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset',
         value && ['kept', 'passed', 'succeeded', 'completed', 'applied'].includes(value)
-          ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/15 dark:bg-emerald-500/10 dark:text-emerald-300'
+          ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300'
           : value && ['excluded', 'failed'].includes(value)
-            ? 'bg-red-50 text-red-700 ring-red-600/15 dark:bg-red-500/10 dark:text-red-300'
+            ? 'bg-red-50 text-red-700 ring-red-600/20 dark:bg-red-500/10 dark:text-red-300'
             : value && ['pending', 'unsure', 'insufficient', 'partial'].includes(value)
-              ? 'bg-amber-50 text-amber-700 ring-amber-600/15 dark:bg-amber-500/10 dark:text-amber-300'
+              ? 'bg-amber-50 text-amber-700 ring-amber-600/25 dark:bg-amber-500/10 dark:text-amber-300'
               : value && ['queued', 'running', 'parsing', 'importing', 'preview'].includes(value)
-                ? 'bg-blue-50 text-blue-700 ring-blue-600/15 dark:bg-blue-500/10 dark:text-blue-300'
+                ? 'bg-blue-50 text-blue-700 ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-300'
                 : 'bg-muted text-muted-foreground ring-border'
       )}
     >
@@ -83,14 +83,16 @@ export function FamilyToggleButton({
   onClick: () => void;
 }) {
   return (
-    <button
+    <Button
       type='button'
+      variant='outline'
+      size='xs'
       aria-label={`${expanded ? '收起' : '展开'} ${parentAsin || ''} 的子体`}
       aria-expanded={expanded}
       aria-controls={controlsId}
       disabled={disabled}
       onClick={onClick}
-      className='bg-muted/70 hover:border-primary/40 hover:bg-muted inline-flex w-full items-center justify-center gap-0.5 rounded-md border px-1 py-0.5 text-[10px] font-medium leading-tight transition-colors disabled:opacity-50'
+      className='h-auto w-full gap-0.5 bg-muted/70 px-1 py-0.5 text-[10px] leading-tight hover:border-primary/40 hover:bg-muted'
     >
       {expanded ? (
         <Icons.chevronDown aria-hidden='true' className='size-2.5 shrink-0' />
@@ -100,7 +102,7 @@ export function FamilyToggleButton({
       <span className='truncate'>
         {expanded ? '收起' : '展开'} {count}
       </span>
-    </button>
+    </Button>
   );
 }
 

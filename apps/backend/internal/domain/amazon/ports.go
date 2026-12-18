@@ -79,19 +79,6 @@ func CodeOf(err error) ErrorCode {
 	return ""
 }
 
-// IsRetryable 判断该采集错误是否允许有限次退避重试。
-func IsRetryable(err error) bool {
-	code := CodeOf(err)
-	switch code {
-	case ErrCodeCaptchaRequired, ErrCodeLoginRequired, ErrCodeIdentityMismatch, ErrCodeNotFound, ErrCodeUnsupportedMarketplace:
-		return false
-	case ErrCodeTimeout, ErrCodeProviderUnavailable, ErrCodeRateLimited:
-		return true
-	default:
-		return false
-	}
-}
-
 // ProductQuery 描述按站点与 ASIN 获取商品资料的查询参数。
 type ProductQuery struct {
 	WorkspaceID uint64

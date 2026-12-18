@@ -111,15 +111,17 @@ export default function ResearchCompetitorPickerDialog({
             <span className='font-mono font-medium text-foreground'>{targetAsin}</span>
           </p>
         </div>
-        <button
+        <Button
           type='button'
+          variant='ghost'
+          size='icon'
           aria-label='关闭竞品挑选窗口'
           disabled={submitting}
           onClick={handleRequestClose}
-          className='inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50'
+          className='text-muted-foreground hover:text-foreground'
         >
           <Icons.close className='size-4' />
-        </button>
+        </Button>
       </header>
 
       {open ? (
@@ -367,13 +369,15 @@ function CompetitorPickerContent({
             <h3 className='text-xs font-semibold text-foreground'>商品类目</h3>
             {initialPath.length > 0 &&
             JSON.stringify(categoryPath) !== JSON.stringify(initialPath) ? (
-              <button
+              <Button
                 type='button'
+                variant='link'
+                size='xs'
                 onClick={() => selectCategory(initialPath)}
-                className='text-[11px] font-medium text-primary hover:underline'
+                className='h-auto p-0 text-[11px]'
               >
                 回到目标类目
-              </button>
+              </Button>
             ) : null}
           </div>
           <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain'>
@@ -433,8 +437,10 @@ function CompetitorPickerContent({
               ))}
             </select>
             {hasFilters ? (
-              <button
+              <Button
                 type='button'
+                variant='outline'
+                size='default'
                 onClick={() => {
                   setSearchInput('');
                   setDebouncedQuery('');
@@ -442,10 +448,10 @@ function CompetitorPickerContent({
                   setChildSalesMin('');
                   setMemberPage(1);
                 }}
-                className='h-8 rounded-md border px-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground'
+                className='text-xs text-muted-foreground hover:text-foreground'
               >
                 重置筛选
-              </button>
+              </Button>
             ) : null}
           </div>
 
@@ -465,13 +471,15 @@ function CompetitorPickerContent({
                 </span>
               )}
               {categoryPath.length > 0 ? (
-                <button
+                <Button
                   type='button'
+                  variant='link'
+                  size='xs'
                   onClick={() => selectCategory([])}
-                  className='text-primary hover:underline'
+                  className='h-auto p-0'
                 >
                   查全库
-                </button>
+                </Button>
               ) : null}
             </div>
           </div>
@@ -495,13 +503,15 @@ function CompetitorPickerContent({
               <div className='rounded-lg border p-8 text-center text-xs text-muted-foreground'>
                 <p>当前类目与筛选条件下暂无候选商品。</p>
                 {categoryPath.length > 0 ? (
-                  <button
+                  <Button
                     type='button'
+                    variant='link'
+                    size='xs'
                     onClick={() => selectCategory([])}
-                    className='mt-2 font-medium text-primary hover:underline'
+                    className='mt-2 h-auto p-0'
                   >
                     切换至「全部商品」继续查找
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             ) : (
@@ -594,14 +604,16 @@ function CompetitorPickerContent({
               <span>新勾选项默认纳入均价</span>
             </label>
             {selectedDrafts.length > 0 ? (
-              <button
+              <Button
                 type='button'
+                variant='link'
+                size='xs'
                 disabled={submitting}
                 onClick={() => setDraftMap({})}
-                className='text-muted-foreground hover:text-foreground hover:underline disabled:opacity-50'
+                className='h-auto p-0 text-muted-foreground hover:text-foreground'
               >
                 清空已选
-              </button>
+              </Button>
             ) : null}
           </div>
           <div className='flex items-center gap-2'>

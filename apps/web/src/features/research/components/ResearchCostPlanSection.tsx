@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { Icons } from '@/components/icons';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import {
   LARGE_STANDARD_BRACKETS,
@@ -362,22 +363,26 @@ export function ResearchCostPlanSection({
         </div>
 
         <div className='flex flex-wrap items-center gap-1.5'>
-          <button
+          <Button
             type='button'
+            variant='outline'
+            size='sm'
             onClick={handleNewPlan}
-            className='inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium hover:bg-muted'
+            className='text-xs'
           >
             <Icons.ecomPlus className='size-3.5' />
             新建方案
-          </button>
-          <button
+          </Button>
+          <Button
             type='button'
+            variant='outline'
+            size='sm'
             onClick={handleDuplicatePlan}
-            className='inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium hover:bg-muted'
+            className='text-xs'
           >
             <Icons.ecomCopy className='size-3.5' />
             复制对比
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -386,6 +391,7 @@ export function ResearchCostPlanSection({
         {plans.map((p) => {
           const isCurrent = selectedId === p.id;
           return (
+            // ui-guard-ignore: selectable cost plan switcher chip
             <button
               key={p.id}
               type='button'
@@ -489,6 +495,7 @@ export function ResearchCostPlanSection({
                     scope='row'
                     className='sticky left-0 z-10 bg-card px-3 py-2 text-left font-medium'
                   >
+                    {/* ui-guard-ignore: inline table plan name trigger */}
                     <button
                       type='button'
                       onClick={() => handleSelectPlan(p)}
@@ -543,14 +550,16 @@ export function ResearchCostPlanSection({
                         主推
                       </span>
                     ) : (
-                      <button
+                      <Button
                         type='button'
+                        variant='link'
+                        size='xs'
                         disabled={isSettingActive}
                         onClick={() => void handleSetActive(p.id)}
-                        className='text-[11px] text-primary hover:underline disabled:opacity-50'
+                        className='h-auto px-0 text-[11px]'
                       >
                         设为主推
-                      </button>
+                      </Button>
                     )}
                   </td>
                 </tr>
@@ -758,24 +767,28 @@ export function ResearchCostPlanSection({
                 className='w-24 rounded-md border bg-background px-2 py-1 text-xs tabular-nums'
               />
               {computed.componentsCostCny > 0 ? (
-                <button
+                <Button
                   type='button'
+                  variant='outline'
+                  size='xs'
                   onClick={() =>
                     updateDraft((p) => ({ ...p, purchaseCostCny: computed.componentsCostCny }))
                   }
-                  className='rounded-md border bg-background px-2 py-1 text-[11px] font-medium text-primary hover:bg-muted'
+                  className='text-[11px] text-primary'
                 >
                   配件合计 ¥{computed.componentsCostCny.toFixed(2)} → 填入采购价
-                </button>
+                </Button>
               ) : null}
-              <button
+              <Button
                 type='button'
+                variant='outline'
+                size='xs'
                 onClick={handleAddComponent}
-                className='inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-[11px] font-medium hover:bg-muted'
+                className='text-[11px]'
               >
                 <Icons.ecomPlus className='size-3' />
                 添加配件
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -871,14 +884,16 @@ export function ResearchCostPlanSection({
                   <span className='text-[11px] font-medium tabular-nums text-muted-foreground'>
                     {(comp.unitWeightG * comp.quantity).toFixed(1)}g
                   </span>
-                  <button
+                  <Button
                     type='button'
+                    variant='ghost'
+                    size='icon-xs'
                     onClick={() => handleRemoveComponent(idx)}
                     aria-label={`删除配件 ${comp.name || idx + 1}`}
-                    className='rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive'
+                    className='text-muted-foreground hover:bg-destructive/10 hover:text-destructive'
                   >
                     <Icons.ecomTrash2 className='size-3.5' />
-                  </button>
+                  </Button>
                 </div>
               </div>
             ))}
@@ -1112,6 +1127,7 @@ export function ResearchCostPlanSection({
               </label>
             </div>
 
+            {/* ui-guard-ignore: collapsible FBA reference table trigger */}
             <button
               type='button'
               aria-expanded={showFbaRef}
@@ -1403,14 +1419,16 @@ export function ResearchCostPlanSection({
               <span className='text-[11px] font-medium text-muted-foreground'>
                 选择参与利润核算的头程运输方式（基数 167 对应 ÷6000 海运，200 对应 ÷5000 空派）
               </span>
-              <button
+              <Button
                 type='button'
+                variant='outline'
+                size='xs'
                 onClick={handleAddChannel}
-                className='inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-[11px] font-medium hover:bg-muted'
+                className='text-[11px]'
               >
                 <Icons.ecomPlus className='size-3' />
                 添加运输方式
-              </button>
+              </Button>
             </div>
 
             <div
@@ -1535,14 +1553,16 @@ export function ResearchCostPlanSection({
                           {comp ? `¥${comp.unitFreightCny.toFixed(2)}` : '-'}
                         </td>
                         <td className='px-2 py-1.5 text-right'>
-                          <button
+                          <Button
                             type='button'
+                            variant='ghost'
+                            size='icon-xs'
                             onClick={() => handleRemoveChannel(idx)}
                             aria-label={`删除渠道 ${ch.name}`}
-                            className='rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive'
+                            className='text-muted-foreground hover:bg-destructive/10 hover:text-destructive'
                           >
                             <Icons.ecomTrash2 className='size-3.5' />
-                          </button>
+                          </Button>
                         </td>
                       </tr>
                     );
@@ -1832,20 +1852,24 @@ export function ResearchCostPlanSection({
 
           <div className='flex items-center gap-2'>
             {activeSavedPlan ? (
-              <button
+              <Button
                 type='button'
+                variant='destructive'
+                size='sm'
                 disabled={isDeleting}
                 onClick={() => void handleDeleteCurrent()}
-                className='inline-flex items-center gap-1 rounded-md border border-destructive/40 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50'
+                className='text-xs'
               >
                 <Icons.ecomTrash2 className='size-3.5' />
                 删除方案
-              </button>
+              </Button>
             ) : null}
-            <button
+            <Button
               type='submit'
+              variant='default'
+              size='sm'
               disabled={isSaving}
-              className='inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
+              className='px-4 text-xs'
             >
               {isSaving ? (
                 <Icons.spinner className='size-3.5 animate-spin' />
@@ -1853,7 +1877,7 @@ export function ResearchCostPlanSection({
                 <Icons.check className='size-3.5' />
               )}
               {selectedId === 'new' ? '保存为新方案' : '保存方案修改'}
-            </button>
+            </Button>
           </div>
         </div>
       </form>

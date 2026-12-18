@@ -147,7 +147,7 @@ func TestLLMProviders(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			model := &LLM{provider, "test", "test", server.URL, server.Client()}
+			model := &LLM{Provider: provider, Key: "test", Model: "test", Base: server.URL, Client: server.Client()}
 			out, e := model.Complete(context.Background(), "prompt", "system", 0.3, 1000)
 			if e != nil || out["valid"] != true {
 				t.Fatal(out, e)
