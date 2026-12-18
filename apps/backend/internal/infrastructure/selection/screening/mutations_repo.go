@@ -353,11 +353,8 @@ func (s *service) gormPreviewBatch(ctx context.Context, a identity, cmd PreviewB
 
 	if cmd.Action == BatchActionReview {
 		decision := ReviewDecision(payload.Status)
-		if !decision.Valid() {
-			return nil, invalid("请选择人工结论")
-		}
-		if decision != ReviewKept && strings.TrimSpace(payload.Reason) == "" {
-			return nil, invalid("请填写排除或待确认原因")
+		if err := (ReviewProductCommand{Status: decision, Reason: payload.Reason, Note: payload.Note}).Validate(); err != nil {
+			return nil, err
 		}
 		if cmd.Scope == BatchScopeSelectedFamilies && decision != ReviewExcluded {
 			return nil, invalid("同父体同步仅用于排除")
@@ -483,6 +480,11 @@ func (s *service) gormApplyBatch(ctx context.Context, a identity, id string, und
 				return conflict("批次预览已过期，请重新预览")
 			}
 
+			if payload.Action == BatchActionReview {
+				if err := (ReviewProductCommand{Status: ReviewDecision(payload.Status), Reason: payload.Reason, Note: payload.Note}).Validate(); err != nil {
+					return err
+				}
+			}
 			nextStatus := mapLegacyToGORMManual(payload.Status)
 			note := strings.TrimSpace(payload.Note)
 			reason := strings.TrimSpace(payload.Reason)

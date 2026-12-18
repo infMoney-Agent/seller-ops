@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 type ReviewDecision string
@@ -110,8 +111,11 @@ func (c ReviewProductCommand) validate() error {
 	if c.Status != ReviewKept && strings.TrimSpace(c.Reason) == "" {
 		return invalid("排除和待确认必须填写原因")
 	}
-	if len(c.Reason) > 8000 || len(c.Note) > 40000 {
-		return invalid("原因或备注过长")
+	if utf8.RuneCountInString(c.Reason) > 255 {
+		return invalid("复核原因不能超过 255 个字符，详细说明请填入备注")
+	}
+	if utf8.RuneCountInString(c.Note) > 10000 {
+		return invalid("补充备注不能超过 10000 个字符")
 	}
 	return nil
 }

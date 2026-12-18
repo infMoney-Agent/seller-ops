@@ -35,8 +35,8 @@ type ProductEvaluation struct {
 
 	// 轴 2：人工复核权威状态
 	ManualStatus string     `gorm:"type:varchar(32);not null;default:'pending';index:idx_eval_ws_status,priority:3"`
-	ManualReason *string    `gorm:"type:text"` // NULL 表示旧记录，空串表示已明确清空原因。
-	ManualNote   string     `gorm:"type:varchar(512);not null;default:''"`
+	ManualReason *string    `gorm:"type:varchar(255)"` // NULL 表示旧记录，空串表示已明确清空原因。
+	ManualNote   string     `gorm:"type:text;not null;default:('')"`
 	ReviewedBy   string     `gorm:"type:varchar(64);not null;default:''"`
 	ReviewedAt   *time.Time `gorm:"type:datetime(3)"`
 
@@ -84,7 +84,7 @@ type ProductEvaluationLog struct {
 	ActionType string `gorm:"type:varchar(32);not null;default:''"`
 	PrevStatus string `gorm:"type:varchar(32);not null;default:''"`
 	NextStatus string `gorm:"type:varchar(32);not null;default:''"`
-	Note       string `gorm:"type:varchar(512);not null;default:''"`
+	Note       string `gorm:"type:text;not null;default:('')"`
 	OperatorID string `gorm:"type:varchar(64);not null;default:'';index"`
 
 	// 调研命令幂等与审计凭据列
