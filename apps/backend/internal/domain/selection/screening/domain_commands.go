@@ -457,6 +457,7 @@ type BatchReferenceSnapshot struct {
 }
 
 type BatchTargetSnapshot struct {
+	ReasonStored   bool    `json:"reason_stored,omitempty"`
 	ID             string  `json:"id"`
 	ASIN           string  `json:"asin"`
 	Title          string  `json:"title"`

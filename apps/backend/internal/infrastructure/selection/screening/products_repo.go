@@ -507,7 +507,12 @@ func (s *service) gormListProductHistoryUsecase(ctx context.Context, a identity,
 	}
 	items := make([]Object, 0, len(logs))
 	for _, l := range logs {
+		var after Object
+		if l.ActionType == "single" || l.ActionType == "batch" {
+			_ = json.Unmarshal(l.AfterJSON, &after)
+		}
 		items = append(items, Object{
+			"after_value": after,
 			"id":          strconv.FormatUint(l.ID, 10),
 			"product_id":  strconv.FormatUint(l.ProductID, 10),
 			"asin":        l.ASIN,

@@ -343,7 +343,7 @@ func (s *service) gormPreviewBatch(ctx context.Context, a identity, cmd PreviewB
 			ReviewRevision: 1,
 		}
 		payload.Status = mapGORMToLegacyManual(ref.ManualStatus)
-		payload.Reason = ref.ManualNote
+		payload.Reason = screeningReviewReason(*ref)
 		payload.Note = ref.ManualNote
 		cat := ref.CategoryZh
 		payload.Category = &cat
@@ -404,7 +404,8 @@ func (s *service) gormPreviewBatch(ctx context.Context, a identity, cmd PreviewB
 			ReviewStatus:   legacyStatus,
 			ParentASIN:     parentPtr,
 			Status:         legacyStatus,
-			Reason:         it.ManualNote,
+			Reason:         screeningReviewReason(it),
+			ReasonStored:   it.ManualReason != nil,
 			Note:           it.ManualNote,
 			Category:       &catCopy,
 		})
@@ -484,9 +485,7 @@ func (s *service) gormApplyBatch(ctx context.Context, a identity, id string, und
 
 			nextStatus := mapLegacyToGORMManual(payload.Status)
 			note := strings.TrimSpace(payload.Note)
-			if note == "" {
-				note = strings.TrimSpace(payload.Reason)
-			}
+			reason := strings.TrimSpace(payload.Reason)
 			var logs []model.ProductEvaluationLog
 
 			for _, t := range payload.Targets {
@@ -523,6 +522,7 @@ func (s *service) gormApplyBatch(ctx context.Context, a identity, id string, und
 					prodUpdates["category_zh"] = stringValue(payload.Category)
 				} else {
 					evalUpdates["manual_status"] = nextStatus
+					evalUpdates["manual_reason"] = reason
 					evalUpdates["manual_note"] = note
 				}
 				if err := tx.Model(&model.ProductEvaluation{}).
@@ -552,6 +552,7 @@ func (s *service) gormApplyBatch(ctx context.Context, a identity, id string, und
 						PrevStatus:   mapLegacyToGORMManual(t.ReviewStatus),
 						NextStatus:   nextStatus,
 						Note:         note,
+						AfterJSON:    model.ScreeningReviewSnapshot(reason, note),
 						OperatorID:   operator,
 						OperationID:  nil,
 					})
@@ -637,6 +638,10 @@ func (s *service) gormApplyBatch(ctx context.Context, a identity, id string, und
 				prodUpdates["category_zh"] = stringValue(t.Category)
 			} else {
 				evalUpdates["manual_status"] = prevGORMStatus
+				evalUpdates["manual_reason"] = nil
+				if t.ReasonStored {
+					evalUpdates["manual_reason"] = t.Reason
+				}
 				evalUpdates["manual_note"] = t.Note
 			}
 			if err := tx.Model(&model.ProductEvaluation{}).
