@@ -203,11 +203,6 @@ func respond(w http.ResponseWriter, v any, e error) {
 	_ = json.NewEncoder(w).Encode(publicJSON(v))
 }
 
-// VerifyIdentity 校验内部服务调用的 HMAC 身份签名。
-func VerifyIdentity(r *http.Request, secret string, now time.Time) (identity, error) {
-	return verifyIdentity(r, secret, now)
-}
-
 // verifyIdentity 校验内部服务调用的 HMAC 身份签名。
 func verifyIdentity(r *http.Request, secret string, now time.Time) (identity, error) {
 	var a identity

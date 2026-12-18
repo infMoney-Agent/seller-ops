@@ -146,7 +146,8 @@ interface ResearchDetailDrawerProps {
     kind: 'product_monthly' | 'keyword_monthly',
     file: File,
     onCommitted?: () => void,
-    lifecycle?: MonthlyImportLifecycleCallbacks
+    lifecycle?: MonthlyImportLifecycleCallbacks,
+    apiResponses?: import('@/lib/extension-bridge').ExtensionApiResponseCapture[]
   ) => void;
   onClose: () => void;
 }
@@ -1287,7 +1288,7 @@ export default function ResearchDetailDrawer({
         const generatedFile = new File([merged.csvText], csvRes.fileName, {
           type: 'text/csv;charset=utf-8'
         });
-        onImportCsvFile?.(targetKind, generatedFile);
+        onImportCsvFile?.(targetKind, generatedFile, undefined, undefined, csvRes.apiResponses);
       } else {
         const dataRows = (csvRes.csvText || '')
           .replace(/^\uFEFF/, '')
@@ -1300,7 +1301,7 @@ export default function ResearchDetailDrawer({
         const generatedFile = new File([csvRes.csvText], csvRes.fileName, {
           type: 'text/csv;charset=utf-8'
         });
-        onImportCsvFile?.(targetKind, generatedFile);
+        onImportCsvFile?.(targetKind, generatedFile, undefined, undefined, csvRes.apiResponses);
       }
     } catch (err) {
       if (err instanceof ExtensionBridgeError) {
@@ -1480,6 +1481,8 @@ export default function ResearchDetailDrawer({
     setMonthlySyncingKey('keyword_monthly:__pending__');
 
     const rawCsvs: string[] = [];
+    const collectedApiResponses: import('@/lib/extension-bridge').ExtensionApiResponseCapture[] =
+      [];
     const okWords: string[] = [];
     const emptyWords: string[] = [];
     let abortedByAuth = false;
@@ -1494,6 +1497,9 @@ export default function ResearchDetailDrawer({
             marketplace,
             keywordSourceAsin(kw)
           );
+          if (csvRes.apiResponses?.length) {
+            collectedApiResponses.push(...csvRes.apiResponses);
+          }
           const single = mergeKeywordMonthlyCsvs([csvRes.csvText || '']);
           if (single.keptRows === 0) {
             emptyWords.push(kw);
@@ -1532,7 +1538,13 @@ export default function ResearchDetailDrawer({
             ? `已同步 ${okWords.length}/${pendingKeywords.length} 个关键词（${merged.keptRows} 条有效月度数据，无数据已跳过：${emptyWords.join('、')}）。`
             : `已同步全部 ${okWords.length} 个待补齐关键词（${merged.keptRows} 条有效月度数据）。`
         );
-        onImportCsvFile?.('keyword_monthly', mergedFile);
+        onImportCsvFile?.(
+          'keyword_monthly',
+          mergedFile,
+          undefined,
+          undefined,
+          collectedApiResponses.length > 0 ? collectedApiResponses : undefined
+        );
       } else if (!abortedByAuth) {
         setActionError(
           `待补齐关键词（${pendingKeywords.join('、')}）在卖家精灵均暂无有效月度趋势数据。`

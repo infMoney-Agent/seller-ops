@@ -26,10 +26,6 @@ func parseProduct(raw, asin, market string) (Product, error) {
 	return infra.ParseProduct(raw, asin, market)
 }
 
-func parseModelJSON(raw string) (Obj, error) {
-	return infra.ParseModelJSON(raw)
-}
-
 func text(v any) string      { return domain.Text(v) }
 func number(v any) float64   { return domain.Number(v) }
 func jsonBytes(v any) []byte { return domain.JSONBytes(v) }

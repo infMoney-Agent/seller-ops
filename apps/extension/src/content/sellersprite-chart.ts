@@ -104,7 +104,7 @@ async function preview(pane: HTMLElement) {
       const warnings = [...row.warnings];
       if (row.statMonth >= currentMonth) warnings.push('当月/未来月份，数据尚未完整');
       if (check.disabled) warnings.push('三项指标均缺失');
-      if (row.child?.salesLowerBound || row.child?.revenueLowerBound) warnings.push('子体 + 为下限值，将独立保存');
+      if (row.child?.salesLowerBound || row.child?.revenueLowerBound) warnings.push('子体 + 为下限值，将标记为下限保存');
       for (const val of [row.statMonth, row.monthlySales, row.monthlyRevenue, row.avgPrice, row.child?.monthlySales == null ? null : String(row.child.monthlySales)+(row.child.salesLowerBound ? '+' : ''), row.child?.monthlyRevenue == null ? null : String(row.child.monthlyRevenue)+(row.child.revenueLowerBound ? '+' : ''), warnings.join('；')]) {
         tr.insertCell().textContent = val == null ? '—' : String(val);
       }

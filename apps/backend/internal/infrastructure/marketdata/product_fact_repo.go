@@ -469,19 +469,6 @@ func childMonthlyToSalesPtr(m model.ProductMonthlyMetric) *int64 {
 	return &v
 }
 
-// screeningMonthlyToSalesPtr 在基础设施层处理初筛月度时序转换为销量ptr。
-func screeningMonthlyToSalesPtr(m model.ProductMonthlyMetric) *int64 {
-	if m.ChildSales != nil {
-		v := int64(*m.ChildSales)
-		return &v
-	}
-	if m.Source == "" || m.Source == "screening" {
-		v := int64(m.MonthlySales)
-		return &v
-	}
-	return nil
-}
-
 // screeningMonthlyToPricePtr 在基础设施层处理初筛月度时序转换为价格ptr。
 func screeningMonthlyToPricePtr(m model.ProductMonthlyMetric) *int64 {
 	if m.SellingPrice <= 0 {

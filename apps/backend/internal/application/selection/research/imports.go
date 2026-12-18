@@ -126,6 +126,93 @@ func isNoWriteRow(action string) bool {
 	return action == "noop" || action == "skipped"
 }
 
+type errorRowDiagnostic struct {
+	Verdict           string            `json:"verdict"`
+	PresentMetricCols int               `json:"present_metric_cols"`
+	MetricRawValues   map[string]string `json:"metric_raw_values,omitempty"`
+	UnmappedNonEmpty  map[string]string `json:"unmapped_non_empty,omitempty"`
+}
+
+// truncateCellForDiagnostic 截断超长单元格内容以便写入错误诊断信息。
+func truncateCellForDiagnostic(s string, maxRunes int) string {
+	trimmed := strings.TrimSpace(s)
+	runes := []rune(trimmed)
+	if len(runes) <= maxRunes {
+		return trimmed
+	}
+	return string(runes[:maxRunes]) + "…"
+}
+
+// knownHeadersForKind 返回指定导入类型识别的主键列与指标列清单。
+func knownHeadersForKind(kind string) (keyFields []string, metricFields []string) {
+	switch kind {
+	case ImportKindProductProfile:
+		return []string{"asin", "currency", "source_as_of"},
+			[]string{"title", "parent_asin", "price", "price_as_of", "fulfillment", "launch_date", "rating", "review_count"}
+	case ImportKindProductMonthly:
+		return []string{"asin", "stat_month", "currency", "source_as_of"},
+			[]string{"monthly_sales", "monthly_revenue", "avg_price", "child_sales", "child_sales_is_lower_bound", "child_revenue", "child_revenue_is_lower_bound", "bsr_rank", "bsr_category"}
+	case ImportKindKeywordMonthly:
+		return []string{"keyword", "stat_month", "source_as_of"},
+			[]string{"search_volume", "purchase_volume", "purchase_rate", "aba_rank"}
+	default:
+		return nil, nil
+	}
+}
+
+// resolveMappedHeader 根据列映射解析标准字段对应的原始表头名。
+func resolveMappedHeader(colMap map[string]string, field string) string {
+	if mapped, ok := colMap[field]; ok && mapped != "" {
+		return mapped
+	}
+	return field
+}
+
+// buildErrorRowDiagnostic 构建错误行的指标原始值与未映射非空列诊断信息。
+func buildErrorRowDiagnostic(kind string, rawCells map[string]string, colMap map[string]string) (map[string]string, errorRowDiagnostic) {
+	keyFields, metricFields := knownHeadersForKind(kind)
+	recognizedHeaders := make(map[string]bool, len(keyFields)+len(metricFields))
+	for _, f := range keyFields {
+		recognizedHeaders[resolveMappedHeader(colMap, f)] = true
+	}
+
+	metricRaw := make(map[string]string)
+	presentMetricCols := 0
+	for _, f := range metricFields {
+		h := resolveMappedHeader(colMap, f)
+		recognizedHeaders[h] = true
+		if val, ok := rawCells[h]; ok {
+			presentMetricCols++
+			metricRaw[f] = truncateCellForDiagnostic(val, 120)
+		}
+	}
+
+	unmappedNonEmpty := make(map[string]string)
+	sanitizedRaw := make(map[string]string, len(rawCells))
+	for k, v := range rawCells {
+		if len(sanitizedRaw) < 40 {
+			sanitizedRaw[k] = truncateCellForDiagnostic(v, 200)
+		}
+		if !recognizedHeaders[k] && !isBlankOrNA(v) {
+			unmappedNonEmpty[k] = truncateCellForDiagnostic(v, 120)
+		}
+	}
+
+	verdict := "confirmed_empty"
+	if presentMetricCols == 0 {
+		verdict = "no_metric_columns"
+	} else if len(unmappedNonEmpty) > 0 {
+		verdict = "unmapped_non_empty"
+	}
+
+	return sanitizedRaw, errorRowDiagnostic{
+		Verdict:           verdict,
+		PresentMetricCols: presentMetricCols,
+		MetricRawValues:   metricRaw,
+		UnmappedNonEmpty:  unmappedNonEmpty,
+	}
+}
+
 // PreviewImport 校验解析后的表行、对比现有事实生成预览差异并持久化批次和明细。
 func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImportInput) (*ImportPreviewResult, error) {
 	if err := requireWriteAccess(actor); err != nil {
@@ -157,6 +244,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 		sourceAsOf *time.Time
 		fields     map[string]any // key -> normalized value or nil (explicit clear)
 		cleared    map[string]bool
+		rawCells   map[string]string
 		issues     []string
 		canonical  string
 		isError    bool
@@ -169,6 +257,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 			rowNumber: r.RowNumber,
 			fields:    map[string]any{},
 			cleared:   map[string]bool{},
+			rawCells:  r.Cells,
 			issues:    []string{},
 		}
 		for _, w := range r.Warnings {
@@ -327,11 +416,26 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 				}
 				c.fields[field] = parsed
 			}
+			parseBoolFlag := func(field string) {
+				val, present := cellValue(r, in.Table.ColumnMap, field)
+				if !present || isBlankOrNA(val) {
+					return
+				}
+				switch strings.ToLower(strings.TrimSpace(val)) {
+				case "true", "1", "yes":
+					c.fields[field] = true
+				case "false", "0", "no":
+					c.fields[field] = false
+				default:
+					c.issues = append(c.issues, "INVALID_"+strings.ToUpper(field))
+					c.isError = true
+				}
+			}
 			parseMetric("monthly_sales", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
 			parseMetric("child_sales", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
+			parseBoolFlag("child_sales_is_lower_bound")
 			parseMetric("child_revenue", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
-			parseMetric("child_sales_lower_bound", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
-			parseMetric("child_revenue_lower_bound", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
+			parseBoolFlag("child_revenue_is_lower_bound")
 			c.fields = normalizeChildMetricFields(c.fields)
 			zeroAvgPriceIgnored := hasIssue(c.issues, IssueZeroAvgPriceIgnored)
 			parseMetric("monthly_revenue", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
@@ -594,6 +698,11 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 			}
 			if len(existingFields) > 0 {
 				normPayload["existing"] = existingFields
+			}
+			if c.isError && len(c.rawCells) > 0 {
+				rawSnap, diag := buildErrorRowDiagnostic(in.Kind, c.rawCells, in.Table.ColumnMap)
+				normPayload["raw_cells"] = rawSnap
+				normPayload["empty_diagnostic"] = diag
 			}
 			rows = append(rows, ImportRowRecord{
 				WorkspaceID:    actor.WorkspaceID,

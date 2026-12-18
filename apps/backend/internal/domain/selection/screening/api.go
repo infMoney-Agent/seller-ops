@@ -185,9 +185,6 @@ func ProfitRowSortValue(item Object, key string) *big.Rat { return profitRowSort
 // ReferralCategoryOptions 执行领域计算与规则：平台佣金类目选项列表。
 func ReferralCategoryOptions() []ReferralCategoryOption { return referralOptions() }
 
-// ParseProfitInputs 解析利润输入参数。
-func ParseProfitInputs(raw Object) *ProfitInputs { return parseProfitInputs(raw) }
-
 // ProfitFields 执行领域计算与规则：利润字段。
 func ProfitFields() []string { return profitFields }
 

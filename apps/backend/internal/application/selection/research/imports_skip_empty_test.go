@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -329,5 +330,108 @@ func TestSkipEmptyMetricRowRejectsNonEmptyErrors(t *testing.T) {
 	var de *domain.Error
 	if !errors.As(err, &de) || de.Code != domain.CodeInvalidArgument {
 		t.Fatalf("expected InvalidArgument when skipping non-empty error row, got %v", err)
+	}
+}
+
+func TestEmptyMetricRowDiagnosticAndBatchSkip(t *testing.T) {
+	now := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	facts := &memImportFactRepo{
+		products: map[string]ProductFact{},
+		monthly:  map[ProductMonthlyKey]ProductMonthlyFact{},
+	}
+	keywords := &memImportKeywordRepo{
+		keywords: map[string]KeywordFact{},
+		monthly:  map[KeywordMonthlyKey]KeywordMonthlyFact{},
+	}
+	imports := &memImportRepo{
+		batches: map[uint64]*ImportBatchRecord{},
+		rows:    map[uint64][]ImportRowRecord{},
+	}
+	svc := NewService(&memImportFullUOW{facts: facts, keywords: keywords, imports: imports}, fixedClock{now: now})
+	actor := Actor{WorkspaceID: 1, UserID: 1, ActorID: "u1", Role: "owner"}
+
+	prev, err := svc.PreviewImport(context.Background(), actor, PreviewImportInput{
+		Marketplace: "US",
+		Kind:        ImportKindProductMonthly,
+		FileName:    "diag.csv",
+		Table: ParsedTable{
+			Sheet:  "CSV",
+			Source: "sellersprite",
+			Rows: []RawTableRow{
+				{
+					Sheet:     "CSV",
+					RowNumber: 2,
+					Cells: map[string]string{
+						"asin":            "B0DIAG0001",
+						"stat_month":      "2026-09",
+						"currency":        "USD",
+						"monthly_sales":   "--",
+						"monthly_revenue": "",
+					},
+				},
+				{
+					Sheet:     "CSV",
+					RowNumber: 3,
+					Cells: map[string]string{
+						"asin":           "B0DIAG0001",
+						"stat_month":     "2026-10",
+						"currency":       "USD",
+						"monthly_sales":  "",
+						"unexpected_col": "420",
+					},
+				},
+				{
+					Sheet:     "CSV",
+					RowNumber: 4,
+					Cells: map[string]string{
+						"asin":       "B0DIAG0001",
+						"stat_month": "2026-11",
+						"currency":   "USD",
+					},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("PreviewImport failed: %v", err)
+	}
+
+	dto, err := svc.GetImportPreview(context.Background(), actor, "US", prev.BatchID, 1, 100)
+	if err != nil {
+		t.Fatalf("GetImportPreview failed: %v", err)
+	}
+	if dto.ErrorCount != 3 || len(dto.Rows) != 3 {
+		t.Fatalf("expected 3 error rows, got count=%d len=%d", dto.ErrorCount, len(dto.Rows))
+	}
+
+	type parsedNorm struct {
+		RawCells        map[string]string  `json:"raw_cells"`
+		EmptyDiagnostic errorRowDiagnostic `json:"empty_diagnostic"`
+	}
+	wantVerdicts := []string{"confirmed_empty", "unmapped_non_empty", "no_metric_columns"}
+	for i, want := range wantVerdicts {
+		var p parsedNorm
+		if err := json.Unmarshal(dto.Rows[i].NormalizedJSON, &p); err != nil {
+			t.Fatalf("row %d unmarshal normalized_json: %v", i, err)
+		}
+		if p.EmptyDiagnostic.Verdict != want {
+			t.Fatalf("row %d verdict = %q, want %q (diag=%+v)", i, p.EmptyDiagnostic.Verdict, want, p.EmptyDiagnostic)
+		}
+		if len(p.RawCells) == 0 {
+			t.Fatalf("row %d expected raw_cells to be populated", i)
+		}
+	}
+
+	// Batch skip all 3 rows in one call.
+	resolved, err := svc.ResolveImportConflicts(context.Background(), actor, "US", prev.BatchID, prev.PreviewToken, []ConflictResolutionInput{
+		{RowNumber: 2, Choice: "skip_empty_row"},
+		{RowNumber: 3, Choice: "skip_empty_row"},
+		{RowNumber: 4, Choice: "skip_empty_row"},
+	})
+	if err != nil {
+		t.Fatalf("batch skip failed: %v", err)
+	}
+	if resolved.ErrorCount != 0 {
+		t.Fatalf("expected ErrorCount=0 after batch skip, got %d", resolved.ErrorCount)
 	}
 }

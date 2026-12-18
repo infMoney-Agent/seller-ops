@@ -23,7 +23,7 @@ test('currency serialization rounds the reported failing month and decimal ties 
   const headers = csv[0].split(',');
   for (const line of csv.slice(1)) {
     const cells = line.split(',');
-    for (const name of ['monthly_revenue', 'avg_price', 'child_revenue_lower_bound']) {
+    for (const name of ['monthly_revenue', 'avg_price', 'child_revenue']) {
       const value = cells[headers.indexOf(name)];
       assert.ok(value === '' || /^\d+\.\d{2}$/.test(value), `${name}: ${value}`);
     }
@@ -46,12 +46,15 @@ test('monthly APIs keep parent metrics separate, merge months and preserve null/
   assert.equal(rows.length, 3);
   assert.equal(rows[0].monthlySales, 0);
   assert.equal(rows[0].monthlyRevenue, null);
-  assert.equal(rows[0].childSalesLowerBound, null);
+  assert.equal(rows[0].childSales, null);
+  assert.equal(rows[0].childSalesIsLowerBound, false);
   assert.equal(rows[1].monthlySales, 2060);
   assert.equal(rows[1].avgPrice, 26.87);
-  assert.equal(rows[1].childSalesLowerBound, 700);
+  assert.equal(rows[1].childSales, 700);
+  assert.equal(rows[1].childSalesIsLowerBound, true);
   assert.equal(rows[2].monthlySales, undefined);
-  assert.equal(rows[2].childSalesLowerBound, 1000);
+  assert.equal(rows[2].childSales, 1000);
+  assert.equal(rows[2].childSalesIsLowerBound, true);
   assert.throws(() => parseMonthlyApiResponses(asin, parent, { data: { ...child.data, asin: 'B000000000' } }), /ASIN/);
   assert.throws(() => parseMonthlyApiResponses(asin, parent, { ...child, success: false }), /未成功/);
   assert.throws(() => parseMonthlyApiResponses(asin, parent, { data: { asin, trend: [child.data.trend[0], child.data.trend[0]] } }), /重复/);
@@ -71,8 +74,8 @@ test('monthly sync uses exactly two APIs and opens no tab, including on failure'
     assert.equal(calls[0].init?.body, `asin=${asin}&marketId=1`);
     assert.equal(calls[0].init?.credentials, 'include');
     assert.match(calls[1].url, /amz-unit-trend\/1\/B0BYVK91KG$/);
-    assert.match(result.csvText, /child_sales_lower_bound,child_revenue_lower_bound/);
-    assert.match(result.csvText, /2060,55352.20,26.87,,,700,18809.00/);
+    assert.match(result.csvText, /child_sales,child_sales_is_lower_bound,child_revenue,child_revenue_is_lower_bound/);
+    assert.match(result.csvText, /2060,55352.20,26.87,,,700,true,18809.00,true/);
     globalThis.fetch = async () => new Response('{}', { status: 500 });
     await assert.rejects(() => fetchSellerSpriteProductMonthly(asin, 'US'), /月度接口读取失败/);
     globalThis.fetch = async () => new Response('', { status: 401 });
@@ -111,15 +114,17 @@ test('monthly API and CSV builder treat zero averagePrice as missing while prese
   assert.equal(sep.monthlySales, 0);
   assert.equal(sep.monthlyRevenue, 0);
   assert.equal(sep.avgPrice, null);
-  assert.equal(sep.childSalesLowerBound, 0);
-  assert.equal(sep.childRevenueLowerBound, 0);
+  assert.equal(sep.childSales, 0);
+  assert.equal(sep.childSalesIsLowerBound, true);
+  assert.equal(sep.childRevenue, 0);
+  assert.equal(sep.childRevenueIsLowerBound, true);
   assert.equal(oct.avgPrice, 19.99);
 
   const built = buildProductMonthlyCsv(rows);
   assert.equal(built.rowCount, 2);
   assert.equal(built.csvText.includes('2024-08'), false);
-  assert.ok(built.csvText.includes(`${asin},2024-09,USD,0,0.00,,,,0,0.00,`));
-  assert.ok(built.csvText.includes(`${asin},2024-10,USD,20,399.80,19.99,,,,,`));
+  assert.ok(built.csvText.includes(`${asin},2024-09,USD,0,0.00,,,,0,true,0.00,true,`));
+  assert.ok(built.csvText.includes(`${asin},2024-10,USD,20,399.80,19.99,,,,,,,`));
 });
 
 test('moneyForCsv handles scientific notation and preserves invalid inputs verbatim for backend rejection', () => {
@@ -143,8 +148,8 @@ test('monthly APIs reject invalid months, non-US market, negative/fractional met
   const rows = parseMonthlyApiResponses(asin, parentWithExtraMonth, child);
   assert.deepEqual(rows.map((r) => r.statMonth), ['2024-08', '2024-09', '2024-10', '2024-11']);
   assert.equal(rows[0].monthlySales, 500);
-  assert.equal(rows[0].childSalesLowerBound, undefined);
-  assert.equal(rows[0].childRevenueLowerBound, undefined);
+  assert.equal(rows[0].childSales, undefined);
+  assert.equal(rows[0].childRevenue, undefined);
 
   assert.throws(
     () => parseMonthlyApiResponses(asin, { data: { ...parent.data, marketId: 2 } }, child),

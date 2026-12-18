@@ -455,6 +455,9 @@ export default function ResearchWorkspace({
   const [importInitialKind, setImportInitialKind] = useState<
     'product_profile' | 'product_monthly' | 'keyword_monthly' | undefined
   >(undefined);
+  const [importInitialApiResponses, setImportInitialApiResponses] = useState<
+    import('@/lib/extension-bridge').ExtensionApiResponseCapture[] | undefined
+  >(undefined);
   const [activeRecordId, setActiveRecordId] = useState<string | null>(null);
   const [activeRecordTab, setActiveRecordTab] = useState<DetailTabKey>('overview');
 
@@ -482,6 +485,7 @@ export default function ResearchWorkspace({
       const file = new File([item.csvText], item.fileName, { type: 'text/csv;charset=utf-8' });
       setImportInitialKind(item.csvKind || 'product_monthly');
       setImportInitialFile(file);
+      setImportInitialApiResponses(item.apiResponses);
       setImportOpen(true);
       return;
     }
@@ -677,6 +681,7 @@ export default function ResearchWorkspace({
             onClick={() => {
               setImportInitialFile(null);
               setImportInitialKind(undefined);
+              setImportInitialApiResponses(undefined);
               setImportOpen(true);
             }}
             className='inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90'
@@ -1179,7 +1184,7 @@ export default function ResearchWorkspace({
           initialTab={activeRecordTab}
           months={months}
           endMonth={endMonth || undefined}
-          onImportCsvFile={(kind, file, onCommitted, lifecycle) => {
+          onImportCsvFile={(kind, file, onCommitted, lifecycle, apiResponses) => {
             importCallbacksRef.current = {
               onCommitted,
               onSubmitting: lifecycle?.onSubmitting,
@@ -1187,6 +1192,7 @@ export default function ResearchWorkspace({
             };
             setImportInitialKind(kind);
             setImportInitialFile(file);
+            setImportInitialApiResponses(apiResponses);
             setImportOpen(true);
           }}
           onClose={() => {
@@ -1207,6 +1213,7 @@ export default function ResearchWorkspace({
           marketplace={marketplace}
           initialFile={importInitialFile}
           initialKind={importInitialKind}
+          initialApiResponses={importInitialApiResponses}
           onSubmitting={(meta) => {
             importCallbacksRef.current.onSubmitting?.(meta);
           }}
@@ -1223,6 +1230,7 @@ export default function ResearchWorkspace({
             setImportOpen(false);
             setImportInitialFile(null);
             setImportInitialKind(undefined);
+            setImportInitialApiResponses(undefined);
           }}
         />
       ) : null}
