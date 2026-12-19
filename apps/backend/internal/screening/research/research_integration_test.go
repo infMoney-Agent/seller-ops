@@ -450,4 +450,60 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 	if m, ok := persistedByMonth["2026-08"]; !ok || m.MonthlySales != 0 || m.MonthlyRevenueMinor == nil || *m.MonthlyRevenueMinor != 0 || m.SellingPrice != 0 {
 		t.Fatalf("2026-08 must persist MonthlySales=0, MonthlyRevenueMinor=0, SellingPrice=0 in MySQL, got ok=%v row=%+v", ok, m)
 	}
+
+	t.Run("group and withdraw", func(t *testing.T) {
+		readRecord := func(id uint64) domain.ResearchAggregate {
+			t.Helper()
+			d, err := svc.GetResearch(ctx, actor1, application.GetResearchInput{Marketplace: "US", ResearchID: id, WindowMonths: 12})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return d.Record
+		}
+		metaFor := func(r domain.ResearchAggregate, op string) application.MutationMetaInput {
+			return application.MutationMetaInput{Marketplace: "US", ResearchID: r.ID, ExpectedVersion: r.Version, OperationID: op}
+		}
+		first, second := readRecord(rec1.ID), readRecord(zeroRec.ID)
+		input := application.ManageInput{Meta: metaFor(first, "op-group-create"), Action: "merge", Name: "组测试", Status: domain.StatusInProgress, Members: []application.MemberVersion{{ID: second.ID, Version: second.Version}}}
+		if _, err := svc.ManageResearch(ctx, actor2, input); err == nil {
+			t.Fatal("cross workspace merge")
+		}
+		if _, err := svc.ManageResearch(ctx, actor1, input); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.ManageResearch(ctx, actor1, input); err != nil {
+			t.Fatal("retry", err)
+		}
+		member := readRecord(second.ID)
+		if member.Group == nil || len(member.Group.Members) != 2 {
+			t.Fatal("missing persisted group")
+		}
+		if _, err := svc.SaveConclusion(ctx, actor1, application.SaveConclusionInput{Meta: metaFor(member, "op-group-save"), Status: domain.StatusApproved, NoteSummary: "共同结论"}); err != nil {
+			t.Fatal(err)
+		}
+		primary := readRecord(first.ID)
+		if primary.Group == nil || primary.NoteSummary != "共同结论" || primary.Status != domain.StatusApproved {
+			t.Fatal("missing shared decision")
+		}
+		if _, err := svc.ManageResearch(ctx, actor1, application.ManageInput{Meta: metaFor(primary, "op-group-split"), Action: "split"}); err != nil {
+			t.Fatal(err)
+		}
+		restored := readRecord(first.ID)
+		if restored.Group != nil || restored.NoteSummary != first.NoteSummary || restored.Status != first.Status || readRecord(second.ID).Group != nil {
+			t.Fatal("split did not restore original")
+		}
+		var before, after model.ProductEvaluation
+		if err := gdb.Where("workspace_id=? AND research_public_id=?", ws1.ID, first.ID).First(&before).Error; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.ManageResearch(ctx, actor1, application.ManageInput{Meta: metaFor(restored, "op-group-withdraw"), Action: "withdraw"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := gdb.First(&after, before.ID).Error; err != nil {
+			t.Fatal(err)
+		}
+		if after.HasResearch || after.ResearchPublicID != nil || after.ManualStatus != before.ManualStatus || after.InScreening != before.InScreening || after.ProductID != before.ProductID || after.ResearchStatus == "rejected" {
+			t.Fatal("withdrawal damaged screening or retained research")
+		}
+	})
 }

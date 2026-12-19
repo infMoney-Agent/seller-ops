@@ -255,6 +255,9 @@ func (s *Service) runRootMutation(
 			return domain.Aborted(domain.ReasonVersionConflict, "数据已被他人更新，请刷新后重试", &v)
 		}
 
+		if rec.Group != nil && commandType == "SwitchPrimarySubject" {
+			return domain.InvalidArgument("请先拆分调研再切换主款")
+		}
 		beforeObj, afterObj, err := fn(st, rec, now)
 		if err != nil {
 			return err
@@ -284,7 +287,13 @@ func (s *Service) runRootMutation(
 			ResultVersion:    rec.Version,
 			CreatedAt:        now,
 		}
-		return st.Audit.CreateLog(ctx, logEntry)
+		if err := st.Audit.CreateLog(ctx, logEntry); err != nil {
+			return err
+		}
+		if commandType == "WithdrawResearch" {
+			return st.Research.WithdrawResearch(ctx, rec)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -903,6 +912,11 @@ func (s *Service) SaveConclusion(ctx context.Context, actor Actor, in SaveConclu
 		}
 		if err := rec.ApplyConclusion(in.Status, in.NoteTrend, in.NoteDiff, in.NoteSummary, actor.ActorID, now); err != nil {
 			return nil, nil, err
+		}
+		if rec.Group != nil {
+			if err := syncMembers(ctx, st, actor, rec, now, false, in.Meta.OperationID); err != nil {
+				return nil, nil, err
+			}
 		}
 		var rejectedCompetitors []string
 		if in.Status == domain.StatusRejected && len(in.RejectCompetitorASINs) > 0 {

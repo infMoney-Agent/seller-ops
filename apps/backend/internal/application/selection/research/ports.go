@@ -54,6 +54,7 @@ type ResearchRepo interface {
 	GetByID(ctx context.Context, wsID uint64, marketplace string, id uint64) (*domain.ResearchAggregate, error)
 	ListAll(ctx context.Context, wsID uint64, marketplace string) ([]domain.ResearchAggregate, error)
 	CreateRecord(ctx context.Context, rec *domain.ResearchAggregate) error
+	WithdrawResearch(ctx context.Context, rec *domain.ResearchAggregate) error
 	UpdateRecordVersioned(ctx context.Context, rec *domain.ResearchAggregate, expectedVersion uint64) error
 	SwitchTargetASIN(ctx context.Context, wsID uint64, marketplace, currency string, researchID uint64, newTargetASIN string, oldPrimaryRole domain.Role, oldPrimarySortOrder int32, now time.Time) error
 

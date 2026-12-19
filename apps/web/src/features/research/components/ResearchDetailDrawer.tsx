@@ -2221,7 +2221,9 @@ export default function ResearchDetailDrawer({
                       onSelectSubject={handleSelectSubject}
                       switchingPrimaryAsin={switchingPrimaryAsin}
                       onSwitchPrimarySubject={
-                        canWriteResearch ? handleRequestSwitchPrimarySubject : undefined
+                        canWriteResearch && !detail?.record.groupMembers?.length
+                          ? handleRequestSwitchPrimarySubject
+                          : undefined
                       }
                     />
                   </section>
@@ -3480,6 +3482,12 @@ export default function ResearchDetailDrawer({
                   <section className='space-y-3 rounded-lg border p-4'>
                     <div className='flex flex-wrap items-center justify-between gap-2'>
                       <h3 className='text-sm font-semibold'>人工调研结论</h3>
+                      {!!detail?.record.groupMembers?.length && (
+                        <p className='text-xs text-amber-700'>
+                          保存会同步更新「{detail.record.groupName}」内所有商品的结论和笔记（
+                          {detail.record.groupMembers.map((m) => m.asin).join('、')}）。
+                        </p>
+                      )}
                       <span className='text-[11px] text-muted-foreground'>
                         上次结论时间：{formatDateTimeShort(detail.record.lastConcludedAt)}
                       </span>
