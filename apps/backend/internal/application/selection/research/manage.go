@@ -1,0 +1,178 @@
+package application
+
+import (
+	"context"
+	"reflect"
+	"seller-ops/backend/internal/domain/selection/research"
+	"strings"
+	"time"
+)
+
+type MemberVersion struct{ ID, Version uint64 }
+type ManageInput struct {
+	Meta         MutationMetaInput
+	Action, Name string
+	Members      []MemberVersion
+	Status       domain.Status
+}
+
+// ManageResearch 在同一事务中执行合并、拆分或单条移除。
+func (s *Service) ManageResearch(ctx context.Context, actor Actor, in ManageInput) (*MutationResultDTO, error) {
+	command := map[string]string{"merge": "MergeResearch", "split": "SplitResearch", "withdraw": "WithdrawResearch"}[in.Action]
+	if command == "" || (in.Action != "merge" && len(in.Members) != 0) {
+		return nil, domain.InvalidArgument("无效的调研操作")
+	}
+	return s.runRootMutation(ctx, actor, in.Meta, command, in, func(st Stores, root *domain.ResearchAggregate, now time.Time) (any, any, error) {
+		before := root.Snapshot()
+		if in.Action == "split" {
+			if root.Group == nil {
+				return nil, nil, domain.InvalidArgument("该调研未合并")
+			}
+			old := root.Group
+			if err := syncMembers(ctx, st, actor, root, now, true, in.Meta.OperationID); err != nil {
+				return nil, nil, err
+			}
+			return old, root.Snapshot(), nil
+		}
+		if root.Group != nil {
+			return nil, nil, domain.InvalidArgument("请先拆分已合并的调研")
+		}
+		if in.Action == "withdraw" {
+			return before, map[string]bool{"has_research": false}, nil
+		}
+		name := strings.TrimSpace(in.Name)
+		if name == "" || len([]rune(name)) > 80 || len(in.Members) < 1 || len(in.Members) > 99 {
+			return nil, nil, domain.InvalidArgument("请填写调研名称并选择 2 至 100 款商品")
+		}
+		if err := domain.ValidateStatus(in.Status); err != nil {
+			return nil, nil, err
+		}
+		g := &domain.ResearchGroup{Name: name, Members: []domain.GroupMember{before}}
+		seen := map[uint64]bool{root.ID: true}
+		var peers []*domain.ResearchAggregate
+		for _, m := range in.Members {
+			if m.ID == 0 || seen[m.ID] {
+				return nil, nil, domain.InvalidArgument("调研重复或无效")
+			}
+			seen[m.ID] = true
+			peer, err := st.Research.GetByIDForUpdate(ctx, actor.WorkspaceID, root.Marketplace, m.ID)
+			if err != nil {
+				return nil, nil, err
+			}
+			if peer == nil || peer.Version != m.Version || peer.Group != nil {
+				return nil, nil, domain.Aborted(domain.ReasonVersionConflict, "选中的调研已变更，请刷新", nil)
+			}
+			g.Members = append(g.Members, peer.Snapshot())
+			peers = append(peers, peer)
+		}
+		root.Group = g
+		// Do not carry a rejected verdict's note into a new decision.
+		if root.Status != in.Status {
+			root.NoteSummary = ""
+		}
+		if err := root.ApplyConclusion(in.Status, root.NoteTrend, root.NoteDiff, root.NoteSummary, actor.ActorID, now); err != nil {
+			return nil, nil, err
+		}
+		for _, peer := range peers {
+			if err := writePeer(ctx, st, root, peer, actor, now, nil, in.Meta.OperationID, "MergeResearch"); err != nil {
+				return nil, nil, err
+			}
+		}
+		return before, g, nil
+	})
+}
+
+// writePeer 按版本更新关联商品，并为该商品保存独立审计记录。
+func writePeer(ctx context.Context, st Stores, root, peer *domain.ResearchAggregate, actor Actor, now time.Time, restore *domain.GroupMember, op, command string) error {
+	before := peer.Snapshot()
+	if restore != nil {
+		peer.Restore(*restore)
+	} else {
+		peer.Group = root.Group
+		if err := peer.ApplyConclusion(root.Status, root.NoteTrend, root.NoteDiff, root.NoteSummary, actor.ActorID, now); err != nil {
+			return err
+		}
+	}
+	peer.UpdatedBy = actor.ActorID
+	peer.UpdatedAt = now
+	peer.Version++
+	if err := st.Research.UpdateRecordVersioned(ctx, peer, peer.Version-1); err != nil {
+		return err
+	}
+	var after any = peer.Snapshot()
+	if command == "MergeResearch" {
+		after = peer.Group
+	}
+	return st.Audit.CreateLog(ctx, &AuditLogEntry{
+		WorkspaceID: actor.WorkspaceID, Marketplace: root.Marketplace, ResearchID: peer.ID, OperationID: op, CommandType: command, RequestHash: hashCanonicalRequest([]any{root.ID, command, op}), ActorID: actor.ActorID, ActorDisplayName: actor.DisplayName, BeforeJSON: marshalJSON(before), AfterJSON: marshalJSON(after), ResultJSON: marshalJSON(MutationResultDTO{Version: peer.Version, UpdatedAt: now}), ResultVersion: peer.Version, CreatedAt: now})
+}
+
+// syncMembers 校验所有成员仍属于同一组，然后统一结论或还原各自快照。
+func syncMembers(ctx context.Context, st Stores, actor Actor, root *domain.ResearchAggregate, now time.Time, split bool, op string) error {
+	command := "GroupConclusion"
+	if split {
+		command = "SplitResearch"
+	}
+	var own *domain.GroupMember
+	for i, m := range root.Group.Members {
+		if m.ID == root.ID {
+			own = &root.Group.Members[i]
+			continue
+		}
+		peer, err := st.Research.GetByIDForUpdate(ctx, actor.WorkspaceID, root.Marketplace, m.ID)
+		if err != nil {
+			return err
+		}
+		if peer == nil || !reflect.DeepEqual(peer.Group, root.Group) {
+			return domain.Aborted(domain.ReasonVersionConflict, "调研分组已变更，请刷新", nil)
+		}
+		var restore *domain.GroupMember
+		if split {
+			restore = &m
+		}
+		if err := writePeer(ctx, st, root, peer, actor, now, restore, op, command); err != nil {
+			return err
+		}
+	}
+	if own == nil {
+		return domain.InvalidArgument("无效的调研分组")
+	}
+	if split {
+		root.Restore(*own)
+	}
+	return nil
+}
+
+// Read through to original links, so splitting never deletes imported data.
+// groupCompetitors 按主商品优先去重并排除组内商品。
+func groupCompetitors(g *domain.ResearchGroup, byID map[uint64][]domain.CompetitorRel) []domain.CompetitorRel {
+	seen := map[string]bool{}
+	for _, m := range g.Members {
+		seen[m.ASIN] = true
+	}
+	var out []domain.CompetitorRel
+	for _, m := range g.Members {
+		for _, c := range byID[m.ID] {
+			if !seen[c.CompetitorASIN] {
+				seen[c.CompetitorASIN] = true
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
+// groupKeywords 汇总成员可见关键词并保留原始关联。
+func groupKeywords(g *domain.ResearchGroup, byID map[uint64][]domain.KeywordLinkRel) []domain.KeywordLinkRel {
+	seen := map[uint64]bool{}
+	var out []domain.KeywordLinkRel
+	for _, m := range g.Members {
+		for _, kw := range byID[m.ID] {
+			if kw.IsVisible && !seen[kw.KeywordID] {
+				seen[kw.KeywordID] = true
+				out = append(out, kw)
+			}
+		}
+	}
+	return out
+}

@@ -96,6 +96,15 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 		if err != nil {
 			return err
 		}
+		grouped := map[uint64][]domain.CompetitorRel{}
+		for _, r := range records {
+			if r.Group != nil {
+				grouped[r.ID] = groupCompetitors(r.Group, compsByRec)
+			}
+		}
+		for id, rels := range grouped {
+			compsByRec[id] = rels
+		}
 		productsByASIN, err := rs.Facts.GetProductsByASINs(ctx, actor.WorkspaceID, spec.Code, targetASINs)
 		if err != nil {
 			return err
@@ -223,7 +232,22 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 				}
 			}
 
-			kwLinksByRec, err := rs.Research.ListKeywordLinksByResearchIDs(ctx, actor.WorkspaceID, spec.Code, pageResearchIDs)
+			keywordIDs := append([]uint64(nil), pageResearchIDs...)
+			included := map[uint64]bool{}
+			for _, id := range pageResearchIDs {
+				included[id] = true
+			}
+			for _, i := range pageItems {
+				if i.Record.Group != nil {
+					for _, m := range i.Record.Group.Members {
+						if !included[m.ID] {
+							keywordIDs = append(keywordIDs, m.ID)
+							included[m.ID] = true
+						}
+					}
+				}
+			}
+			kwLinksByRec, err := rs.Research.ListKeywordLinksByResearchIDs(ctx, actor.WorkspaceID, spec.Code, keywordIDs)
 			if err != nil {
 				return err
 			}
@@ -288,7 +312,11 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 				}, compSnaps, now)
 
 				keywords := make([]KeywordSummaryDTO, 0, 5)
-				for _, link := range kwLinksByRec[rec.ID] {
+				links := kwLinksByRec[rec.ID]
+				if rec.Group != nil {
+					links = groupKeywords(rec.Group, kwLinksByRec)
+				}
+				for _, link := range links {
 					if !link.IsVisible || len(keywords) >= 5 {
 						continue
 					}
@@ -449,12 +477,32 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 		if err != nil {
 			return err
 		}
-		comps, err := rs.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+		var comps []domain.CompetitorRel
+		if rec.Group == nil {
+			comps, err = rs.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+		} else {
+			ids := make([]uint64, 0, len(rec.Group.Members))
+			for _, m := range rec.Group.Members {
+				ids = append(ids, m.ID)
+			}
+			byID, e := rs.Research.ListCompetitorsByResearchIDs(ctx, actor.WorkspaceID, spec.Code, ids)
+			if e != nil {
+				return e
+			}
+			comps = groupCompetitors(rec.Group, byID)
+		}
 		if err != nil {
 			return err
 		}
 		allASINs := make([]string, 0, len(comps)+1)
 		allASINs = append(allASINs, rec.TargetASIN)
+		if rec.Group != nil {
+			for _, m := range rec.Group.Members {
+				if m.ASIN != rec.TargetASIN {
+					allASINs = append(allASINs, m.ASIN)
+				}
+			}
+		}
 		for _, c := range comps {
 			allASINs = append(allASINs, c.CompetitorASIN)
 		}
@@ -621,18 +669,18 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 		}
 
 		detail = &ResearchDetailDTO{
-			Record:         *rec,
-			Product:        targetProd,
-			Upstream:       upstreamMap[rec.TargetASIN],
-			Stats12m:       stats12m,
-			Stats24m:       stats24m,
-			EndMonth:       endMonthStr,
-			Points:         points60,
-			Keywords:       kwDetails,
-			Competitors:    compDetails,
-			Comparison:     comparison,
-			RecentLogs:     logs,
-			Warnings:       warnings,
+			Record:          *rec,
+			Product:         targetProd,
+			Upstream:        upstreamMap[rec.TargetASIN],
+			Stats12m:        stats12m,
+			Stats24m:        stats24m,
+			EndMonth:        endMonthStr,
+			Points:          points60,
+			Keywords:        kwDetails,
+			Competitors:     compDetails,
+			Comparison:      comparison,
+			RecentLogs:      logs,
+			Warnings:        warnings,
 			CostPlans:       costPlans,
 			ReviewInsights:  reviewInsights,
 			SubjectKeywords: subjectKeywords,

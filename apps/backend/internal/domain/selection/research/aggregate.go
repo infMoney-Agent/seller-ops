@@ -99,6 +99,7 @@ type KeywordLinkRel struct {
 
 // ResearchAggregate 为命令侧领域聚合根。
 type ResearchAggregate struct {
+	Group           *ResearchGroup
 	ID              uint64
 	WorkspaceID     uint64
 	Marketplace     string

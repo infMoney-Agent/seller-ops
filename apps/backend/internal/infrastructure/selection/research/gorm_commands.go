@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -72,6 +73,9 @@ func (r *gormResearchRepo) GetByASIN(ctx context.Context, wsID uint64, marketpla
 		return nil, translateErr(err)
 	}
 	agg := toDomainAggregate(row)
+	if err := r.loadGroups(ctx, wsID, marketplace, map[uint64]*domain.ResearchAggregate{row.ID: &agg}); err != nil {
+		return nil, err
+	}
 	return &agg, nil
 }
 
@@ -82,6 +86,9 @@ func (r *gormResearchRepo) GetByIDForUpdate(ctx context.Context, wsID uint64, ma
 		return nil, translateErr(err)
 	}
 	agg := toDomainAggregate(*row)
+	if err := r.loadGroups(ctx, wsID, marketplace, map[uint64]*domain.ResearchAggregate{row.ID: &agg}); err != nil {
+		return nil, err
+	}
 	return &agg, nil
 }
 
@@ -92,6 +99,9 @@ func (r *gormResearchRepo) GetByID(ctx context.Context, wsID uint64, marketplace
 		return nil, translateErr(err)
 	}
 	agg := toDomainAggregate(*row)
+	if err := r.loadGroups(ctx, wsID, marketplace, map[uint64]*domain.ResearchAggregate{row.ID: &agg}); err != nil {
+		return nil, err
+	}
 	return &agg, nil
 }
 
@@ -106,10 +116,12 @@ func (r *gormResearchRepo) ListAll(ctx context.Context, wsID uint64, marketplace
 		return nil, translateErr(err)
 	}
 	out := make([]domain.ResearchAggregate, len(rows))
+	byEval := map[uint64]*domain.ResearchAggregate{}
 	for i, m := range rows {
 		out[i] = toDomainAggregate(m)
+		byEval[m.ID] = &out[i]
 	}
-	return out, nil
+	return out, r.loadGroups(ctx, wsID, marketplace, byEval)
 }
 
 // CreateRecord 创建调研主档（同事务确保 products 行存在，复用已有初筛评估行时不触碰初筛列与 products.updated_at）。
@@ -1045,4 +1057,54 @@ func (r *gormAuditRepo) ListLogs(ctx context.Context, wsID uint64, marketplace s
 		out[i] = toAuditLogEntry(row, researchID)
 	}
 	return out, nil
+}
+
+// WithdrawResearch 仅释放调研主档，保留商品和上游初筛。
+func (r *gormResearchRepo) WithdrawResearch(ctx context.Context, rec *domain.ResearchAggregate) error {
+	res := r.db.WithContext(ctx).Model(&model.ProductEvaluation{}).
+		Where("workspace_id = ? AND marketplace = ? AND research_public_id = ? AND research_version = ? AND has_research = ?", rec.WorkspaceID, rec.Marketplace, rec.ID, rec.Version, true).
+		UpdateColumns(map[string]any{"has_research": false, "research_public_id": nil, "research_status": string(domain.StatusPending), "note_trend": "", "note_diff": "", "note_summary": "", "last_concluded_at": nil})
+	if res.Error != nil {
+		return translateErr(res.Error)
+	}
+	if res.RowsAffected != 1 {
+		return domain.Aborted(domain.ReasonVersionConflict, "调研已变更，请刷新", nil)
+	}
+	return nil
+}
+
+// Only explicit merge/split events determine membership. Batch by evaluation so
+// an intervening conclusion or keyword edit cannot obscure the last group event.
+// loadGroups 批量读取各商品最近一次合并或拆分事件。
+func (r *gormResearchRepo) loadGroups(ctx context.Context, ws uint64, mp string, records map[uint64]*domain.ResearchAggregate) error {
+	ids := make([]uint64, 0, len(records))
+	for id := range records {
+		ids = append(ids, id)
+	}
+	for _, batch := range chunkUint64s(ids, batchChunkSize) {
+		latest := r.db.WithContext(ctx).Model(&model.ProductEvaluationLog{}).Select("MAX(id)").Where("workspace_id=? AND marketplace=? AND log_scope=? AND evaluation_id IN ? AND command_type IN ?", ws, mp, model.LogScopeResearchCommand, batch, []string{"MergeResearch", "SplitResearch"}).Group("evaluation_id")
+		var events []model.ProductEvaluationLog
+		if err := r.db.WithContext(ctx).Select("evaluation_id", "after_json").Where("id IN (?) AND workspace_id=? AND marketplace=? AND command_type=?", latest, ws, mp, "MergeResearch").Find(&events).Error; err != nil {
+			return translateErr(err)
+		}
+		for _, event := range events {
+			rec := records[event.EvaluationID]
+			var group domain.ResearchGroup
+			if err := json.Unmarshal(event.AfterJSON, &group); err != nil {
+				return err
+			}
+			found := false
+			for _, m := range group.Members {
+				if m.ID == rec.ID && m.ASIN == rec.TargetASIN {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return domain.InvalidArgument("调研分组与当前商品不匹配")
+			}
+			rec.Group = &group
+		}
+	}
+	return nil
 }
