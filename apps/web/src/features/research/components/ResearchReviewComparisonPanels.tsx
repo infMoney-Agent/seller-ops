@@ -1042,7 +1042,7 @@ export function SideBySideComparePanel({
             <caption id={captionId} className='sr-only'>
               所选商品按评价维度的评论痛点与爽点横向对比表
             </caption>
-            <thead className='sticky top-0 z-10 bg-muted/90 backdrop-blur-xs'>
+            <thead className='sticky top-0 z-10 bg-muted [&_th]:bg-muted'>
               <tr>
                 <th
                   scope='col'
