@@ -502,8 +502,190 @@ func (x *EnsureResearchResponse) GetRecord() *Record {
 	return nil
 }
 
+type ResearchMember struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Version       uint64                 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	Asin          string                 `protobuf:"bytes,3,opt,name=asin,proto3" json:"asin,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResearchMember) Reset() {
+	*x = ResearchMember{}
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResearchMember) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResearchMember) ProtoMessage() {}
+
+func (x *ResearchMember) ProtoReflect() protoreflect.Message {
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResearchMember.ProtoReflect.Descriptor instead.
+func (*ResearchMember) Descriptor() ([]byte, []int) {
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ResearchMember) GetId() uint64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *ResearchMember) GetVersion() uint64 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *ResearchMember) GetAsin() string {
+	if x != nil {
+		return x.Asin
+	}
+	return ""
+}
+
+type ManageResearchRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Meta          *MutationMeta          `protobuf:"bytes,1,opt,name=meta,proto3" json:"meta,omitempty"`
+	Action        string                 `protobuf:"bytes,2,opt,name=action,proto3" json:"action,omitempty"`
+	Members       []*ResearchMember      `protobuf:"bytes,3,rep,name=members,proto3" json:"members,omitempty"`
+	Name          string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	Status        Status                 `protobuf:"varint,5,opt,name=status,proto3,enum=sellerops.research.v1.Status" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ManageResearchRequest) Reset() {
+	*x = ManageResearchRequest{}
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ManageResearchRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ManageResearchRequest) ProtoMessage() {}
+
+func (x *ManageResearchRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ManageResearchRequest.ProtoReflect.Descriptor instead.
+func (*ManageResearchRequest) Descriptor() ([]byte, []int) {
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ManageResearchRequest) GetMeta() *MutationMeta {
+	if x != nil {
+		return x.Meta
+	}
+	return nil
+}
+
+func (x *ManageResearchRequest) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *ManageResearchRequest) GetMembers() []*ResearchMember {
+	if x != nil {
+		return x.Members
+	}
+	return nil
+}
+
+func (x *ManageResearchRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ManageResearchRequest) GetStatus() Status {
+	if x != nil {
+		return x.Status
+	}
+	return Status_STATUS_UNSPECIFIED
+}
+
+type ManageResearchResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Result        *MutationResult        `protobuf:"bytes,1,opt,name=result,proto3" json:"result,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ManageResearchResponse) Reset() {
+	*x = ManageResearchResponse{}
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ManageResearchResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ManageResearchResponse) ProtoMessage() {}
+
+func (x *ManageResearchResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ManageResearchResponse.ProtoReflect.Descriptor instead.
+func (*ManageResearchResponse) Descriptor() ([]byte, []int) {
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ManageResearchResponse) GetResult() *MutationResult {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
 type Record struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
+	GroupName       string                 `protobuf:"bytes,11,opt,name=group_name,json=groupName,proto3" json:"group_name,omitempty"`
+	GroupMembers    []*ResearchMember      `protobuf:"bytes,12,rep,name=group_members,json=groupMembers,proto3" json:"group_members,omitempty"`
 	Id              uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	Marketplace     string                 `protobuf:"bytes,2,opt,name=marketplace,proto3" json:"marketplace,omitempty"`
 	TargetAsin      string                 `protobuf:"bytes,3,opt,name=target_asin,json=targetAsin,proto3" json:"target_asin,omitempty"`
@@ -520,7 +702,7 @@ type Record struct {
 
 func (x *Record) Reset() {
 	*x = Record{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[5]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -532,7 +714,7 @@ func (x *Record) String() string {
 func (*Record) ProtoMessage() {}
 
 func (x *Record) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[5]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -545,7 +727,21 @@ func (x *Record) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Record.ProtoReflect.Descriptor instead.
 func (*Record) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{5}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *Record) GetGroupName() string {
+	if x != nil {
+		return x.GroupName
+	}
+	return ""
+}
+
+func (x *Record) GetGroupMembers() []*ResearchMember {
+	if x != nil {
+		return x.GroupMembers
+	}
+	return nil
 }
 
 func (x *Record) GetId() uint64 {
@@ -639,7 +835,7 @@ type Product struct {
 
 func (x *Product) Reset() {
 	*x = Product{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[6]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -651,7 +847,7 @@ func (x *Product) String() string {
 func (*Product) ProtoMessage() {}
 
 func (x *Product) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[6]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -664,7 +860,7 @@ func (x *Product) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Product.ProtoReflect.Descriptor instead.
 func (*Product) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{6}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Product) GetAsin() string {
@@ -779,7 +975,7 @@ type MonthlyPoint struct {
 
 func (x *MonthlyPoint) Reset() {
 	*x = MonthlyPoint{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[7]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -791,7 +987,7 @@ func (x *MonthlyPoint) String() string {
 func (*MonthlyPoint) ProtoMessage() {}
 
 func (x *MonthlyPoint) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[7]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -804,7 +1000,7 @@ func (x *MonthlyPoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MonthlyPoint.ProtoReflect.Descriptor instead.
 func (*MonthlyPoint) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{7}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *MonthlyPoint) GetMonth() string {
@@ -913,7 +1109,7 @@ type Stats struct {
 
 func (x *Stats) Reset() {
 	*x = Stats{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[8]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -925,7 +1121,7 @@ func (x *Stats) String() string {
 func (*Stats) ProtoMessage() {}
 
 func (x *Stats) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[8]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -938,7 +1134,7 @@ func (x *Stats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Stats.ProtoReflect.Descriptor instead.
 func (*Stats) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{8}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Stats) GetAvgMonthlySales() int64 {
@@ -1005,7 +1201,7 @@ type Upstream struct {
 
 func (x *Upstream) Reset() {
 	*x = Upstream{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[9]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1017,7 +1213,7 @@ func (x *Upstream) String() string {
 func (*Upstream) ProtoMessage() {}
 
 func (x *Upstream) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[9]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1030,7 +1226,7 @@ func (x *Upstream) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Upstream.ProtoReflect.Descriptor instead.
 func (*Upstream) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{9}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Upstream) GetMatched() bool {
@@ -1094,7 +1290,7 @@ type Keyword struct {
 
 func (x *Keyword) Reset() {
 	*x = Keyword{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[10]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1106,7 +1302,7 @@ func (x *Keyword) String() string {
 func (*Keyword) ProtoMessage() {}
 
 func (x *Keyword) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[10]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1119,7 +1315,7 @@ func (x *Keyword) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Keyword.ProtoReflect.Descriptor instead.
 func (*Keyword) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{10}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Keyword) GetId() uint64 {
@@ -1166,7 +1362,7 @@ type KeywordPoint struct {
 
 func (x *KeywordPoint) Reset() {
 	*x = KeywordPoint{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[11]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1178,7 +1374,7 @@ func (x *KeywordPoint) String() string {
 func (*KeywordPoint) ProtoMessage() {}
 
 func (x *KeywordPoint) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[11]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1191,7 +1387,7 @@ func (x *KeywordPoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeywordPoint.ProtoReflect.Descriptor instead.
 func (*KeywordPoint) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{11}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *KeywordPoint) GetMonth() string {
@@ -1265,7 +1461,7 @@ type KeywordLink struct {
 
 func (x *KeywordLink) Reset() {
 	*x = KeywordLink{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[12]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1277,7 +1473,7 @@ func (x *KeywordLink) String() string {
 func (*KeywordLink) ProtoMessage() {}
 
 func (x *KeywordLink) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[12]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1290,7 +1486,7 @@ func (x *KeywordLink) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeywordLink.ProtoReflect.Descriptor instead.
 func (*KeywordLink) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{12}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *KeywordLink) GetKeyword() *Keyword {
@@ -1352,7 +1548,7 @@ type SubjectKeywords struct {
 
 func (x *SubjectKeywords) Reset() {
 	*x = SubjectKeywords{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[13]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1364,7 +1560,7 @@ func (x *SubjectKeywords) String() string {
 func (*SubjectKeywords) ProtoMessage() {}
 
 func (x *SubjectKeywords) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[13]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1377,7 +1573,7 @@ func (x *SubjectKeywords) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubjectKeywords.ProtoReflect.Descriptor instead.
 func (*SubjectKeywords) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{13}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SubjectKeywords) GetAsin() string {
@@ -1410,7 +1606,7 @@ type Competitor struct {
 
 func (x *Competitor) Reset() {
 	*x = Competitor{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[14]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1422,7 +1618,7 @@ func (x *Competitor) String() string {
 func (*Competitor) ProtoMessage() {}
 
 func (x *Competitor) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[14]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1435,7 +1631,7 @@ func (x *Competitor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Competitor.ProtoReflect.Descriptor instead.
 func (*Competitor) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{14}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Competitor) GetProduct() *Product {
@@ -1506,7 +1702,7 @@ type Comparison struct {
 
 func (x *Comparison) Reset() {
 	*x = Comparison{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[15]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1518,7 +1714,7 @@ func (x *Comparison) String() string {
 func (*Comparison) ProtoMessage() {}
 
 func (x *Comparison) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[15]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1531,7 +1727,7 @@ func (x *Comparison) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Comparison.ProtoReflect.Descriptor instead.
 func (*Comparison) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{15}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Comparison) GetCompetitorAvgPriceMinor() int64 {
@@ -1582,7 +1778,7 @@ type ListResearchRequest struct {
 
 func (x *ListResearchRequest) Reset() {
 	*x = ListResearchRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[16]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1594,7 +1790,7 @@ func (x *ListResearchRequest) String() string {
 func (*ListResearchRequest) ProtoMessage() {}
 
 func (x *ListResearchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[16]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1607,7 +1803,7 @@ func (x *ListResearchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListResearchRequest.ProtoReflect.Descriptor instead.
 func (*ListResearchRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{16}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ListResearchRequest) GetMarketplace() string {
@@ -1713,7 +1909,7 @@ type ListItem struct {
 
 func (x *ListItem) Reset() {
 	*x = ListItem{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[17]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1725,7 +1921,7 @@ func (x *ListItem) String() string {
 func (*ListItem) ProtoMessage() {}
 
 func (x *ListItem) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[17]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1738,7 +1934,7 @@ func (x *ListItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListItem.ProtoReflect.Descriptor instead.
 func (*ListItem) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{17}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListItem) GetRecord() *Record {
@@ -1838,7 +2034,7 @@ type ReviewSummary struct {
 
 func (x *ReviewSummary) Reset() {
 	*x = ReviewSummary{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[18]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1850,7 +2046,7 @@ func (x *ReviewSummary) String() string {
 func (*ReviewSummary) ProtoMessage() {}
 
 func (x *ReviewSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[18]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1863,7 +2059,7 @@ func (x *ReviewSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewSummary.ProtoReflect.Descriptor instead.
 func (*ReviewSummary) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{18}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ReviewSummary) GetReviewCount() int32 {
@@ -1964,7 +2160,7 @@ type Kpis struct {
 
 func (x *Kpis) Reset() {
 	*x = Kpis{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[19]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1976,7 +2172,7 @@ func (x *Kpis) String() string {
 func (*Kpis) ProtoMessage() {}
 
 func (x *Kpis) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[19]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1989,7 +2185,7 @@ func (x *Kpis) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Kpis.ProtoReflect.Descriptor instead.
 func (*Kpis) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{19}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Kpis) GetResearchCount() int64 {
@@ -2049,7 +2245,7 @@ type ListResearchResponse struct {
 
 func (x *ListResearchResponse) Reset() {
 	*x = ListResearchResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[20]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2061,7 +2257,7 @@ func (x *ListResearchResponse) String() string {
 func (*ListResearchResponse) ProtoMessage() {}
 
 func (x *ListResearchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[20]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2074,7 +2270,7 @@ func (x *ListResearchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListResearchResponse.ProtoReflect.Descriptor instead.
 func (*ListResearchResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{20}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ListResearchResponse) GetItems() []*ListItem {
@@ -2136,7 +2332,7 @@ type GetResearchRequest struct {
 
 func (x *GetResearchRequest) Reset() {
 	*x = GetResearchRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[21]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2148,7 +2344,7 @@ func (x *GetResearchRequest) String() string {
 func (*GetResearchRequest) ProtoMessage() {}
 
 func (x *GetResearchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[21]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2161,7 +2357,7 @@ func (x *GetResearchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetResearchRequest.ProtoReflect.Descriptor instead.
 func (*GetResearchRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{21}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GetResearchRequest) GetKey() *RecordKey {
@@ -2187,7 +2383,7 @@ type GetResearchResponse struct {
 
 func (x *GetResearchResponse) Reset() {
 	*x = GetResearchResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[22]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2199,7 +2395,7 @@ func (x *GetResearchResponse) String() string {
 func (*GetResearchResponse) ProtoMessage() {}
 
 func (x *GetResearchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[22]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2212,7 +2408,7 @@ func (x *GetResearchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetResearchResponse.ProtoReflect.Descriptor instead.
 func (*GetResearchResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{22}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GetResearchResponse) GetDetail() *Detail {
@@ -2245,7 +2441,7 @@ type Detail struct {
 
 func (x *Detail) Reset() {
 	*x = Detail{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[23]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2257,7 +2453,7 @@ func (x *Detail) String() string {
 func (*Detail) ProtoMessage() {}
 
 func (x *Detail) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[23]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2270,7 +2466,7 @@ func (x *Detail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Detail.ProtoReflect.Descriptor instead.
 func (*Detail) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{23}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *Detail) GetRecord() *Record {
@@ -2388,7 +2584,7 @@ type MutationResult struct {
 
 func (x *MutationResult) Reset() {
 	*x = MutationResult{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[24]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2400,7 +2596,7 @@ func (x *MutationResult) String() string {
 func (*MutationResult) ProtoMessage() {}
 
 func (x *MutationResult) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[24]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2413,7 +2609,7 @@ func (x *MutationResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MutationResult.ProtoReflect.Descriptor instead.
 func (*MutationResult) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{24}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *MutationResult) GetVersion() uint64 {
@@ -2443,7 +2639,7 @@ type SetCompetitorRequest struct {
 
 func (x *SetCompetitorRequest) Reset() {
 	*x = SetCompetitorRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[25]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2455,7 +2651,7 @@ func (x *SetCompetitorRequest) String() string {
 func (*SetCompetitorRequest) ProtoMessage() {}
 
 func (x *SetCompetitorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[25]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2468,7 +2664,7 @@ func (x *SetCompetitorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetCompetitorRequest.ProtoReflect.Descriptor instead.
 func (*SetCompetitorRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{25}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *SetCompetitorRequest) GetMeta() *MutationMeta {
@@ -2515,7 +2711,7 @@ type SetCompetitorResponse struct {
 
 func (x *SetCompetitorResponse) Reset() {
 	*x = SetCompetitorResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[26]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2527,7 +2723,7 @@ func (x *SetCompetitorResponse) String() string {
 func (*SetCompetitorResponse) ProtoMessage() {}
 
 func (x *SetCompetitorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[26]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2540,7 +2736,7 @@ func (x *SetCompetitorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetCompetitorResponse.ProtoReflect.Descriptor instead.
 func (*SetCompetitorResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{26}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *SetCompetitorResponse) GetResult() *MutationResult {
@@ -2561,7 +2757,7 @@ type CompetitorInput struct {
 
 func (x *CompetitorInput) Reset() {
 	*x = CompetitorInput{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[27]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2573,7 +2769,7 @@ func (x *CompetitorInput) String() string {
 func (*CompetitorInput) ProtoMessage() {}
 
 func (x *CompetitorInput) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[27]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2586,7 +2782,7 @@ func (x *CompetitorInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompetitorInput.ProtoReflect.Descriptor instead.
 func (*CompetitorInput) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{27}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *CompetitorInput) GetAsin() string {
@@ -2620,7 +2816,7 @@ type BatchSetCompetitorsRequest struct {
 
 func (x *BatchSetCompetitorsRequest) Reset() {
 	*x = BatchSetCompetitorsRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[28]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2632,7 +2828,7 @@ func (x *BatchSetCompetitorsRequest) String() string {
 func (*BatchSetCompetitorsRequest) ProtoMessage() {}
 
 func (x *BatchSetCompetitorsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[28]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2645,7 +2841,7 @@ func (x *BatchSetCompetitorsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchSetCompetitorsRequest.ProtoReflect.Descriptor instead.
 func (*BatchSetCompetitorsRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{28}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *BatchSetCompetitorsRequest) GetMeta() *MutationMeta {
@@ -2674,7 +2870,7 @@ type BatchSetCompetitorsResponse struct {
 
 func (x *BatchSetCompetitorsResponse) Reset() {
 	*x = BatchSetCompetitorsResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[29]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2686,7 +2882,7 @@ func (x *BatchSetCompetitorsResponse) String() string {
 func (*BatchSetCompetitorsResponse) ProtoMessage() {}
 
 func (x *BatchSetCompetitorsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[29]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2699,7 +2895,7 @@ func (x *BatchSetCompetitorsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchSetCompetitorsResponse.ProtoReflect.Descriptor instead.
 func (*BatchSetCompetitorsResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{29}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *BatchSetCompetitorsResponse) GetResult() *MutationResult {
@@ -2741,7 +2937,7 @@ type RemoveCompetitorRequest struct {
 
 func (x *RemoveCompetitorRequest) Reset() {
 	*x = RemoveCompetitorRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[30]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2753,7 +2949,7 @@ func (x *RemoveCompetitorRequest) String() string {
 func (*RemoveCompetitorRequest) ProtoMessage() {}
 
 func (x *RemoveCompetitorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[30]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2766,7 +2962,7 @@ func (x *RemoveCompetitorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveCompetitorRequest.ProtoReflect.Descriptor instead.
 func (*RemoveCompetitorRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{30}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *RemoveCompetitorRequest) GetMeta() *MutationMeta {
@@ -2799,7 +2995,7 @@ type RemoveCompetitorResponse struct {
 
 func (x *RemoveCompetitorResponse) Reset() {
 	*x = RemoveCompetitorResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[31]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2811,7 +3007,7 @@ func (x *RemoveCompetitorResponse) String() string {
 func (*RemoveCompetitorResponse) ProtoMessage() {}
 
 func (x *RemoveCompetitorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[31]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2824,7 +3020,7 @@ func (x *RemoveCompetitorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveCompetitorResponse.ProtoReflect.Descriptor instead.
 func (*RemoveCompetitorResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{31}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *RemoveCompetitorResponse) GetResult() *MutationResult {
@@ -2844,7 +3040,7 @@ type SwitchPrimarySubjectRequest struct {
 
 func (x *SwitchPrimarySubjectRequest) Reset() {
 	*x = SwitchPrimarySubjectRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[32]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2856,7 +3052,7 @@ func (x *SwitchPrimarySubjectRequest) String() string {
 func (*SwitchPrimarySubjectRequest) ProtoMessage() {}
 
 func (x *SwitchPrimarySubjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[32]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2869,7 +3065,7 @@ func (x *SwitchPrimarySubjectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwitchPrimarySubjectRequest.ProtoReflect.Descriptor instead.
 func (*SwitchPrimarySubjectRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{32}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *SwitchPrimarySubjectRequest) GetMeta() *MutationMeta {
@@ -2897,7 +3093,7 @@ type SwitchPrimarySubjectResponse struct {
 
 func (x *SwitchPrimarySubjectResponse) Reset() {
 	*x = SwitchPrimarySubjectResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[33]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2909,7 +3105,7 @@ func (x *SwitchPrimarySubjectResponse) String() string {
 func (*SwitchPrimarySubjectResponse) ProtoMessage() {}
 
 func (x *SwitchPrimarySubjectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[33]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2922,7 +3118,7 @@ func (x *SwitchPrimarySubjectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwitchPrimarySubjectResponse.ProtoReflect.Descriptor instead.
 func (*SwitchPrimarySubjectResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{33}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *SwitchPrimarySubjectResponse) GetResult() *MutationResult {
@@ -2960,7 +3156,7 @@ type AttachKeywordRequest struct {
 
 func (x *AttachKeywordRequest) Reset() {
 	*x = AttachKeywordRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[34]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2972,7 +3168,7 @@ func (x *AttachKeywordRequest) String() string {
 func (*AttachKeywordRequest) ProtoMessage() {}
 
 func (x *AttachKeywordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[34]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2985,7 +3181,7 @@ func (x *AttachKeywordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachKeywordRequest.ProtoReflect.Descriptor instead.
 func (*AttachKeywordRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{34}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *AttachKeywordRequest) GetMeta() *MutationMeta {
@@ -3039,7 +3235,7 @@ type AttachKeywordResponse struct {
 
 func (x *AttachKeywordResponse) Reset() {
 	*x = AttachKeywordResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[35]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3051,7 +3247,7 @@ func (x *AttachKeywordResponse) String() string {
 func (*AttachKeywordResponse) ProtoMessage() {}
 
 func (x *AttachKeywordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[35]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3064,7 +3260,7 @@ func (x *AttachKeywordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachKeywordResponse.ProtoReflect.Descriptor instead.
 func (*AttachKeywordResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{35}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *AttachKeywordResponse) GetResult() *MutationResult {
@@ -3085,7 +3281,7 @@ type RemoveKeywordRequest struct {
 
 func (x *RemoveKeywordRequest) Reset() {
 	*x = RemoveKeywordRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[36]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3097,7 +3293,7 @@ func (x *RemoveKeywordRequest) String() string {
 func (*RemoveKeywordRequest) ProtoMessage() {}
 
 func (x *RemoveKeywordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[36]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3110,7 +3306,7 @@ func (x *RemoveKeywordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveKeywordRequest.ProtoReflect.Descriptor instead.
 func (*RemoveKeywordRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{36}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *RemoveKeywordRequest) GetMeta() *MutationMeta {
@@ -3143,7 +3339,7 @@ type RemoveKeywordResponse struct {
 
 func (x *RemoveKeywordResponse) Reset() {
 	*x = RemoveKeywordResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[37]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3155,7 +3351,7 @@ func (x *RemoveKeywordResponse) String() string {
 func (*RemoveKeywordResponse) ProtoMessage() {}
 
 func (x *RemoveKeywordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[37]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3168,7 +3364,7 @@ func (x *RemoveKeywordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveKeywordResponse.ProtoReflect.Descriptor instead.
 func (*RemoveKeywordResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{37}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *RemoveKeywordResponse) GetResult() *MutationResult {
@@ -3189,7 +3385,7 @@ type SetKeywordVisibilityRequest struct {
 
 func (x *SetKeywordVisibilityRequest) Reset() {
 	*x = SetKeywordVisibilityRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[38]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3201,7 +3397,7 @@ func (x *SetKeywordVisibilityRequest) String() string {
 func (*SetKeywordVisibilityRequest) ProtoMessage() {}
 
 func (x *SetKeywordVisibilityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[38]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3214,7 +3410,7 @@ func (x *SetKeywordVisibilityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetKeywordVisibilityRequest.ProtoReflect.Descriptor instead.
 func (*SetKeywordVisibilityRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{38}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *SetKeywordVisibilityRequest) GetMeta() *MutationMeta {
@@ -3247,7 +3443,7 @@ type SetKeywordVisibilityResponse struct {
 
 func (x *SetKeywordVisibilityResponse) Reset() {
 	*x = SetKeywordVisibilityResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[39]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3259,7 +3455,7 @@ func (x *SetKeywordVisibilityResponse) String() string {
 func (*SetKeywordVisibilityResponse) ProtoMessage() {}
 
 func (x *SetKeywordVisibilityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[39]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3272,7 +3468,7 @@ func (x *SetKeywordVisibilityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetKeywordVisibilityResponse.ProtoReflect.Descriptor instead.
 func (*SetKeywordVisibilityResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{39}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *SetKeywordVisibilityResponse) GetResult() *MutationResult {
@@ -3292,7 +3488,7 @@ type ReorderKeywordsRequest struct {
 
 func (x *ReorderKeywordsRequest) Reset() {
 	*x = ReorderKeywordsRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[40]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3304,7 +3500,7 @@ func (x *ReorderKeywordsRequest) String() string {
 func (*ReorderKeywordsRequest) ProtoMessage() {}
 
 func (x *ReorderKeywordsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[40]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3317,7 +3513,7 @@ func (x *ReorderKeywordsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReorderKeywordsRequest.ProtoReflect.Descriptor instead.
 func (*ReorderKeywordsRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{40}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ReorderKeywordsRequest) GetMeta() *MutationMeta {
@@ -3343,7 +3539,7 @@ type ReorderKeywordsResponse struct {
 
 func (x *ReorderKeywordsResponse) Reset() {
 	*x = ReorderKeywordsResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[41]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3355,7 +3551,7 @@ func (x *ReorderKeywordsResponse) String() string {
 func (*ReorderKeywordsResponse) ProtoMessage() {}
 
 func (x *ReorderKeywordsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[41]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3368,7 +3564,7 @@ func (x *ReorderKeywordsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReorderKeywordsResponse.ProtoReflect.Descriptor instead.
 func (*ReorderKeywordsResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{41}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ReorderKeywordsResponse) GetResult() *MutationResult {
@@ -3392,7 +3588,7 @@ type SaveConclusionRequest struct {
 
 func (x *SaveConclusionRequest) Reset() {
 	*x = SaveConclusionRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[42]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3404,7 +3600,7 @@ func (x *SaveConclusionRequest) String() string {
 func (*SaveConclusionRequest) ProtoMessage() {}
 
 func (x *SaveConclusionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[42]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3417,7 +3613,7 @@ func (x *SaveConclusionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveConclusionRequest.ProtoReflect.Descriptor instead.
 func (*SaveConclusionRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{42}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *SaveConclusionRequest) GetMeta() *MutationMeta {
@@ -3471,7 +3667,7 @@ type SaveConclusionResponse struct {
 
 func (x *SaveConclusionResponse) Reset() {
 	*x = SaveConclusionResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[43]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3483,7 +3679,7 @@ func (x *SaveConclusionResponse) String() string {
 func (*SaveConclusionResponse) ProtoMessage() {}
 
 func (x *SaveConclusionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[43]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3496,7 +3692,7 @@ func (x *SaveConclusionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveConclusionResponse.ProtoReflect.Descriptor instead.
 func (*SaveConclusionResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{43}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *SaveConclusionResponse) GetResult() *MutationResult {
@@ -3518,7 +3714,7 @@ type SearchKeywordsRequest struct {
 
 func (x *SearchKeywordsRequest) Reset() {
 	*x = SearchKeywordsRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[44]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3530,7 +3726,7 @@ func (x *SearchKeywordsRequest) String() string {
 func (*SearchKeywordsRequest) ProtoMessage() {}
 
 func (x *SearchKeywordsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[44]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3543,7 +3739,7 @@ func (x *SearchKeywordsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchKeywordsRequest.ProtoReflect.Descriptor instead.
 func (*SearchKeywordsRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{44}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *SearchKeywordsRequest) GetMarketplace() string {
@@ -3584,7 +3780,7 @@ type SearchKeywordsResponse struct {
 
 func (x *SearchKeywordsResponse) Reset() {
 	*x = SearchKeywordsResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[45]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3596,7 +3792,7 @@ func (x *SearchKeywordsResponse) String() string {
 func (*SearchKeywordsResponse) ProtoMessage() {}
 
 func (x *SearchKeywordsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[45]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3609,7 +3805,7 @@ func (x *SearchKeywordsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchKeywordsResponse.ProtoReflect.Descriptor instead.
 func (*SearchKeywordsResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{45}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *SearchKeywordsResponse) GetItems() []*Keyword {
@@ -3641,7 +3837,7 @@ type AuditLog struct {
 
 func (x *AuditLog) Reset() {
 	*x = AuditLog{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[46]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3653,7 +3849,7 @@ func (x *AuditLog) String() string {
 func (*AuditLog) ProtoMessage() {}
 
 func (x *AuditLog) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[46]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3666,7 +3862,7 @@ func (x *AuditLog) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditLog.ProtoReflect.Descriptor instead.
 func (*AuditLog) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{46}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *AuditLog) GetId() uint64 {
@@ -3729,7 +3925,7 @@ type ListLogsRequest struct {
 
 func (x *ListLogsRequest) Reset() {
 	*x = ListLogsRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[47]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3741,7 +3937,7 @@ func (x *ListLogsRequest) String() string {
 func (*ListLogsRequest) ProtoMessage() {}
 
 func (x *ListLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[47]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3754,7 +3950,7 @@ func (x *ListLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListLogsRequest.ProtoReflect.Descriptor instead.
 func (*ListLogsRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{47}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ListLogsRequest) GetKey() *RecordKey {
@@ -3788,7 +3984,7 @@ type ListLogsResponse struct {
 
 func (x *ListLogsResponse) Reset() {
 	*x = ListLogsResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[48]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3800,7 +3996,7 @@ func (x *ListLogsResponse) String() string {
 func (*ListLogsResponse) ProtoMessage() {}
 
 func (x *ListLogsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[48]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3813,7 +4009,7 @@ func (x *ListLogsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListLogsResponse.ProtoReflect.Descriptor instead.
 func (*ListLogsResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{48}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ListLogsResponse) GetItems() []*AuditLog {
@@ -3842,7 +4038,7 @@ type GetImportPreviewRequest struct {
 
 func (x *GetImportPreviewRequest) Reset() {
 	*x = GetImportPreviewRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[49]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3854,7 +4050,7 @@ func (x *GetImportPreviewRequest) String() string {
 func (*GetImportPreviewRequest) ProtoMessage() {}
 
 func (x *GetImportPreviewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[49]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3867,7 +4063,7 @@ func (x *GetImportPreviewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetImportPreviewRequest.ProtoReflect.Descriptor instead.
 func (*GetImportPreviewRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{49}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *GetImportPreviewRequest) GetMarketplace() string {
@@ -3907,7 +4103,7 @@ type GetImportPreviewResponse struct {
 
 func (x *GetImportPreviewResponse) Reset() {
 	*x = GetImportPreviewResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[50]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3919,7 +4115,7 @@ func (x *GetImportPreviewResponse) String() string {
 func (*GetImportPreviewResponse) ProtoMessage() {}
 
 func (x *GetImportPreviewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[50]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3932,7 +4128,7 @@ func (x *GetImportPreviewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetImportPreviewResponse.ProtoReflect.Descriptor instead.
 func (*GetImportPreviewResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{50}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *GetImportPreviewResponse) GetPreview() *ImportPreview {
@@ -3956,7 +4152,7 @@ type ImportRow struct {
 
 func (x *ImportRow) Reset() {
 	*x = ImportRow{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[51]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3968,7 +4164,7 @@ func (x *ImportRow) String() string {
 func (*ImportRow) ProtoMessage() {}
 
 func (x *ImportRow) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[51]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3981,7 +4177,7 @@ func (x *ImportRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportRow.ProtoReflect.Descriptor instead.
 func (*ImportRow) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{51}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ImportRow) GetRowNumber() int32 {
@@ -4042,7 +4238,7 @@ type ImportPreview struct {
 
 func (x *ImportPreview) Reset() {
 	*x = ImportPreview{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[52]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4054,7 +4250,7 @@ func (x *ImportPreview) String() string {
 func (*ImportPreview) ProtoMessage() {}
 
 func (x *ImportPreview) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[52]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4067,7 +4263,7 @@ func (x *ImportPreview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportPreview.ProtoReflect.Descriptor instead.
 func (*ImportPreview) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{52}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ImportPreview) GetBatchId() uint64 {
@@ -4136,7 +4332,7 @@ type ConflictResolution struct {
 
 func (x *ConflictResolution) Reset() {
 	*x = ConflictResolution{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[53]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4148,7 +4344,7 @@ func (x *ConflictResolution) String() string {
 func (*ConflictResolution) ProtoMessage() {}
 
 func (x *ConflictResolution) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[53]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4161,7 +4357,7 @@ func (x *ConflictResolution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConflictResolution.ProtoReflect.Descriptor instead.
 func (*ConflictResolution) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{53}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ConflictResolution) GetRowNumber() int32 {
@@ -4190,7 +4386,7 @@ type ResolveImportConflictsRequest struct {
 
 func (x *ResolveImportConflictsRequest) Reset() {
 	*x = ResolveImportConflictsRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[54]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4202,7 +4398,7 @@ func (x *ResolveImportConflictsRequest) String() string {
 func (*ResolveImportConflictsRequest) ProtoMessage() {}
 
 func (x *ResolveImportConflictsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[54]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4215,7 +4411,7 @@ func (x *ResolveImportConflictsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveImportConflictsRequest.ProtoReflect.Descriptor instead.
 func (*ResolveImportConflictsRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{54}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *ResolveImportConflictsRequest) GetMarketplace() string {
@@ -4255,7 +4451,7 @@ type ResolveImportConflictsResponse struct {
 
 func (x *ResolveImportConflictsResponse) Reset() {
 	*x = ResolveImportConflictsResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[55]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4267,7 +4463,7 @@ func (x *ResolveImportConflictsResponse) String() string {
 func (*ResolveImportConflictsResponse) ProtoMessage() {}
 
 func (x *ResolveImportConflictsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[55]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4280,7 +4476,7 @@ func (x *ResolveImportConflictsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveImportConflictsResponse.ProtoReflect.Descriptor instead.
 func (*ResolveImportConflictsResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{55}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *ResolveImportConflictsResponse) GetPreview() *ImportPreview {
@@ -4301,7 +4497,7 @@ type CommitImportRequest struct {
 
 func (x *CommitImportRequest) Reset() {
 	*x = CommitImportRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[56]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4313,7 +4509,7 @@ func (x *CommitImportRequest) String() string {
 func (*CommitImportRequest) ProtoMessage() {}
 
 func (x *CommitImportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[56]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4326,7 +4522,7 @@ func (x *CommitImportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommitImportRequest.ProtoReflect.Descriptor instead.
 func (*CommitImportRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{56}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *CommitImportRequest) GetMarketplace() string {
@@ -4364,7 +4560,7 @@ type CommitImportResponse struct {
 
 func (x *CommitImportResponse) Reset() {
 	*x = CommitImportResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[57]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4376,7 +4572,7 @@ func (x *CommitImportResponse) String() string {
 func (*CommitImportResponse) ProtoMessage() {}
 
 func (x *CommitImportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[57]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4389,7 +4585,7 @@ func (x *CommitImportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommitImportResponse.ProtoReflect.Descriptor instead.
 func (*CommitImportResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{57}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *CommitImportResponse) GetBatchId() uint64 {
@@ -4446,7 +4642,7 @@ type CostComponent struct {
 
 func (x *CostComponent) Reset() {
 	*x = CostComponent{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[58]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4458,7 +4654,7 @@ func (x *CostComponent) String() string {
 func (*CostComponent) ProtoMessage() {}
 
 func (x *CostComponent) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[58]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4471,7 +4667,7 @@ func (x *CostComponent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CostComponent.ProtoReflect.Descriptor instead.
 func (*CostComponent) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{58}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *CostComponent) GetName() string {
@@ -4515,7 +4711,7 @@ type ShippingChannelInput struct {
 
 func (x *ShippingChannelInput) Reset() {
 	*x = ShippingChannelInput{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[59]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4527,7 +4723,7 @@ func (x *ShippingChannelInput) String() string {
 func (*ShippingChannelInput) ProtoMessage() {}
 
 func (x *ShippingChannelInput) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[59]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4540,7 +4736,7 @@ func (x *ShippingChannelInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShippingChannelInput.ProtoReflect.Descriptor instead.
 func (*ShippingChannelInput) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{59}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *ShippingChannelInput) GetName() string {
@@ -4596,7 +4792,7 @@ type ShippingChannelComputed struct {
 
 func (x *ShippingChannelComputed) Reset() {
 	*x = ShippingChannelComputed{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[60]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4608,7 +4804,7 @@ func (x *ShippingChannelComputed) String() string {
 func (*ShippingChannelComputed) ProtoMessage() {}
 
 func (x *ShippingChannelComputed) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[60]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4621,7 +4817,7 @@ func (x *ShippingChannelComputed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShippingChannelComputed.ProtoReflect.Descriptor instead.
 func (*ShippingChannelComputed) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{60}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *ShippingChannelComputed) GetName() string {
@@ -4736,7 +4932,7 @@ type CostPlanInput struct {
 
 func (x *CostPlanInput) Reset() {
 	*x = CostPlanInput{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[61]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4748,7 +4944,7 @@ func (x *CostPlanInput) String() string {
 func (*CostPlanInput) ProtoMessage() {}
 
 func (x *CostPlanInput) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[61]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4761,7 +4957,7 @@ func (x *CostPlanInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CostPlanInput.ProtoReflect.Descriptor instead.
 func (*CostPlanInput) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{61}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *CostPlanInput) GetName() string {
@@ -5052,7 +5248,7 @@ type CostPlanComputed struct {
 
 func (x *CostPlanComputed) Reset() {
 	*x = CostPlanComputed{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[62]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5064,7 +5260,7 @@ func (x *CostPlanComputed) String() string {
 func (*CostPlanComputed) ProtoMessage() {}
 
 func (x *CostPlanComputed) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[62]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5077,7 +5273,7 @@ func (x *CostPlanComputed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CostPlanComputed.ProtoReflect.Descriptor instead.
 func (*CostPlanComputed) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{62}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *CostPlanComputed) GetUnitWeightG() float64 {
@@ -5388,7 +5584,7 @@ type CostPlan struct {
 
 func (x *CostPlan) Reset() {
 	*x = CostPlan{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[63]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5400,7 +5596,7 @@ func (x *CostPlan) String() string {
 func (*CostPlan) ProtoMessage() {}
 
 func (x *CostPlan) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[63]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5413,7 +5609,7 @@ func (x *CostPlan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CostPlan.ProtoReflect.Descriptor instead.
 func (*CostPlan) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{63}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *CostPlan) GetId() uint64 {
@@ -5474,7 +5670,7 @@ type CostPlanSummary struct {
 
 func (x *CostPlanSummary) Reset() {
 	*x = CostPlanSummary{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[64]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5486,7 +5682,7 @@ func (x *CostPlanSummary) String() string {
 func (*CostPlanSummary) ProtoMessage() {}
 
 func (x *CostPlanSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[64]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5499,7 +5695,7 @@ func (x *CostPlanSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CostPlanSummary.ProtoReflect.Descriptor instead.
 func (*CostPlanSummary) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{64}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *CostPlanSummary) GetId() uint64 {
@@ -5569,7 +5765,7 @@ type SaveCostPlanRequest struct {
 
 func (x *SaveCostPlanRequest) Reset() {
 	*x = SaveCostPlanRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[65]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5581,7 +5777,7 @@ func (x *SaveCostPlanRequest) String() string {
 func (*SaveCostPlanRequest) ProtoMessage() {}
 
 func (x *SaveCostPlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[65]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5594,7 +5790,7 @@ func (x *SaveCostPlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveCostPlanRequest.ProtoReflect.Descriptor instead.
 func (*SaveCostPlanRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{65}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *SaveCostPlanRequest) GetMeta() *MutationMeta {
@@ -5628,7 +5824,7 @@ type SaveCostPlanResponse struct {
 
 func (x *SaveCostPlanResponse) Reset() {
 	*x = SaveCostPlanResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[66]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5640,7 +5836,7 @@ func (x *SaveCostPlanResponse) String() string {
 func (*SaveCostPlanResponse) ProtoMessage() {}
 
 func (x *SaveCostPlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[66]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5653,7 +5849,7 @@ func (x *SaveCostPlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveCostPlanResponse.ProtoReflect.Descriptor instead.
 func (*SaveCostPlanResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{66}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *SaveCostPlanResponse) GetResult() *MutationResult {
@@ -5680,7 +5876,7 @@ type DeleteCostPlanRequest struct {
 
 func (x *DeleteCostPlanRequest) Reset() {
 	*x = DeleteCostPlanRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[67]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5692,7 +5888,7 @@ func (x *DeleteCostPlanRequest) String() string {
 func (*DeleteCostPlanRequest) ProtoMessage() {}
 
 func (x *DeleteCostPlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[67]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5705,7 +5901,7 @@ func (x *DeleteCostPlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCostPlanRequest.ProtoReflect.Descriptor instead.
 func (*DeleteCostPlanRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{67}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *DeleteCostPlanRequest) GetMeta() *MutationMeta {
@@ -5731,7 +5927,7 @@ type DeleteCostPlanResponse struct {
 
 func (x *DeleteCostPlanResponse) Reset() {
 	*x = DeleteCostPlanResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[68]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5743,7 +5939,7 @@ func (x *DeleteCostPlanResponse) String() string {
 func (*DeleteCostPlanResponse) ProtoMessage() {}
 
 func (x *DeleteCostPlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[68]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5756,7 +5952,7 @@ func (x *DeleteCostPlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCostPlanResponse.ProtoReflect.Descriptor instead.
 func (*DeleteCostPlanResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{68}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *DeleteCostPlanResponse) GetResult() *MutationResult {
@@ -5776,7 +5972,7 @@ type SetActiveCostPlanRequest struct {
 
 func (x *SetActiveCostPlanRequest) Reset() {
 	*x = SetActiveCostPlanRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[69]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5788,7 +5984,7 @@ func (x *SetActiveCostPlanRequest) String() string {
 func (*SetActiveCostPlanRequest) ProtoMessage() {}
 
 func (x *SetActiveCostPlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[69]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5801,7 +5997,7 @@ func (x *SetActiveCostPlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetActiveCostPlanRequest.ProtoReflect.Descriptor instead.
 func (*SetActiveCostPlanRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{69}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *SetActiveCostPlanRequest) GetMeta() *MutationMeta {
@@ -5827,7 +6023,7 @@ type SetActiveCostPlanResponse struct {
 
 func (x *SetActiveCostPlanResponse) Reset() {
 	*x = SetActiveCostPlanResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[70]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5839,7 +6035,7 @@ func (x *SetActiveCostPlanResponse) String() string {
 func (*SetActiveCostPlanResponse) ProtoMessage() {}
 
 func (x *SetActiveCostPlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[70]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5852,7 +6048,7 @@ func (x *SetActiveCostPlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetActiveCostPlanResponse.ProtoReflect.Descriptor instead.
 func (*SetActiveCostPlanResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{70}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *SetActiveCostPlanResponse) GetResult() *MutationResult {
@@ -5877,7 +6073,7 @@ type ReviewInsightInput struct {
 
 func (x *ReviewInsightInput) Reset() {
 	*x = ReviewInsightInput{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[71]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5889,7 +6085,7 @@ func (x *ReviewInsightInput) String() string {
 func (*ReviewInsightInput) ProtoMessage() {}
 
 func (x *ReviewInsightInput) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[71]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5902,7 +6098,7 @@ func (x *ReviewInsightInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewInsightInput.ProtoReflect.Descriptor instead.
 func (*ReviewInsightInput) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{71}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *ReviewInsightInput) GetCompetitorAsin() string {
@@ -5985,7 +6181,7 @@ type ReviewInsight struct {
 
 func (x *ReviewInsight) Reset() {
 	*x = ReviewInsight{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[72]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5997,7 +6193,7 @@ func (x *ReviewInsight) String() string {
 func (*ReviewInsight) ProtoMessage() {}
 
 func (x *ReviewInsight) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[72]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6010,7 +6206,7 @@ func (x *ReviewInsight) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewInsight.ProtoReflect.Descriptor instead.
 func (*ReviewInsight) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{72}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *ReviewInsight) GetId() uint64 {
@@ -6185,7 +6381,7 @@ type SaveReviewInsightRequest struct {
 
 func (x *SaveReviewInsightRequest) Reset() {
 	*x = SaveReviewInsightRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[73]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6197,7 +6393,7 @@ func (x *SaveReviewInsightRequest) String() string {
 func (*SaveReviewInsightRequest) ProtoMessage() {}
 
 func (x *SaveReviewInsightRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[73]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6210,7 +6406,7 @@ func (x *SaveReviewInsightRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveReviewInsightRequest.ProtoReflect.Descriptor instead.
 func (*SaveReviewInsightRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{73}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *SaveReviewInsightRequest) GetMeta() *MutationMeta {
@@ -6244,7 +6440,7 @@ type SaveReviewInsightResponse struct {
 
 func (x *SaveReviewInsightResponse) Reset() {
 	*x = SaveReviewInsightResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[74]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6256,7 +6452,7 @@ func (x *SaveReviewInsightResponse) String() string {
 func (*SaveReviewInsightResponse) ProtoMessage() {}
 
 func (x *SaveReviewInsightResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[74]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6269,7 +6465,7 @@ func (x *SaveReviewInsightResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveReviewInsightResponse.ProtoReflect.Descriptor instead.
 func (*SaveReviewInsightResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{74}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *SaveReviewInsightResponse) GetResult() *MutationResult {
@@ -6296,7 +6492,7 @@ type DeleteReviewInsightRequest struct {
 
 func (x *DeleteReviewInsightRequest) Reset() {
 	*x = DeleteReviewInsightRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[75]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6308,7 +6504,7 @@ func (x *DeleteReviewInsightRequest) String() string {
 func (*DeleteReviewInsightRequest) ProtoMessage() {}
 
 func (x *DeleteReviewInsightRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[75]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6321,7 +6517,7 @@ func (x *DeleteReviewInsightRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteReviewInsightRequest.ProtoReflect.Descriptor instead.
 func (*DeleteReviewInsightRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{75}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *DeleteReviewInsightRequest) GetMeta() *MutationMeta {
@@ -6347,7 +6543,7 @@ type DeleteReviewInsightResponse struct {
 
 func (x *DeleteReviewInsightResponse) Reset() {
 	*x = DeleteReviewInsightResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[76]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6359,7 +6555,7 @@ func (x *DeleteReviewInsightResponse) String() string {
 func (*DeleteReviewInsightResponse) ProtoMessage() {}
 
 func (x *DeleteReviewInsightResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[76]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6372,7 +6568,7 @@ func (x *DeleteReviewInsightResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteReviewInsightResponse.ProtoReflect.Descriptor instead.
 func (*DeleteReviewInsightResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{76}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *DeleteReviewInsightResponse) GetResult() *MutationResult {
@@ -6395,7 +6591,7 @@ type ResearchAmazonFieldChange struct {
 
 func (x *ResearchAmazonFieldChange) Reset() {
 	*x = ResearchAmazonFieldChange{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[77]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6407,7 +6603,7 @@ func (x *ResearchAmazonFieldChange) String() string {
 func (*ResearchAmazonFieldChange) ProtoMessage() {}
 
 func (x *ResearchAmazonFieldChange) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[77]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6420,7 +6616,7 @@ func (x *ResearchAmazonFieldChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResearchAmazonFieldChange.ProtoReflect.Descriptor instead.
 func (*ResearchAmazonFieldChange) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{77}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *ResearchAmazonFieldChange) GetField() string {
@@ -6471,7 +6667,7 @@ type ResearchAmazonFieldDiff struct {
 
 func (x *ResearchAmazonFieldDiff) Reset() {
 	*x = ResearchAmazonFieldDiff{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[78]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6483,7 +6679,7 @@ func (x *ResearchAmazonFieldDiff) String() string {
 func (*ResearchAmazonFieldDiff) ProtoMessage() {}
 
 func (x *ResearchAmazonFieldDiff) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[78]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6496,7 +6692,7 @@ func (x *ResearchAmazonFieldDiff) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResearchAmazonFieldDiff.ProtoReflect.Descriptor instead.
 func (*ResearchAmazonFieldDiff) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{78}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *ResearchAmazonFieldDiff) GetField() string {
@@ -6547,7 +6743,7 @@ type FetchProductFromAmazonRequest struct {
 
 func (x *FetchProductFromAmazonRequest) Reset() {
 	*x = FetchProductFromAmazonRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[79]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6559,7 +6755,7 @@ func (x *FetchProductFromAmazonRequest) String() string {
 func (*FetchProductFromAmazonRequest) ProtoMessage() {}
 
 func (x *FetchProductFromAmazonRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[79]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6572,7 +6768,7 @@ func (x *FetchProductFromAmazonRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchProductFromAmazonRequest.ProtoReflect.Descriptor instead.
 func (*FetchProductFromAmazonRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{79}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *FetchProductFromAmazonRequest) GetKey() *RecordKey {
@@ -6627,7 +6823,7 @@ type FetchProductFromAmazonResponse struct {
 
 func (x *FetchProductFromAmazonResponse) Reset() {
 	*x = FetchProductFromAmazonResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[80]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6639,7 +6835,7 @@ func (x *FetchProductFromAmazonResponse) String() string {
 func (*FetchProductFromAmazonResponse) ProtoMessage() {}
 
 func (x *FetchProductFromAmazonResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[80]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6652,7 +6848,7 @@ func (x *FetchProductFromAmazonResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchProductFromAmazonResponse.ProtoReflect.Descriptor instead.
 func (*FetchProductFromAmazonResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{80}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *FetchProductFromAmazonResponse) GetProduct() *Product {
@@ -6730,7 +6926,7 @@ type ConfirmAmazonProductDiffsRequest struct {
 
 func (x *ConfirmAmazonProductDiffsRequest) Reset() {
 	*x = ConfirmAmazonProductDiffsRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[81]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6742,7 +6938,7 @@ func (x *ConfirmAmazonProductDiffsRequest) String() string {
 func (*ConfirmAmazonProductDiffsRequest) ProtoMessage() {}
 
 func (x *ConfirmAmazonProductDiffsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[81]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6755,7 +6951,7 @@ func (x *ConfirmAmazonProductDiffsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmAmazonProductDiffsRequest.ProtoReflect.Descriptor instead.
 func (*ConfirmAmazonProductDiffsRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{81}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *ConfirmAmazonProductDiffsRequest) GetKey() *RecordKey {
@@ -6800,7 +6996,7 @@ type ConfirmAmazonProductDiffsResponse struct {
 
 func (x *ConfirmAmazonProductDiffsResponse) Reset() {
 	*x = ConfirmAmazonProductDiffsResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[82]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6812,7 +7008,7 @@ func (x *ConfirmAmazonProductDiffsResponse) String() string {
 func (*ConfirmAmazonProductDiffsResponse) ProtoMessage() {}
 
 func (x *ConfirmAmazonProductDiffsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[82]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6825,7 +7021,7 @@ func (x *ConfirmAmazonProductDiffsResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ConfirmAmazonProductDiffsResponse.ProtoReflect.Descriptor instead.
 func (*ConfirmAmazonProductDiffsResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{82}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *ConfirmAmazonProductDiffsResponse) GetProduct() *Product {
@@ -6882,7 +7078,7 @@ type OverwrittenManualReview struct {
 
 func (x *OverwrittenManualReview) Reset() {
 	*x = OverwrittenManualReview{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[83]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6894,7 +7090,7 @@ func (x *OverwrittenManualReview) String() string {
 func (*OverwrittenManualReview) ProtoMessage() {}
 
 func (x *OverwrittenManualReview) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[83]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6907,7 +7103,7 @@ func (x *OverwrittenManualReview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OverwrittenManualReview.ProtoReflect.Descriptor instead.
 func (*OverwrittenManualReview) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{83}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *OverwrittenManualReview) GetReviewId() uint64 {
@@ -6960,7 +7156,7 @@ type ResearchAmazonReviewDiff struct {
 
 func (x *ResearchAmazonReviewDiff) Reset() {
 	*x = ResearchAmazonReviewDiff{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[84]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6972,7 +7168,7 @@ func (x *ResearchAmazonReviewDiff) String() string {
 func (*ResearchAmazonReviewDiff) ProtoMessage() {}
 
 func (x *ResearchAmazonReviewDiff) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[84]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6985,7 +7181,7 @@ func (x *ResearchAmazonReviewDiff) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResearchAmazonReviewDiff.ProtoReflect.Descriptor instead.
 func (*ResearchAmazonReviewDiff) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{84}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *ResearchAmazonReviewDiff) GetReviewId() uint64 {
@@ -7100,7 +7296,7 @@ type FetchReviewsFromAmazonRequest struct {
 
 func (x *FetchReviewsFromAmazonRequest) Reset() {
 	*x = FetchReviewsFromAmazonRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[85]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7112,7 +7308,7 @@ func (x *FetchReviewsFromAmazonRequest) String() string {
 func (*FetchReviewsFromAmazonRequest) ProtoMessage() {}
 
 func (x *FetchReviewsFromAmazonRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[85]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7125,7 +7321,7 @@ func (x *FetchReviewsFromAmazonRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchReviewsFromAmazonRequest.ProtoReflect.Descriptor instead.
 func (*FetchReviewsFromAmazonRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{85}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *FetchReviewsFromAmazonRequest) GetKey() *RecordKey {
@@ -7191,7 +7387,7 @@ type FetchReviewsFromAmazonResponse struct {
 
 func (x *FetchReviewsFromAmazonResponse) Reset() {
 	*x = FetchReviewsFromAmazonResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[86]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7203,7 +7399,7 @@ func (x *FetchReviewsFromAmazonResponse) String() string {
 func (*FetchReviewsFromAmazonResponse) ProtoMessage() {}
 
 func (x *FetchReviewsFromAmazonResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[86]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7216,7 +7412,7 @@ func (x *FetchReviewsFromAmazonResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchReviewsFromAmazonResponse.ProtoReflect.Descriptor instead.
 func (*FetchReviewsFromAmazonResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{86}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *FetchReviewsFromAmazonResponse) GetPage() int32 {
@@ -7322,7 +7518,7 @@ type ConfirmAmazonReviewDiffsRequest struct {
 
 func (x *ConfirmAmazonReviewDiffsRequest) Reset() {
 	*x = ConfirmAmazonReviewDiffsRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[87]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7334,7 +7530,7 @@ func (x *ConfirmAmazonReviewDiffsRequest) String() string {
 func (*ConfirmAmazonReviewDiffsRequest) ProtoMessage() {}
 
 func (x *ConfirmAmazonReviewDiffsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[87]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7347,7 +7543,7 @@ func (x *ConfirmAmazonReviewDiffsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmAmazonReviewDiffsRequest.ProtoReflect.Descriptor instead.
 func (*ConfirmAmazonReviewDiffsRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{87}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *ConfirmAmazonReviewDiffsRequest) GetKey() *RecordKey {
@@ -7391,7 +7587,7 @@ type ConfirmAmazonReviewDiffsResponse struct {
 
 func (x *ConfirmAmazonReviewDiffsResponse) Reset() {
 	*x = ConfirmAmazonReviewDiffsResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[88]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7403,7 +7599,7 @@ func (x *ConfirmAmazonReviewDiffsResponse) String() string {
 func (*ConfirmAmazonReviewDiffsResponse) ProtoMessage() {}
 
 func (x *ConfirmAmazonReviewDiffsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[88]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7416,7 +7612,7 @@ func (x *ConfirmAmazonReviewDiffsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmAmazonReviewDiffsResponse.ProtoReflect.Descriptor instead.
 func (*ConfirmAmazonReviewDiffsResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{88}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *ConfirmAmazonReviewDiffsResponse) GetAppliedReviewIds() []uint64 {
@@ -7467,7 +7663,7 @@ type ListReviewsRequest struct {
 
 func (x *ListReviewsRequest) Reset() {
 	*x = ListReviewsRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[89]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7479,7 +7675,7 @@ func (x *ListReviewsRequest) String() string {
 func (*ListReviewsRequest) ProtoMessage() {}
 
 func (x *ListReviewsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[89]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7492,7 +7688,7 @@ func (x *ListReviewsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReviewsRequest.ProtoReflect.Descriptor instead.
 func (*ListReviewsRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{89}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *ListReviewsRequest) GetKey() *RecordKey {
@@ -7543,7 +7739,7 @@ type ReviewSampleStats struct {
 
 func (x *ReviewSampleStats) Reset() {
 	*x = ReviewSampleStats{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[90]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7555,7 +7751,7 @@ func (x *ReviewSampleStats) String() string {
 func (*ReviewSampleStats) ProtoMessage() {}
 
 func (x *ReviewSampleStats) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[90]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7568,7 +7764,7 @@ func (x *ReviewSampleStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewSampleStats.ProtoReflect.Descriptor instead.
 func (*ReviewSampleStats) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{90}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *ReviewSampleStats) GetTotalCount() int32 {
@@ -7616,7 +7812,7 @@ type ListReviewsResponse struct {
 
 func (x *ListReviewsResponse) Reset() {
 	*x = ListReviewsResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[91]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7628,7 +7824,7 @@ func (x *ListReviewsResponse) String() string {
 func (*ListReviewsResponse) ProtoMessage() {}
 
 func (x *ListReviewsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[91]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7641,7 +7837,7 @@ func (x *ListReviewsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReviewsResponse.ProtoReflect.Descriptor instead.
 func (*ListReviewsResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{91}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *ListReviewsResponse) GetReviews() []*ReviewInsight {
@@ -7670,7 +7866,7 @@ type TranslateResearchContentRequest struct {
 
 func (x *TranslateResearchContentRequest) Reset() {
 	*x = TranslateResearchContentRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[92]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7682,7 +7878,7 @@ func (x *TranslateResearchContentRequest) String() string {
 func (*TranslateResearchContentRequest) ProtoMessage() {}
 
 func (x *TranslateResearchContentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[92]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7695,7 +7891,7 @@ func (x *TranslateResearchContentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TranslateResearchContentRequest.ProtoReflect.Descriptor instead.
 func (*TranslateResearchContentRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{92}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *TranslateResearchContentRequest) GetKey() *RecordKey {
@@ -7740,7 +7936,7 @@ type TranslateResearchContentResponse struct {
 
 func (x *TranslateResearchContentResponse) Reset() {
 	*x = TranslateResearchContentResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[93]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7752,7 +7948,7 @@ func (x *TranslateResearchContentResponse) String() string {
 func (*TranslateResearchContentResponse) ProtoMessage() {}
 
 func (x *TranslateResearchContentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[93]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7765,7 +7961,7 @@ func (x *TranslateResearchContentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TranslateResearchContentResponse.ProtoReflect.Descriptor instead.
 func (*TranslateResearchContentResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{93}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *TranslateResearchContentResponse) GetTranslatedTitlesCount() int32 {
@@ -7820,7 +8016,7 @@ type ReviewAnalysisFilter struct {
 
 func (x *ReviewAnalysisFilter) Reset() {
 	*x = ReviewAnalysisFilter{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[94]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7832,7 +8028,7 @@ func (x *ReviewAnalysisFilter) String() string {
 func (*ReviewAnalysisFilter) ProtoMessage() {}
 
 func (x *ReviewAnalysisFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[94]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7845,7 +8041,7 @@ func (x *ReviewAnalysisFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewAnalysisFilter.ProtoReflect.Descriptor instead.
 func (*ReviewAnalysisFilter) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{94}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *ReviewAnalysisFilter) GetMinRating() int32 {
@@ -7872,7 +8068,7 @@ type ReviewAnalysisRatingBucket struct {
 
 func (x *ReviewAnalysisRatingBucket) Reset() {
 	*x = ReviewAnalysisRatingBucket{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[95]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7884,7 +8080,7 @@ func (x *ReviewAnalysisRatingBucket) String() string {
 func (*ReviewAnalysisRatingBucket) ProtoMessage() {}
 
 func (x *ReviewAnalysisRatingBucket) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[95]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7897,7 +8093,7 @@ func (x *ReviewAnalysisRatingBucket) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewAnalysisRatingBucket.ProtoReflect.Descriptor instead.
 func (*ReviewAnalysisRatingBucket) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{95}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *ReviewAnalysisRatingBucket) GetRating() int32 {
@@ -7926,7 +8122,7 @@ type ReviewAnalysisSummary struct {
 
 func (x *ReviewAnalysisSummary) Reset() {
 	*x = ReviewAnalysisSummary{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[96]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7938,7 +8134,7 @@ func (x *ReviewAnalysisSummary) String() string {
 func (*ReviewAnalysisSummary) ProtoMessage() {}
 
 func (x *ReviewAnalysisSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[96]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7951,7 +8147,7 @@ func (x *ReviewAnalysisSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewAnalysisSummary.ProtoReflect.Descriptor instead.
 func (*ReviewAnalysisSummary) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{96}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *ReviewAnalysisSummary) GetOverview() string {
@@ -7996,7 +8192,7 @@ type ReviewAnalysisEvidence struct {
 
 func (x *ReviewAnalysisEvidence) Reset() {
 	*x = ReviewAnalysisEvidence{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[97]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8008,7 +8204,7 @@ func (x *ReviewAnalysisEvidence) String() string {
 func (*ReviewAnalysisEvidence) ProtoMessage() {}
 
 func (x *ReviewAnalysisEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[97]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8021,7 +8217,7 @@ func (x *ReviewAnalysisEvidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewAnalysisEvidence.ProtoReflect.Descriptor instead.
 func (*ReviewAnalysisEvidence) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{97}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *ReviewAnalysisEvidence) GetReviewId() uint64 {
@@ -8090,7 +8286,7 @@ type ReviewAnalysisCandidate struct {
 
 func (x *ReviewAnalysisCandidate) Reset() {
 	*x = ReviewAnalysisCandidate{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[98]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8102,7 +8298,7 @@ func (x *ReviewAnalysisCandidate) String() string {
 func (*ReviewAnalysisCandidate) ProtoMessage() {}
 
 func (x *ReviewAnalysisCandidate) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[98]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8115,7 +8311,7 @@ func (x *ReviewAnalysisCandidate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewAnalysisCandidate.ProtoReflect.Descriptor instead.
 func (*ReviewAnalysisCandidate) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{98}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *ReviewAnalysisCandidate) GetCandidateId() string {
@@ -8256,7 +8452,7 @@ type ReviewAnalysisReport struct {
 
 func (x *ReviewAnalysisReport) Reset() {
 	*x = ReviewAnalysisReport{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[99]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8268,7 +8464,7 @@ func (x *ReviewAnalysisReport) String() string {
 func (*ReviewAnalysisReport) ProtoMessage() {}
 
 func (x *ReviewAnalysisReport) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[99]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8281,7 +8477,7 @@ func (x *ReviewAnalysisReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewAnalysisReport.ProtoReflect.Descriptor instead.
 func (*ReviewAnalysisReport) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{99}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *ReviewAnalysisReport) GetId() uint64 {
@@ -8423,7 +8619,7 @@ type AnalyzeResearchReviewsRequest struct {
 
 func (x *AnalyzeResearchReviewsRequest) Reset() {
 	*x = AnalyzeResearchReviewsRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[100]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8435,7 +8631,7 @@ func (x *AnalyzeResearchReviewsRequest) String() string {
 func (*AnalyzeResearchReviewsRequest) ProtoMessage() {}
 
 func (x *AnalyzeResearchReviewsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[100]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8448,7 +8644,7 @@ func (x *AnalyzeResearchReviewsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnalyzeResearchReviewsRequest.ProtoReflect.Descriptor instead.
 func (*AnalyzeResearchReviewsRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{100}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *AnalyzeResearchReviewsRequest) GetKey() *RecordKey {
@@ -8497,7 +8693,7 @@ type AnalyzeResearchReviewsResponse struct {
 
 func (x *AnalyzeResearchReviewsResponse) Reset() {
 	*x = AnalyzeResearchReviewsResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[101]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8509,7 +8705,7 @@ func (x *AnalyzeResearchReviewsResponse) String() string {
 func (*AnalyzeResearchReviewsResponse) ProtoMessage() {}
 
 func (x *AnalyzeResearchReviewsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[101]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8522,7 +8718,7 @@ func (x *AnalyzeResearchReviewsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnalyzeResearchReviewsResponse.ProtoReflect.Descriptor instead.
 func (*AnalyzeResearchReviewsResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{101}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *AnalyzeResearchReviewsResponse) GetReport() *ReviewAnalysisReport {
@@ -8556,7 +8752,7 @@ type GetLatestReviewAnalysisRequest struct {
 
 func (x *GetLatestReviewAnalysisRequest) Reset() {
 	*x = GetLatestReviewAnalysisRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[102]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8568,7 +8764,7 @@ func (x *GetLatestReviewAnalysisRequest) String() string {
 func (*GetLatestReviewAnalysisRequest) ProtoMessage() {}
 
 func (x *GetLatestReviewAnalysisRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[102]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8581,7 +8777,7 @@ func (x *GetLatestReviewAnalysisRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLatestReviewAnalysisRequest.ProtoReflect.Descriptor instead.
 func (*GetLatestReviewAnalysisRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{102}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *GetLatestReviewAnalysisRequest) GetKey() *RecordKey {
@@ -8607,7 +8803,7 @@ type GetLatestReviewAnalysisResponse struct {
 
 func (x *GetLatestReviewAnalysisResponse) Reset() {
 	*x = GetLatestReviewAnalysisResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[103]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8619,7 +8815,7 @@ func (x *GetLatestReviewAnalysisResponse) String() string {
 func (*GetLatestReviewAnalysisResponse) ProtoMessage() {}
 
 func (x *GetLatestReviewAnalysisResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[103]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8632,7 +8828,7 @@ func (x *GetLatestReviewAnalysisResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLatestReviewAnalysisResponse.ProtoReflect.Descriptor instead.
 func (*GetLatestReviewAnalysisResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{103}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *GetLatestReviewAnalysisResponse) GetReport() *ReviewAnalysisReport {
@@ -8654,7 +8850,7 @@ type ApplyReviewAnalysisCandidateInput struct {
 
 func (x *ApplyReviewAnalysisCandidateInput) Reset() {
 	*x = ApplyReviewAnalysisCandidateInput{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[104]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8666,7 +8862,7 @@ func (x *ApplyReviewAnalysisCandidateInput) String() string {
 func (*ApplyReviewAnalysisCandidateInput) ProtoMessage() {}
 
 func (x *ApplyReviewAnalysisCandidateInput) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[104]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8679,7 +8875,7 @@ func (x *ApplyReviewAnalysisCandidateInput) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ApplyReviewAnalysisCandidateInput.ProtoReflect.Descriptor instead.
 func (*ApplyReviewAnalysisCandidateInput) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{104}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *ApplyReviewAnalysisCandidateInput) GetCandidateId() string {
@@ -8721,7 +8917,7 @@ type ApplyReviewAnalysisInsightsRequest struct {
 
 func (x *ApplyReviewAnalysisInsightsRequest) Reset() {
 	*x = ApplyReviewAnalysisInsightsRequest{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[105]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8733,7 +8929,7 @@ func (x *ApplyReviewAnalysisInsightsRequest) String() string {
 func (*ApplyReviewAnalysisInsightsRequest) ProtoMessage() {}
 
 func (x *ApplyReviewAnalysisInsightsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[105]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8746,7 +8942,7 @@ func (x *ApplyReviewAnalysisInsightsRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ApplyReviewAnalysisInsightsRequest.ProtoReflect.Descriptor instead.
 func (*ApplyReviewAnalysisInsightsRequest) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{105}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *ApplyReviewAnalysisInsightsRequest) GetMeta() *MutationMeta {
@@ -8782,7 +8978,7 @@ type ApplyReviewAnalysisInsightsResponse struct {
 
 func (x *ApplyReviewAnalysisInsightsResponse) Reset() {
 	*x = ApplyReviewAnalysisInsightsResponse{}
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[106]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8794,7 +8990,7 @@ func (x *ApplyReviewAnalysisInsightsResponse) String() string {
 func (*ApplyReviewAnalysisInsightsResponse) ProtoMessage() {}
 
 func (x *ApplyReviewAnalysisInsightsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sellerops_research_v1_research_proto_msgTypes[106]
+	mi := &file_sellerops_research_v1_research_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8807,7 +9003,7 @@ func (x *ApplyReviewAnalysisInsightsResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ApplyReviewAnalysisInsightsResponse.ProtoReflect.Descriptor instead.
 func (*ApplyReviewAnalysisInsightsResponse) Descriptor() ([]byte, []int) {
-	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{106}
+	return file_sellerops_research_v1_research_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *ApplyReviewAnalysisInsightsResponse) GetResult() *MutationResult {
@@ -8860,8 +9056,23 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\vmarketplace\x18\x01 \x01(\tR\vmarketplace\x12\x12\n" +
 	"\x04asin\x18\x02 \x01(\tR\x04asin\"O\n" +
 	"\x16EnsureResearchResponse\x125\n" +
-	"\x06record\x18\x01 \x01(\v2\x1d.sellerops.research.v1.RecordR\x06record\"\xa9\x03\n" +
-	"\x06Record\x12\x0e\n" +
+	"\x06record\x18\x01 \x01(\v2\x1d.sellerops.research.v1.RecordR\x06record\"N\n" +
+	"\x0eResearchMember\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\x04R\aversion\x12\x12\n" +
+	"\x04asin\x18\x03 \x01(\tR\x04asin\"\xf4\x01\n" +
+	"\x15ManageResearchRequest\x127\n" +
+	"\x04meta\x18\x01 \x01(\v2#.sellerops.research.v1.MutationMetaR\x04meta\x12\x16\n" +
+	"\x06action\x18\x02 \x01(\tR\x06action\x12?\n" +
+	"\amembers\x18\x03 \x03(\v2%.sellerops.research.v1.ResearchMemberR\amembers\x12\x12\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\x125\n" +
+	"\x06status\x18\x05 \x01(\x0e2\x1d.sellerops.research.v1.StatusR\x06status\"W\n" +
+	"\x16ManageResearchResponse\x12=\n" +
+	"\x06result\x18\x01 \x01(\v2%.sellerops.research.v1.MutationResultR\x06result\"\x94\x04\n" +
+	"\x06Record\x12\x1d\n" +
+	"\n" +
+	"group_name\x18\v \x01(\tR\tgroupName\x12J\n" +
+	"\rgroup_members\x18\f \x03(\v2%.sellerops.research.v1.ResearchMemberR\fgroupMembers\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12 \n" +
 	"\vmarketplace\x18\x02 \x01(\tR\vmarketplace\x12\x1f\n" +
 	"\vtarget_asin\x18\x03 \x01(\tR\n" +
@@ -9779,7 +9990,7 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\x1bCONFLICT_CHOICE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dCONFLICT_CHOICE_KEEP_EXISTING\x10\x01\x12 \n" +
 	"\x1cCONFLICT_CHOICE_USE_INCOMING\x10\x02\x12\"\n" +
-	"\x1eCONFLICT_CHOICE_SKIP_EMPTY_ROW\x10\x032\xae\x1d\n" +
+	"\x1eCONFLICT_CHOICE_SKIP_EMPTY_ROW\x10\x032\x9d\x1e\n" +
 	"\x0fResearchService\x12m\n" +
 	"\x0eEnsureResearch\x12,.sellerops.research.v1.EnsureResearchRequest\x1a-.sellerops.research.v1.EnsureResearchResponse\x12g\n" +
 	"\fListResearch\x12*.sellerops.research.v1.ListResearchRequest\x1a+.sellerops.research.v1.ListResearchResponse\x12d\n" +
@@ -9793,6 +10004,7 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\rRemoveKeyword\x12+.sellerops.research.v1.RemoveKeywordRequest\x1a,.sellerops.research.v1.RemoveKeywordResponse\x12\x7f\n" +
 	"\x14SetKeywordVisibility\x122.sellerops.research.v1.SetKeywordVisibilityRequest\x1a3.sellerops.research.v1.SetKeywordVisibilityResponse\x12p\n" +
 	"\x0fReorderKeywords\x12-.sellerops.research.v1.ReorderKeywordsRequest\x1a..sellerops.research.v1.ReorderKeywordsResponse\x12m\n" +
+	"\x0eManageResearch\x12,.sellerops.research.v1.ManageResearchRequest\x1a-.sellerops.research.v1.ManageResearchResponse\x12m\n" +
 	"\x0eSaveConclusion\x12,.sellerops.research.v1.SaveConclusionRequest\x1a-.sellerops.research.v1.SaveConclusionResponse\x12[\n" +
 	"\bListLogs\x12&.sellerops.research.v1.ListLogsRequest\x1a'.sellerops.research.v1.ListLogsResponse\x12s\n" +
 	"\x10GetImportPreview\x12..sellerops.research.v1.GetImportPreviewRequest\x1a/.sellerops.research.v1.GetImportPreviewResponse\x12\x85\x01\n" +
@@ -9826,7 +10038,7 @@ func file_sellerops_research_v1_research_proto_rawDescGZIP() []byte {
 }
 
 var file_sellerops_research_v1_research_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_sellerops_research_v1_research_proto_msgTypes = make([]protoimpl.MessageInfo, 108)
+var file_sellerops_research_v1_research_proto_msgTypes = make([]protoimpl.MessageInfo, 111)
 var file_sellerops_research_v1_research_proto_goTypes = []any{
 	(Status)(0),                                 // 0: sellerops.research.v1.Status
 	(Trend)(0),                                  // 1: sellerops.research.v1.Trend
@@ -9837,325 +10049,335 @@ var file_sellerops_research_v1_research_proto_goTypes = []any{
 	(*MutationMeta)(nil),                        // 6: sellerops.research.v1.MutationMeta
 	(*EnsureResearchRequest)(nil),               // 7: sellerops.research.v1.EnsureResearchRequest
 	(*EnsureResearchResponse)(nil),              // 8: sellerops.research.v1.EnsureResearchResponse
-	(*Record)(nil),                              // 9: sellerops.research.v1.Record
-	(*Product)(nil),                             // 10: sellerops.research.v1.Product
-	(*MonthlyPoint)(nil),                        // 11: sellerops.research.v1.MonthlyPoint
-	(*Stats)(nil),                               // 12: sellerops.research.v1.Stats
-	(*Upstream)(nil),                            // 13: sellerops.research.v1.Upstream
-	(*Keyword)(nil),                             // 14: sellerops.research.v1.Keyword
-	(*KeywordPoint)(nil),                        // 15: sellerops.research.v1.KeywordPoint
-	(*KeywordLink)(nil),                         // 16: sellerops.research.v1.KeywordLink
-	(*SubjectKeywords)(nil),                     // 17: sellerops.research.v1.SubjectKeywords
-	(*Competitor)(nil),                          // 18: sellerops.research.v1.Competitor
-	(*Comparison)(nil),                          // 19: sellerops.research.v1.Comparison
-	(*ListResearchRequest)(nil),                 // 20: sellerops.research.v1.ListResearchRequest
-	(*ListItem)(nil),                            // 21: sellerops.research.v1.ListItem
-	(*ReviewSummary)(nil),                       // 22: sellerops.research.v1.ReviewSummary
-	(*Kpis)(nil),                                // 23: sellerops.research.v1.Kpis
-	(*ListResearchResponse)(nil),                // 24: sellerops.research.v1.ListResearchResponse
-	(*GetResearchRequest)(nil),                  // 25: sellerops.research.v1.GetResearchRequest
-	(*GetResearchResponse)(nil),                 // 26: sellerops.research.v1.GetResearchResponse
-	(*Detail)(nil),                              // 27: sellerops.research.v1.Detail
-	(*MutationResult)(nil),                      // 28: sellerops.research.v1.MutationResult
-	(*SetCompetitorRequest)(nil),                // 29: sellerops.research.v1.SetCompetitorRequest
-	(*SetCompetitorResponse)(nil),               // 30: sellerops.research.v1.SetCompetitorResponse
-	(*CompetitorInput)(nil),                     // 31: sellerops.research.v1.CompetitorInput
-	(*BatchSetCompetitorsRequest)(nil),          // 32: sellerops.research.v1.BatchSetCompetitorsRequest
-	(*BatchSetCompetitorsResponse)(nil),         // 33: sellerops.research.v1.BatchSetCompetitorsResponse
-	(*RemoveCompetitorRequest)(nil),             // 34: sellerops.research.v1.RemoveCompetitorRequest
-	(*RemoveCompetitorResponse)(nil),            // 35: sellerops.research.v1.RemoveCompetitorResponse
-	(*SwitchPrimarySubjectRequest)(nil),         // 36: sellerops.research.v1.SwitchPrimarySubjectRequest
-	(*SwitchPrimarySubjectResponse)(nil),        // 37: sellerops.research.v1.SwitchPrimarySubjectResponse
-	(*AttachKeywordRequest)(nil),                // 38: sellerops.research.v1.AttachKeywordRequest
-	(*AttachKeywordResponse)(nil),               // 39: sellerops.research.v1.AttachKeywordResponse
-	(*RemoveKeywordRequest)(nil),                // 40: sellerops.research.v1.RemoveKeywordRequest
-	(*RemoveKeywordResponse)(nil),               // 41: sellerops.research.v1.RemoveKeywordResponse
-	(*SetKeywordVisibilityRequest)(nil),         // 42: sellerops.research.v1.SetKeywordVisibilityRequest
-	(*SetKeywordVisibilityResponse)(nil),        // 43: sellerops.research.v1.SetKeywordVisibilityResponse
-	(*ReorderKeywordsRequest)(nil),              // 44: sellerops.research.v1.ReorderKeywordsRequest
-	(*ReorderKeywordsResponse)(nil),             // 45: sellerops.research.v1.ReorderKeywordsResponse
-	(*SaveConclusionRequest)(nil),               // 46: sellerops.research.v1.SaveConclusionRequest
-	(*SaveConclusionResponse)(nil),              // 47: sellerops.research.v1.SaveConclusionResponse
-	(*SearchKeywordsRequest)(nil),               // 48: sellerops.research.v1.SearchKeywordsRequest
-	(*SearchKeywordsResponse)(nil),              // 49: sellerops.research.v1.SearchKeywordsResponse
-	(*AuditLog)(nil),                            // 50: sellerops.research.v1.AuditLog
-	(*ListLogsRequest)(nil),                     // 51: sellerops.research.v1.ListLogsRequest
-	(*ListLogsResponse)(nil),                    // 52: sellerops.research.v1.ListLogsResponse
-	(*GetImportPreviewRequest)(nil),             // 53: sellerops.research.v1.GetImportPreviewRequest
-	(*GetImportPreviewResponse)(nil),            // 54: sellerops.research.v1.GetImportPreviewResponse
-	(*ImportRow)(nil),                           // 55: sellerops.research.v1.ImportRow
-	(*ImportPreview)(nil),                       // 56: sellerops.research.v1.ImportPreview
-	(*ConflictResolution)(nil),                  // 57: sellerops.research.v1.ConflictResolution
-	(*ResolveImportConflictsRequest)(nil),       // 58: sellerops.research.v1.ResolveImportConflictsRequest
-	(*ResolveImportConflictsResponse)(nil),      // 59: sellerops.research.v1.ResolveImportConflictsResponse
-	(*CommitImportRequest)(nil),                 // 60: sellerops.research.v1.CommitImportRequest
-	(*CommitImportResponse)(nil),                // 61: sellerops.research.v1.CommitImportResponse
-	(*CostComponent)(nil),                       // 62: sellerops.research.v1.CostComponent
-	(*ShippingChannelInput)(nil),                // 63: sellerops.research.v1.ShippingChannelInput
-	(*ShippingChannelComputed)(nil),             // 64: sellerops.research.v1.ShippingChannelComputed
-	(*CostPlanInput)(nil),                       // 65: sellerops.research.v1.CostPlanInput
-	(*CostPlanComputed)(nil),                    // 66: sellerops.research.v1.CostPlanComputed
-	(*CostPlan)(nil),                            // 67: sellerops.research.v1.CostPlan
-	(*CostPlanSummary)(nil),                     // 68: sellerops.research.v1.CostPlanSummary
-	(*SaveCostPlanRequest)(nil),                 // 69: sellerops.research.v1.SaveCostPlanRequest
-	(*SaveCostPlanResponse)(nil),                // 70: sellerops.research.v1.SaveCostPlanResponse
-	(*DeleteCostPlanRequest)(nil),               // 71: sellerops.research.v1.DeleteCostPlanRequest
-	(*DeleteCostPlanResponse)(nil),              // 72: sellerops.research.v1.DeleteCostPlanResponse
-	(*SetActiveCostPlanRequest)(nil),            // 73: sellerops.research.v1.SetActiveCostPlanRequest
-	(*SetActiveCostPlanResponse)(nil),           // 74: sellerops.research.v1.SetActiveCostPlanResponse
-	(*ReviewInsightInput)(nil),                  // 75: sellerops.research.v1.ReviewInsightInput
-	(*ReviewInsight)(nil),                       // 76: sellerops.research.v1.ReviewInsight
-	(*SaveReviewInsightRequest)(nil),            // 77: sellerops.research.v1.SaveReviewInsightRequest
-	(*SaveReviewInsightResponse)(nil),           // 78: sellerops.research.v1.SaveReviewInsightResponse
-	(*DeleteReviewInsightRequest)(nil),          // 79: sellerops.research.v1.DeleteReviewInsightRequest
-	(*DeleteReviewInsightResponse)(nil),         // 80: sellerops.research.v1.DeleteReviewInsightResponse
-	(*ResearchAmazonFieldChange)(nil),           // 81: sellerops.research.v1.ResearchAmazonFieldChange
-	(*ResearchAmazonFieldDiff)(nil),             // 82: sellerops.research.v1.ResearchAmazonFieldDiff
-	(*FetchProductFromAmazonRequest)(nil),       // 83: sellerops.research.v1.FetchProductFromAmazonRequest
-	(*FetchProductFromAmazonResponse)(nil),      // 84: sellerops.research.v1.FetchProductFromAmazonResponse
-	(*ConfirmAmazonProductDiffsRequest)(nil),    // 85: sellerops.research.v1.ConfirmAmazonProductDiffsRequest
-	(*ConfirmAmazonProductDiffsResponse)(nil),   // 86: sellerops.research.v1.ConfirmAmazonProductDiffsResponse
-	(*OverwrittenManualReview)(nil),             // 87: sellerops.research.v1.OverwrittenManualReview
-	(*ResearchAmazonReviewDiff)(nil),            // 88: sellerops.research.v1.ResearchAmazonReviewDiff
-	(*FetchReviewsFromAmazonRequest)(nil),       // 89: sellerops.research.v1.FetchReviewsFromAmazonRequest
-	(*FetchReviewsFromAmazonResponse)(nil),      // 90: sellerops.research.v1.FetchReviewsFromAmazonResponse
-	(*ConfirmAmazonReviewDiffsRequest)(nil),     // 91: sellerops.research.v1.ConfirmAmazonReviewDiffsRequest
-	(*ConfirmAmazonReviewDiffsResponse)(nil),    // 92: sellerops.research.v1.ConfirmAmazonReviewDiffsResponse
-	(*ListReviewsRequest)(nil),                  // 93: sellerops.research.v1.ListReviewsRequest
-	(*ReviewSampleStats)(nil),                   // 94: sellerops.research.v1.ReviewSampleStats
-	(*ListReviewsResponse)(nil),                 // 95: sellerops.research.v1.ListReviewsResponse
-	(*TranslateResearchContentRequest)(nil),     // 96: sellerops.research.v1.TranslateResearchContentRequest
-	(*TranslateResearchContentResponse)(nil),    // 97: sellerops.research.v1.TranslateResearchContentResponse
-	(*ReviewAnalysisFilter)(nil),                // 98: sellerops.research.v1.ReviewAnalysisFilter
-	(*ReviewAnalysisRatingBucket)(nil),          // 99: sellerops.research.v1.ReviewAnalysisRatingBucket
-	(*ReviewAnalysisSummary)(nil),               // 100: sellerops.research.v1.ReviewAnalysisSummary
-	(*ReviewAnalysisEvidence)(nil),              // 101: sellerops.research.v1.ReviewAnalysisEvidence
-	(*ReviewAnalysisCandidate)(nil),             // 102: sellerops.research.v1.ReviewAnalysisCandidate
-	(*ReviewAnalysisReport)(nil),                // 103: sellerops.research.v1.ReviewAnalysisReport
-	(*AnalyzeResearchReviewsRequest)(nil),       // 104: sellerops.research.v1.AnalyzeResearchReviewsRequest
-	(*AnalyzeResearchReviewsResponse)(nil),      // 105: sellerops.research.v1.AnalyzeResearchReviewsResponse
-	(*GetLatestReviewAnalysisRequest)(nil),      // 106: sellerops.research.v1.GetLatestReviewAnalysisRequest
-	(*GetLatestReviewAnalysisResponse)(nil),     // 107: sellerops.research.v1.GetLatestReviewAnalysisResponse
-	(*ApplyReviewAnalysisCandidateInput)(nil),   // 108: sellerops.research.v1.ApplyReviewAnalysisCandidateInput
-	(*ApplyReviewAnalysisInsightsRequest)(nil),  // 109: sellerops.research.v1.ApplyReviewAnalysisInsightsRequest
-	(*ApplyReviewAnalysisInsightsResponse)(nil), // 110: sellerops.research.v1.ApplyReviewAnalysisInsightsResponse
-	nil,                           // 111: sellerops.research.v1.ReviewSampleStats.RatingDistributionEntry
-	(*timestamppb.Timestamp)(nil), // 112: google.protobuf.Timestamp
+	(*ResearchMember)(nil),                      // 9: sellerops.research.v1.ResearchMember
+	(*ManageResearchRequest)(nil),               // 10: sellerops.research.v1.ManageResearchRequest
+	(*ManageResearchResponse)(nil),              // 11: sellerops.research.v1.ManageResearchResponse
+	(*Record)(nil),                              // 12: sellerops.research.v1.Record
+	(*Product)(nil),                             // 13: sellerops.research.v1.Product
+	(*MonthlyPoint)(nil),                        // 14: sellerops.research.v1.MonthlyPoint
+	(*Stats)(nil),                               // 15: sellerops.research.v1.Stats
+	(*Upstream)(nil),                            // 16: sellerops.research.v1.Upstream
+	(*Keyword)(nil),                             // 17: sellerops.research.v1.Keyword
+	(*KeywordPoint)(nil),                        // 18: sellerops.research.v1.KeywordPoint
+	(*KeywordLink)(nil),                         // 19: sellerops.research.v1.KeywordLink
+	(*SubjectKeywords)(nil),                     // 20: sellerops.research.v1.SubjectKeywords
+	(*Competitor)(nil),                          // 21: sellerops.research.v1.Competitor
+	(*Comparison)(nil),                          // 22: sellerops.research.v1.Comparison
+	(*ListResearchRequest)(nil),                 // 23: sellerops.research.v1.ListResearchRequest
+	(*ListItem)(nil),                            // 24: sellerops.research.v1.ListItem
+	(*ReviewSummary)(nil),                       // 25: sellerops.research.v1.ReviewSummary
+	(*Kpis)(nil),                                // 26: sellerops.research.v1.Kpis
+	(*ListResearchResponse)(nil),                // 27: sellerops.research.v1.ListResearchResponse
+	(*GetResearchRequest)(nil),                  // 28: sellerops.research.v1.GetResearchRequest
+	(*GetResearchResponse)(nil),                 // 29: sellerops.research.v1.GetResearchResponse
+	(*Detail)(nil),                              // 30: sellerops.research.v1.Detail
+	(*MutationResult)(nil),                      // 31: sellerops.research.v1.MutationResult
+	(*SetCompetitorRequest)(nil),                // 32: sellerops.research.v1.SetCompetitorRequest
+	(*SetCompetitorResponse)(nil),               // 33: sellerops.research.v1.SetCompetitorResponse
+	(*CompetitorInput)(nil),                     // 34: sellerops.research.v1.CompetitorInput
+	(*BatchSetCompetitorsRequest)(nil),          // 35: sellerops.research.v1.BatchSetCompetitorsRequest
+	(*BatchSetCompetitorsResponse)(nil),         // 36: sellerops.research.v1.BatchSetCompetitorsResponse
+	(*RemoveCompetitorRequest)(nil),             // 37: sellerops.research.v1.RemoveCompetitorRequest
+	(*RemoveCompetitorResponse)(nil),            // 38: sellerops.research.v1.RemoveCompetitorResponse
+	(*SwitchPrimarySubjectRequest)(nil),         // 39: sellerops.research.v1.SwitchPrimarySubjectRequest
+	(*SwitchPrimarySubjectResponse)(nil),        // 40: sellerops.research.v1.SwitchPrimarySubjectResponse
+	(*AttachKeywordRequest)(nil),                // 41: sellerops.research.v1.AttachKeywordRequest
+	(*AttachKeywordResponse)(nil),               // 42: sellerops.research.v1.AttachKeywordResponse
+	(*RemoveKeywordRequest)(nil),                // 43: sellerops.research.v1.RemoveKeywordRequest
+	(*RemoveKeywordResponse)(nil),               // 44: sellerops.research.v1.RemoveKeywordResponse
+	(*SetKeywordVisibilityRequest)(nil),         // 45: sellerops.research.v1.SetKeywordVisibilityRequest
+	(*SetKeywordVisibilityResponse)(nil),        // 46: sellerops.research.v1.SetKeywordVisibilityResponse
+	(*ReorderKeywordsRequest)(nil),              // 47: sellerops.research.v1.ReorderKeywordsRequest
+	(*ReorderKeywordsResponse)(nil),             // 48: sellerops.research.v1.ReorderKeywordsResponse
+	(*SaveConclusionRequest)(nil),               // 49: sellerops.research.v1.SaveConclusionRequest
+	(*SaveConclusionResponse)(nil),              // 50: sellerops.research.v1.SaveConclusionResponse
+	(*SearchKeywordsRequest)(nil),               // 51: sellerops.research.v1.SearchKeywordsRequest
+	(*SearchKeywordsResponse)(nil),              // 52: sellerops.research.v1.SearchKeywordsResponse
+	(*AuditLog)(nil),                            // 53: sellerops.research.v1.AuditLog
+	(*ListLogsRequest)(nil),                     // 54: sellerops.research.v1.ListLogsRequest
+	(*ListLogsResponse)(nil),                    // 55: sellerops.research.v1.ListLogsResponse
+	(*GetImportPreviewRequest)(nil),             // 56: sellerops.research.v1.GetImportPreviewRequest
+	(*GetImportPreviewResponse)(nil),            // 57: sellerops.research.v1.GetImportPreviewResponse
+	(*ImportRow)(nil),                           // 58: sellerops.research.v1.ImportRow
+	(*ImportPreview)(nil),                       // 59: sellerops.research.v1.ImportPreview
+	(*ConflictResolution)(nil),                  // 60: sellerops.research.v1.ConflictResolution
+	(*ResolveImportConflictsRequest)(nil),       // 61: sellerops.research.v1.ResolveImportConflictsRequest
+	(*ResolveImportConflictsResponse)(nil),      // 62: sellerops.research.v1.ResolveImportConflictsResponse
+	(*CommitImportRequest)(nil),                 // 63: sellerops.research.v1.CommitImportRequest
+	(*CommitImportResponse)(nil),                // 64: sellerops.research.v1.CommitImportResponse
+	(*CostComponent)(nil),                       // 65: sellerops.research.v1.CostComponent
+	(*ShippingChannelInput)(nil),                // 66: sellerops.research.v1.ShippingChannelInput
+	(*ShippingChannelComputed)(nil),             // 67: sellerops.research.v1.ShippingChannelComputed
+	(*CostPlanInput)(nil),                       // 68: sellerops.research.v1.CostPlanInput
+	(*CostPlanComputed)(nil),                    // 69: sellerops.research.v1.CostPlanComputed
+	(*CostPlan)(nil),                            // 70: sellerops.research.v1.CostPlan
+	(*CostPlanSummary)(nil),                     // 71: sellerops.research.v1.CostPlanSummary
+	(*SaveCostPlanRequest)(nil),                 // 72: sellerops.research.v1.SaveCostPlanRequest
+	(*SaveCostPlanResponse)(nil),                // 73: sellerops.research.v1.SaveCostPlanResponse
+	(*DeleteCostPlanRequest)(nil),               // 74: sellerops.research.v1.DeleteCostPlanRequest
+	(*DeleteCostPlanResponse)(nil),              // 75: sellerops.research.v1.DeleteCostPlanResponse
+	(*SetActiveCostPlanRequest)(nil),            // 76: sellerops.research.v1.SetActiveCostPlanRequest
+	(*SetActiveCostPlanResponse)(nil),           // 77: sellerops.research.v1.SetActiveCostPlanResponse
+	(*ReviewInsightInput)(nil),                  // 78: sellerops.research.v1.ReviewInsightInput
+	(*ReviewInsight)(nil),                       // 79: sellerops.research.v1.ReviewInsight
+	(*SaveReviewInsightRequest)(nil),            // 80: sellerops.research.v1.SaveReviewInsightRequest
+	(*SaveReviewInsightResponse)(nil),           // 81: sellerops.research.v1.SaveReviewInsightResponse
+	(*DeleteReviewInsightRequest)(nil),          // 82: sellerops.research.v1.DeleteReviewInsightRequest
+	(*DeleteReviewInsightResponse)(nil),         // 83: sellerops.research.v1.DeleteReviewInsightResponse
+	(*ResearchAmazonFieldChange)(nil),           // 84: sellerops.research.v1.ResearchAmazonFieldChange
+	(*ResearchAmazonFieldDiff)(nil),             // 85: sellerops.research.v1.ResearchAmazonFieldDiff
+	(*FetchProductFromAmazonRequest)(nil),       // 86: sellerops.research.v1.FetchProductFromAmazonRequest
+	(*FetchProductFromAmazonResponse)(nil),      // 87: sellerops.research.v1.FetchProductFromAmazonResponse
+	(*ConfirmAmazonProductDiffsRequest)(nil),    // 88: sellerops.research.v1.ConfirmAmazonProductDiffsRequest
+	(*ConfirmAmazonProductDiffsResponse)(nil),   // 89: sellerops.research.v1.ConfirmAmazonProductDiffsResponse
+	(*OverwrittenManualReview)(nil),             // 90: sellerops.research.v1.OverwrittenManualReview
+	(*ResearchAmazonReviewDiff)(nil),            // 91: sellerops.research.v1.ResearchAmazonReviewDiff
+	(*FetchReviewsFromAmazonRequest)(nil),       // 92: sellerops.research.v1.FetchReviewsFromAmazonRequest
+	(*FetchReviewsFromAmazonResponse)(nil),      // 93: sellerops.research.v1.FetchReviewsFromAmazonResponse
+	(*ConfirmAmazonReviewDiffsRequest)(nil),     // 94: sellerops.research.v1.ConfirmAmazonReviewDiffsRequest
+	(*ConfirmAmazonReviewDiffsResponse)(nil),    // 95: sellerops.research.v1.ConfirmAmazonReviewDiffsResponse
+	(*ListReviewsRequest)(nil),                  // 96: sellerops.research.v1.ListReviewsRequest
+	(*ReviewSampleStats)(nil),                   // 97: sellerops.research.v1.ReviewSampleStats
+	(*ListReviewsResponse)(nil),                 // 98: sellerops.research.v1.ListReviewsResponse
+	(*TranslateResearchContentRequest)(nil),     // 99: sellerops.research.v1.TranslateResearchContentRequest
+	(*TranslateResearchContentResponse)(nil),    // 100: sellerops.research.v1.TranslateResearchContentResponse
+	(*ReviewAnalysisFilter)(nil),                // 101: sellerops.research.v1.ReviewAnalysisFilter
+	(*ReviewAnalysisRatingBucket)(nil),          // 102: sellerops.research.v1.ReviewAnalysisRatingBucket
+	(*ReviewAnalysisSummary)(nil),               // 103: sellerops.research.v1.ReviewAnalysisSummary
+	(*ReviewAnalysisEvidence)(nil),              // 104: sellerops.research.v1.ReviewAnalysisEvidence
+	(*ReviewAnalysisCandidate)(nil),             // 105: sellerops.research.v1.ReviewAnalysisCandidate
+	(*ReviewAnalysisReport)(nil),                // 106: sellerops.research.v1.ReviewAnalysisReport
+	(*AnalyzeResearchReviewsRequest)(nil),       // 107: sellerops.research.v1.AnalyzeResearchReviewsRequest
+	(*AnalyzeResearchReviewsResponse)(nil),      // 108: sellerops.research.v1.AnalyzeResearchReviewsResponse
+	(*GetLatestReviewAnalysisRequest)(nil),      // 109: sellerops.research.v1.GetLatestReviewAnalysisRequest
+	(*GetLatestReviewAnalysisResponse)(nil),     // 110: sellerops.research.v1.GetLatestReviewAnalysisResponse
+	(*ApplyReviewAnalysisCandidateInput)(nil),   // 111: sellerops.research.v1.ApplyReviewAnalysisCandidateInput
+	(*ApplyReviewAnalysisInsightsRequest)(nil),  // 112: sellerops.research.v1.ApplyReviewAnalysisInsightsRequest
+	(*ApplyReviewAnalysisInsightsResponse)(nil), // 113: sellerops.research.v1.ApplyReviewAnalysisInsightsResponse
+	nil,                           // 114: sellerops.research.v1.ReviewSampleStats.RatingDistributionEntry
+	(*timestamppb.Timestamp)(nil), // 115: google.protobuf.Timestamp
 }
 var file_sellerops_research_v1_research_proto_depIdxs = []int32{
 	4,   // 0: sellerops.research.v1.MutationMeta.key:type_name -> sellerops.research.v1.RecordKey
-	9,   // 1: sellerops.research.v1.EnsureResearchResponse.record:type_name -> sellerops.research.v1.Record
-	0,   // 2: sellerops.research.v1.Record.status:type_name -> sellerops.research.v1.Status
-	112, // 3: sellerops.research.v1.Record.updated_at:type_name -> google.protobuf.Timestamp
-	112, // 4: sellerops.research.v1.Record.last_concluded_at:type_name -> google.protobuf.Timestamp
-	112, // 5: sellerops.research.v1.Product.price_as_of:type_name -> google.protobuf.Timestamp
-	112, // 6: sellerops.research.v1.MonthlyPoint.imported_at:type_name -> google.protobuf.Timestamp
-	112, // 7: sellerops.research.v1.MonthlyPoint.source_as_of:type_name -> google.protobuf.Timestamp
-	1,   // 8: sellerops.research.v1.Stats.trend:type_name -> sellerops.research.v1.Trend
-	112, // 9: sellerops.research.v1.Upstream.calculated_at:type_name -> google.protobuf.Timestamp
-	112, // 10: sellerops.research.v1.KeywordPoint.imported_at:type_name -> google.protobuf.Timestamp
-	112, // 11: sellerops.research.v1.KeywordPoint.source_as_of:type_name -> google.protobuf.Timestamp
-	14,  // 12: sellerops.research.v1.KeywordLink.keyword:type_name -> sellerops.research.v1.Keyword
-	15,  // 13: sellerops.research.v1.KeywordLink.points:type_name -> sellerops.research.v1.KeywordPoint
-	10,  // 14: sellerops.research.v1.Competitor.product:type_name -> sellerops.research.v1.Product
-	2,   // 15: sellerops.research.v1.Competitor.role:type_name -> sellerops.research.v1.Role
-	12,  // 16: sellerops.research.v1.Competitor.stats:type_name -> sellerops.research.v1.Stats
-	11,  // 17: sellerops.research.v1.Competitor.points:type_name -> sellerops.research.v1.MonthlyPoint
-	0,   // 18: sellerops.research.v1.Competitor.research_status:type_name -> sellerops.research.v1.Status
-	5,   // 19: sellerops.research.v1.ListResearchRequest.window:type_name -> sellerops.research.v1.Window
-	0,   // 20: sellerops.research.v1.ListResearchRequest.statuses:type_name -> sellerops.research.v1.Status
-	9,   // 21: sellerops.research.v1.ListItem.record:type_name -> sellerops.research.v1.Record
-	10,  // 22: sellerops.research.v1.ListItem.product:type_name -> sellerops.research.v1.Product
-	13,  // 23: sellerops.research.v1.ListItem.upstream:type_name -> sellerops.research.v1.Upstream
-	12,  // 24: sellerops.research.v1.ListItem.stats:type_name -> sellerops.research.v1.Stats
-	11,  // 25: sellerops.research.v1.ListItem.sparkline:type_name -> sellerops.research.v1.MonthlyPoint
-	14,  // 26: sellerops.research.v1.ListItem.first_keyword:type_name -> sellerops.research.v1.Keyword
-	19,  // 27: sellerops.research.v1.ListItem.comparison:type_name -> sellerops.research.v1.Comparison
-	68,  // 28: sellerops.research.v1.ListItem.active_cost_plan:type_name -> sellerops.research.v1.CostPlanSummary
-	14,  // 29: sellerops.research.v1.ListItem.keywords:type_name -> sellerops.research.v1.Keyword
-	22,  // 30: sellerops.research.v1.ListItem.review_summary:type_name -> sellerops.research.v1.ReviewSummary
-	112, // 31: sellerops.research.v1.ReviewSummary.latest_analysis_at:type_name -> google.protobuf.Timestamp
-	21,  // 32: sellerops.research.v1.ListResearchResponse.items:type_name -> sellerops.research.v1.ListItem
-	23,  // 33: sellerops.research.v1.ListResearchResponse.kpis:type_name -> sellerops.research.v1.Kpis
-	112, // 34: sellerops.research.v1.ListResearchResponse.calculated_at:type_name -> google.protobuf.Timestamp
-	4,   // 35: sellerops.research.v1.GetResearchRequest.key:type_name -> sellerops.research.v1.RecordKey
-	5,   // 36: sellerops.research.v1.GetResearchRequest.window:type_name -> sellerops.research.v1.Window
-	27,  // 37: sellerops.research.v1.GetResearchResponse.detail:type_name -> sellerops.research.v1.Detail
-	9,   // 38: sellerops.research.v1.Detail.record:type_name -> sellerops.research.v1.Record
-	10,  // 39: sellerops.research.v1.Detail.product:type_name -> sellerops.research.v1.Product
-	13,  // 40: sellerops.research.v1.Detail.upstream:type_name -> sellerops.research.v1.Upstream
-	12,  // 41: sellerops.research.v1.Detail.stats_12m:type_name -> sellerops.research.v1.Stats
-	12,  // 42: sellerops.research.v1.Detail.stats_24m:type_name -> sellerops.research.v1.Stats
-	11,  // 43: sellerops.research.v1.Detail.points:type_name -> sellerops.research.v1.MonthlyPoint
-	16,  // 44: sellerops.research.v1.Detail.keywords:type_name -> sellerops.research.v1.KeywordLink
-	18,  // 45: sellerops.research.v1.Detail.competitors:type_name -> sellerops.research.v1.Competitor
-	19,  // 46: sellerops.research.v1.Detail.comparison:type_name -> sellerops.research.v1.Comparison
-	50,  // 47: sellerops.research.v1.Detail.recent_logs:type_name -> sellerops.research.v1.AuditLog
-	67,  // 48: sellerops.research.v1.Detail.cost_plans:type_name -> sellerops.research.v1.CostPlan
-	76,  // 49: sellerops.research.v1.Detail.review_insights:type_name -> sellerops.research.v1.ReviewInsight
-	17,  // 50: sellerops.research.v1.Detail.subject_keywords:type_name -> sellerops.research.v1.SubjectKeywords
-	112, // 51: sellerops.research.v1.MutationResult.updated_at:type_name -> google.protobuf.Timestamp
-	6,   // 52: sellerops.research.v1.SetCompetitorRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	2,   // 53: sellerops.research.v1.SetCompetitorRequest.role:type_name -> sellerops.research.v1.Role
-	28,  // 54: sellerops.research.v1.SetCompetitorResponse.result:type_name -> sellerops.research.v1.MutationResult
-	2,   // 55: sellerops.research.v1.CompetitorInput.role:type_name -> sellerops.research.v1.Role
-	6,   // 56: sellerops.research.v1.BatchSetCompetitorsRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	31,  // 57: sellerops.research.v1.BatchSetCompetitorsRequest.items:type_name -> sellerops.research.v1.CompetitorInput
-	28,  // 58: sellerops.research.v1.BatchSetCompetitorsResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 59: sellerops.research.v1.RemoveCompetitorRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	28,  // 60: sellerops.research.v1.RemoveCompetitorResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 61: sellerops.research.v1.SwitchPrimarySubjectRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	28,  // 62: sellerops.research.v1.SwitchPrimarySubjectResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 63: sellerops.research.v1.AttachKeywordRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	28,  // 64: sellerops.research.v1.AttachKeywordResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 65: sellerops.research.v1.RemoveKeywordRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	28,  // 66: sellerops.research.v1.RemoveKeywordResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 67: sellerops.research.v1.SetKeywordVisibilityRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	28,  // 68: sellerops.research.v1.SetKeywordVisibilityResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 69: sellerops.research.v1.ReorderKeywordsRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	28,  // 70: sellerops.research.v1.ReorderKeywordsResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 71: sellerops.research.v1.SaveConclusionRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	0,   // 72: sellerops.research.v1.SaveConclusionRequest.status:type_name -> sellerops.research.v1.Status
-	28,  // 73: sellerops.research.v1.SaveConclusionResponse.result:type_name -> sellerops.research.v1.MutationResult
-	14,  // 74: sellerops.research.v1.SearchKeywordsResponse.items:type_name -> sellerops.research.v1.Keyword
-	112, // 75: sellerops.research.v1.AuditLog.created_at:type_name -> google.protobuf.Timestamp
-	4,   // 76: sellerops.research.v1.ListLogsRequest.key:type_name -> sellerops.research.v1.RecordKey
-	50,  // 77: sellerops.research.v1.ListLogsResponse.items:type_name -> sellerops.research.v1.AuditLog
-	56,  // 78: sellerops.research.v1.GetImportPreviewResponse.preview:type_name -> sellerops.research.v1.ImportPreview
-	55,  // 79: sellerops.research.v1.ImportPreview.rows:type_name -> sellerops.research.v1.ImportRow
-	112, // 80: sellerops.research.v1.ImportPreview.expires_at:type_name -> google.protobuf.Timestamp
-	3,   // 81: sellerops.research.v1.ConflictResolution.choice:type_name -> sellerops.research.v1.ConflictChoice
-	57,  // 82: sellerops.research.v1.ResolveImportConflictsRequest.resolutions:type_name -> sellerops.research.v1.ConflictResolution
-	56,  // 83: sellerops.research.v1.ResolveImportConflictsResponse.preview:type_name -> sellerops.research.v1.ImportPreview
-	112, // 84: sellerops.research.v1.CommitImportResponse.committed_at:type_name -> google.protobuf.Timestamp
-	62,  // 85: sellerops.research.v1.CostPlanInput.components:type_name -> sellerops.research.v1.CostComponent
-	63,  // 86: sellerops.research.v1.CostPlanInput.shipping_channels:type_name -> sellerops.research.v1.ShippingChannelInput
-	64,  // 87: sellerops.research.v1.CostPlanComputed.shipping_channels:type_name -> sellerops.research.v1.ShippingChannelComputed
-	65,  // 88: sellerops.research.v1.CostPlan.input:type_name -> sellerops.research.v1.CostPlanInput
-	66,  // 89: sellerops.research.v1.CostPlan.computed:type_name -> sellerops.research.v1.CostPlanComputed
-	112, // 90: sellerops.research.v1.CostPlan.created_at:type_name -> google.protobuf.Timestamp
-	112, // 91: sellerops.research.v1.CostPlan.updated_at:type_name -> google.protobuf.Timestamp
-	112, // 92: sellerops.research.v1.CostPlanSummary.updated_at:type_name -> google.protobuf.Timestamp
-	6,   // 93: sellerops.research.v1.SaveCostPlanRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	65,  // 94: sellerops.research.v1.SaveCostPlanRequest.input:type_name -> sellerops.research.v1.CostPlanInput
-	28,  // 95: sellerops.research.v1.SaveCostPlanResponse.result:type_name -> sellerops.research.v1.MutationResult
-	67,  // 96: sellerops.research.v1.SaveCostPlanResponse.plan:type_name -> sellerops.research.v1.CostPlan
-	6,   // 97: sellerops.research.v1.DeleteCostPlanRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	28,  // 98: sellerops.research.v1.DeleteCostPlanResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 99: sellerops.research.v1.SetActiveCostPlanRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	28,  // 100: sellerops.research.v1.SetActiveCostPlanResponse.result:type_name -> sellerops.research.v1.MutationResult
-	112, // 101: sellerops.research.v1.ReviewInsight.created_at:type_name -> google.protobuf.Timestamp
-	112, // 102: sellerops.research.v1.ReviewInsight.updated_at:type_name -> google.protobuf.Timestamp
-	112, // 103: sellerops.research.v1.ReviewInsight.observed_at:type_name -> google.protobuf.Timestamp
-	6,   // 104: sellerops.research.v1.SaveReviewInsightRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	75,  // 105: sellerops.research.v1.SaveReviewInsightRequest.input:type_name -> sellerops.research.v1.ReviewInsightInput
-	28,  // 106: sellerops.research.v1.SaveReviewInsightResponse.result:type_name -> sellerops.research.v1.MutationResult
-	76,  // 107: sellerops.research.v1.SaveReviewInsightResponse.insight:type_name -> sellerops.research.v1.ReviewInsight
-	6,   // 108: sellerops.research.v1.DeleteReviewInsightRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	28,  // 109: sellerops.research.v1.DeleteReviewInsightResponse.result:type_name -> sellerops.research.v1.MutationResult
-	4,   // 110: sellerops.research.v1.FetchProductFromAmazonRequest.key:type_name -> sellerops.research.v1.RecordKey
-	10,  // 111: sellerops.research.v1.FetchProductFromAmazonResponse.product:type_name -> sellerops.research.v1.Product
-	81,  // 112: sellerops.research.v1.FetchProductFromAmazonResponse.filled_fields:type_name -> sellerops.research.v1.ResearchAmazonFieldChange
-	82,  // 113: sellerops.research.v1.FetchProductFromAmazonResponse.pending_diffs:type_name -> sellerops.research.v1.ResearchAmazonFieldDiff
-	112, // 114: sellerops.research.v1.FetchProductFromAmazonResponse.observed_at:type_name -> google.protobuf.Timestamp
-	4,   // 115: sellerops.research.v1.ConfirmAmazonProductDiffsRequest.key:type_name -> sellerops.research.v1.RecordKey
-	10,  // 116: sellerops.research.v1.ConfirmAmazonProductDiffsResponse.product:type_name -> sellerops.research.v1.Product
-	81,  // 117: sellerops.research.v1.ConfirmAmazonProductDiffsResponse.applied_fields:type_name -> sellerops.research.v1.ResearchAmazonFieldChange
-	82,  // 118: sellerops.research.v1.ConfirmAmazonProductDiffsResponse.stale_diffs:type_name -> sellerops.research.v1.ResearchAmazonFieldDiff
-	4,   // 119: sellerops.research.v1.FetchReviewsFromAmazonRequest.key:type_name -> sellerops.research.v1.RecordKey
-	87,  // 120: sellerops.research.v1.FetchReviewsFromAmazonResponse.overwritten_manual_reviews:type_name -> sellerops.research.v1.OverwrittenManualReview
-	88,  // 121: sellerops.research.v1.FetchReviewsFromAmazonResponse.pending_diffs:type_name -> sellerops.research.v1.ResearchAmazonReviewDiff
-	112, // 122: sellerops.research.v1.FetchReviewsFromAmazonResponse.observed_at:type_name -> google.protobuf.Timestamp
-	4,   // 123: sellerops.research.v1.ConfirmAmazonReviewDiffsRequest.key:type_name -> sellerops.research.v1.RecordKey
-	88,  // 124: sellerops.research.v1.ConfirmAmazonReviewDiffsResponse.stale_diffs:type_name -> sellerops.research.v1.ResearchAmazonReviewDiff
-	4,   // 125: sellerops.research.v1.ListReviewsRequest.key:type_name -> sellerops.research.v1.RecordKey
-	111, // 126: sellerops.research.v1.ReviewSampleStats.rating_distribution:type_name -> sellerops.research.v1.ReviewSampleStats.RatingDistributionEntry
-	76,  // 127: sellerops.research.v1.ListReviewsResponse.reviews:type_name -> sellerops.research.v1.ReviewInsight
-	94,  // 128: sellerops.research.v1.ListReviewsResponse.stats:type_name -> sellerops.research.v1.ReviewSampleStats
-	4,   // 129: sellerops.research.v1.TranslateResearchContentRequest.key:type_name -> sellerops.research.v1.RecordKey
-	99,  // 130: sellerops.research.v1.ReviewAnalysisSummary.rating_distribution:type_name -> sellerops.research.v1.ReviewAnalysisRatingBucket
-	101, // 131: sellerops.research.v1.ReviewAnalysisCandidate.evidences:type_name -> sellerops.research.v1.ReviewAnalysisEvidence
-	112, // 132: sellerops.research.v1.ReviewAnalysisCandidate.adopted_at:type_name -> google.protobuf.Timestamp
-	98,  // 133: sellerops.research.v1.ReviewAnalysisReport.filter:type_name -> sellerops.research.v1.ReviewAnalysisFilter
-	100, // 134: sellerops.research.v1.ReviewAnalysisReport.summary:type_name -> sellerops.research.v1.ReviewAnalysisSummary
-	102, // 135: sellerops.research.v1.ReviewAnalysisReport.pain_points:type_name -> sellerops.research.v1.ReviewAnalysisCandidate
-	102, // 136: sellerops.research.v1.ReviewAnalysisReport.delight_points:type_name -> sellerops.research.v1.ReviewAnalysisCandidate
-	112, // 137: sellerops.research.v1.ReviewAnalysisReport.created_at:type_name -> google.protobuf.Timestamp
-	4,   // 138: sellerops.research.v1.AnalyzeResearchReviewsRequest.key:type_name -> sellerops.research.v1.RecordKey
-	103, // 139: sellerops.research.v1.AnalyzeResearchReviewsResponse.report:type_name -> sellerops.research.v1.ReviewAnalysisReport
-	4,   // 140: sellerops.research.v1.GetLatestReviewAnalysisRequest.key:type_name -> sellerops.research.v1.RecordKey
-	103, // 141: sellerops.research.v1.GetLatestReviewAnalysisResponse.report:type_name -> sellerops.research.v1.ReviewAnalysisReport
-	6,   // 142: sellerops.research.v1.ApplyReviewAnalysisInsightsRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	108, // 143: sellerops.research.v1.ApplyReviewAnalysisInsightsRequest.candidates:type_name -> sellerops.research.v1.ApplyReviewAnalysisCandidateInput
-	28,  // 144: sellerops.research.v1.ApplyReviewAnalysisInsightsResponse.result:type_name -> sellerops.research.v1.MutationResult
-	76,  // 145: sellerops.research.v1.ApplyReviewAnalysisInsightsResponse.insights:type_name -> sellerops.research.v1.ReviewInsight
-	7,   // 146: sellerops.research.v1.ResearchService.EnsureResearch:input_type -> sellerops.research.v1.EnsureResearchRequest
-	20,  // 147: sellerops.research.v1.ResearchService.ListResearch:input_type -> sellerops.research.v1.ListResearchRequest
-	25,  // 148: sellerops.research.v1.ResearchService.GetResearch:input_type -> sellerops.research.v1.GetResearchRequest
-	48,  // 149: sellerops.research.v1.ResearchService.SearchKeywords:input_type -> sellerops.research.v1.SearchKeywordsRequest
-	29,  // 150: sellerops.research.v1.ResearchService.SetCompetitor:input_type -> sellerops.research.v1.SetCompetitorRequest
-	32,  // 151: sellerops.research.v1.ResearchService.BatchSetCompetitors:input_type -> sellerops.research.v1.BatchSetCompetitorsRequest
-	34,  // 152: sellerops.research.v1.ResearchService.RemoveCompetitor:input_type -> sellerops.research.v1.RemoveCompetitorRequest
-	36,  // 153: sellerops.research.v1.ResearchService.SwitchPrimarySubject:input_type -> sellerops.research.v1.SwitchPrimarySubjectRequest
-	38,  // 154: sellerops.research.v1.ResearchService.AttachKeyword:input_type -> sellerops.research.v1.AttachKeywordRequest
-	40,  // 155: sellerops.research.v1.ResearchService.RemoveKeyword:input_type -> sellerops.research.v1.RemoveKeywordRequest
-	42,  // 156: sellerops.research.v1.ResearchService.SetKeywordVisibility:input_type -> sellerops.research.v1.SetKeywordVisibilityRequest
-	44,  // 157: sellerops.research.v1.ResearchService.ReorderKeywords:input_type -> sellerops.research.v1.ReorderKeywordsRequest
-	46,  // 158: sellerops.research.v1.ResearchService.SaveConclusion:input_type -> sellerops.research.v1.SaveConclusionRequest
-	51,  // 159: sellerops.research.v1.ResearchService.ListLogs:input_type -> sellerops.research.v1.ListLogsRequest
-	53,  // 160: sellerops.research.v1.ResearchService.GetImportPreview:input_type -> sellerops.research.v1.GetImportPreviewRequest
-	58,  // 161: sellerops.research.v1.ResearchService.ResolveImportConflicts:input_type -> sellerops.research.v1.ResolveImportConflictsRequest
-	60,  // 162: sellerops.research.v1.ResearchService.CommitImport:input_type -> sellerops.research.v1.CommitImportRequest
-	69,  // 163: sellerops.research.v1.ResearchService.SaveCostPlan:input_type -> sellerops.research.v1.SaveCostPlanRequest
-	71,  // 164: sellerops.research.v1.ResearchService.DeleteCostPlan:input_type -> sellerops.research.v1.DeleteCostPlanRequest
-	73,  // 165: sellerops.research.v1.ResearchService.SetActiveCostPlan:input_type -> sellerops.research.v1.SetActiveCostPlanRequest
-	77,  // 166: sellerops.research.v1.ResearchService.SaveReviewInsight:input_type -> sellerops.research.v1.SaveReviewInsightRequest
-	79,  // 167: sellerops.research.v1.ResearchService.DeleteReviewInsight:input_type -> sellerops.research.v1.DeleteReviewInsightRequest
-	83,  // 168: sellerops.research.v1.ResearchService.FetchProductFromAmazon:input_type -> sellerops.research.v1.FetchProductFromAmazonRequest
-	85,  // 169: sellerops.research.v1.ResearchService.ConfirmAmazonProductDiffs:input_type -> sellerops.research.v1.ConfirmAmazonProductDiffsRequest
-	89,  // 170: sellerops.research.v1.ResearchService.FetchReviewsFromAmazon:input_type -> sellerops.research.v1.FetchReviewsFromAmazonRequest
-	91,  // 171: sellerops.research.v1.ResearchService.ConfirmAmazonReviewDiffs:input_type -> sellerops.research.v1.ConfirmAmazonReviewDiffsRequest
-	93,  // 172: sellerops.research.v1.ResearchService.ListReviews:input_type -> sellerops.research.v1.ListReviewsRequest
-	96,  // 173: sellerops.research.v1.ResearchService.TranslateResearchContent:input_type -> sellerops.research.v1.TranslateResearchContentRequest
-	104, // 174: sellerops.research.v1.ResearchService.AnalyzeResearchReviews:input_type -> sellerops.research.v1.AnalyzeResearchReviewsRequest
-	106, // 175: sellerops.research.v1.ResearchService.GetLatestReviewAnalysis:input_type -> sellerops.research.v1.GetLatestReviewAnalysisRequest
-	109, // 176: sellerops.research.v1.ResearchService.ApplyReviewAnalysisInsights:input_type -> sellerops.research.v1.ApplyReviewAnalysisInsightsRequest
-	8,   // 177: sellerops.research.v1.ResearchService.EnsureResearch:output_type -> sellerops.research.v1.EnsureResearchResponse
-	24,  // 178: sellerops.research.v1.ResearchService.ListResearch:output_type -> sellerops.research.v1.ListResearchResponse
-	26,  // 179: sellerops.research.v1.ResearchService.GetResearch:output_type -> sellerops.research.v1.GetResearchResponse
-	49,  // 180: sellerops.research.v1.ResearchService.SearchKeywords:output_type -> sellerops.research.v1.SearchKeywordsResponse
-	30,  // 181: sellerops.research.v1.ResearchService.SetCompetitor:output_type -> sellerops.research.v1.SetCompetitorResponse
-	33,  // 182: sellerops.research.v1.ResearchService.BatchSetCompetitors:output_type -> sellerops.research.v1.BatchSetCompetitorsResponse
-	35,  // 183: sellerops.research.v1.ResearchService.RemoveCompetitor:output_type -> sellerops.research.v1.RemoveCompetitorResponse
-	37,  // 184: sellerops.research.v1.ResearchService.SwitchPrimarySubject:output_type -> sellerops.research.v1.SwitchPrimarySubjectResponse
-	39,  // 185: sellerops.research.v1.ResearchService.AttachKeyword:output_type -> sellerops.research.v1.AttachKeywordResponse
-	41,  // 186: sellerops.research.v1.ResearchService.RemoveKeyword:output_type -> sellerops.research.v1.RemoveKeywordResponse
-	43,  // 187: sellerops.research.v1.ResearchService.SetKeywordVisibility:output_type -> sellerops.research.v1.SetKeywordVisibilityResponse
-	45,  // 188: sellerops.research.v1.ResearchService.ReorderKeywords:output_type -> sellerops.research.v1.ReorderKeywordsResponse
-	47,  // 189: sellerops.research.v1.ResearchService.SaveConclusion:output_type -> sellerops.research.v1.SaveConclusionResponse
-	52,  // 190: sellerops.research.v1.ResearchService.ListLogs:output_type -> sellerops.research.v1.ListLogsResponse
-	54,  // 191: sellerops.research.v1.ResearchService.GetImportPreview:output_type -> sellerops.research.v1.GetImportPreviewResponse
-	59,  // 192: sellerops.research.v1.ResearchService.ResolveImportConflicts:output_type -> sellerops.research.v1.ResolveImportConflictsResponse
-	61,  // 193: sellerops.research.v1.ResearchService.CommitImport:output_type -> sellerops.research.v1.CommitImportResponse
-	70,  // 194: sellerops.research.v1.ResearchService.SaveCostPlan:output_type -> sellerops.research.v1.SaveCostPlanResponse
-	72,  // 195: sellerops.research.v1.ResearchService.DeleteCostPlan:output_type -> sellerops.research.v1.DeleteCostPlanResponse
-	74,  // 196: sellerops.research.v1.ResearchService.SetActiveCostPlan:output_type -> sellerops.research.v1.SetActiveCostPlanResponse
-	78,  // 197: sellerops.research.v1.ResearchService.SaveReviewInsight:output_type -> sellerops.research.v1.SaveReviewInsightResponse
-	80,  // 198: sellerops.research.v1.ResearchService.DeleteReviewInsight:output_type -> sellerops.research.v1.DeleteReviewInsightResponse
-	84,  // 199: sellerops.research.v1.ResearchService.FetchProductFromAmazon:output_type -> sellerops.research.v1.FetchProductFromAmazonResponse
-	86,  // 200: sellerops.research.v1.ResearchService.ConfirmAmazonProductDiffs:output_type -> sellerops.research.v1.ConfirmAmazonProductDiffsResponse
-	90,  // 201: sellerops.research.v1.ResearchService.FetchReviewsFromAmazon:output_type -> sellerops.research.v1.FetchReviewsFromAmazonResponse
-	92,  // 202: sellerops.research.v1.ResearchService.ConfirmAmazonReviewDiffs:output_type -> sellerops.research.v1.ConfirmAmazonReviewDiffsResponse
-	95,  // 203: sellerops.research.v1.ResearchService.ListReviews:output_type -> sellerops.research.v1.ListReviewsResponse
-	97,  // 204: sellerops.research.v1.ResearchService.TranslateResearchContent:output_type -> sellerops.research.v1.TranslateResearchContentResponse
-	105, // 205: sellerops.research.v1.ResearchService.AnalyzeResearchReviews:output_type -> sellerops.research.v1.AnalyzeResearchReviewsResponse
-	107, // 206: sellerops.research.v1.ResearchService.GetLatestReviewAnalysis:output_type -> sellerops.research.v1.GetLatestReviewAnalysisResponse
-	110, // 207: sellerops.research.v1.ResearchService.ApplyReviewAnalysisInsights:output_type -> sellerops.research.v1.ApplyReviewAnalysisInsightsResponse
-	177, // [177:208] is the sub-list for method output_type
-	146, // [146:177] is the sub-list for method input_type
-	146, // [146:146] is the sub-list for extension type_name
-	146, // [146:146] is the sub-list for extension extendee
-	0,   // [0:146] is the sub-list for field type_name
+	12,  // 1: sellerops.research.v1.EnsureResearchResponse.record:type_name -> sellerops.research.v1.Record
+	6,   // 2: sellerops.research.v1.ManageResearchRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	9,   // 3: sellerops.research.v1.ManageResearchRequest.members:type_name -> sellerops.research.v1.ResearchMember
+	0,   // 4: sellerops.research.v1.ManageResearchRequest.status:type_name -> sellerops.research.v1.Status
+	31,  // 5: sellerops.research.v1.ManageResearchResponse.result:type_name -> sellerops.research.v1.MutationResult
+	9,   // 6: sellerops.research.v1.Record.group_members:type_name -> sellerops.research.v1.ResearchMember
+	0,   // 7: sellerops.research.v1.Record.status:type_name -> sellerops.research.v1.Status
+	115, // 8: sellerops.research.v1.Record.updated_at:type_name -> google.protobuf.Timestamp
+	115, // 9: sellerops.research.v1.Record.last_concluded_at:type_name -> google.protobuf.Timestamp
+	115, // 10: sellerops.research.v1.Product.price_as_of:type_name -> google.protobuf.Timestamp
+	115, // 11: sellerops.research.v1.MonthlyPoint.imported_at:type_name -> google.protobuf.Timestamp
+	115, // 12: sellerops.research.v1.MonthlyPoint.source_as_of:type_name -> google.protobuf.Timestamp
+	1,   // 13: sellerops.research.v1.Stats.trend:type_name -> sellerops.research.v1.Trend
+	115, // 14: sellerops.research.v1.Upstream.calculated_at:type_name -> google.protobuf.Timestamp
+	115, // 15: sellerops.research.v1.KeywordPoint.imported_at:type_name -> google.protobuf.Timestamp
+	115, // 16: sellerops.research.v1.KeywordPoint.source_as_of:type_name -> google.protobuf.Timestamp
+	17,  // 17: sellerops.research.v1.KeywordLink.keyword:type_name -> sellerops.research.v1.Keyword
+	18,  // 18: sellerops.research.v1.KeywordLink.points:type_name -> sellerops.research.v1.KeywordPoint
+	13,  // 19: sellerops.research.v1.Competitor.product:type_name -> sellerops.research.v1.Product
+	2,   // 20: sellerops.research.v1.Competitor.role:type_name -> sellerops.research.v1.Role
+	15,  // 21: sellerops.research.v1.Competitor.stats:type_name -> sellerops.research.v1.Stats
+	14,  // 22: sellerops.research.v1.Competitor.points:type_name -> sellerops.research.v1.MonthlyPoint
+	0,   // 23: sellerops.research.v1.Competitor.research_status:type_name -> sellerops.research.v1.Status
+	5,   // 24: sellerops.research.v1.ListResearchRequest.window:type_name -> sellerops.research.v1.Window
+	0,   // 25: sellerops.research.v1.ListResearchRequest.statuses:type_name -> sellerops.research.v1.Status
+	12,  // 26: sellerops.research.v1.ListItem.record:type_name -> sellerops.research.v1.Record
+	13,  // 27: sellerops.research.v1.ListItem.product:type_name -> sellerops.research.v1.Product
+	16,  // 28: sellerops.research.v1.ListItem.upstream:type_name -> sellerops.research.v1.Upstream
+	15,  // 29: sellerops.research.v1.ListItem.stats:type_name -> sellerops.research.v1.Stats
+	14,  // 30: sellerops.research.v1.ListItem.sparkline:type_name -> sellerops.research.v1.MonthlyPoint
+	17,  // 31: sellerops.research.v1.ListItem.first_keyword:type_name -> sellerops.research.v1.Keyword
+	22,  // 32: sellerops.research.v1.ListItem.comparison:type_name -> sellerops.research.v1.Comparison
+	71,  // 33: sellerops.research.v1.ListItem.active_cost_plan:type_name -> sellerops.research.v1.CostPlanSummary
+	17,  // 34: sellerops.research.v1.ListItem.keywords:type_name -> sellerops.research.v1.Keyword
+	25,  // 35: sellerops.research.v1.ListItem.review_summary:type_name -> sellerops.research.v1.ReviewSummary
+	115, // 36: sellerops.research.v1.ReviewSummary.latest_analysis_at:type_name -> google.protobuf.Timestamp
+	24,  // 37: sellerops.research.v1.ListResearchResponse.items:type_name -> sellerops.research.v1.ListItem
+	26,  // 38: sellerops.research.v1.ListResearchResponse.kpis:type_name -> sellerops.research.v1.Kpis
+	115, // 39: sellerops.research.v1.ListResearchResponse.calculated_at:type_name -> google.protobuf.Timestamp
+	4,   // 40: sellerops.research.v1.GetResearchRequest.key:type_name -> sellerops.research.v1.RecordKey
+	5,   // 41: sellerops.research.v1.GetResearchRequest.window:type_name -> sellerops.research.v1.Window
+	30,  // 42: sellerops.research.v1.GetResearchResponse.detail:type_name -> sellerops.research.v1.Detail
+	12,  // 43: sellerops.research.v1.Detail.record:type_name -> sellerops.research.v1.Record
+	13,  // 44: sellerops.research.v1.Detail.product:type_name -> sellerops.research.v1.Product
+	16,  // 45: sellerops.research.v1.Detail.upstream:type_name -> sellerops.research.v1.Upstream
+	15,  // 46: sellerops.research.v1.Detail.stats_12m:type_name -> sellerops.research.v1.Stats
+	15,  // 47: sellerops.research.v1.Detail.stats_24m:type_name -> sellerops.research.v1.Stats
+	14,  // 48: sellerops.research.v1.Detail.points:type_name -> sellerops.research.v1.MonthlyPoint
+	19,  // 49: sellerops.research.v1.Detail.keywords:type_name -> sellerops.research.v1.KeywordLink
+	21,  // 50: sellerops.research.v1.Detail.competitors:type_name -> sellerops.research.v1.Competitor
+	22,  // 51: sellerops.research.v1.Detail.comparison:type_name -> sellerops.research.v1.Comparison
+	53,  // 52: sellerops.research.v1.Detail.recent_logs:type_name -> sellerops.research.v1.AuditLog
+	70,  // 53: sellerops.research.v1.Detail.cost_plans:type_name -> sellerops.research.v1.CostPlan
+	79,  // 54: sellerops.research.v1.Detail.review_insights:type_name -> sellerops.research.v1.ReviewInsight
+	20,  // 55: sellerops.research.v1.Detail.subject_keywords:type_name -> sellerops.research.v1.SubjectKeywords
+	115, // 56: sellerops.research.v1.MutationResult.updated_at:type_name -> google.protobuf.Timestamp
+	6,   // 57: sellerops.research.v1.SetCompetitorRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	2,   // 58: sellerops.research.v1.SetCompetitorRequest.role:type_name -> sellerops.research.v1.Role
+	31,  // 59: sellerops.research.v1.SetCompetitorResponse.result:type_name -> sellerops.research.v1.MutationResult
+	2,   // 60: sellerops.research.v1.CompetitorInput.role:type_name -> sellerops.research.v1.Role
+	6,   // 61: sellerops.research.v1.BatchSetCompetitorsRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	34,  // 62: sellerops.research.v1.BatchSetCompetitorsRequest.items:type_name -> sellerops.research.v1.CompetitorInput
+	31,  // 63: sellerops.research.v1.BatchSetCompetitorsResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 64: sellerops.research.v1.RemoveCompetitorRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	31,  // 65: sellerops.research.v1.RemoveCompetitorResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 66: sellerops.research.v1.SwitchPrimarySubjectRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	31,  // 67: sellerops.research.v1.SwitchPrimarySubjectResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 68: sellerops.research.v1.AttachKeywordRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	31,  // 69: sellerops.research.v1.AttachKeywordResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 70: sellerops.research.v1.RemoveKeywordRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	31,  // 71: sellerops.research.v1.RemoveKeywordResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 72: sellerops.research.v1.SetKeywordVisibilityRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	31,  // 73: sellerops.research.v1.SetKeywordVisibilityResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 74: sellerops.research.v1.ReorderKeywordsRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	31,  // 75: sellerops.research.v1.ReorderKeywordsResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 76: sellerops.research.v1.SaveConclusionRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	0,   // 77: sellerops.research.v1.SaveConclusionRequest.status:type_name -> sellerops.research.v1.Status
+	31,  // 78: sellerops.research.v1.SaveConclusionResponse.result:type_name -> sellerops.research.v1.MutationResult
+	17,  // 79: sellerops.research.v1.SearchKeywordsResponse.items:type_name -> sellerops.research.v1.Keyword
+	115, // 80: sellerops.research.v1.AuditLog.created_at:type_name -> google.protobuf.Timestamp
+	4,   // 81: sellerops.research.v1.ListLogsRequest.key:type_name -> sellerops.research.v1.RecordKey
+	53,  // 82: sellerops.research.v1.ListLogsResponse.items:type_name -> sellerops.research.v1.AuditLog
+	59,  // 83: sellerops.research.v1.GetImportPreviewResponse.preview:type_name -> sellerops.research.v1.ImportPreview
+	58,  // 84: sellerops.research.v1.ImportPreview.rows:type_name -> sellerops.research.v1.ImportRow
+	115, // 85: sellerops.research.v1.ImportPreview.expires_at:type_name -> google.protobuf.Timestamp
+	3,   // 86: sellerops.research.v1.ConflictResolution.choice:type_name -> sellerops.research.v1.ConflictChoice
+	60,  // 87: sellerops.research.v1.ResolveImportConflictsRequest.resolutions:type_name -> sellerops.research.v1.ConflictResolution
+	59,  // 88: sellerops.research.v1.ResolveImportConflictsResponse.preview:type_name -> sellerops.research.v1.ImportPreview
+	115, // 89: sellerops.research.v1.CommitImportResponse.committed_at:type_name -> google.protobuf.Timestamp
+	65,  // 90: sellerops.research.v1.CostPlanInput.components:type_name -> sellerops.research.v1.CostComponent
+	66,  // 91: sellerops.research.v1.CostPlanInput.shipping_channels:type_name -> sellerops.research.v1.ShippingChannelInput
+	67,  // 92: sellerops.research.v1.CostPlanComputed.shipping_channels:type_name -> sellerops.research.v1.ShippingChannelComputed
+	68,  // 93: sellerops.research.v1.CostPlan.input:type_name -> sellerops.research.v1.CostPlanInput
+	69,  // 94: sellerops.research.v1.CostPlan.computed:type_name -> sellerops.research.v1.CostPlanComputed
+	115, // 95: sellerops.research.v1.CostPlan.created_at:type_name -> google.protobuf.Timestamp
+	115, // 96: sellerops.research.v1.CostPlan.updated_at:type_name -> google.protobuf.Timestamp
+	115, // 97: sellerops.research.v1.CostPlanSummary.updated_at:type_name -> google.protobuf.Timestamp
+	6,   // 98: sellerops.research.v1.SaveCostPlanRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	68,  // 99: sellerops.research.v1.SaveCostPlanRequest.input:type_name -> sellerops.research.v1.CostPlanInput
+	31,  // 100: sellerops.research.v1.SaveCostPlanResponse.result:type_name -> sellerops.research.v1.MutationResult
+	70,  // 101: sellerops.research.v1.SaveCostPlanResponse.plan:type_name -> sellerops.research.v1.CostPlan
+	6,   // 102: sellerops.research.v1.DeleteCostPlanRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	31,  // 103: sellerops.research.v1.DeleteCostPlanResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 104: sellerops.research.v1.SetActiveCostPlanRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	31,  // 105: sellerops.research.v1.SetActiveCostPlanResponse.result:type_name -> sellerops.research.v1.MutationResult
+	115, // 106: sellerops.research.v1.ReviewInsight.created_at:type_name -> google.protobuf.Timestamp
+	115, // 107: sellerops.research.v1.ReviewInsight.updated_at:type_name -> google.protobuf.Timestamp
+	115, // 108: sellerops.research.v1.ReviewInsight.observed_at:type_name -> google.protobuf.Timestamp
+	6,   // 109: sellerops.research.v1.SaveReviewInsightRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	78,  // 110: sellerops.research.v1.SaveReviewInsightRequest.input:type_name -> sellerops.research.v1.ReviewInsightInput
+	31,  // 111: sellerops.research.v1.SaveReviewInsightResponse.result:type_name -> sellerops.research.v1.MutationResult
+	79,  // 112: sellerops.research.v1.SaveReviewInsightResponse.insight:type_name -> sellerops.research.v1.ReviewInsight
+	6,   // 113: sellerops.research.v1.DeleteReviewInsightRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	31,  // 114: sellerops.research.v1.DeleteReviewInsightResponse.result:type_name -> sellerops.research.v1.MutationResult
+	4,   // 115: sellerops.research.v1.FetchProductFromAmazonRequest.key:type_name -> sellerops.research.v1.RecordKey
+	13,  // 116: sellerops.research.v1.FetchProductFromAmazonResponse.product:type_name -> sellerops.research.v1.Product
+	84,  // 117: sellerops.research.v1.FetchProductFromAmazonResponse.filled_fields:type_name -> sellerops.research.v1.ResearchAmazonFieldChange
+	85,  // 118: sellerops.research.v1.FetchProductFromAmazonResponse.pending_diffs:type_name -> sellerops.research.v1.ResearchAmazonFieldDiff
+	115, // 119: sellerops.research.v1.FetchProductFromAmazonResponse.observed_at:type_name -> google.protobuf.Timestamp
+	4,   // 120: sellerops.research.v1.ConfirmAmazonProductDiffsRequest.key:type_name -> sellerops.research.v1.RecordKey
+	13,  // 121: sellerops.research.v1.ConfirmAmazonProductDiffsResponse.product:type_name -> sellerops.research.v1.Product
+	84,  // 122: sellerops.research.v1.ConfirmAmazonProductDiffsResponse.applied_fields:type_name -> sellerops.research.v1.ResearchAmazonFieldChange
+	85,  // 123: sellerops.research.v1.ConfirmAmazonProductDiffsResponse.stale_diffs:type_name -> sellerops.research.v1.ResearchAmazonFieldDiff
+	4,   // 124: sellerops.research.v1.FetchReviewsFromAmazonRequest.key:type_name -> sellerops.research.v1.RecordKey
+	90,  // 125: sellerops.research.v1.FetchReviewsFromAmazonResponse.overwritten_manual_reviews:type_name -> sellerops.research.v1.OverwrittenManualReview
+	91,  // 126: sellerops.research.v1.FetchReviewsFromAmazonResponse.pending_diffs:type_name -> sellerops.research.v1.ResearchAmazonReviewDiff
+	115, // 127: sellerops.research.v1.FetchReviewsFromAmazonResponse.observed_at:type_name -> google.protobuf.Timestamp
+	4,   // 128: sellerops.research.v1.ConfirmAmazonReviewDiffsRequest.key:type_name -> sellerops.research.v1.RecordKey
+	91,  // 129: sellerops.research.v1.ConfirmAmazonReviewDiffsResponse.stale_diffs:type_name -> sellerops.research.v1.ResearchAmazonReviewDiff
+	4,   // 130: sellerops.research.v1.ListReviewsRequest.key:type_name -> sellerops.research.v1.RecordKey
+	114, // 131: sellerops.research.v1.ReviewSampleStats.rating_distribution:type_name -> sellerops.research.v1.ReviewSampleStats.RatingDistributionEntry
+	79,  // 132: sellerops.research.v1.ListReviewsResponse.reviews:type_name -> sellerops.research.v1.ReviewInsight
+	97,  // 133: sellerops.research.v1.ListReviewsResponse.stats:type_name -> sellerops.research.v1.ReviewSampleStats
+	4,   // 134: sellerops.research.v1.TranslateResearchContentRequest.key:type_name -> sellerops.research.v1.RecordKey
+	102, // 135: sellerops.research.v1.ReviewAnalysisSummary.rating_distribution:type_name -> sellerops.research.v1.ReviewAnalysisRatingBucket
+	104, // 136: sellerops.research.v1.ReviewAnalysisCandidate.evidences:type_name -> sellerops.research.v1.ReviewAnalysisEvidence
+	115, // 137: sellerops.research.v1.ReviewAnalysisCandidate.adopted_at:type_name -> google.protobuf.Timestamp
+	101, // 138: sellerops.research.v1.ReviewAnalysisReport.filter:type_name -> sellerops.research.v1.ReviewAnalysisFilter
+	103, // 139: sellerops.research.v1.ReviewAnalysisReport.summary:type_name -> sellerops.research.v1.ReviewAnalysisSummary
+	105, // 140: sellerops.research.v1.ReviewAnalysisReport.pain_points:type_name -> sellerops.research.v1.ReviewAnalysisCandidate
+	105, // 141: sellerops.research.v1.ReviewAnalysisReport.delight_points:type_name -> sellerops.research.v1.ReviewAnalysisCandidate
+	115, // 142: sellerops.research.v1.ReviewAnalysisReport.created_at:type_name -> google.protobuf.Timestamp
+	4,   // 143: sellerops.research.v1.AnalyzeResearchReviewsRequest.key:type_name -> sellerops.research.v1.RecordKey
+	106, // 144: sellerops.research.v1.AnalyzeResearchReviewsResponse.report:type_name -> sellerops.research.v1.ReviewAnalysisReport
+	4,   // 145: sellerops.research.v1.GetLatestReviewAnalysisRequest.key:type_name -> sellerops.research.v1.RecordKey
+	106, // 146: sellerops.research.v1.GetLatestReviewAnalysisResponse.report:type_name -> sellerops.research.v1.ReviewAnalysisReport
+	6,   // 147: sellerops.research.v1.ApplyReviewAnalysisInsightsRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	111, // 148: sellerops.research.v1.ApplyReviewAnalysisInsightsRequest.candidates:type_name -> sellerops.research.v1.ApplyReviewAnalysisCandidateInput
+	31,  // 149: sellerops.research.v1.ApplyReviewAnalysisInsightsResponse.result:type_name -> sellerops.research.v1.MutationResult
+	79,  // 150: sellerops.research.v1.ApplyReviewAnalysisInsightsResponse.insights:type_name -> sellerops.research.v1.ReviewInsight
+	7,   // 151: sellerops.research.v1.ResearchService.EnsureResearch:input_type -> sellerops.research.v1.EnsureResearchRequest
+	23,  // 152: sellerops.research.v1.ResearchService.ListResearch:input_type -> sellerops.research.v1.ListResearchRequest
+	28,  // 153: sellerops.research.v1.ResearchService.GetResearch:input_type -> sellerops.research.v1.GetResearchRequest
+	51,  // 154: sellerops.research.v1.ResearchService.SearchKeywords:input_type -> sellerops.research.v1.SearchKeywordsRequest
+	32,  // 155: sellerops.research.v1.ResearchService.SetCompetitor:input_type -> sellerops.research.v1.SetCompetitorRequest
+	35,  // 156: sellerops.research.v1.ResearchService.BatchSetCompetitors:input_type -> sellerops.research.v1.BatchSetCompetitorsRequest
+	37,  // 157: sellerops.research.v1.ResearchService.RemoveCompetitor:input_type -> sellerops.research.v1.RemoveCompetitorRequest
+	39,  // 158: sellerops.research.v1.ResearchService.SwitchPrimarySubject:input_type -> sellerops.research.v1.SwitchPrimarySubjectRequest
+	41,  // 159: sellerops.research.v1.ResearchService.AttachKeyword:input_type -> sellerops.research.v1.AttachKeywordRequest
+	43,  // 160: sellerops.research.v1.ResearchService.RemoveKeyword:input_type -> sellerops.research.v1.RemoveKeywordRequest
+	45,  // 161: sellerops.research.v1.ResearchService.SetKeywordVisibility:input_type -> sellerops.research.v1.SetKeywordVisibilityRequest
+	47,  // 162: sellerops.research.v1.ResearchService.ReorderKeywords:input_type -> sellerops.research.v1.ReorderKeywordsRequest
+	10,  // 163: sellerops.research.v1.ResearchService.ManageResearch:input_type -> sellerops.research.v1.ManageResearchRequest
+	49,  // 164: sellerops.research.v1.ResearchService.SaveConclusion:input_type -> sellerops.research.v1.SaveConclusionRequest
+	54,  // 165: sellerops.research.v1.ResearchService.ListLogs:input_type -> sellerops.research.v1.ListLogsRequest
+	56,  // 166: sellerops.research.v1.ResearchService.GetImportPreview:input_type -> sellerops.research.v1.GetImportPreviewRequest
+	61,  // 167: sellerops.research.v1.ResearchService.ResolveImportConflicts:input_type -> sellerops.research.v1.ResolveImportConflictsRequest
+	63,  // 168: sellerops.research.v1.ResearchService.CommitImport:input_type -> sellerops.research.v1.CommitImportRequest
+	72,  // 169: sellerops.research.v1.ResearchService.SaveCostPlan:input_type -> sellerops.research.v1.SaveCostPlanRequest
+	74,  // 170: sellerops.research.v1.ResearchService.DeleteCostPlan:input_type -> sellerops.research.v1.DeleteCostPlanRequest
+	76,  // 171: sellerops.research.v1.ResearchService.SetActiveCostPlan:input_type -> sellerops.research.v1.SetActiveCostPlanRequest
+	80,  // 172: sellerops.research.v1.ResearchService.SaveReviewInsight:input_type -> sellerops.research.v1.SaveReviewInsightRequest
+	82,  // 173: sellerops.research.v1.ResearchService.DeleteReviewInsight:input_type -> sellerops.research.v1.DeleteReviewInsightRequest
+	86,  // 174: sellerops.research.v1.ResearchService.FetchProductFromAmazon:input_type -> sellerops.research.v1.FetchProductFromAmazonRequest
+	88,  // 175: sellerops.research.v1.ResearchService.ConfirmAmazonProductDiffs:input_type -> sellerops.research.v1.ConfirmAmazonProductDiffsRequest
+	92,  // 176: sellerops.research.v1.ResearchService.FetchReviewsFromAmazon:input_type -> sellerops.research.v1.FetchReviewsFromAmazonRequest
+	94,  // 177: sellerops.research.v1.ResearchService.ConfirmAmazonReviewDiffs:input_type -> sellerops.research.v1.ConfirmAmazonReviewDiffsRequest
+	96,  // 178: sellerops.research.v1.ResearchService.ListReviews:input_type -> sellerops.research.v1.ListReviewsRequest
+	99,  // 179: sellerops.research.v1.ResearchService.TranslateResearchContent:input_type -> sellerops.research.v1.TranslateResearchContentRequest
+	107, // 180: sellerops.research.v1.ResearchService.AnalyzeResearchReviews:input_type -> sellerops.research.v1.AnalyzeResearchReviewsRequest
+	109, // 181: sellerops.research.v1.ResearchService.GetLatestReviewAnalysis:input_type -> sellerops.research.v1.GetLatestReviewAnalysisRequest
+	112, // 182: sellerops.research.v1.ResearchService.ApplyReviewAnalysisInsights:input_type -> sellerops.research.v1.ApplyReviewAnalysisInsightsRequest
+	8,   // 183: sellerops.research.v1.ResearchService.EnsureResearch:output_type -> sellerops.research.v1.EnsureResearchResponse
+	27,  // 184: sellerops.research.v1.ResearchService.ListResearch:output_type -> sellerops.research.v1.ListResearchResponse
+	29,  // 185: sellerops.research.v1.ResearchService.GetResearch:output_type -> sellerops.research.v1.GetResearchResponse
+	52,  // 186: sellerops.research.v1.ResearchService.SearchKeywords:output_type -> sellerops.research.v1.SearchKeywordsResponse
+	33,  // 187: sellerops.research.v1.ResearchService.SetCompetitor:output_type -> sellerops.research.v1.SetCompetitorResponse
+	36,  // 188: sellerops.research.v1.ResearchService.BatchSetCompetitors:output_type -> sellerops.research.v1.BatchSetCompetitorsResponse
+	38,  // 189: sellerops.research.v1.ResearchService.RemoveCompetitor:output_type -> sellerops.research.v1.RemoveCompetitorResponse
+	40,  // 190: sellerops.research.v1.ResearchService.SwitchPrimarySubject:output_type -> sellerops.research.v1.SwitchPrimarySubjectResponse
+	42,  // 191: sellerops.research.v1.ResearchService.AttachKeyword:output_type -> sellerops.research.v1.AttachKeywordResponse
+	44,  // 192: sellerops.research.v1.ResearchService.RemoveKeyword:output_type -> sellerops.research.v1.RemoveKeywordResponse
+	46,  // 193: sellerops.research.v1.ResearchService.SetKeywordVisibility:output_type -> sellerops.research.v1.SetKeywordVisibilityResponse
+	48,  // 194: sellerops.research.v1.ResearchService.ReorderKeywords:output_type -> sellerops.research.v1.ReorderKeywordsResponse
+	11,  // 195: sellerops.research.v1.ResearchService.ManageResearch:output_type -> sellerops.research.v1.ManageResearchResponse
+	50,  // 196: sellerops.research.v1.ResearchService.SaveConclusion:output_type -> sellerops.research.v1.SaveConclusionResponse
+	55,  // 197: sellerops.research.v1.ResearchService.ListLogs:output_type -> sellerops.research.v1.ListLogsResponse
+	57,  // 198: sellerops.research.v1.ResearchService.GetImportPreview:output_type -> sellerops.research.v1.GetImportPreviewResponse
+	62,  // 199: sellerops.research.v1.ResearchService.ResolveImportConflicts:output_type -> sellerops.research.v1.ResolveImportConflictsResponse
+	64,  // 200: sellerops.research.v1.ResearchService.CommitImport:output_type -> sellerops.research.v1.CommitImportResponse
+	73,  // 201: sellerops.research.v1.ResearchService.SaveCostPlan:output_type -> sellerops.research.v1.SaveCostPlanResponse
+	75,  // 202: sellerops.research.v1.ResearchService.DeleteCostPlan:output_type -> sellerops.research.v1.DeleteCostPlanResponse
+	77,  // 203: sellerops.research.v1.ResearchService.SetActiveCostPlan:output_type -> sellerops.research.v1.SetActiveCostPlanResponse
+	81,  // 204: sellerops.research.v1.ResearchService.SaveReviewInsight:output_type -> sellerops.research.v1.SaveReviewInsightResponse
+	83,  // 205: sellerops.research.v1.ResearchService.DeleteReviewInsight:output_type -> sellerops.research.v1.DeleteReviewInsightResponse
+	87,  // 206: sellerops.research.v1.ResearchService.FetchProductFromAmazon:output_type -> sellerops.research.v1.FetchProductFromAmazonResponse
+	89,  // 207: sellerops.research.v1.ResearchService.ConfirmAmazonProductDiffs:output_type -> sellerops.research.v1.ConfirmAmazonProductDiffsResponse
+	93,  // 208: sellerops.research.v1.ResearchService.FetchReviewsFromAmazon:output_type -> sellerops.research.v1.FetchReviewsFromAmazonResponse
+	95,  // 209: sellerops.research.v1.ResearchService.ConfirmAmazonReviewDiffs:output_type -> sellerops.research.v1.ConfirmAmazonReviewDiffsResponse
+	98,  // 210: sellerops.research.v1.ResearchService.ListReviews:output_type -> sellerops.research.v1.ListReviewsResponse
+	100, // 211: sellerops.research.v1.ResearchService.TranslateResearchContent:output_type -> sellerops.research.v1.TranslateResearchContentResponse
+	108, // 212: sellerops.research.v1.ResearchService.AnalyzeResearchReviews:output_type -> sellerops.research.v1.AnalyzeResearchReviewsResponse
+	110, // 213: sellerops.research.v1.ResearchService.GetLatestReviewAnalysis:output_type -> sellerops.research.v1.GetLatestReviewAnalysisResponse
+	113, // 214: sellerops.research.v1.ResearchService.ApplyReviewAnalysisInsights:output_type -> sellerops.research.v1.ApplyReviewAnalysisInsightsResponse
+	183, // [183:215] is the sub-list for method output_type
+	151, // [151:183] is the sub-list for method input_type
+	151, // [151:151] is the sub-list for extension type_name
+	151, // [151:151] is the sub-list for extension extendee
+	0,   // [0:151] is the sub-list for field type_name
 }
 
 func init() { file_sellerops_research_v1_research_proto_init() }
@@ -10164,50 +10386,50 @@ func file_sellerops_research_v1_research_proto_init() {
 		return
 	}
 	file_sellerops_research_v1_research_proto_msgTypes[1].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[5].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[6].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[7].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[8].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[9].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[10].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[11].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[12].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[13].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[14].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[15].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[16].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[17].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[18].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[19].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[25].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[34].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[36].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[38].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[44].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[45].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[20].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[21].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[22].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[28].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[37].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[39].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[41].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[47].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[48].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[50].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[51].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[61].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[65].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[72].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[73].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[79].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[84].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[85].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[92].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[94].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[54].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[64].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[68].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[75].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[76].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[82].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[87].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[88].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[95].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[97].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[98].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[99].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[100].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[101].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[102].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[103].OneofWrappers = []any{}
-	file_sellerops_research_v1_research_proto_msgTypes[104].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[106].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[107].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sellerops_research_v1_research_proto_rawDesc), len(file_sellerops_research_v1_research_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   108,
+			NumMessages:   111,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

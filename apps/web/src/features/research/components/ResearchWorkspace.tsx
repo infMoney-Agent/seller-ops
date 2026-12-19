@@ -3,6 +3,7 @@
 /* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- Named scroll region must support keyboard scrolling. */
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ResearchManageDialog, type ManageSelection } from './ResearchManageDialog';
 import dynamic from 'next/dynamic';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSellerSession } from '@/features/auth/session';
@@ -593,11 +594,42 @@ export default function ResearchWorkspace({
   }
 
   const data = listQuery.data;
+  const canManage = session.role === 'owner' || session.role === 'member';
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [selection, setSelection] = useState<ManageSelection | null>(null);
+  const selected = (data?.items ?? []).filter(
+    (i) => chosen.includes(i.record.id) && !i.record.groupMembers?.length
+  );
+  const [collapsed, setCollapsed] = useState<string[]>([]);
+  const visibleItems = (data?.items ?? []).filter((item) => {
+    const group = item.record.groupMembers;
+    if (!group?.length || !collapsed.includes(group[0].id)) return true;
+    return (
+      data?.items.find((i) => i.record.groupMembers?.[0]?.id === group[0].id)?.record.id ===
+      item.record.id
+    );
+  });
   const total = Number(data?.total || 0);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
     <div className='min-w-0 space-y-5'>
+      {selection && canManage && (
+        <ResearchManageDialog
+          selection={selection}
+          close={() => setSelection(null)}
+          refresh={async () => {
+            setChosen([]);
+            setCollapsed([]);
+            if (selection.action === 'withdraw' && data?.items.length === 1 && page > 1)
+              setPage(page - 1);
+            await Promise.all([
+              qc.invalidateQueries({ queryKey: researchKeys.all(session.workspaceId) }),
+              qc.invalidateQueries({ queryKey: ['screening', session.workspaceId] })
+            ]);
+          }}
+        />
+      )}
       {/* Top Action Bar */}
       <div className='flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-4 shadow-xs'>
         <div className='flex flex-wrap items-center gap-2.5'>
@@ -806,6 +838,16 @@ export default function ResearchWorkspace({
               );
             })}
           </div>
+          {canManage && (
+            <Button
+              className='ml-auto'
+              size='sm'
+              disabled={selected.length < 2 || listQuery.isFetching}
+              onClick={() => setSelection({ action: 'merge', items: selected })}
+            >
+              合并调研{selected.length ? '（' + selected.length + '）' : ''}
+            </Button>
+          )}
         </div>
         <div className='mt-4 flex flex-wrap items-center gap-3 border-t pt-3'>
           <select
@@ -956,14 +998,14 @@ export default function ResearchWorkspace({
                   </td>
                 </tr>
               ) : (
-                data.items.map((item) => (
+                visibleItems.map((item) => (
                   <tr
                     key={item.record.id}
                     className='cursor-pointer transition-colors hover:bg-muted/40'
                     onClick={(event) => {
                       if (
                         event.target instanceof Element &&
-                        (event.target.closest('button, a') ||
+                        (event.target.closest('button, a, input, label') ||
                           !event.currentTarget.contains(event.target))
                       )
                         return;
@@ -971,7 +1013,45 @@ export default function ResearchWorkspace({
                     }}
                   >
                     <th scope='row' className='border-b px-3 py-4 align-top font-normal'>
+                      {!!item.record.groupMembers?.length && (
+                        <div className='mb-2 rounded-md bg-muted px-2 py-1 text-xs'>
+                          <b>{item.record.groupName}</b> ·{' '}
+                          {item.record.groupMembers[0].id === item.record.id
+                            ? '主商品'
+                            : '共同调研'}{' '}
+                          · 共 {item.record.groupMembers.length} 款
+                          <Button
+                            size='xs'
+                            variant='ghost'
+                            onClick={() => {
+                              const id = item.record.groupMembers![0].id;
+                              setCollapsed((old) =>
+                                old.includes(id) ? old.filter((k) => k !== id) : [...old, id]
+                              );
+                            }}
+                          >
+                            {collapsed.includes(item.record.groupMembers[0].id) ? '展开' : '收起'}
+                          </Button>
+                          <p className='break-all'>
+                            {item.record.groupMembers.map((m) => m.asin).join('、')}
+                          </p>
+                        </div>
+                      )}
                       <div className='flex items-start gap-2.5'>
+                        {canManage && !item.record.groupMembers?.length && (
+                          <input
+                            type='checkbox'
+                            aria-label={'选择调研 ' + item.record.targetAsin}
+                            checked={chosen.includes(item.record.id)}
+                            onChange={(e) =>
+                              setChosen(
+                                e.target.checked
+                                  ? [...selected.map((v) => v.record.id), item.record.id]
+                                  : chosen.filter((id) => id !== item.record.id)
+                              )
+                            }
+                          />
+                        )}
                         <ResearchProductImage
                           key={item.upstream.imageUrl || item.record.targetAsin}
                           item={item}
@@ -1152,6 +1232,23 @@ export default function ResearchWorkspace({
                       >
                         深度调研
                       </Button>
+                      {canManage && (
+                        <div className='mt-2'>
+                          <Button
+                            variant='outline'
+                            size='sm'
+                            className='text-xs text-destructive'
+                            onClick={() =>
+                              setSelection({
+                                action: item.record.groupMembers?.length ? 'split' : 'withdraw',
+                                items: [item]
+                              })
+                            }
+                          >
+                            {item.record.groupMembers?.length ? '拆分调研' : '放弃调研'}
+                          </Button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))
