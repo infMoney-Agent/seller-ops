@@ -220,6 +220,14 @@ export function useResearchMutations(marketplace: string, researchId: string) {
       onSuccess: async () => {
         await Promise.all([
           invalidateRecord(),
+          qc.invalidateQueries({
+            queryKey: ['research', session.workspaceId, 'detail'],
+            refetchType: 'none'
+          }),
+          qc.invalidateQueries({
+            queryKey: ['research', session.workspaceId, 'logs'],
+            refetchType: 'none'
+          }),
           qc.invalidateQueries({ queryKey: ['screening', session.workspaceId] })
         ]);
       }

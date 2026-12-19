@@ -48,6 +48,8 @@ import {
   ResearchService,
   ResolveImportConflictsRequestSchema,
   ResolveImportConflictsResponseSchema,
+  ManageResearchRequestSchema,
+  ManageResearchResponseSchema,
   SaveConclusionRequestSchema,
   SaveConclusionResponseSchema,
   SaveCostPlanRequestSchema,
@@ -444,6 +446,22 @@ export async function dispatchResearchRPC(
       rpcCallOptions('ReorderKeywords', session, secret, signal)
     );
     return { status: 200, body: toJson(ReorderKeywordsResponseSchema, res, TO_JSON_OPTS) };
+  }
+  m = method === 'PUT' ? new RegExp(`^records/${uintId}/manage$`).exec(path) : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const req = fromJson(ManageResearchRequestSchema, {
+      meta: buildMutationMeta(String(body.marketplace || mp), m[1], body),
+      action: String(body.action ?? ''),
+      name: String(body.name ?? ''),
+      members: Array.isArray(body.members) ? body.members : [],
+      status: body.status || 'STATUS_UNSPECIFIED'
+    });
+    const res = await client.manageResearch(
+      req,
+      rpcCallOptions('ManageResearch', session, secret, signal)
+    );
+    return { status: 200, body: toJson(ManageResearchResponseSchema, res, TO_JSON_OPTS) };
   }
 
   // PUT records/{id}/conclusion

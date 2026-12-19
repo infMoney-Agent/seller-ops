@@ -182,7 +182,16 @@ func optTimestamp(t *time.Time) *timestamppb.Timestamp {
 
 // toProtoRecord 将领域主记录转换为 Proto 协议结构。
 func toProtoRecord(r domain.ResearchAggregate) *researchv1.Record {
+	var name string
+	var members []*researchv1.ResearchMember
+	if r.Group != nil {
+		name = r.Group.Name
+		for _, m := range r.Group.Members {
+			members = append(members, &researchv1.ResearchMember{Id: m.ID, Asin: m.ASIN})
+		}
+	}
 	return &researchv1.Record{
+		GroupName: name, GroupMembers: members,
 		Id:              r.ID,
 		Marketplace:     r.Marketplace,
 		TargetAsin:      r.TargetASIN,
@@ -859,3 +868,20 @@ func (h *ConnectHandler) CommitImport(ctx context.Context, req *connect.Request[
 
 // unused guard
 var _ = fmt.Sprint
+
+// ManageResearch 校验会话并传递商品版本及人工确认状态。
+func (h *ConnectHandler) ManageResearch(ctx context.Context, req *connect.Request[researchv1.ManageResearchRequest]) (*connect.Response[researchv1.ManageResearchResponse], error) {
+	actor, err := h.resolveActor(ctx)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	in := application.ManageInput{Meta: extractMeta(req.Msg.Meta), Action: req.Msg.Action, Name: req.Msg.Name, Status: fromProtoStatus(req.Msg.Status)}
+	for _, m := range req.Msg.Members {
+		in.Members = append(in.Members, application.MemberVersion{ID: m.GetId(), Version: m.GetVersion()})
+	}
+	result, err := h.svc.ManageResearch(ctx, actor, in)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&researchv1.ManageResearchResponse{Result: toProtoMutationResult(result)}), nil
+}

@@ -18,6 +18,7 @@ service ResearchService {
   rpc RemoveKeyword(RemoveKeywordRequest) returns (RemoveKeywordResponse);
   rpc SetKeywordVisibility(SetKeywordVisibilityRequest) returns (SetKeywordVisibilityResponse);
   rpc ReorderKeywords(ReorderKeywordsRequest) returns (ReorderKeywordsResponse);
+  rpc ManageResearch(ManageResearchRequest) returns (ManageResearchResponse);
   rpc SaveConclusion(SaveConclusionRequest) returns (SaveConclusionResponse);
   rpc ListLogs(ListLogsRequest) returns (ListLogsResponse);
   rpc GetImportPreview(GetImportPreviewRequest) returns (GetImportPreviewResponse);
@@ -96,7 +97,27 @@ message EnsureResearchResponse {
   Record record = 1;
 }
 
+message ResearchMember {
+  uint64 id = 1;
+  uint64 version = 2;
+  string asin = 3;
+}
+
+message ManageResearchRequest {
+  MutationMeta meta = 1;
+  string action = 2;
+  repeated ResearchMember members = 3;
+  string name = 4;
+  Status status = 5;
+}
+
+message ManageResearchResponse {
+  MutationResult result = 1;
+}
+
 message Record {
+  string group_name = 11;
+  repeated ResearchMember group_members = 12;
   uint64 id = 1;
   string marketplace = 2;
   string target_asin = 3;

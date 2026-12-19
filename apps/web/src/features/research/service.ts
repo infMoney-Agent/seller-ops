@@ -805,3 +805,26 @@ export async function applyReviewAnalysisInsights(params: {
     }
   );
 }
+
+export function manageResearch(
+  record: ResearchRecord,
+  input: {
+    action: 'withdraw' | 'merge' | 'split';
+    members: Pick<ResearchRecord, 'id' | 'version'>[];
+    name: string;
+    status?: ResearchStatus;
+    operationId: string;
+  }
+) {
+  return researchFetch<{ result: MutationResult }>(
+    `records/${encodeURIComponent(record.id)}/manage`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        ...input,
+        marketplace: record.marketplace,
+        expectedVersion: record.version
+      })
+    }
+  );
+}

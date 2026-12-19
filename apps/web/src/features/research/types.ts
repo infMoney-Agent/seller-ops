@@ -21,6 +21,8 @@ export type ConflictChoice =
 export type ResearchImportKind = 'product_profile' | 'product_monthly' | 'keyword_monthly';
 
 export interface ResearchRecord {
+  groupName?: string;
+  groupMembers?: { id: string; asin: string }[];
   id: string;
   marketplace: string;
   targetAsin: string;
