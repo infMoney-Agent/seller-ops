@@ -445,7 +445,7 @@ export function ResearchCostPlanSection({
             >
               多包装方案横向对比（点击方案名称可切换编辑）
             </caption>
-            <thead className='sticky top-0 z-10 bg-muted/80 backdrop-blur'>
+            <thead className='sticky top-0 z-10 bg-muted [&_th]:bg-muted'>
               <tr className='text-left text-[11px] text-muted-foreground'>
                 <th
                   scope='col'

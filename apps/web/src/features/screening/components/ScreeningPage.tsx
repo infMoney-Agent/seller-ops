@@ -186,7 +186,18 @@ const preferredTableWidth = Object.values(preferredColumnWidths).reduce((a, b) =
 function fittedColumnWidths(width: number): ColumnSizingState {
   const target = Math.floor(width);
   if (target <= 0) return { ...preferredColumnWidths };
-  if (target <= minimumTableWidth) return { ...minimumColumnWidths };
+  if (target <= minimumTableWidth) {
+    const scale = target / minimumTableWidth;
+    const result: ColumnSizingState = {};
+    let assigned = 0;
+    for (const key of Object.keys(minimumColumnWidths)) {
+      const w = Math.max(32, Math.floor(minimumColumnWidths[key] * scale));
+      result[key] = w;
+      assigned += w;
+    }
+    result.asin = Math.max(80, result.asin + (target - assigned));
+    return result;
+  }
   if (target < preferredTableWidth) {
     const ratio = (target - minimumTableWidth) / (preferredTableWidth - minimumTableWidth);
     const result: ColumnSizingState = {};
@@ -1348,30 +1359,30 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                 <fieldset className='w-full min-w-0 max-w-full'>
                   <legend className='sr-only'>商品列表操作</legend>
                   <TableScroll
-                    label='商品列表，可横向和纵向滚动'
+                    label='商品列表'
                     data-screening-table
                     ref={setTableContainer}
                     aria-busy={products.isFetching}
-                    className='@container screening-scroll bg-card w-full min-w-0 max-w-full max-h-[65vh] overflow-x-auto overflow-y-auto overscroll-x-contain rounded-xl border shadow-2xs [&_td[data-fixed-align=left]]:text-left [&_td[data-fixed-align=left]_p]:text-left [&_td[data-fixed-align=right]]:text-right [&_td[data-fixed-align=right]_p]:text-right [&_tbody_p]:text-center [&_tbody_p[data-multiline=true]]:text-left [&_tbody_p[data-multiline=true]]:justify-start [&_[data-auto-align]]:text-center [&_[data-auto-align][data-multiline=true]]:text-left'
+                    className='@container bg-card w-full min-w-0 max-w-full overflow-x-clip rounded-xl border shadow-2xs [&_td[data-fixed-align=left]]:text-left [&_td[data-fixed-align=left]_p]:text-left [&_td[data-fixed-align=right]]:text-right [&_td[data-fixed-align=right]_p]:text-right [&_tbody_p]:text-center [&_tbody_p[data-multiline=true]]:text-left [&_tbody_p[data-multiline=true]]:justify-start [&_[data-auto-align]]:text-center [&_[data-auto-align][data-multiline=true]]:text-left'
                   >
-                    <table
-                      className='border-separate border-spacing-0 table-fixed text-center text-[11px] @[1180px]:text-xs'
-                      style={{
-                        width:
-                          tableWidth >= minimumTableWidth && Object.keys(columnSizing).length === 0
-                            ? '100%'
-                            : table.getTotalSize()
-                      }}
-                    >
+                    <table className='w-full border-separate border-spacing-0 table-fixed text-center text-[11px] @[1180px]:text-xs'>
                       <colgroup>
-                        {table.getVisibleLeafColumns().map((column) => (
-                          <col key={column.id} style={{ width: column.getSize() }} />
-                        ))}
+                        {(() => {
+                          const totalSize = Math.max(1, table.getTotalSize());
+                          return table
+                            .getVisibleLeafColumns()
+                            .map((column) => (
+                              <col
+                                key={column.id}
+                                style={{ width: `${(column.getSize() / totalSize) * 100}%` }}
+                              />
+                            ));
+                        })()}
                       </colgroup>
                       <caption className='sr-only'>
                         商品列表：商品标题、商品信息、价格销量、评分、机器与初筛/调研结论、利润与操作
                       </caption>
-                      <thead className='bg-muted sticky top-0 z-30 [&_th]:bg-muted'>
+                      <thead className='bg-muted sticky top-16 z-20 md:top-14 [&_th]:bg-muted'>
                         {table.getHeaderGroups().map((g) => (
                           <tr key={g.id}>
                             {g.headers.map((h) => {

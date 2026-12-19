@@ -123,23 +123,27 @@ export default function ProfitPanel({
   >('/profit/products?' + params, false, true);
   const data = rows.data?.items || [];
   const definitions = useMemo<ColumnDef<ProfitTableProduct>[]>(() => {
-    const min = columns.reduce((sum, c) => sum + c.min, 0),
-      extra = Math.max(0, width - min);
-    return columns.map((c) => ({
-      id: c.id,
-      header: c.label,
-      minSize: c.min,
-      maxSize: 900,
-      size:
-        c.min +
-        (c.id === 'product'
-          ? extra * 0.5
-          : c.id === 'specs'
-            ? extra * 0.3
-            : c.id === 'supplier'
-              ? extra * 0.2
-              : 0)
-    }));
+    const min = columns.reduce((sum, c) => sum + c.min, 0);
+    const scale = width > 0 && width < min ? width / min : 1;
+    const extra = Math.max(0, width - min);
+    return columns.map((c) => {
+      const scaledMin = Math.max(44, Math.floor(c.min * scale));
+      return {
+        id: c.id,
+        header: c.label,
+        minSize: scaledMin,
+        maxSize: 900,
+        size:
+          scaledMin +
+          (c.id === 'product'
+            ? extra * 0.5
+            : c.id === 'specs'
+              ? extra * 0.3
+              : c.id === 'supplier'
+                ? extra * 0.2
+                : 0)
+      };
+    });
   }, [width]);
   // TanStack Table manages mutable sizing state; React Compiler must skip this call.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -328,23 +332,25 @@ export default function ProfitPanel({
       </p>
       <TableScroll
         ref={setContainer}
-        label='利润测算表，可独立横向和纵向滚动'
+        label='利润测算表'
         aria-busy={rows.isFetching}
-        className='bg-card max-h-[65vh] w-full min-w-0 max-w-full overflow-auto overscroll-contain rounded-lg border [contain:inline-size]'
+        className='bg-card w-full min-w-0 max-w-full overflow-x-clip rounded-lg border'
       >
-        <table
-          className='table-fixed border-separate border-spacing-0 text-center text-xs'
-          style={{ width: table.getTotalSize() }}
-        >
+        <table className='w-full table-fixed border-separate border-spacing-0 text-center text-xs'>
           <caption className='sr-only'>
             已保留商品的售价规格、费用、供货信息和人民币利润测算
           </caption>
           <colgroup>
-            {table.getVisibleLeafColumns().map((c) => (
-              <col key={c.id} style={{ width: c.getSize() }} />
-            ))}
+            {(() => {
+              const totalSize = Math.max(1, table.getTotalSize());
+              return table
+                .getVisibleLeafColumns()
+                .map((c) => (
+                  <col key={c.id} style={{ width: `${(c.getSize() / totalSize) * 100}%` }} />
+                ));
+            })()}
           </colgroup>
-          <thead className='sticky top-0 z-20 bg-muted'>
+          <thead className='sticky top-16 z-20 bg-muted md:top-14 [&_th]:bg-muted'>
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id}>
                 {group.headers.map((header) => {
@@ -360,8 +366,7 @@ export default function ProfitPanel({
                       className={cn(
                         'relative whitespace-nowrap border-b bg-muted p-2 align-middle',
                         spec.sort && 'p-0',
-                        ['product', 'specs', 'supplier'].includes(spec.id) && 'text-left',
-                        spec.id === 'product' && 'sticky left-0 z-30'
+                        ['product', 'specs', 'supplier'].includes(spec.id) && 'text-left'
                       )}
                     >
                       {spec.sort ? (
@@ -793,7 +798,7 @@ const ProfitTableRow = memo(function ProfitTableRow({
         if (!event.currentTarget.contains(event.relatedTarget)) flush();
       }}
     >
-      <td aria-label={`商品 ${p.asin}`} className={cn(td, 'sticky left-0 z-10 bg-card text-left')}>
+      <td aria-label={`商品 ${p.asin}`} className={cn(td, 'bg-card text-left')}>
         <div className='flex items-start gap-2'>
           <div className='flex w-14 shrink-0 flex-col items-center gap-1.5'>
             <ProductImagePreview

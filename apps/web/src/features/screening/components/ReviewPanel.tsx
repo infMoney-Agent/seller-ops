@@ -394,10 +394,7 @@ function GroupReview({
             </aside>,
             referenceContainer
           )}
-        <TableScroll
-          label='本类目候选商品'
-          className='max-h-[62dvh] min-w-0 space-y-4 overscroll-contain border-0 pe-2 [scrollbar-gutter:stable]'
-        >
+        <TableScroll label='本类目候选商品' className='min-w-0 space-y-4 overflow-x-clip border-0'>
           <div>
             <h3 className='break-words text-lg font-semibold'>{data.group?.title}</h3>
             <p className='mt-1 text-xs text-muted-foreground'>

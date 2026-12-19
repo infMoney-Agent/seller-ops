@@ -800,7 +800,7 @@ export function ResearchNewEntryOpportunityPanel({
           className='overflow-x-auto rounded-lg border bg-card'
         >
           <table className='w-full min-w-[820px] border-separate border-spacing-0 text-left text-xs'>
-            <thead className='sticky top-0 z-10 bg-muted/70 text-muted-foreground'>
+            <thead className='sticky top-0 z-10 bg-muted text-muted-foreground [&_th]:bg-muted'>
               <tr>
                 <th scope='col' className='border-b px-3 py-2.5 font-medium'>
                   商品 / ASIN
