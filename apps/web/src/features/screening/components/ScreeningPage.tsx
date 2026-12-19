@@ -1348,11 +1348,16 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                 <fieldset className='w-full min-w-0 max-w-full'>
                   <legend className='sr-only'>商品列表操作</legend>
                   <TableScroll
-                    label='商品列表，可横向和纵向滚动'
+                    label='商品列表'
                     data-screening-table
                     ref={setTableContainer}
                     aria-busy={products.isFetching}
-                    className='@container screening-scroll bg-card w-full min-w-0 max-w-full max-h-[65vh] overflow-x-auto overflow-y-auto overscroll-x-contain rounded-xl border shadow-2xs [&_td[data-fixed-align=left]]:text-left [&_td[data-fixed-align=left]_p]:text-left [&_td[data-fixed-align=right]]:text-right [&_td[data-fixed-align=right]_p]:text-right [&_tbody_p]:text-center [&_tbody_p[data-multiline=true]]:text-left [&_tbody_p[data-multiline=true]]:justify-start [&_[data-auto-align]]:text-center [&_[data-auto-align][data-multiline=true]]:text-left'
+                    className={cn(
+                      table.getTotalSize() > tableWidth
+                        ? 'overflow-x-auto overscroll-x-contain'
+                        : 'overflow-x-clip',
+                      '@container bg-card w-full min-w-0 max-w-full rounded-xl border shadow-2xs [&_td[data-fixed-align=left]]:text-left [&_td[data-fixed-align=left]_p]:text-left [&_td[data-fixed-align=right]]:text-right [&_td[data-fixed-align=right]_p]:text-right [&_tbody_p]:text-center [&_tbody_p[data-multiline=true]]:text-left [&_tbody_p[data-multiline=true]]:justify-start [&_[data-auto-align]]:text-center [&_[data-auto-align][data-multiline=true]]:text-left'
+                    )}
                   >
                     <table
                       className='border-separate border-spacing-0 table-fixed text-center text-[11px] @[1180px]:text-xs'
@@ -1371,7 +1376,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                       <caption className='sr-only'>
                         商品列表：商品标题、商品信息、价格销量、评分、机器与初筛/调研结论、利润与操作
                       </caption>
-                      <thead className='bg-muted sticky top-0 z-30 [&_th]:bg-muted'>
+                      <thead className='bg-muted sticky top-16 z-20 md:top-14 [&_th]:bg-muted'>
                         {table.getHeaderGroups().map((g) => (
                           <tr key={g.id}>
                             {g.headers.map((h) => {

@@ -893,20 +893,20 @@ export default function ResearchWorkspace({
       </div>
 
       {/* Responsive Data Table */}
-      <div className='overflow-hidden rounded-2xl border bg-card shadow-xs'>
-        {/* Keyboard focus enables horizontal scrolling of this named table region. */}
+      <div className='overflow-x-clip rounded-2xl border bg-card shadow-xs'>
+        {/* Keyboard focus enables navigating this named table region. */}
         {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
         <div
           tabIndex={0}
           role='region'
           aria-label='商品调研工作台列表'
-          className='max-h-[70vh] overflow-x-hidden overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+          className='overflow-x-clip focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
         >
           <table className='w-full table-fixed border-separate border-spacing-0 text-left text-xs'>
             <caption className='sr-only'>
               商品调研候选列表：初筛利润、销量趋势、核心词、竞品价格、评论分析和调研结论
             </caption>
-            <thead className='sticky top-0 z-10 bg-muted text-muted-foreground'>
+            <thead className='sticky top-16 z-20 bg-muted text-muted-foreground md:top-14 [&_th]:bg-muted'>
               <tr>
                 <th scope='col' className='w-[20%] border-b px-3 py-3 font-medium'>
                   商品信息
