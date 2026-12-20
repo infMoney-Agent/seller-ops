@@ -437,15 +437,21 @@ func (r *gormResearchRepo) ListEvaluationStatesByASINs(ctx context.Context, wsID
 	}
 	var rows []model.ProductEvaluation
 	if err := r.db.WithContext(ctx).
-		Select("asin, has_research, research_status").
+		Select("asin, has_research, research_status, in_screening, manual_status").
 		Where("workspace_id = ? AND marketplace = ? AND asin IN ?", wsID, marketplace, asins).
 		Find(&rows).Error; err != nil {
 		return nil, translateErr(err)
 	}
 	for _, row := range rows {
+		var ms *string
+		if s := strings.TrimSpace(row.ManualStatus); s != "" {
+			ms = &s
+		}
 		out[row.ASIN] = application.CompetitorEvalState{
 			HasResearch:    row.HasResearch,
 			ResearchStatus: domain.Status(row.ResearchStatus),
+			InScreening:    row.InScreening,
+			ManualStatus:   ms,
 		}
 	}
 	return out, nil

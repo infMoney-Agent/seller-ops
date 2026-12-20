@@ -72,6 +72,9 @@ const (
 	// ResearchServiceManageResearchProcedure is the fully-qualified name of the ResearchService's
 	// ManageResearch RPC.
 	ResearchServiceManageResearchProcedure = "/sellerops.research.v1.ResearchService/ManageResearch"
+	// ResearchServiceCleanupCompetitorsProcedure is the fully-qualified name of the ResearchService's
+	// CleanupCompetitors RPC.
+	ResearchServiceCleanupCompetitorsProcedure = "/sellerops.research.v1.ResearchService/CleanupCompetitors"
 	// ResearchServiceSaveConclusionProcedure is the fully-qualified name of the ResearchService's
 	// SaveConclusion RPC.
 	ResearchServiceSaveConclusionProcedure = "/sellerops.research.v1.ResearchService/SaveConclusion"
@@ -146,6 +149,7 @@ type ResearchServiceClient interface {
 	SetKeywordVisibility(context.Context, *connect.Request[v1.SetKeywordVisibilityRequest]) (*connect.Response[v1.SetKeywordVisibilityResponse], error)
 	ReorderKeywords(context.Context, *connect.Request[v1.ReorderKeywordsRequest]) (*connect.Response[v1.ReorderKeywordsResponse], error)
 	ManageResearch(context.Context, *connect.Request[v1.ManageResearchRequest]) (*connect.Response[v1.ManageResearchResponse], error)
+	CleanupCompetitors(context.Context, *connect.Request[v1.CleanupCompetitorsRequest]) (*connect.Response[v1.CleanupCompetitorsResponse], error)
 	SaveConclusion(context.Context, *connect.Request[v1.SaveConclusionRequest]) (*connect.Response[v1.SaveConclusionResponse], error)
 	ListLogs(context.Context, *connect.Request[v1.ListLogsRequest]) (*connect.Response[v1.ListLogsResponse], error)
 	GetImportPreview(context.Context, *connect.Request[v1.GetImportPreviewRequest]) (*connect.Response[v1.GetImportPreviewResponse], error)
@@ -254,6 +258,12 @@ func NewResearchServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			httpClient,
 			baseURL+ResearchServiceManageResearchProcedure,
 			connect.WithSchema(researchServiceMethods.ByName("ManageResearch")),
+			connect.WithClientOptions(opts...),
+		),
+		cleanupCompetitors: connect.NewClient[v1.CleanupCompetitorsRequest, v1.CleanupCompetitorsResponse](
+			httpClient,
+			baseURL+ResearchServiceCleanupCompetitorsProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("CleanupCompetitors")),
 			connect.WithClientOptions(opts...),
 		),
 		saveConclusion: connect.NewClient[v1.SaveConclusionRequest, v1.SaveConclusionResponse](
@@ -388,6 +398,7 @@ type researchServiceClient struct {
 	setKeywordVisibility        *connect.Client[v1.SetKeywordVisibilityRequest, v1.SetKeywordVisibilityResponse]
 	reorderKeywords             *connect.Client[v1.ReorderKeywordsRequest, v1.ReorderKeywordsResponse]
 	manageResearch              *connect.Client[v1.ManageResearchRequest, v1.ManageResearchResponse]
+	cleanupCompetitors          *connect.Client[v1.CleanupCompetitorsRequest, v1.CleanupCompetitorsResponse]
 	saveConclusion              *connect.Client[v1.SaveConclusionRequest, v1.SaveConclusionResponse]
 	listLogs                    *connect.Client[v1.ListLogsRequest, v1.ListLogsResponse]
 	getImportPreview            *connect.Client[v1.GetImportPreviewRequest, v1.GetImportPreviewResponse]
@@ -472,6 +483,11 @@ func (c *researchServiceClient) ReorderKeywords(ctx context.Context, req *connec
 // ManageResearch calls sellerops.research.v1.ResearchService.ManageResearch.
 func (c *researchServiceClient) ManageResearch(ctx context.Context, req *connect.Request[v1.ManageResearchRequest]) (*connect.Response[v1.ManageResearchResponse], error) {
 	return c.manageResearch.CallUnary(ctx, req)
+}
+
+// CleanupCompetitors calls sellerops.research.v1.ResearchService.CleanupCompetitors.
+func (c *researchServiceClient) CleanupCompetitors(ctx context.Context, req *connect.Request[v1.CleanupCompetitorsRequest]) (*connect.Response[v1.CleanupCompetitorsResponse], error) {
+	return c.cleanupCompetitors.CallUnary(ctx, req)
 }
 
 // SaveConclusion calls sellerops.research.v1.ResearchService.SaveConclusion.
@@ -585,6 +601,7 @@ type ResearchServiceHandler interface {
 	SetKeywordVisibility(context.Context, *connect.Request[v1.SetKeywordVisibilityRequest]) (*connect.Response[v1.SetKeywordVisibilityResponse], error)
 	ReorderKeywords(context.Context, *connect.Request[v1.ReorderKeywordsRequest]) (*connect.Response[v1.ReorderKeywordsResponse], error)
 	ManageResearch(context.Context, *connect.Request[v1.ManageResearchRequest]) (*connect.Response[v1.ManageResearchResponse], error)
+	CleanupCompetitors(context.Context, *connect.Request[v1.CleanupCompetitorsRequest]) (*connect.Response[v1.CleanupCompetitorsResponse], error)
 	SaveConclusion(context.Context, *connect.Request[v1.SaveConclusionRequest]) (*connect.Response[v1.SaveConclusionResponse], error)
 	ListLogs(context.Context, *connect.Request[v1.ListLogsRequest]) (*connect.Response[v1.ListLogsResponse], error)
 	GetImportPreview(context.Context, *connect.Request[v1.GetImportPreviewRequest]) (*connect.Response[v1.GetImportPreviewResponse], error)
@@ -689,6 +706,12 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 		ResearchServiceManageResearchProcedure,
 		svc.ManageResearch,
 		connect.WithSchema(researchServiceMethods.ByName("ManageResearch")),
+		connect.WithHandlerOptions(opts...),
+	)
+	researchServiceCleanupCompetitorsHandler := connect.NewUnaryHandler(
+		ResearchServiceCleanupCompetitorsProcedure,
+		svc.CleanupCompetitors,
+		connect.WithSchema(researchServiceMethods.ByName("CleanupCompetitors")),
 		connect.WithHandlerOptions(opts...),
 	)
 	researchServiceSaveConclusionHandler := connect.NewUnaryHandler(
@@ -833,6 +856,8 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 			researchServiceReorderKeywordsHandler.ServeHTTP(w, r)
 		case ResearchServiceManageResearchProcedure:
 			researchServiceManageResearchHandler.ServeHTTP(w, r)
+		case ResearchServiceCleanupCompetitorsProcedure:
+			researchServiceCleanupCompetitorsHandler.ServeHTTP(w, r)
 		case ResearchServiceSaveConclusionProcedure:
 			researchServiceSaveConclusionHandler.ServeHTTP(w, r)
 		case ResearchServiceListLogsProcedure:
@@ -930,6 +955,10 @@ func (UnimplementedResearchServiceHandler) ReorderKeywords(context.Context, *con
 
 func (UnimplementedResearchServiceHandler) ManageResearch(context.Context, *connect.Request[v1.ManageResearchRequest]) (*connect.Response[v1.ManageResearchResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.ManageResearch is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) CleanupCompetitors(context.Context, *connect.Request[v1.CleanupCompetitorsRequest]) (*connect.Response[v1.CleanupCompetitorsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.CleanupCompetitors is not implemented"))
 }
 
 func (UnimplementedResearchServiceHandler) SaveConclusion(context.Context, *connect.Request[v1.SaveConclusionRequest]) (*connect.Response[v1.SaveConclusionResponse], error) {

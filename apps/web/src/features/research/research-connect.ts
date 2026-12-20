@@ -50,6 +50,8 @@ import {
   ResolveImportConflictsResponseSchema,
   ManageResearchRequestSchema,
   ManageResearchResponseSchema,
+  CleanupCompetitorsRequestSchema,
+  CleanupCompetitorsResponseSchema,
   SaveConclusionRequestSchema,
   SaveConclusionResponseSchema,
   SaveCostPlanRequestSchema,
@@ -462,6 +464,23 @@ export async function dispatchResearchRPC(
       rpcCallOptions('ManageResearch', session, secret, signal)
     );
     return { status: 200, body: toJson(ManageResearchResponseSchema, res, TO_JSON_OPTS) };
+  }
+
+  // POST records/{id}/competitors/cleanup
+  m = method === 'POST' ? new RegExp(`^records/${uintId}/competitors/cleanup$`).exec(path) : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const req = fromJson(CleanupCompetitorsRequestSchema, {
+      meta: buildMutationMeta(String(body.marketplace || mp), m[1], body),
+      asins: Array.isArray(body.asins) ? body.asins.map((v: unknown) => String(v)) : [],
+      action: String(body.action ?? 'remove'),
+      screeningSync: String(body.screeningSync ?? body.screening_sync ?? 'none')
+    });
+    const res = await client.cleanupCompetitors(
+      req,
+      rpcCallOptions('CleanupCompetitors', session, secret, signal)
+    );
+    return { status: 200, body: toJson(CleanupCompetitorsResponseSchema, res, TO_JSON_OPTS) };
   }
 
   // PUT records/{id}/conclusion

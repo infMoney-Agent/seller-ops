@@ -90,6 +90,21 @@ type RemoveCompetitorInput struct {
 	DelistFromLibrary bool
 }
 
+type CleanupCompetitorsInput struct {
+	Meta          MutationMetaInput
+	ASINs         []string
+	Action        string // "remove" | "exclude_avg"
+	ScreeningSync string // "none" | "exclude" | "delete"
+}
+
+type CleanupCompetitorsResultDTO struct {
+	Result                 MutationResultDTO
+	AffectedCount          int32
+	ScreeningAffectedCount int32
+	ProtectedKeptCount     int32
+	ProtectedResearchCount int32
+}
+
 type SwitchPrimarySubjectInput struct {
 	Meta       MutationMetaInput
 	TargetASIN string
@@ -232,6 +247,8 @@ type SubjectKeywordsDTO struct {
 type CompetitorEvalState struct {
 	HasResearch    bool
 	ResearchStatus domain.Status
+	InScreening    bool
+	ManualStatus   *string
 }
 
 type CompetitorDetailDTO struct {
@@ -243,6 +260,8 @@ type CompetitorDetailDTO struct {
 	Points         []domain.MonthlyPointView
 	HasResearch    bool
 	ResearchStatus domain.Status
+	InScreening    bool
+	ManualStatus   *string
 }
 
 type ResearchDetailDTO struct {

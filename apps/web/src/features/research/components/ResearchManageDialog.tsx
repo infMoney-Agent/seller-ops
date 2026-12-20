@@ -1,13 +1,8 @@
 'use client';
-import { useState } from 'react';
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter
-} from '@/components/ui/dialog';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Icons } from '@/components/icons';
+import { cn } from '@/lib/utils';
 import { manageResearch } from '../service';
 import {
   newOperationId,
@@ -36,12 +31,30 @@ export function ResearchManageDialog({
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const root = records.find((r) => r.id === primary)!;
   const merging = action === 'merge';
   const label = { merge: '合并调研', split: '拆分调研', withdraw: '放弃调研' }[action];
   const words = new Set(
     items.flatMap((i) => (i.keywords ?? []).map((k) => k.text.trim().toLowerCase()))
   );
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, []);
+
+  function handleRequestClose() {
+    if (!busy) close();
+  }
+
   async function submit() {
     if (busy) return;
     setBusy(true);
@@ -64,21 +77,50 @@ export function ResearchManageDialog({
     }
   }
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) close();
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      {...({ closedby: 'any' } as Record<string, string>)}
+      onCancel={(event) => {
+        event.preventDefault();
+        handleRequestClose();
       }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          handleRequestClose();
+        }
+      }}
+      className={cn(
+        'm-auto max-h-[90dvh] w-[min(96vw,36rem)] max-w-xl flex-col overflow-hidden rounded-xl border bg-background p-0 text-foreground shadow-2xl',
+        'overscroll-contain backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-black/50',
+        'open:flex'
+      )}
     >
-      <DialogContent className='max-h-[90dvh] overflow-y-auto sm:max-w-xl'>
-        <DialogTitle>{label}</DialogTitle>
-        <DialogDescription>
-          {merging
-            ? '请选择主商品。合并后共用调研结论与笔记，利润、销量和初筛数据分别保留。'
-            : action === 'withdraw'
-              ? '确认后这款商品将从调研池移除并清空当前结论。保留商品库、初筛数据和历史记录，不会标记为「放弃」。'
-              : '撤销统一结论及笔记，恢复以下商品合并前的调研状态和笔记。'}
-        </DialogDescription>
+      <header className='flex shrink-0 items-start justify-between gap-3 border-b px-5 py-4'>
+        <div className='min-w-0'>
+          <h2 id={titleId} className='text-base font-semibold'>
+            {label}
+          </h2>
+          <p className='mt-1 text-xs text-muted-foreground'>
+            {merging
+              ? '请选择主商品。合并后共用调研结论与笔记，利润、销量和初筛数据分别保留。'
+              : action === 'withdraw'
+                ? '确认后这款商品将从调研池移除并清空当前结论。保留商品库、初筛数据和历史记录，不会标记为「放弃」。'
+                : '撤销统一结论及笔记，恢复以下商品合并前的调研状态和笔记。'}
+          </p>
+        </div>
+        <Button
+          type='button'
+          variant='ghost'
+          size='icon-sm'
+          aria-label='关闭弹窗'
+          disabled={busy}
+          onClick={handleRequestClose}
+        >
+          <Icons.close className='size-4' />
+        </Button>
+      </header>
+      <div className='flex-1 space-y-4 overflow-y-auto px-5 py-4 text-sm'>
         {merging ? (
           <>
             <fieldset disabled={busy} className='space-y-2'>
@@ -156,19 +198,19 @@ export function ResearchManageDialog({
             {error}
           </p>
         )}
-        <DialogFooter>
-          <Button variant='outline' disabled={busy} onClick={close}>
-            取消
-          </Button>
-          <Button
-            variant={action === 'withdraw' ? 'destructive' : 'default'}
-            disabled={busy || (merging && (!status || !name.trim() || !agreed))}
-            onClick={() => void submit()}
-          >
-            {busy ? '处理中…' : '确认' + label}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      </div>
+      <footer className='flex shrink-0 items-center justify-end gap-2 border-t bg-muted/20 px-5 py-3'>
+        <Button variant='outline' disabled={busy} onClick={handleRequestClose}>
+          取消
+        </Button>
+        <Button
+          variant={action === 'withdraw' ? 'destructive' : 'default'}
+          disabled={busy || (merging && (!status || !name.trim() || !agreed))}
+          onClick={() => void submit()}
+        >
+          {busy ? '处理中…' : '确认' + label}
+        </Button>
+      </footer>
+    </dialog>
   );
 }

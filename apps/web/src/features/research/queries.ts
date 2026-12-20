@@ -5,6 +5,7 @@ import {
   applyReviewAnalysisInsights,
   attachKeyword,
   batchSetCompetitors,
+  cleanupCompetitors,
   commitImport,
   confirmResearchAmazonProductDiffs,
   confirmResearchAmazonReviewDiffs,
@@ -191,6 +192,15 @@ export function useResearchMutations(marketplace: string, researchId: string) {
       onSuccess: async (_result, variables) => {
         await invalidateRecord();
         if (variables.delistFromLibrary) {
+          await qc.invalidateQueries({ queryKey: ['screening', session.workspaceId] });
+        }
+      }
+    }),
+    cleanupCompetitors: useMutation({
+      mutationFn: cleanupCompetitors,
+      onSuccess: async (_result, variables) => {
+        await invalidateRecord();
+        if (variables.screeningSync !== 'none') {
           await qc.invalidateQueries({ queryKey: ['screening', session.workspaceId] });
         }
       }

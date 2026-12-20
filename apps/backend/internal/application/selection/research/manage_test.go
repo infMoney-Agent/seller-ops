@@ -87,9 +87,9 @@ func TestManageResearchLifecycle(t *testing.T) {
 }
 func TestGroupUnion(t *testing.T) {
 	g := &domain.ResearchGroup{Members: []domain.GroupMember{{ID: 1, ASIN: "A"}, {ID: 2, ASIN: "B"}}}
-	c := groupCompetitors(g, map[uint64][]domain.CompetitorRel{1: {{CompetitorASIN: "B"}, {CompetitorASIN: "C"}}, 2: {{CompetitorASIN: "C"}, {CompetitorASIN: "D"}}})
+	c := groupCompetitors(1, "A", g, map[uint64][]domain.CompetitorRel{1: {{CompetitorASIN: "B"}, {CompetitorASIN: "C"}}, 2: {{CompetitorASIN: "C"}, {CompetitorASIN: "D"}}})
 	k := groupKeywords(g, map[uint64][]domain.KeywordLinkRel{1: {{KeywordID: 1, IsVisible: true}}, 2: {{KeywordID: 1, IsVisible: true}, {KeywordID: 2}}})
-	if len(c) != 2 || c[0].CompetitorASIN != "C" || len(k) != 1 {
+	if len(c) != 3 || c[0].CompetitorASIN != "B" || c[1].CompetitorASIN != "C" || c[2].CompetitorASIN != "D" || len(k) != 1 {
 		t.Fatal(c, k)
 	}
 }

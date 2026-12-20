@@ -144,13 +144,22 @@ func syncMembers(ctx context.Context, st Stores, actor Actor, root *domain.Resea
 }
 
 // Read through to original links, so splitting never deletes imported data.
-// groupCompetitors 按主商品优先去重并排除组内商品。
-func groupCompetitors(g *domain.ResearchGroup, byID map[uint64][]domain.CompetitorRel) []domain.CompetitorRel {
-	seen := map[string]bool{}
-	for _, m := range g.Members {
-		seen[m.ASIN] = true
-	}
+// groupCompetitors 将组内其他成员直接并入竞品池，并按主商品优先去重汇总各成员原有竞品。
+func groupCompetitors(recID uint64, recASIN string, g *domain.ResearchGroup, byID map[uint64][]domain.CompetitorRel) []domain.CompetitorRel {
+	seen := map[string]bool{recASIN: true}
 	var out []domain.CompetitorRel
+	for _, m := range g.Members {
+		if m.ASIN == "" || seen[m.ASIN] {
+			continue
+		}
+		seen[m.ASIN] = true
+		out = append(out, domain.CompetitorRel{
+			CompetitorASIN: m.ASIN,
+			Role:           domain.RoleDirect,
+			IsSelected:     true,
+			SortOrder:      int32(len(out) + 1),
+		})
+	}
 	for _, m := range g.Members {
 		for _, c := range byID[m.ID] {
 			if !seen[c.CompetitorASIN] {

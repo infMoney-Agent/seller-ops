@@ -19,6 +19,7 @@ service ResearchService {
   rpc SetKeywordVisibility(SetKeywordVisibilityRequest) returns (SetKeywordVisibilityResponse);
   rpc ReorderKeywords(ReorderKeywordsRequest) returns (ReorderKeywordsResponse);
   rpc ManageResearch(ManageResearchRequest) returns (ManageResearchResponse);
+  rpc CleanupCompetitors(CleanupCompetitorsRequest) returns (CleanupCompetitorsResponse);
   rpc SaveConclusion(SaveConclusionRequest) returns (SaveConclusionResponse);
   rpc ListLogs(ListLogsRequest) returns (ListLogsResponse);
   rpc GetImportPreview(GetImportPreviewRequest) returns (GetImportPreviewResponse);
@@ -224,6 +225,8 @@ message Competitor {
   repeated MonthlyPoint points = 6;
   bool has_research = 7;
   Status research_status = 8;
+  bool in_screening = 9;
+  optional string manual_status = 10;
 }
 
 message Comparison {
@@ -366,6 +369,21 @@ message RemoveCompetitorRequest {
 
 message RemoveCompetitorResponse {
   MutationResult result = 1;
+}
+
+message CleanupCompetitorsRequest {
+  MutationMeta meta = 1;
+  repeated string asins = 2;
+  string action = 3;
+  string screening_sync = 4;
+}
+
+message CleanupCompetitorsResponse {
+  MutationResult result = 1;
+  int32 affected_count = 2;
+  int32 screening_affected_count = 3;
+  int32 protected_kept_count = 4;
+  int32 protected_research_count = 5;
 }
 
 message SwitchPrimarySubjectRequest {
