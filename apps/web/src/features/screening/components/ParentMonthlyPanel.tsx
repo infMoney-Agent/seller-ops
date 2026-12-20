@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import ProductIdentity from '@/components/product/ProductIdentity';
 import { useScreeningQuery } from '../queries';
 import type { PageResult, ParentMonthly } from '../types';
 import { Button, Field, Input, formatMoney } from './shared';
@@ -46,29 +47,49 @@ export default function ParentMonthlyPanel() {
         <table className='w-full text-left text-sm'>
           <thead>
             <tr>
-              {['父 ASIN', '月份 / 周期', '来源', '父体销量', '父体销售额 USD', '观察日期'].map(
-                (v) => (
-                  <th key={v} className='whitespace-nowrap p-3'>
-                    {v}
-                  </th>
-                )
-              )}
+              {[
+                '父体商品 / ASIN',
+                '月份 / 周期',
+                '来源',
+                '父体销量',
+                '父体销售额 USD',
+                '观察日期'
+              ].map((v) => (
+                <th key={v} className='whitespace-nowrap p-3'>
+                  {v}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {data.data?.items.map((row) => (
-              <tr key={row.id} className='border-t'>
-                <td className='p-3'>{row.parent_asin}</td>
-                <td>
+              <tr key={row.id} className='border-t align-top'>
+                <td className='min-w-[260px] max-w-[340px] p-3'>
+                  <ProductIdentity
+                    variant='compact'
+                    asin={row.parent_asin}
+                    imageUrl={row.image_url}
+                    titleZh={row.title_zh}
+                    title={row.title}
+                    badges={
+                      <span className='rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground'>
+                        父体
+                      </span>
+                    }
+                  />
+                </td>
+                <td className='p-3 whitespace-nowrap'>
                   {row.stat_month.slice(0, 7)} · {periodLabels[row.period_type]}
                   <p className='text-xs'>
                     {row.period_start} ~ {row.period_end}
                   </p>
                 </td>
-                <td>{sourceLabels[row.source_type] || row.source_type}</td>
-                <td>{row.monthly_sales ?? '—'}</td>
-                <td>{formatMoney(row.monthly_revenue)}</td>
-                <td>{row.observed_on}</td>
+                <td className='p-3 whitespace-nowrap'>
+                  {sourceLabels[row.source_type] || row.source_type}
+                </td>
+                <td className='p-3 whitespace-nowrap'>{row.monthly_sales ?? '—'}</td>
+                <td className='p-3 whitespace-nowrap'>{formatMoney(row.monthly_revenue)}</td>
+                <td className='p-3 whitespace-nowrap'>{row.observed_on}</td>
               </tr>
             ))}
           </tbody>

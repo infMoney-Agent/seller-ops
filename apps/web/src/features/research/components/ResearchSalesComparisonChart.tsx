@@ -14,6 +14,7 @@ import {
   type MouseEvent as ReactMouseEvent
 } from 'react';
 import { Button } from '@/components/ui/button';
+import ProductIdentity from '@/components/product/ProductIdentity';
 import { cn } from '@/lib/utils';
 import {
   formatBpPercent,
@@ -26,6 +27,9 @@ import {
 export interface SalesComparisonSubject {
   asin: string;
   title?: string;
+  titleZh?: string;
+  titleEn?: string;
+  imageUrl?: string;
   roleLabel?: string;
   isPrimary?: boolean;
   points: MonthlyPoint[];
@@ -33,6 +37,7 @@ export interface SalesComparisonSubject {
 
 export interface ResearchSalesComparisonChartProps {
   subjects: SalesComparisonSubject[];
+  marketplace?: string;
   activeAsin: string;
   endMonth: string;
   range: 12 | 24 | 60;
@@ -143,6 +148,9 @@ interface ComputedProduct {
   index: number;
   asin: string;
   title?: string;
+  titleZh?: string;
+  titleEn?: string;
+  imageUrl?: string;
   roleLabel: string;
   isPrimary: boolean;
   color: string;
@@ -189,6 +197,7 @@ function getSeriesData(p: ComputedProduct, m: MetricKey): Array<number | null> {
 /** 模块一：独立 memo 化的多商品横向指标对比矩阵（图表悬停/切指标时不重渲染） */
 const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
   sortedProducts,
+  marketplace,
   totalCount,
   activeAsin,
   selectedMap,
@@ -209,6 +218,7 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
   onSelectPreset
 }: {
   sortedProducts: ComputedProduct[];
+  marketplace?: string;
   totalCount: number;
   activeAsin: string;
   selectedMap: Record<string, boolean>;
@@ -389,7 +399,15 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
               return (
                 <tr
                   key={p.asin}
-                  onClick={() => onSelectMain(p.asin)}
+                  onClick={(event) => {
+                    if (
+                      event.target instanceof Element &&
+                      event.target.closest('button, a, input, dialog')
+                    ) {
+                      return;
+                    }
+                    onSelectMain(p.asin);
+                  }}
                   onMouseEnter={() => onHoverAsin(p.asin)}
                   onMouseLeave={() => onHoverAsin(null)}
                   className={cn(
@@ -400,7 +418,7 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
                   )}
                 >
                   <td
-                    className='px-2.5 py-2 text-center'
+                    className='px-2.5 py-2 text-center align-top pt-3'
                     onClick={(e) => {
                       e.stopPropagation();
                     }}
@@ -414,22 +432,32 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
                       className='sibling-curve-checkbox h-4 w-4 cursor-pointer rounded border-border align-middle'
                     />
                   </td>
-                  <th scope='row' className='px-3 py-2 font-normal'>
-                    <div className='flex flex-wrap items-center gap-1.5'>
-                      <span
-                        className='h-2.5 w-2.5 shrink-0 rounded-full'
-                        style={{ backgroundColor: p.color }}
-                      />
-                      <span className='font-mono font-bold text-foreground'>{p.asin}</span>
-                      <span className={cn('rounded px-1.5 py-0.5 text-[11px]', roleBadgeClass)}>
-                        {p.roleLabel}
-                      </span>
-                      {isMain ? (
-                        <span className='rounded bg-blue-600 px-1.5 py-0.5 text-[11px] font-semibold text-white'>
-                          当前主体
-                        </span>
-                      ) : null}
-                    </div>
+                  <th
+                    scope='row'
+                    className='min-w-[260px] max-w-[340px] px-3 py-2 align-top font-normal'
+                  >
+                    <ProductIdentity
+                      variant='compact'
+                      asin={p.asin}
+                      marketplace={marketplace}
+                      imageUrl={p.imageUrl}
+                      titleZh={p.titleZh}
+                      titleEn={p.titleEn}
+                      title={p.title}
+                      dotColor={p.color}
+                      badges={
+                        <>
+                          <span className={cn('rounded px-1.5 py-0.5 text-[11px]', roleBadgeClass)}>
+                            {p.roleLabel}
+                          </span>
+                          {isMain ? (
+                            <span className='rounded bg-blue-600 px-1.5 py-0.5 text-[11px] font-semibold text-white'>
+                              当前主体
+                            </span>
+                          ) : null}
+                        </>
+                      }
+                    />
                   </th>
                   <td className='px-3 py-2 font-semibold text-foreground tabular-nums'>
                     {p.avgSales !== null
@@ -937,6 +965,7 @@ const TrendChartCanvas = memo(function TrendChartCanvas({
 
 export const ResearchSalesComparisonChart = memo(function ResearchSalesComparisonChart({
   subjects,
+  marketplace,
   activeAsin,
   endMonth,
   range,
@@ -1003,6 +1032,9 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
         index: idx,
         asin: subj.asin,
         title: subj.title,
+        titleZh: subj.titleZh,
+        titleEn: subj.titleEn,
+        imageUrl: subj.imageUrl,
         roleLabel: subj.roleLabel || (subj.isPrimary ? '主款' : '竞品'),
         isPrimary: Boolean(subj.isPrimary),
         color: PRODUCT_COLORS[idx % PRODUCT_COLORS.length],
@@ -1201,6 +1233,7 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
       {products.length > 1 ? (
         <ComparisonMatrixTable
           sortedProducts={sortedProducts}
+          marketplace={marketplace}
           totalCount={products.length}
           activeAsin={activeProduct.asin}
           selectedMap={selectedMap}

@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useState } from 'react';
 import { Icons } from '@/components/icons';
+import ProductIdentity from '@/components/product/ProductIdentity';
 import { cn } from '@/lib/utils';
 import type { ReviewInsight, ReviewInsightType } from '../types';
 import {
@@ -156,27 +157,25 @@ export function ProductFeatureMatrix({
                   </label>
                 </div>
 
-                {/* Clickable product info body */}
-                <button
-                  type='button'
-                  onClick={() => onSelectProduct(s.asin)}
-                  className='block w-full space-y-1 text-left'
-                >
-                  <div
-                    className='line-clamp-1 text-xs font-bold leading-snug text-foreground group-hover:text-primary'
-                    title={s.displayTitle}
-                  >
-                    {s.displayTitle}
-                  </div>
-                  <div className='flex flex-wrap items-center justify-between gap-1 text-[11px] text-muted-foreground tabular-nums'>
-                    <span className='font-mono'>{s.asin}</span>
-                    <span>
-                      {[s.option.priceText, s.option.ratingText ? `${s.option.ratingText}★` : null]
-                        .filter(Boolean)
-                        .join(' · ') || `${s.totalItems} 条样本`}
-                    </span>
-                  </div>
-                </button>
+                {/* Product identity body */}
+                <ProductIdentity
+                  variant='compact'
+                  asin={s.asin}
+                  marketplace={s.option.marketplace}
+                  imageUrl={s.option.imageUrl}
+                  titleZh={s.option.titleZh}
+                  titleEn={s.option.titleEn}
+                  title={s.option.title}
+                  onAsinClick={() => onSelectProduct(s.asin)}
+                  asinTitle={`查看 ${s.asin} 单品评论详情`}
+                />
+                <div className='flex flex-wrap items-center justify-end gap-1 text-[11px] text-muted-foreground tabular-nums'>
+                  <span>
+                    {[s.option.priceText, s.option.ratingText ? `${s.option.ratingText}★` : null]
+                      .filter(Boolean)
+                      .join(' · ') || `${s.totalItems} 条样本`}
+                  </span>
+                </div>
 
                 <ProductStarMicroBar stars={s.stars} compact />
               </div>
@@ -655,17 +654,22 @@ export function ConsolidatedInsightsPanel({
                   key={summary.asin}
                   className='space-y-3 rounded-xl border border-border/80 bg-muted/10 p-3.5'
                 >
-                  <div className='flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2'>
-                    <div className='flex flex-wrap items-center gap-2'>
-                      <ProductBadge summary={summary} />
-                      <span className='text-xs font-bold text-foreground'>
-                        {summary.displayTitle}
-                      </span>
-                    </div>
+                  <div className='flex flex-wrap items-start justify-between gap-2 border-b border-border/60 pb-2.5'>
+                    <ProductIdentity
+                      variant='compact'
+                      asin={summary.asin}
+                      marketplace={summary.option.marketplace}
+                      imageUrl={summary.option.imageUrl}
+                      titleZh={summary.option.titleZh}
+                      titleEn={summary.option.titleEn}
+                      title={summary.option.title}
+                      badges={<ProductBadge summary={summary} />}
+                      className='min-w-0 flex-1'
+                    />
                     <button
                       type='button'
                       onClick={() => onSelectProduct(summary.asin)}
-                      className='text-[11px] font-medium text-primary hover:underline'
+                      className='shrink-0 text-[11px] font-medium text-primary hover:underline'
                     >
                       查看完整单品详情 →
                     </button>
@@ -778,12 +782,18 @@ export function SingleProductDetailPanel({
     <div className='space-y-4'>
       {/* Product switcher + summary header */}
       <div className='space-y-3 rounded-xl border border-border/80 bg-muted/15 p-3.5'>
-        <div className='flex flex-wrap items-center justify-between gap-3'>
-          <div className='min-w-0 space-y-1'>
-            <div className='flex flex-wrap items-center gap-2'>
-              <ProductBadge summary={active} />
-              <h4 className='text-sm font-bold text-foreground'>{active.displayTitle}</h4>
-            </div>
+        <div className='flex flex-wrap items-start justify-between gap-3'>
+          <div className='min-w-0 flex-1 space-y-1.5'>
+            <ProductIdentity
+              variant='header'
+              asin={active.asin}
+              marketplace={active.option.marketplace}
+              imageUrl={active.option.imageUrl}
+              titleZh={active.option.titleZh}
+              titleEn={active.option.titleEn}
+              title={active.option.title}
+              badges={<ProductBadge summary={active} />}
+            />
             <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums'>
               {active.option.priceText ? <span>价格 {active.option.priceText}</span> : null}
               {active.option.ratingText ? <span>评分 {active.option.ratingText}★</span> : null}
@@ -1055,29 +1065,25 @@ export function SideBySideComparePanel({
                     key={s.asin}
                     scope='col'
                     aria-label={`${s.asin} ${s.roleLabel}`}
-                    className='min-w-[220px] border-b border-r border-border/70 px-3 py-2.5 align-top last:border-r-0'
+                    className='min-w-[260px] border-b border-r border-border/70 px-3 py-2.5 align-top font-normal last:border-r-0'
                   >
-                    <div className='space-y-1'>
-                      <div className='flex items-center justify-between gap-2'>
-                        <button
-                          type='button'
-                          onClick={() => onSelectProduct(s.asin)}
-                          className='inline-flex items-center gap-1.5 font-bold text-foreground hover:text-primary'
-                        >
-                          <span className={cn('size-2 rounded-full', s.accent.dotClass)} />
-                          <span>{s.roleLabel}</span>
-                        </button>
-                        <span className='font-mono text-[11px] font-normal text-muted-foreground'>
-                          {s.asin}
+                    <ProductIdentity
+                      variant='compact'
+                      asin={s.asin}
+                      marketplace={s.option.marketplace}
+                      imageUrl={s.option.imageUrl}
+                      titleZh={s.option.titleZh}
+                      titleEn={s.option.titleEn}
+                      title={s.option.title}
+                      onAsinClick={() => onSelectProduct(s.asin)}
+                      asinTitle={`查看 ${s.asin} 单品评论详情`}
+                      badges={
+                        <span className='inline-flex items-center gap-1 rounded bg-background/80 px-1.5 py-0.5 text-[10px] font-medium text-foreground'>
+                          <span className={cn('size-1.5 rounded-full', s.accent.dotClass)} />
+                          {s.roleLabel}
                         </span>
-                      </div>
-                      <div
-                        className='line-clamp-1 font-medium text-muted-foreground'
-                        title={s.displayTitle}
-                      >
-                        {s.displayTitle}
-                      </div>
-                    </div>
+                      }
+                    />
                   </th>
                 ))}
               </tr>

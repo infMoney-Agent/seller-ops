@@ -80,7 +80,21 @@ export function parseChartMonthly(
   });
 }
 
-export function readChartMonthly(pane: HTMLElement, allowLowerBounds = false): { asin: string; title: string; rows: ChartMonthlyRow[] } {
+export function extractHttpsImageUrl(container: Element | null | undefined): string {
+  if (!container) return '';
+  const imgs = Array.from(container.querySelectorAll<HTMLImageElement>('img'));
+  for (const img of imgs) {
+    for (const attr of ['data-old-hires', 'data-src', 'data-original', 'src']) {
+      const raw = (img.getAttribute(attr) || '').trim();
+      if (!raw.startsWith('https://')) continue;
+      if (/sprite|icon|avatar|flag|logo/i.test(raw)) continue;
+      return raw;
+    }
+  }
+  return '';
+}
+
+export function readChartMonthly(pane: HTMLElement, allowLowerBounds = false): { asin: string; title: string; imageUrl: string; rows: ChartMonthlyRow[] } {
   // Read the product identity from this pane, never from the background search.
   const info = pane.querySelector('.product-info');
   const link = info?.querySelector<HTMLAnchorElement>('a[href*="amazon.com/dp/"]');
@@ -103,5 +117,6 @@ export function readChartMonthly(pane: HTMLElement, allowLowerBounds = false): {
     throw new Error('检测到未完整加载的月份列，请等待表格加载完成后重试。');
   }
   const rows = parseChartMonthly(asin, headers, metrics, allowLowerBounds);
-  return { asin: rows[0].asin, title: info?.querySelector('.media-body-t')?.textContent?.trim() || '', rows };
+  const imageUrl = extractHttpsImageUrl(info);
+  return { asin: rows[0].asin, title: info?.querySelector('.media-body-t')?.textContent?.trim() || '', imageUrl, rows };
 }

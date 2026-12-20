@@ -35,8 +35,11 @@ import { childSales } from '../sales';
 import { productTrademark, trademarkOptionLabel } from '../trademark';
 import { useTableTextAlignment } from '../use-table-text-alignment';
 import { countryCode, listingAge, shanghaiToday } from '../product-display';
-import AsinTools, { ParentAsinBadge } from './AsinTools';
-import ProductImagePreview from './ProductImagePreview';
+import ProductIdentity, {
+  AsinTools,
+  ParentAsinBadge,
+  ProductImagePreview
+} from '@/components/product/ProductIdentity';
 import BilingualProductTitle from './BilingualProductTitle';
 import MonthlyHistory, { periodLabels } from './MonthlyHistory';
 import { ensureResearch } from '@/features/research/service';
@@ -1605,9 +1608,9 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                   {expanded.data?.items.map((p) => (
                     <div
                       key={p.id}
-                      className='flex items-center justify-between gap-2 border-t py-2'
+                      className='flex items-start justify-between gap-3 border-t py-2.5'
                     >
-                      <label className='text-sm'>
+                      <div className='flex min-w-0 flex-1 items-start gap-2.5'>
                         <input
                           type='checkbox'
                           aria-label={`选择商品 ${p.asin}`}
@@ -1615,9 +1618,18 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                           onChange={(e) =>
                             setSelected((old) => ({ ...old, [p.id]: e.target.checked }))
                           }
-                        />{' '}
-                        {p.asin} · {p.title}
-                      </label>
+                          className='mt-1 shrink-0'
+                        />
+                        <ProductIdentity
+                          variant='compact'
+                          asin={p.asin}
+                          imageUrl={p.image_url}
+                          titleZh={p.title_zh}
+                          title={p.title}
+                          parentAsin={p.parent_asin}
+                          className='min-w-0 flex-1'
+                        />
+                      </div>
                       <Button size='sm' variant='outline' onClick={() => openReview(p)}>
                         复核
                       </Button>

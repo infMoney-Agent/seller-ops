@@ -642,3 +642,26 @@ test('keyword sync stays in worker, matches only requested history and records s
     else Reflect.deleteProperty(globalThis, 'chrome');
   }
 });
+
+test('buildBundleFiles includes image_url in product_profile CSV when present', () => {
+  const files = buildBundleFiles(
+    {
+      asin: 'B07XT288Y5',
+      title: 'Test Product',
+      parentAsin: 'B0DN7RTMHR',
+      imageUrl: 'https://m.media-amazon.com/images/I/sample.jpg',
+      rows: [
+        { asin: 'B07XT288Y5', statMonth: '2026-10', currency: 'USD', monthlySales: 100, warnings: [] }
+      ],
+      keywords: [],
+      keywordRows: []
+    },
+    new Set(['2026-10']),
+    false,
+    false
+  );
+  const profile = files.find((f) => f.kind === 'product_profile');
+  assert.ok(profile, 'expected product_profile file');
+  assert.ok(profile.csvText.startsWith('asin,title,parent_asin,image_url,currency,source_as_of\n'));
+  assert.ok(profile.csvText.includes('B07XT288Y5,Test Product,B0DN7RTMHR,https://m.media-amazon.com/images/I/sample.jpg,USD,'));
+});

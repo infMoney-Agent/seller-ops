@@ -2,6 +2,7 @@ package application
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -41,6 +42,16 @@ func classifyProductDiff(cur ProductFact, fields map[string]any, source string, 
 	}
 	checkField("title", derefStrPtr(cur.Title), cur.Title != nil)
 	checkField("parent_asin", derefStrPtr(cur.ParentASIN), cur.ParentASIN != nil)
+	if newImg, provided := fields["image_url"]; provided {
+		hasCurImg := cur.ImageURL != nil && strings.TrimSpace(*cur.ImageURL) != ""
+		if newImg == nil {
+			if hasCurImg {
+				changed = true
+			}
+		} else if !hasCurImg && strings.TrimSpace(fmt.Sprint(newImg)) != "" {
+			changed = true
+		}
+	}
 	checkField("price", derefInt64Ptr(cur.PriceMinor), cur.PriceMinor != nil)
 	checkField("fulfillment", derefStrPtr(cur.Fulfillment), cur.Fulfillment != nil)
 	checkField("rating", derefInt16Ptr(cur.RatingHundredths), cur.RatingHundredths != nil)
@@ -68,6 +79,9 @@ func snapshotProductExistingFields(cur ProductFact) map[string]any {
 	}
 	if cur.Title != nil {
 		out["title"] = *cur.Title
+	}
+	if cur.ImageURL != nil && strings.TrimSpace(*cur.ImageURL) != "" {
+		out["image_url"] = strings.TrimSpace(*cur.ImageURL)
 	}
 	if cur.PriceMinor != nil {
 		out["price"] = *cur.PriceMinor

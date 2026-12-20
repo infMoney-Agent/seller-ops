@@ -1,11 +1,11 @@
-import { readChartMonthly, type ChartMonthlyRow } from './chart-monthly.js';
+import { extractHttpsImageUrl, readChartMonthly, type ChartMonthlyRow } from './chart-monthly.js';
 import { isZeroMoneyValue, moneyForCsv, priceForCsv } from './money.js';
 import { buildKeywordMonthlyCsv, escapeCsvCell, isBlankOrNAMetric, type KeywordMonthlyRow } from './csv-builder.js';
 import type { ApiResponseCapture, CoreKeywordCapture, ImportCsvFile } from '../../protocol/messages.js';
 
 export interface BundleMonthlyRow extends ChartMonthlyRow { child?: ChartMonthlyRow }
 export interface CapturedBundle {
-  asin: string; title: string; parentAsin: string; rows: BundleMonthlyRow[];
+  asin: string; title: string; parentAsin: string; imageUrl?: string; rows: BundleMonthlyRow[];
   keywords: CoreKeywordCapture[]; keywordRows: KeywordMonthlyRow[];
   childError?: string; keywordError?: string;
   keywordApiPayload?: unknown;
@@ -68,6 +68,9 @@ export async function captureBundle(activePane: HTMLElement): Promise<CapturedBu
   const productRow = Array.from(document.querySelectorAll('tbody tr')).find(r =>
     new RegExp(`(?:^|[^父])ASIN\\s*[:：]\\s*${parent.asin}\\b`).test(r.textContent || ''));
   bundle.parentAsin = productRow?.textContent?.match(/父ASIN\s*[:：]\s*([A-Z0-9]{10})/i)?.[1]?.toUpperCase() || '';
+  if (!bundle.imageUrl) {
+    bundle.imageUrl = extractHttpsImageUrl(productRow);
+  }
   try {
     drawer.querySelector<HTMLElement>('#tab-amzunit')?.click();
     const childPane = drawer.querySelector<HTMLElement>('#pane-amzunit');
@@ -108,7 +111,9 @@ export async function captureBundle(activePane: HTMLElement): Promise<CapturedBu
 
 export function buildBundleFiles(bundle: CapturedBundle, selectedMonths: Set<string>, includeChild: boolean, includeKeywords: boolean): ImportCsvFile[] {
   const asOf = new Date().toISOString();
-  const profile = [ ['asin','title','parent_asin','currency','source_as_of'], [bundle.asin,bundle.title,bundle.parentAsin,'USD',asOf] ].map(r=>r.map(escapeCsvCell).join(',')).join('\n')+'\n';
+  const profileHeader = ['asin', 'title', 'parent_asin', ...(bundle.imageUrl ? ['image_url'] : []), 'currency', 'source_as_of'];
+  const profileRow = [bundle.asin, bundle.title, bundle.parentAsin, ...(bundle.imageUrl ? [bundle.imageUrl] : []), 'USD', asOf];
+  const profile = [profileHeader, profileRow].map(r => r.map(escapeCsvCell).join(',')).join('\n') + '\n';
   const headers = ['asin','stat_month','currency','monthly_sales','monthly_revenue','avg_price','child_sales','child_sales_is_lower_bound','child_revenue','child_revenue_is_lower_bound','source_as_of'];
   const lines = [headers.join(',')];
   const normalizeAvgPrice = (val: number | string | null | undefined) =>

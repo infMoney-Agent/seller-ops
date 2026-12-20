@@ -456,9 +456,81 @@ func (s *service) gormListParentMonthlyUsecase(ctx context.Context, a identity, 
 		Find(&rows).Error; err != nil {
 		return nil, err
 	}
+	parentASINSet := make(map[string]struct{}, len(rows))
+	parentASINs := make([]string, 0, len(rows))
+	for _, m := range rows {
+		pa := strings.TrimSpace(m.ParentASIN)
+		if pa == "" {
+			continue
+		}
+		if _, ok := parentASINSet[pa]; !ok {
+			parentASINSet[pa] = struct{}{}
+			parentASINs = append(parentASINs, pa)
+		}
+	}
+	type parentMeta struct {
+		ImageURL string
+		TitleZh  string
+		Title    string
+	}
+	metaByParent := make(map[string]parentMeta, len(parentASINs))
+	if len(parentASINs) > 0 {
+		type prodRow struct {
+			ParentASIN string
+			ASIN       string
+			ImageURL   string
+			TitleZh    string
+			TitleEn    string
+		}
+		var prodRows []prodRow
+		if err := s.gormStore.DB().WithContext(ctx).
+			Model(&model.Product{}).
+			Scopes(gormrepo.WithWorkspace(wsID)).
+			Where("marketplace = ? AND deleted_at IS NULL AND (parent_asin IN ? OR asin IN ?)", "US", parentASINs, parentASINs).
+			Select("parent_asin, asin, image_url, title_zh, title_en").
+			Order("updated_at DESC, id DESC").
+			Scan(&prodRows).Error; err == nil {
+			mergeMeta := func(key string, r prodRow) {
+				if key == "" {
+					return
+				}
+				cur := metaByParent[key]
+				if cur.ImageURL == "" && strings.TrimSpace(r.ImageURL) != "" {
+					cur.ImageURL = strings.TrimSpace(r.ImageURL)
+				}
+				if cur.TitleZh == "" && strings.TrimSpace(r.TitleZh) != "" {
+					cur.TitleZh = strings.TrimSpace(r.TitleZh)
+				}
+				if cur.Title == "" && strings.TrimSpace(r.TitleEn) != "" {
+					cur.Title = strings.TrimSpace(r.TitleEn)
+				}
+				metaByParent[key] = cur
+			}
+			for _, r := range prodRows {
+				if _, ok := parentASINSet[strings.TrimSpace(r.ParentASIN)]; ok {
+					mergeMeta(strings.TrimSpace(r.ParentASIN), r)
+				}
+				if _, ok := parentASINSet[strings.TrimSpace(r.ASIN)]; ok {
+					mergeMeta(strings.TrimSpace(r.ASIN), r)
+				}
+			}
+		}
+	}
 	items := make([]Object, 0, len(rows))
 	for _, m := range rows {
-		items = append(items, gormMonthlyToObject(m))
+		obj := gormMonthlyToObject(m)
+		if meta, ok := metaByParent[strings.TrimSpace(m.ParentASIN)]; ok {
+			if meta.ImageURL != "" {
+				obj["image_url"] = meta.ImageURL
+			}
+			if meta.TitleZh != "" {
+				obj["title_zh"] = meta.TitleZh
+			}
+			if meta.Title != "" {
+				obj["title"] = meta.Title
+			}
+		}
+		items = append(items, obj)
 	}
 	return Object{"items": items, "total": total, "page": p, "page_size": n}, nil
 }

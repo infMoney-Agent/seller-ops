@@ -2,11 +2,14 @@ import type { ReviewInsight } from './types';
 
 export interface ReviewProductOption {
   asin: string;
+  marketplace?: string;
   label: string;
   roleLabel?: string;
   isTarget?: boolean;
+  imageUrl?: string;
   title?: string;
   titleZh?: string;
+  titleEn?: string;
   priceText?: string;
   ratingText?: string;
   reviewCountText?: string;

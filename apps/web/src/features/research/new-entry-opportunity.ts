@@ -18,6 +18,10 @@ export interface NewEntrySparklinePoint {
 export interface NewEntryItem {
   asin: string;
   parentAsin?: string;
+  imageUrl?: string;
+  titleZh?: string;
+  titleEn?: string;
+  title?: string;
   mergedVariantCount: number;
   displayName: string;
   fullTitle: string;
@@ -324,6 +328,10 @@ export function computeNewEntryOpportunity(params: {
     items.push({
       asin: rep.product.asin,
       parentAsin: rep.product.parentAsin,
+      imageUrl: rep.product.imageUrl,
+      titleZh: rep.product.titleZh,
+      titleEn: rep.product.titleEn,
+      title: rep.product.title,
       mergedVariantCount: group.length,
       displayName,
       fullTitle,

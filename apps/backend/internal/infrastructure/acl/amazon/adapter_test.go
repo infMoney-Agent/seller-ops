@@ -177,4 +177,36 @@ func TestSnapshotAdapterParseProductAndReviews(t *testing.T) {
 			t.Fatalf("expected ErrCodeIdentityMismatch for http sellersprite url, got %v", err)
 		}
 	})
+
+	t.Run("extracts main image from data-old-hires and data-a-dynamic-image fallbacks", func(t *testing.T) {
+		htmlWithOldHires := `<html><head><link rel="canonical" href="https://www.amazon.com/dp/B0TEST1234" /></head><body>
+			<span id="productTitle">Test Product</span>
+			<img id="landingImage" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" data-old-hires="https://m.media-amazon.com/images/I/hires.jpg" />
+		</body></html>`
+		obs, err := adapter.ParseProductSnapshot(ctx, amazon.ProductQuery{WorkspaceID: 1, Marketplace: "US", ASIN: "B0TEST1234"}, amazon.HTMLSnapshot{
+			HTML:    htmlWithOldHires,
+			PageURL: "https://www.amazon.com/dp/B0TEST1234",
+		})
+		if err != nil {
+			t.Fatalf("ParseProductSnapshot old-hires failed: %v", err)
+		}
+		if obs.ImageURL == nil || *obs.ImageURL != "https://m.media-amazon.com/images/I/hires.jpg" {
+			t.Fatalf("expected hires image url, got %v", obs.ImageURL)
+		}
+
+		htmlWithDynamic := `<html><head><link rel="canonical" href="https://www.amazon.com/dp/B0TEST1234" /></head><body>
+			<span id="productTitle">Test Product</span>
+			<img id="landingImage" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" data-a-dynamic-image='{"https://m.media-amazon.com/images/I/small.jpg":[300,300],"https://m.media-amazon.com/images/I/large.jpg":[1000,1000]}' />
+		</body></html>`
+		obs2, err := adapter.ParseProductSnapshot(ctx, amazon.ProductQuery{WorkspaceID: 1, Marketplace: "US", ASIN: "B0TEST1234"}, amazon.HTMLSnapshot{
+			HTML:    htmlWithDynamic,
+			PageURL: "https://www.amazon.com/dp/B0TEST1234",
+		})
+		if err != nil {
+			t.Fatalf("ParseProductSnapshot dynamic image failed: %v", err)
+		}
+		if obs2.ImageURL == nil || *obs2.ImageURL != "https://m.media-amazon.com/images/I/large.jpg" {
+			t.Fatalf("expected largest dynamic image url, got %v", obs2.ImageURL)
+		}
+	})
 }

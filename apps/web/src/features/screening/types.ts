@@ -279,6 +279,9 @@ export interface ParentMonthly {
   monthly_sales: number | null;
   display_child_sales?: number | null;
   monthly_revenue: string | null;
+  image_url?: string | null;
+  title_zh?: string | null;
+  title?: string | null;
 }
 export interface FamilyResult extends PageResult<Product> {
   parent_asin: string | null;

@@ -1,6 +1,7 @@
 package amazonacl
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -23,6 +24,47 @@ func cleanText(s *goquery.Selection) string {
 	raw := strings.ReplaceAll(s.First().Text(), "\u200e", "")
 	raw = strings.ReplaceAll(raw, "\u200f", "")
 	return strings.Join(strings.Fields(raw), " ")
+}
+
+// extractMainImageURL 从商品主图节点依次尝试 data-old-hires、src 与 data-a-dynamic-image。
+func extractMainImageURL(d *goquery.Document) string {
+	img := d.Find("#landingImage, #imgBlkFront, #ebooksImgBlkFront").First()
+	if img.Length() == 0 {
+		return ""
+	}
+	for _, attr := range []string{"data-old-hires", "src"} {
+		if raw, ok := img.Attr(attr); ok {
+			val := strings.TrimSpace(raw)
+			if strings.HasPrefix(val, "https://") {
+				return val
+			}
+		}
+	}
+	if dyn, ok := img.Attr("data-a-dynamic-image"); ok && strings.TrimSpace(dyn) != "" {
+		var candidates map[string][]int
+		if err := json.Unmarshal([]byte(dyn), &candidates); err == nil {
+			bestURL := ""
+			bestArea := -1
+			for rawURL, dims := range candidates {
+				u := strings.TrimSpace(rawURL)
+				if !strings.HasPrefix(u, "https://") {
+					continue
+				}
+				area := 0
+				if len(dims) >= 2 && dims[0] > 0 && dims[1] > 0 {
+					area = dims[0] * dims[1]
+				}
+				if area > bestArea || (area == bestArea && (bestURL == "" || u < bestURL)) {
+					bestArea = area
+					bestURL = u
+				}
+			}
+			if bestURL != "" {
+				return bestURL
+			}
+		}
+	}
+	return ""
 }
 
 // extractPositiveFloat 从文本中解析正数浮点值。
@@ -120,8 +162,8 @@ func ParseProductHTML(raw, asin, marketplace, baseURL string, observedAt time.Ti
 		}
 	}
 
-	// 主图与副图
-	if mainSrc, ok := d.Find("#landingImage").First().Attr("src"); ok && strings.HasPrefix(mainSrc, "https://") {
+	// 主图与副图（优先高清 data-old-hires，其次 src，最后解析 data-a-dynamic-image）
+	if mainSrc := extractMainImageURL(d); mainSrc != "" {
 		obs.ImageURL = &mainSrc
 		obs.Images = append(obs.Images, mainSrc)
 	}
@@ -129,6 +171,9 @@ func ParseProductHTML(raw, asin, marketplace, baseURL string, observedAt time.Ti
 		src, _ := s.Attr("src")
 		if len(obs.Images) < 6 && strings.HasPrefix(src, "https://") && !strings.Contains(src, "sprite") {
 			normalized := strings.ReplaceAll(src, "._SS40_", "._SL500_")
+			if obs.ImageURL != nil && *obs.ImageURL == normalized {
+				return
+			}
 			obs.Images = append(obs.Images, normalized)
 			if obs.ImageURL == nil {
 				obs.ImageURL = &normalized
