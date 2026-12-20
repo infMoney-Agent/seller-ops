@@ -20,8 +20,8 @@ import (
 
 const (
 	defaultHTTPTimeout        = 110 * time.Second
-	defaultReviewModelTimeout = 90 * time.Second
-	maxReviewModelTimeout     = 100 * time.Second
+	defaultReviewModelTimeout = 240 * time.Second
+	maxReviewModelTimeout     = defaultReviewModelTimeout
 	maxResponseBytes          = 4 * 1024 * 1024
 )
 
@@ -311,27 +311,27 @@ func (c *HTTPClient) completeOnce(callCtx context.Context, req domainllm.Complet
 	resp, err := c.client.Do(httpReq)
 	if err != nil {
 		if isTimeoutErr(err) || errors.Is(callCtx.Err(), context.DeadlineExceeded) {
-			return domainllm.CompletionResult{}, domainllm.NewError(domainllm.ErrKindTimeout, "模型调用超时", err)
+			return domainllm.CompletionResult{}, &domainllm.Error{Kind: domainllm.ErrKindTimeout, Message: "模型调用超时", Cause: err, Stage: "request", StatusCode: 0}
 		}
-		return domainllm.CompletionResult{}, domainllm.NewError(domainllm.ErrKindUpstream, "模型服务请求失败", err)
+		return domainllm.CompletionResult{}, &domainllm.Error{Kind: domainllm.ErrKindUpstream, Message: "模型服务请求失败", Cause: err, Stage: "request", StatusCode: 0}
 	}
 	defer resp.Body.Close()
 
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
 		if isTimeoutErr(err) || errors.Is(callCtx.Err(), context.DeadlineExceeded) {
-			return domainllm.CompletionResult{}, domainllm.NewError(domainllm.ErrKindTimeout, "读取模型响应超时", err)
+			return domainllm.CompletionResult{}, &domainllm.Error{Kind: domainllm.ErrKindTimeout, Message: "读取模型响应超时", Cause: err, Stage: "read_body", StatusCode: resp.StatusCode}
 		}
-		return domainllm.CompletionResult{}, domainllm.NewError(domainllm.ErrKindUpstream, "读取模型响应失败", err)
+		return domainllm.CompletionResult{}, &domainllm.Error{Kind: domainllm.ErrKindUpstream, Message: "读取模型响应失败", Cause: err, Stage: "read_body", StatusCode: resp.StatusCode}
 	}
 	if resp.StatusCode == http.StatusForbidden && c.provider == "openai" && isBailian(c.baseURL) && freeQuotaError(raw) {
 		return domainllm.CompletionResult{}, errFreeQuota
 	}
 	if resp.StatusCode >= 300 {
 		return domainllm.CompletionResult{}, &domainllm.Error{
-			Kind:       domainllm.ErrKindUpstream,
-			Message:    fmt.Sprintf("model provider returned HTTP %d", resp.StatusCode),
-			StatusCode: resp.StatusCode,
+			Kind:    domainllm.ErrKindUpstream,
+			Message: fmt.Sprintf("model provider returned HTTP %d", resp.StatusCode),
+			Stage:   "http_status", StatusCode: resp.StatusCode,
 		}
 	}
 	if len(raw) > maxResponseBytes {

@@ -141,6 +141,12 @@ func TestNewReviewAnalysisFromEnv_Overrides(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "sk-1")
 	t.Setenv("OPENAI_MODEL", "gpt-4o")
 	t.Setenv("REVIEW_LLM_MODEL", "gpt-4.1-mini")
+	for _, v := range []string{"", "600"} {
+		t.Setenv("REVIEW_LLM_TIMEOUT_SECONDS", v)
+		if got := NewReviewAnalysisFromEnv().Timeout(); got != 240*time.Second {
+			t.Fatalf("review timeout %v", got)
+		}
+	}
 	t.Setenv("REVIEW_LLM_TIMEOUT_SECONDS", "65")
 
 	c := NewReviewAnalysisFromEnv()

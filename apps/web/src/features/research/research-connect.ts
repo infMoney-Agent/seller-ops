@@ -106,8 +106,12 @@ export function signResearchHeaders(
   };
 }
 
-function getClient() {
-  return getInternalConnectClient(ResearchService, SCREENING_API_URL(), 120000);
+export function researchTimeoutMs(method: string, path: string) {
+  return method === 'POST' && /^records\/[1-9]\d*\/review-analysis$/.test(path) ? 285000 : 120000;
+}
+
+function getClient(timeoutMs: number) {
+  return getInternalConnectClient(ResearchService, SCREENING_API_URL(), timeoutMs);
 }
 
 function rpcCallOptions(
@@ -177,7 +181,7 @@ export async function dispatchResearchRPC(
   secret: string,
   signal: AbortSignal
 ): Promise<{ status: number; body: unknown } | null> {
-  const client = getClient();
+  const client = getClient(researchTimeoutMs(request.method, path));
   const method = request.method;
   const mp = url.searchParams.get('marketplace') || 'US';
 

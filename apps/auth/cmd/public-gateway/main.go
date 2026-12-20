@@ -157,6 +157,10 @@ func gateway(origin string, web, identity *url.URL, authTargets ...*url.URL) htt
 		}
 	}
 	frontend, login := proxy(web), proxy(identity)
+	analysis := proxy(web)
+	longTransport := transport.Clone()
+	longTransport.ResponseHeaderTimeout = 300 * time.Second
+	analysis.Transport = longTransport
 	authTarget := web
 	if len(authTargets) > 0 {
 		authTarget = authTargets[0]
@@ -210,6 +214,10 @@ func gateway(origin string, web, identity *url.URL, authTargets ...*url.URL) htt
 			return
 		}
 		if frontendPath(r.URL.Path) {
+			if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/ecom/research/records/") && strings.HasSuffix(r.URL.Path, "/review-analysis") {
+				analysis.ServeHTTP(w, r)
+				return
+			}
 			frontend.ServeHTTP(w, r)
 		} else {
 			login.ServeHTTP(w, r)

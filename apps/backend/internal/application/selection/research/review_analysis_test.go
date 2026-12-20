@@ -1,8 +1,10 @@
 package application
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -490,7 +492,7 @@ func TestAnalyzeRecoverAdoptAndCapacity(t *testing.T) {
 	// 5. Adopt with edited quote -> must mark [已编辑] and write source = "llm"
 	editedQuote := "密封圈松动导致漏水"
 	applyOut, err := svc.ApplyReviewAnalysisInsights(context.Background(), actor, ApplyReviewAnalysisInsightsInput{
-		Meta: MutationMetaInput{Marketplace: "US", ResearchID: 10, ExpectedVersion: 1, OperationID: "op-adopt-1"},
+		Meta:       MutationMetaInput{Marketplace: "US", ResearchID: 10, ExpectedVersion: 1, OperationID: "op-adopt-1"},
 		AnalysisID: out.Report.ID,
 		Candidates: []ApplyReviewAnalysisCandidateInput{
 			{CandidateID: pp.CandidateID, SampleQuote: &editedQuote},
@@ -540,12 +542,28 @@ func TestAnalyzeRecoverAdoptAndCapacity(t *testing.T) {
 	}
 
 	// 8. Timeout results in status="unknown" without auto-retry
-	llmStub.fn = func(_ context.Context, _ domainllm.CompletionRequest) (domainllm.CompletionResult, error) {
-		return domainllm.CompletionResult{}, domainllm.NewError(domainllm.ErrKindTimeout, "timeout", context.DeadlineExceeded)
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	defer slog.SetDefault(prev)
+	llmStub.fn = func(_ context.Context, req domainllm.CompletionRequest) (domainllm.CompletionResult, error) {
+		if req.Timeout != 240*time.Second {
+			t.Errorf("unexpected model budget %v", req.Timeout)
+		}
+		return domainllm.CompletionResult{}, &domainllm.Error{Kind: domainllm.ErrKindTimeout, Stage: "read_body", StatusCode: 200, Message: "private-marker", Cause: context.DeadlineExceeded}
 	}
 	timeoutOut, err := svc.AnalyzeResearchReviews(context.Background(), actor, AnalyzeResearchReviewsInput{
 		Marketplace: "US", ResearchID: 10, ASIN: "B0TARGET01", RequestID: "req-timeout",
 	})
+	slog.SetDefault(prev)
+	for _, field := range []string{"review_analysis.model_error", "read_body", "http_status", "model_ms", "total_ms", "save_ms", "unknown"} {
+		if !strings.Contains(logs.String(), field) {
+			t.Errorf("missing log field %s", field)
+		}
+	}
+	if strings.Contains(logs.String(), "private-marker") {
+		t.Error("raw upstream message logged")
+	}
 	if err != nil || timeoutOut.Report.Status != ReviewAnalysisStatusUnknown {
 		t.Fatalf("expected unknown status on timeout, got err=%v status=%s", err, timeoutOut.Report.Status)
 	}
