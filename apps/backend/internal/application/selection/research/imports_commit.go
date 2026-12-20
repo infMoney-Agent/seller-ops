@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"seller-ops/backend/internal/domain/selection/research"
@@ -527,6 +528,15 @@ func applyProductPatch(fact *ProductFact, p parsedRowPayload, batchID uint64, no
 			} else {
 				s := fmt.Sprint(val)
 				fact.ParentASIN = &s
+			}
+		case "image_url":
+			if val == nil {
+				fact.ImageURL = nil
+			} else if fact.ImageURL == nil || strings.TrimSpace(*fact.ImageURL) == "" {
+				s := strings.TrimSpace(fmt.Sprint(val))
+				if s != "" {
+					fact.ImageURL = &s
+				}
 			}
 		case "price":
 			if val == nil {

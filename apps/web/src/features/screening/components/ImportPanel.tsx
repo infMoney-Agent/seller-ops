@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import ProductIdentity from '@/components/product/ProductIdentity';
 import { useScreeningQuery } from '../queries';
 import { download, request } from '../service';
 import { sourceLabels } from './MonthlyHistory';
@@ -445,11 +446,24 @@ export default function ImportPanel({
                         value={{ normalized: row.normalized_data, raw: row.raw_data }}
                       />
                     </td>
-                    <td className='max-w-80 p-2'>
-                      <p className='font-mono'>{String(row.normalized_data?.asin || '—')}</p>
-                      <p className='line-clamp-2 text-xs'>
-                        {String(row.normalized_data?.title || '—')}
-                      </p>
+                    <td className='min-w-[260px] max-w-80 p-2'>
+                      <ProductIdentity
+                        variant='compact'
+                        asin={String(row.normalized_data?.asin || '')}
+                        imageUrl={
+                          row.normalized_data?.image_url
+                            ? String(row.normalized_data.image_url)
+                            : undefined
+                        }
+                        titleZh={
+                          row.normalized_data?.title_zh
+                            ? String(row.normalized_data.title_zh)
+                            : undefined
+                        }
+                        title={
+                          row.normalized_data?.title ? String(row.normalized_data.title) : undefined
+                        }
+                      />
                     </td>
                     <td className='p-2'>{String(row.normalized_data?.price_usd ?? '—')}</td>
                     <td className='p-2'>{String(row.normalized_data?.monthly_sales ?? '—')}</td>

@@ -148,7 +148,7 @@ func knownHeadersForKind(kind string) (keyFields []string, metricFields []string
 	switch kind {
 	case ImportKindProductProfile:
 		return []string{"asin", "currency", "source_as_of"},
-			[]string{"title", "parent_asin", "price", "price_as_of", "fulfillment", "launch_date", "rating", "review_count"}
+			[]string{"title", "parent_asin", "image_url", "price", "price_as_of", "fulfillment", "launch_date", "rating", "review_count"}
 	case ImportKindProductMonthly:
 		return []string{"asin", "stat_month", "currency", "source_as_of"},
 			[]string{"monthly_sales", "monthly_revenue", "avg_price", "child_sales", "child_sales_is_lower_bound", "child_revenue", "child_revenue_is_lower_bound", "bsr_rank", "bsr_category"}
@@ -326,6 +326,13 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 			})
 			zeroProfilePriceIgnored := hasIssue(c.issues, IssueZeroPriceIgnored)
 			parseOptionalField("parent_asin", func(s string) (any, error) { return domain.NormalizeASIN(s) })
+			parseOptionalField("image_url", func(s string) (any, error) {
+				u := strings.TrimSpace(s)
+				if len(u) > 2048 || !strings.HasPrefix(u, "https://") {
+					return nil, domain.InvalidArgument("invalid image_url")
+				}
+				return u, nil
+			})
 			parseOptionalField("price", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
 			if in.Table.Source == "sellersprite" {
 				if v, ok := c.fields["price"].(int64); ok && v == 0 {

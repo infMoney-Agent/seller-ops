@@ -828,3 +828,31 @@ export function manageResearch(
     }
   );
 }
+
+export function cleanupCompetitors(params: {
+  researchId: string;
+  marketplace: string;
+  expectedVersion: string;
+  operationId: string;
+  asins: string[];
+  action: 'remove' | 'exclude_avg';
+  screeningSync: 'none' | 'exclude' | 'delete';
+}) {
+  return researchFetch<{
+    result: MutationResult;
+    affectedCount: number;
+    screeningAffectedCount: number;
+    protectedKeptCount: number;
+    protectedResearchCount: number;
+  }>(`records/${encodeURIComponent(params.researchId)}/competitors/cleanup`, {
+    method: 'POST',
+    body: JSON.stringify({
+      marketplace: params.marketplace,
+      expectedVersion: params.expectedVersion,
+      operationId: params.operationId,
+      asins: params.asins,
+      action: params.action,
+      screeningSync: params.screeningSync
+    })
+  });
+}

@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import ProductIdentity from '@/components/product/ProductIdentity';
 import { useScreeningQuery } from '../queries';
 import type { FamilyResult, Product } from '../types';
 import { Button, Badge, formatMoney } from './shared';
@@ -51,7 +52,7 @@ export default function FamilyPanel({
         <table className='w-full text-left text-sm'>
           <thead>
             <tr>
-              {['子 ASIN', '规格', '价格 USD', '销量', '初筛结论'].map((v) => (
+              {['子体商品 / ASIN', '价格 USD', '销量', '初筛结论'].map((v) => (
                 <th key={v} className='whitespace-nowrap p-2'>
                   {v}
                 </th>
@@ -60,18 +61,25 @@ export default function FamilyPanel({
           </thead>
           <tbody>
             {result.data?.items.map((p) => (
-              <tr key={p.id} className='border-t'>
-                <td className='p-2'>{p.asin}</td>
-                <td>{p.title_zh || p.title}</td>
-                <td>{formatMoney(p.price_usd)}</td>
-                <td>
+              <tr key={p.id} className='border-t align-top'>
+                <td className='min-w-[260px] p-2'>
+                  <ProductIdentity
+                    variant='compact'
+                    asin={p.asin}
+                    imageUrl={p.image_url}
+                    titleZh={p.title_zh}
+                    title={p.title}
+                  />
+                </td>
+                <td className='p-2 whitespace-nowrap'>{formatMoney(p.price_usd)}</td>
+                <td className='p-2 whitespace-nowrap'>
                   {p.sales_scope === 'child'
                     ? (p.monthly_sales ?? '—')
                     : p.sales_scope === 'parent'
                       ? '父体汇总，见下方'
                       : '归属待确认'}
                 </td>
-                <td>
+                <td className='p-2 whitespace-nowrap'>
                   <Badge value={p.review_status} />
                 </td>
               </tr>

@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { AsinTools } from '@/components/product/ProductIdentity';
 import { useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import {
@@ -82,8 +83,9 @@ export function KeywordTrendChart({
       {showSubjectFilterBar ? (
         <div className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/20 bg-primary/[0.04] px-3 py-1.5 text-xs'>
           <div className='flex flex-wrap items-center gap-1.5 text-muted-foreground'>
-            <span className='inline-flex items-center rounded bg-primary/15 px-1.5 py-0.5 text-[11px] font-semibold text-primary'>
-              当前主体 {activeSubjectAsin}
+            <span className='inline-flex items-center gap-1 rounded bg-primary/15 px-1.5 py-0.5 text-[11px] font-semibold text-primary'>
+              <span>当前主体 {activeSubjectAsin}</span>
+              {activeSubjectAsin ? <AsinTools asin={activeSubjectAsin} /> : null}
             </span>
             <span>
               高亮显示所属核心词{' '}

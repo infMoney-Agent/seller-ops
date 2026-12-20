@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icons } from '@/components/icons';
+import ProductIdentity from '@/components/product/ProductIdentity';
 import { cn } from '@/lib/utils';
 import {
   DEFAULT_MAX_AGE_MONTHS,
@@ -457,6 +458,7 @@ function NewEntryScatterChart({
 
 export interface ResearchNewEntryOpportunityPanelProps {
   competitors: CompetitorItem[];
+  marketplace?: string;
   endMonth: string;
   maxAgeMonths: number;
   salesTarget: number;
@@ -467,6 +469,7 @@ export interface ResearchNewEntryOpportunityPanelProps {
 
 export function ResearchNewEntryOpportunityPanel({
   competitors,
+  marketplace,
   endMonth,
   maxAgeMonths,
   salesTarget,
@@ -841,28 +844,33 @@ export function ResearchNewEntryOpportunityPanel({
               ) : (
                 filteredItems.map((item) => (
                   <tr key={item.asin} className='hover:bg-muted/30'>
-                    <th scope='row' className='px-3 py-2.5 font-normal'>
-                      <div className='flex flex-wrap items-center gap-1.5'>
-                        <span
-                          className='max-w-[180px] truncate font-semibold text-foreground'
-                          title={item.fullTitle}
-                        >
-                          {item.displayName}
-                        </span>
-                        {item.isLowReviewReached ? (
-                          <span className='inline-flex shrink-0 items-center rounded bg-emerald-500/12 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300'>
-                            低评达标
-                          </span>
-                        ) : null}
-                      </div>
-                      <div className='mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground'>
-                        <span>{item.asin}</span>
-                        {item.mergedVariantCount > 1 ? (
-                          <span className='rounded bg-muted px-1 py-0.5 font-sans text-[10px]'>
-                            同父体合并 {item.mergedVariantCount} 款
-                          </span>
-                        ) : null}
-                      </div>
+                    <th
+                      scope='row'
+                      className='min-w-[260px] max-w-[320px] px-3 py-2.5 align-top font-normal'
+                    >
+                      <ProductIdentity
+                        variant='compact'
+                        asin={item.asin}
+                        marketplace={marketplace}
+                        imageUrl={item.imageUrl}
+                        titleZh={item.titleZh}
+                        titleEn={item.titleEn}
+                        title={item.title}
+                        badges={
+                          <>
+                            {item.isLowReviewReached ? (
+                              <span className='inline-flex shrink-0 items-center rounded bg-emerald-500/12 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300'>
+                                低评达标
+                              </span>
+                            ) : null}
+                            {item.mergedVariantCount > 1 ? (
+                              <span className='rounded bg-muted px-1 py-0.5 font-sans text-[10px] text-muted-foreground'>
+                                同父体合并 {item.mergedVariantCount} 款
+                              </span>
+                            ) : null}
+                          </>
+                        }
+                      />
                     </th>
                     <td className='px-3 py-2.5 tabular-nums text-foreground'>
                       {item.ageMonths} 个月

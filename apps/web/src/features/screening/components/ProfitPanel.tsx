@@ -27,10 +27,13 @@ import {
 } from '../profit-table';
 import type { PageResult, Product, ProfitInputs } from '../types';
 import { Button, FamilyToggleButton, Field, Input, TableScroll, type Action } from './shared';
-import AsinTools, { ParentAsinBadge } from './AsinTools';
+import ProductIdentity, {
+  AsinTools,
+  ParentAsinBadge,
+  ProductImagePreview
+} from '@/components/product/ProductIdentity';
 import BilingualProductTitle from './BilingualProductTitle';
 import DataDialogContent from './DataDialogContent';
-import ProductImagePreview from './ProductImagePreview';
 import ProfitScenarioEditor from './ProfitScenarioEditor';
 
 const weight = (value: string | undefined) => (value ? profitNumber(value, 3) + ' kg' : '—');
@@ -506,6 +509,15 @@ export default function ProfitPanel({
             <DialogDescription>
               保存人工排除结论后，该商品将从已保留商品和利润表中移除，测算记录仍保留。
             </DialogDescription>
+            <div className='rounded-lg border bg-muted/30 p-2.5'>
+              <ProductIdentity
+                variant='compact'
+                asin={excludeTarget.asin}
+                imageUrl={excludeTarget.image_url}
+                titleZh={excludeTarget.title_zh}
+                title={excludeTarget.title}
+              />
+            </div>
             <form
               className='space-y-4'
               onSubmit={(event) => {

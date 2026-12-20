@@ -535,6 +535,8 @@ func (h *ConnectHandler) GetResearch(ctx context.Context, req *connect.Request[r
 			Points:         cPts,
 			HasResearch:    c.HasResearch,
 			ResearchStatus: toProtoStatus(c.ResearchStatus),
+			InScreening:    c.InScreening,
+			ManualStatus:   c.ManualStatus,
 		}
 	}
 	logs := make([]*researchv1.AuditLog, len(d.RecentLogs))
@@ -884,4 +886,28 @@ func (h *ConnectHandler) ManageResearch(ctx context.Context, req *connect.Reques
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&researchv1.ManageResearchResponse{Result: toProtoMutationResult(result)}), nil
+}
+
+// CleanupCompetitors 批量清理低销量竞品并可选同步排除或删除商品库。
+func (h *ConnectHandler) CleanupCompetitors(ctx context.Context, req *connect.Request[researchv1.CleanupCompetitorsRequest]) (*connect.Response[researchv1.CleanupCompetitorsResponse], error) {
+	actor, err := h.resolveActor(ctx)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	res, err := h.svc.CleanupCompetitors(ctx, actor, application.CleanupCompetitorsInput{
+		Meta:          extractMeta(req.Msg.Meta),
+		ASINs:         req.Msg.Asins,
+		Action:        req.Msg.Action,
+		ScreeningSync: req.Msg.ScreeningSync,
+	})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&researchv1.CleanupCompetitorsResponse{
+		Result:                 toProtoMutationResult(&res.Result),
+		AffectedCount:          res.AffectedCount,
+		ScreeningAffectedCount: res.ScreeningAffectedCount,
+		ProtectedKeptCount:     res.ProtectedKeptCount,
+		ProtectedResearchCount: res.ProtectedResearchCount,
+	}), nil
 }

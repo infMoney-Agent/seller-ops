@@ -84,6 +84,23 @@ func (r *gormFactRepo) RemoveProductFromLibrary(ctx context.Context, wsID uint64
 	return nil
 }
 
+// ExcludeProductInLibrary 将初筛商品库内未「保留」的商品标记为「排除」，避免再次进入挑选器。
+func (r *gormFactRepo) ExcludeProductInLibrary(ctx context.Context, wsID uint64, marketplace, asin, reason, actorID string, now time.Time) error {
+	trimmedReason := strings.TrimSpace(reason)
+	if err := r.db.WithContext(ctx).Model(&model.ProductEvaluation{}).
+		Where("workspace_id = ? AND marketplace = ? AND asin = ? AND in_screening = ? AND COALESCE(manual_status, '') <> ?", wsID, marketplace, asin, true, "kept").
+		Updates(map[string]any{
+			"manual_status": "rejected",
+			"manual_reason": trimmedReason,
+			"reviewed_by":   actorID,
+			"reviewed_at":   now,
+			"updated_at":    now,
+		}).Error; err != nil {
+		return translateErr(err)
+	}
+	return nil
+}
+
 // toProductFact 将统一 products 表中的调研事实列转换为应用层 ProductFact。
 func toProductFact(m model.Product) md.ProductFact {
 	currency := m.Currency
