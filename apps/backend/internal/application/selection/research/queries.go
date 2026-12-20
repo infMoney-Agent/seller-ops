@@ -99,7 +99,7 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 		grouped := map[uint64][]domain.CompetitorRel{}
 		for _, r := range records {
 			if r.Group != nil {
-				grouped[r.ID] = groupCompetitors(r.Group, compsByRec)
+				grouped[r.ID] = groupCompetitors(r.ID, r.TargetASIN, r.Group, compsByRec)
 			}
 		}
 		for id, rels := range grouped {
@@ -123,14 +123,34 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 		filtered := make([]ListResearchItemDTO, 0, len(records))
 
 		for _, rec := range records {
+			// 合并分组在列表中仅展示主商品 1 行，与单个调研记录一致；其余成员已并入主商品竞品池。
+			if rec.Group != nil && len(rec.Group.Members) > 0 && rec.Group.Members[0].ID != rec.ID {
+				continue
+			}
 			prod := productsByASIN[rec.TargetASIN]
 			if prod.ASIN == "" {
 				prod = ProductFact{ASIN: rec.TargetASIN, Currency: spec.Currency}
 			}
 			if kwQuery != "" {
-				matchASIN := strings.EqualFold(rec.TargetASIN, kwQuery)
-				matchTitle := prod.Title != nil && strings.Contains(strings.ToLower(*prod.Title), kwQuery)
-				if !matchASIN && !matchTitle {
+				matched := strings.EqualFold(rec.TargetASIN, kwQuery) ||
+					(prod.Title != nil && strings.Contains(strings.ToLower(*prod.Title), kwQuery))
+				if !matched && rec.Group != nil {
+					if strings.Contains(strings.ToLower(rec.Group.Name), kwQuery) {
+						matched = true
+					} else {
+						for _, m := range rec.Group.Members {
+							if strings.EqualFold(m.ASIN, kwQuery) {
+								matched = true
+								break
+							}
+							if mp, ok := productsByASIN[m.ASIN]; ok && mp.Title != nil && strings.Contains(strings.ToLower(*mp.Title), kwQuery) {
+								matched = true
+								break
+							}
+						}
+					}
+				}
+				if !matched {
 					continue
 				}
 			}
@@ -489,7 +509,7 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 			if e != nil {
 				return e
 			}
-			comps = groupCompetitors(rec.Group, byID)
+			comps = groupCompetitors(rec.ID, rec.TargetASIN, rec.Group, byID)
 		}
 		if err != nil {
 			return err
@@ -603,6 +623,8 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 				Points:         cPoints,
 				HasResearch:    cState.HasResearch,
 				ResearchStatus: cState.ResearchStatus,
+				InScreening:    cState.InScreening,
+				ManualStatus:   cState.ManualStatus,
 			})
 			compSnaps = append(compSnaps, domain.ProductPriceSnapshot{
 				ASIN:       cp.ASIN,

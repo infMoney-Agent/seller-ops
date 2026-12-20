@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icons } from '@/components/icons';
+import ProductIdentity from '@/components/product/ProductIdentity';
 import { cn } from '@/lib/utils';
 import { useLatestReviewAnalysis } from '../queries';
 import {
@@ -19,6 +20,11 @@ import {
 export interface AnalysisProductOption {
   asin: string;
   label: string;
+  roleLabel?: string;
+  imageUrl?: string;
+  titleZh?: string;
+  titleEn?: string;
+  title?: string;
 }
 
 interface CandidateDraft {
@@ -817,13 +823,32 @@ export function ResearchReviewAnalysisDrawer({
         ) : (
           <>
             {/* Report Meta */}
-            <div className='rounded-xl border border-border bg-muted/20 p-3 text-xs'>
-              <div className='flex flex-wrap items-center justify-between gap-2'>
+            <div className='space-y-2.5 rounded-xl border border-border bg-muted/20 p-3 text-xs'>
+              {(() => {
+                const matchedOpt = productOptions.find(
+                  (opt) => opt.asin.toUpperCase() === activeReport.asin.toUpperCase()
+                );
+                return (
+                  <ProductIdentity
+                    variant='compact'
+                    asin={activeReport.asin}
+                    marketplace={marketplace}
+                    imageUrl={matchedOpt?.imageUrl}
+                    titleZh={matchedOpt?.titleZh}
+                    titleEn={matchedOpt?.titleEn}
+                    title={matchedOpt?.title}
+                    badges={
+                      matchedOpt?.roleLabel ? (
+                        <span className='rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground'>
+                          {matchedOpt.roleLabel}
+                        </span>
+                      ) : null
+                    }
+                  />
+                );
+              })()}
+              <div className='flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2'>
                 <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground'>
-                  <span>
-                    报告商品：
-                    <strong className='font-mono text-foreground'>{activeReport.asin}</strong>
-                  </span>
                   <span>
                     报告筛选：
                     <strong className='text-foreground'>

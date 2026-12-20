@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
+import ProductIdentity from '@/components/product/ProductIdentity';
 import { useSellerSession } from '@/features/auth/session';
 import { useScreeningQuery } from '../queries';
 import { request } from '../service';
@@ -234,12 +235,21 @@ export default function ProfitScenarioEditor({
   }
   return (
     <form aria-label='利润测算方案' noValidate onSubmit={submit} className='space-y-4'>
-      <p>
-        当前商品：
-        {product
-          ? `${product.asin} · ${product.title_zh || product.title}`
-          : '请在商品库点击“测算”选择商品'}
-      </p>
+      {product ? (
+        <div className='rounded-lg border bg-muted/30 p-3'>
+          <ProductIdentity
+            variant='header'
+            asin={product.asin}
+            imageUrl={product.image_url}
+            titleZh={product.title_zh}
+            title={product.title}
+            parentAsin={product.parent_asin}
+            showParentAsin
+          />
+        </div>
+      ) : (
+        <p className='text-sm text-muted-foreground'>请在商品库点击“测算”选择商品</p>
+      )}
       <p className='text-muted-foreground text-sm'>
         测算数据来源：{product?.stat_month?.slice(0, 7) || '未选择月份'} ·{' '}
         {product?.source_type || '手动录入'}。批量测算采用商品列表选择的月份，默认各商品最新一期。

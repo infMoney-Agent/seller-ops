@@ -495,12 +495,28 @@ func (s *Service) RemoveCompetitor(ctx context.Context, actor Actor, in RemoveCo
 	}
 	return s.runRootMutation(ctx, actor, in.Meta, "RemoveCompetitor", canonicalReq,
 		func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
-			if in.DelistFromLibrary && normASIN == rec.TargetASIN {
-				return nil, nil, domain.InvalidArgument("不能通过竞品移出操作下架调研主商品")
+			if normASIN == rec.TargetASIN {
+				return nil, nil, domain.InvalidArgument("不能通过竞品移出操作移除调研主商品")
 			}
-			deleted, err := st.Research.DeleteCompetitor(ctx, actor.WorkspaceID, spec.Code, rec.ID, normASIN)
-			if err != nil {
-				return nil, nil, err
+			targetIDs := []uint64{rec.ID}
+			if rec.Group != nil {
+				targetIDs = make([]uint64, 0, len(rec.Group.Members))
+				for _, m := range rec.Group.Members {
+					if m.ASIN == normASIN {
+						return nil, nil, domain.InvalidArgument("合并组成员不能直接移除，请先拆分调研")
+					}
+					targetIDs = append(targetIDs, m.ID)
+				}
+			}
+			deleted := false
+			for _, rid := range targetIDs {
+				ok, err := st.Research.DeleteCompetitor(ctx, actor.WorkspaceID, spec.Code, rid, normASIN)
+				if err != nil {
+					return nil, nil, err
+				}
+				if ok {
+					deleted = true
+				}
 			}
 			if in.DelistFromLibrary {
 				if !deleted {
@@ -512,6 +528,160 @@ func (s *Service) RemoveCompetitor(ctx context.Context, actor Actor, in RemoveCo
 			}
 			return map[string]any{"asin": normASIN, "existed": deleted}, map[string]any{"removed": deleted, "delisted_from_library": in.DelistFromLibrary}, nil
 		})
+}
+
+// CleanupCompetitors 批量清理低销量竞品（支持移出竞品池/仅取消纳入均价，以及可选同步排除或删除初筛商品库）。
+func (s *Service) CleanupCompetitors(ctx context.Context, actor Actor, in CleanupCompetitorsInput) (*CleanupCompetitorsResultDTO, error) {
+	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
+	if err != nil {
+		return nil, err
+	}
+	action := strings.TrimSpace(strings.ToLower(in.Action))
+	if action == "" {
+		action = "remove"
+	}
+	if action != "remove" && action != "exclude_avg" {
+		return nil, domain.InvalidArgument("无效的清理方式", domain.FieldViolation{Field: "action", Description: "仅支持 remove 或 exclude_avg"})
+	}
+	syncMode := strings.TrimSpace(strings.ToLower(in.ScreeningSync))
+	if syncMode == "" {
+		syncMode = "none"
+	}
+	if syncMode != "none" && syncMode != "exclude" && syncMode != "delete" {
+		return nil, domain.InvalidArgument("无效的商品库联动方式", domain.FieldViolation{Field: "screening_sync", Description: "仅支持 none、exclude 或 delete"})
+	}
+	if len(in.ASINs) == 0 || len(in.ASINs) > 100 {
+		return nil, domain.InvalidArgument("请选择 1 至 100 个要清理的竞品 ASIN")
+	}
+	normASINs := make([]string, 0, len(in.ASINs))
+	seen := make(map[string]bool, len(in.ASINs))
+	for _, raw := range in.ASINs {
+		a, nerr := domain.NormalizeASIN(raw)
+		if nerr != nil {
+			return nil, nerr
+		}
+		if !seen[a] {
+			seen[a] = true
+			normASINs = append(normASINs, a)
+		}
+	}
+
+	var out CleanupCompetitorsResultDTO
+	res, err := s.runRootMutation(ctx, actor, in.Meta, "CleanupCompetitors", map[string]any{
+		"asins":          normASINs,
+		"action":         action,
+		"screening_sync": syncMode,
+	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+		protectedGroup := map[string]bool{rec.TargetASIN: true}
+		targetIDs := []uint64{rec.ID}
+		if rec.Group != nil && len(rec.Group.Members) > 0 {
+			targetIDs = make([]uint64, 0, len(rec.Group.Members))
+			for _, m := range rec.Group.Members {
+				protectedGroup[m.ASIN] = true
+				targetIDs = append(targetIDs, m.ID)
+			}
+		}
+
+		candidates := make([]string, 0, len(normASINs))
+		for _, a := range normASINs {
+			if !protectedGroup[a] {
+				candidates = append(candidates, a)
+			}
+		}
+		if len(candidates) == 0 {
+			return map[string]any{"asins": normASINs}, map[string]any{"affected_count": 0}, nil
+		}
+
+		affectedASINs := make([]string, 0, len(candidates))
+		if action == "exclude_avg" {
+			candSet := make(map[string]bool, len(candidates))
+			for _, a := range candidates {
+				candSet[a] = true
+			}
+			updatedSet := map[string]bool{}
+			for _, rid := range targetIDs {
+				existing, lerr := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rid)
+				if lerr != nil {
+					return nil, nil, lerr
+				}
+				for _, rel := range existing {
+					if !candSet[rel.CompetitorASIN] || !rel.IsSelected {
+						continue
+					}
+					rel.IsSelected = false
+					if uerr := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rid, rel); uerr != nil {
+						return nil, nil, uerr
+					}
+					if !updatedSet[rel.CompetitorASIN] {
+						updatedSet[rel.CompetitorASIN] = true
+						affectedASINs = append(affectedASINs, rel.CompetitorASIN)
+					}
+				}
+			}
+		} else {
+			for _, a := range candidates {
+				removed := false
+				for _, rid := range targetIDs {
+					ok, derr := st.Research.DeleteCompetitor(ctx, actor.WorkspaceID, spec.Code, rid, a)
+					if derr != nil {
+						return nil, nil, derr
+					}
+					if ok {
+						removed = true
+					}
+				}
+				if removed {
+					affectedASINs = append(affectedASINs, a)
+				}
+			}
+
+			if (syncMode == "exclude" || syncMode == "delete") && len(affectedASINs) > 0 && st.Facts != nil {
+				evalStates, serr := st.Research.ListEvaluationStatesByASINs(ctx, actor.WorkspaceID, spec.Code, affectedASINs)
+				if serr != nil {
+					return nil, nil, serr
+				}
+				for _, a := range affectedASINs {
+					stEval, ok := evalStates[a]
+					if !ok || !stEval.InScreening {
+						continue
+					}
+					if stEval.ManualStatus != nil && *stEval.ManualStatus == "kept" {
+						out.ProtectedKeptCount++
+						continue
+					}
+					if stEval.HasResearch {
+						out.ProtectedResearchCount++
+						continue
+					}
+					if syncMode == "delete" {
+						if rerr := st.Facts.RemoveProductFromLibrary(ctx, actor.WorkspaceID, spec.Code, a, now); rerr != nil {
+							return nil, nil, rerr
+						}
+					} else {
+						if eerr := st.Facts.ExcludeProductInLibrary(ctx, actor.WorkspaceID, spec.Code, a, "低销量清理", actor.ActorID, now); eerr != nil {
+							return nil, nil, eerr
+						}
+					}
+					out.ScreeningAffectedCount++
+				}
+			}
+		}
+
+		out.AffectedCount = int32(len(affectedASINs))
+		return map[string]any{"asins": candidates, "action": action, "screening_sync": syncMode},
+			map[string]any{
+				"affected_asins":           affectedASINs,
+				"affected_count":           out.AffectedCount,
+				"screening_affected_count": out.ScreeningAffectedCount,
+				"protected_kept_count":     out.ProtectedKeptCount,
+				"protected_research_count": out.ProtectedResearchCount,
+			}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	out.Result = *res
+	return &out, nil
 }
 
 // SwitchPrimarySubject 持久化切换调研主款 ASIN（将竞品池内指定 ASIN 升为主款，原主款退回竞品池）。

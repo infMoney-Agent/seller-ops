@@ -270,6 +270,9 @@ message ParentMonthly {
   optional int64 monthly_sales = 9;
   optional int64 display_child_sales = 10;
   optional string monthly_revenue = 11;
+  optional string image_url = 12;
+  optional string title_zh = 13;
+  optional string title = 14;
   google.protobuf.Struct legacy_fields = 998;
   repeated string omitted_fields = 999;
 }

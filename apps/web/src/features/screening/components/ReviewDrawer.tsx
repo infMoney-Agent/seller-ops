@@ -1,7 +1,10 @@
 'use client';
 import { useState } from 'react';
-import Image from 'next/image';
-import { Icons } from '@/components/icons';
+import {
+  AsinTools,
+  ParentAsinBadge,
+  ProductImagePreview
+} from '@/components/product/ProductIdentity';
 import {
   Sheet,
   SheetContent,
@@ -14,7 +17,6 @@ import { useScreeningQuery } from '../queries';
 import { request } from '../service';
 import { childSales } from '../sales';
 import type { Product } from '../types';
-import AsinTools from './AsinTools';
 import BilingualProductTitle from './BilingualProductTitle';
 import FamilyPanel from './FamilyPanel';
 import MonthlyHistory from './MonthlyHistory';
@@ -178,33 +180,22 @@ function ReviewDrawerBody({
           aria-label='复核目标商品摘要'
           className='bg-muted/40 flex items-start gap-3 rounded-xl border p-3.5'
         >
-          {product.image_url ? (
-            <Image
-              unoptimized
-              width={52}
-              height={52}
-              src={product.image_url}
-              alt=''
-              className='size-13 shrink-0 rounded-lg border bg-white object-contain'
-              referrerPolicy='no-referrer'
-            />
-          ) : (
-            <div
-              aria-hidden='true'
-              className='bg-muted text-muted-foreground flex size-13 shrink-0 items-center justify-center rounded-lg border'
-            >
-              <Icons.product className='size-5 opacity-60' />
-            </div>
-          )}
+          <ProductImagePreview
+            asin={product.asin}
+            imageUrl={product.image_url}
+            title={product.title_zh || product.title || product.asin}
+            size={52}
+            className='size-13 rounded-lg p-0.5'
+            triggerClassName='rounded-lg'
+            placeholderClassName='size-13 gap-0.5 rounded-lg'
+            placeholderLabel='无主图'
+            fallbackIconClassName='size-5'
+          />
           <div className='min-w-0 flex-1 space-y-1.5'>
             <div className='flex flex-wrap items-center gap-1.5'>
               <span className='font-mono text-xs font-semibold'>{product.asin}</span>
               <AsinTools asin={product.asin} />
-              {product.parent_asin && (
-                <span className='text-muted-foreground font-mono text-[11px]'>
-                  父体 {product.parent_asin}
-                </span>
-              )}
+              {product.parent_asin && <ParentAsinBadge parentAsin={product.parent_asin} />}
               <Badge value={product.decision} />
               {product.recommendation && <Badge value={product.recommendation} />}
             </div>

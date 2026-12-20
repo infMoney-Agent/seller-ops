@@ -2374,6 +2374,9 @@ type ParentMonthly struct {
 	MonthlySales      *int64                 `protobuf:"varint,9,opt,name=monthly_sales,json=monthlySales,proto3,oneof" json:"monthly_sales,omitempty"`
 	DisplayChildSales *int64                 `protobuf:"varint,10,opt,name=display_child_sales,json=displayChildSales,proto3,oneof" json:"display_child_sales,omitempty"`
 	MonthlyRevenue    *string                `protobuf:"bytes,11,opt,name=monthly_revenue,json=monthlyRevenue,proto3,oneof" json:"monthly_revenue,omitempty"`
+	ImageUrl          *string                `protobuf:"bytes,12,opt,name=image_url,json=imageUrl,proto3,oneof" json:"image_url,omitempty"`
+	TitleZh           *string                `protobuf:"bytes,13,opt,name=title_zh,json=titleZh,proto3,oneof" json:"title_zh,omitempty"`
+	Title             *string                `protobuf:"bytes,14,opt,name=title,proto3,oneof" json:"title,omitempty"`
 	LegacyFields      *structpb.Struct       `protobuf:"bytes,998,opt,name=legacy_fields,json=legacyFields,proto3" json:"legacy_fields,omitempty"`
 	OmittedFields     []string               `protobuf:"bytes,999,rep,name=omitted_fields,json=omittedFields,proto3" json:"omitted_fields,omitempty"`
 	unknownFields     protoimpl.UnknownFields
@@ -2483,6 +2486,27 @@ func (x *ParentMonthly) GetDisplayChildSales() int64 {
 func (x *ParentMonthly) GetMonthlyRevenue() string {
 	if x != nil && x.MonthlyRevenue != nil {
 		return *x.MonthlyRevenue
+	}
+	return ""
+}
+
+func (x *ParentMonthly) GetImageUrl() string {
+	if x != nil && x.ImageUrl != nil {
+		return *x.ImageUrl
+	}
+	return ""
+}
+
+func (x *ParentMonthly) GetTitleZh() string {
+	if x != nil && x.TitleZh != nil {
+		return *x.TitleZh
+	}
+	return ""
+}
+
+func (x *ParentMonthly) GetTitle() string {
+	if x != nil && x.Title != nil {
+		return *x.Title
 	}
 	return ""
 }
@@ -11995,7 +12019,7 @@ const file_sellerops_screening_v1_screening_proto_rawDesc = "" +
 	"\v_stat_monthB\x0e\n" +
 	"\f_period_typeB\x0e\n" +
 	"\f_source_typeB\v\n" +
-	"\t_products\"\xd4\x05\n" +
+	"\t_products\"\xd6\x06\n" +
 	"\rParentMonthly\x12\x13\n" +
 	"\x02id\x18\x01 \x01(\tH\x00R\x02id\x88\x01\x01\x12$\n" +
 	"\vparent_asin\x18\x02 \x01(\tH\x01R\n" +
@@ -12015,7 +12039,10 @@ const file_sellerops_screening_v1_screening_proto_rawDesc = "" +
 	"\x13display_child_sales\x18\n" +
 	" \x01(\x03H\tR\x11displayChildSales\x88\x01\x01\x12,\n" +
 	"\x0fmonthly_revenue\x18\v \x01(\tH\n" +
-	"R\x0emonthlyRevenue\x88\x01\x01\x12=\n" +
+	"R\x0emonthlyRevenue\x88\x01\x01\x12 \n" +
+	"\timage_url\x18\f \x01(\tH\vR\bimageUrl\x88\x01\x01\x12\x1e\n" +
+	"\btitle_zh\x18\r \x01(\tH\fR\atitleZh\x88\x01\x01\x12\x19\n" +
+	"\x05title\x18\x0e \x01(\tH\rR\x05title\x88\x01\x01\x12=\n" +
 	"\rlegacy_fields\x18\xe6\a \x01(\v2\x17.google.protobuf.StructR\flegacyFields\x12&\n" +
 	"\x0eomitted_fields\x18\xe7\a \x03(\tR\romittedFieldsB\x05\n" +
 	"\x03_idB\x0e\n" +
@@ -12028,7 +12055,11 @@ const file_sellerops_screening_v1_screening_proto_rawDesc = "" +
 	"\f_source_typeB\x10\n" +
 	"\x0e_monthly_salesB\x16\n" +
 	"\x14_display_child_salesB\x12\n" +
-	"\x10_monthly_revenue\"\x8e\x05\n" +
+	"\x10_monthly_revenueB\f\n" +
+	"\n" +
+	"_image_urlB\v\n" +
+	"\t_title_zhB\b\n" +
+	"\x06_title\"\x8e\x05\n" +
 	"\fFamilyResult\x125\n" +
 	"\x05items\x18\x01 \x03(\v2\x1f.sellerops.screening.v1.ProductR\x05items\x12\x19\n" +
 	"\x05total\x18\x02 \x01(\x03H\x00R\x05total\x88\x01\x01\x12\x17\n" +

@@ -11,6 +11,7 @@ import (
 // 供选品研究、产品运营与竞品监控等业务上下文共同消费。
 type FactRepo interface {
 	RemoveProductFromLibrary(ctx context.Context, wsID uint64, marketplace, asin string, now time.Time) error
+	ExcludeProductInLibrary(ctx context.Context, wsID uint64, marketplace, asin, reason, actorID string, now time.Time) error
 	EnsureProductPlaceholder(ctx context.Context, wsID uint64, marketplace, currency, asin string, now time.Time) error
 	GetProductsByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (map[string]domain.ProductFact, error)
 	ListSiblingASINs(ctx context.Context, wsID uint64, marketplace, targetASIN string) ([]string, error)

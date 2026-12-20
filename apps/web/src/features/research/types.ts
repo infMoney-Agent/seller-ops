@@ -129,6 +129,19 @@ export interface CompetitorItem {
   points?: MonthlyPoint[];
   hasResearch?: boolean;
   researchStatus?: ResearchStatus;
+  inScreening?: boolean;
+  manualStatus?: string;
+}
+
+export type CleanupCompetitorsAction = 'remove' | 'exclude_avg';
+export type CleanupScreeningSyncMode = 'none' | 'exclude' | 'delete';
+
+export interface CleanupCompetitorsResponse {
+  result: MutationResult;
+  affectedCount: number;
+  screeningAffectedCount: number;
+  protectedKeptCount: number;
+  protectedResearchCount: number;
 }
 
 export interface ComparisonSummary {

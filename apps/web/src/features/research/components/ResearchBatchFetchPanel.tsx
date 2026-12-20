@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icons } from '@/components/icons';
+import ProductIdentity from '@/components/product/ProductIdentity';
 import { Button } from '@/components/ui/button';
 import { TaskProgressBanner } from '@/components/ui/task-progress-banner';
 import {
@@ -217,6 +218,14 @@ export function ResearchBatchFetchPanel({
     }
     return subjects;
   }, [subjects, targetAsins]);
+
+  const subjectByAsin = useMemo(() => {
+    const map = new Map<string, BatchSubjectItem>();
+    for (const s of subjects) {
+      map.set(s.asin.trim().toUpperCase(), s);
+    }
+    return map;
+  }, [subjects]);
 
   const broadcastSync = useCallback((type: 'updated' | 'cancelled' | 'lock') => {
     try {
@@ -1917,27 +1926,42 @@ export function ResearchBatchFetchPanel({
                 <ul className='space-y-2'>
                   {monthlyItems.map((item) => {
                     const mStatus = item.monthly.status;
+                    const subj = subjectByAsin.get(item.asin.trim().toUpperCase());
                     return (
                       <li
                         key={item.asin}
-                        className='flex flex-wrap items-center justify-between gap-2'
+                        className='flex flex-wrap items-start justify-between gap-2'
                       >
-                        <div className='min-w-0'>
-                          <span className={cn(mStatus === 'persisted' && 'opacity-70')}>
-                            <span className='font-mono font-semibold'>{item.asin}</span>（
-                            {item.roleLabel}）· {item.monthly.dataRows} 期数据
-                          </span>
-                          <span className='ml-1.5 rounded bg-background/80 px-1.5 py-0.5 text-[10px] font-medium'>
-                            {mStatus === 'persisted'
-                              ? '已成功入库'
-                              : mStatus === 'submitting'
-                                ? '提交中'
-                                : item.monthly.csvTruncated
-                                  ? '暂存超限 · 需重新采集'
-                                  : '已采集 · 待确认导入'}
-                          </span>
+                        <div
+                          className={cn('min-w-0 flex-1', mStatus === 'persisted' && 'opacity-70')}
+                        >
+                          <ProductIdentity
+                            variant='compact'
+                            asin={item.asin}
+                            marketplace={marketplace}
+                            imageUrl={subj?.product.imageUrl}
+                            titleZh={subj?.product.titleZh}
+                            titleEn={subj?.product.titleEn}
+                            title={subj?.product.title}
+                            badges={
+                              <>
+                                <span className='rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground'>
+                                  {item.roleLabel} · {item.monthly.dataRows} 期
+                                </span>
+                                <span className='rounded bg-background/80 px-1.5 py-0.5 text-[10px] font-medium'>
+                                  {mStatus === 'persisted'
+                                    ? '已成功入库'
+                                    : mStatus === 'submitting'
+                                      ? '提交中'
+                                      : item.monthly.csvTruncated
+                                        ? '暂存超限 · 需重新采集'
+                                        : '已采集 · 待确认导入'}
+                                </span>
+                              </>
+                            }
+                          />
                           {item.monthly.error ? (
-                            <div className='mt-0.5 text-[11px] text-destructive'>
+                            <div className='mt-1 text-[11px] text-destructive'>
                               {item.monthly.error}
                             </div>
                           ) : null}
@@ -2035,24 +2059,39 @@ export function ResearchBatchFetchPanel({
                   const expired = isConfirmTokenExpired(item.amazon);
                   const isConfirming = item.amazon.status === 'confirming';
                   const isRebuilding = rebuildingAsin === item.asin;
+                  const subj = subjectByAsin.get(item.asin.trim().toUpperCase());
                   return (
                     <div
                       key={item.asin}
-                      className='flex flex-wrap items-center justify-between gap-2 rounded border bg-muted/20 px-2.5 py-1.5'
+                      className='flex flex-wrap items-start justify-between gap-2 rounded border bg-muted/20 px-2.5 py-2'
                     >
-                      <div className='min-w-0 flex-1'>
-                        <span className='font-mono font-medium'>{item.asin}</span>
-                        <span className='ml-1.5 text-muted-foreground'>({item.roleLabel})</span>
-                        <span className='ml-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground'>
-                          {isConfirming
-                            ? '提交中 · 结果待核验'
-                            : expired
-                              ? '确认凭证已过期'
-                              : '待人工确认'}
-                        </span>
-                        <span className='ml-2 text-muted-foreground'>
+                      <div className='min-w-0 flex-1 space-y-1'>
+                        <ProductIdentity
+                          variant='compact'
+                          asin={item.asin}
+                          marketplace={marketplace}
+                          imageUrl={subj?.product.imageUrl}
+                          titleZh={subj?.product.titleZh}
+                          titleEn={subj?.product.titleEn}
+                          title={subj?.product.title}
+                          badges={
+                            <>
+                              <span className='rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground'>
+                                {item.roleLabel}
+                              </span>
+                              <span className='rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground'>
+                                {isConfirming
+                                  ? '提交中 · 结果待核验'
+                                  : expired
+                                    ? '确认凭证已过期'
+                                    : '待人工确认'}
+                              </span>
+                            </>
+                          }
+                        />
+                        <div className='text-[11px] text-muted-foreground'>
                           变更字段：{diffs.map((d) => d.label || d.field).join('、')}
-                        </span>
+                        </div>
                         <details className='mt-1'>
                           <summary className='cursor-pointer'>
                             预览字段变更（{diffs.length} 项）
@@ -2112,14 +2151,29 @@ export function ResearchBatchFetchPanel({
               <div className='font-medium'>
                 以下 {noDataItems.length} 个单子体全无数据（未写入）：
               </div>
-              <ul className='max-h-32 space-y-1 overflow-y-auto text-[11px]'>
-                {noDataItems.map((item, idx) => (
-                  <li key={`${item.asin}-${item.step}-${idx}`}>
-                    <span className='font-mono font-semibold'>{item.asin}</span>
-                    <span className='ml-1 opacity-80'>({item.roleLabel})</span>：
-                    <span>{item.reason}</span>
-                  </li>
-                ))}
+              <ul className='max-h-44 space-y-2 overflow-y-auto text-[11px]'>
+                {noDataItems.map((item, idx) => {
+                  const subj = subjectByAsin.get(item.asin.trim().toUpperCase());
+                  return (
+                    <li key={`${item.asin}-${item.step}-${idx}`} className='space-y-0.5'>
+                      <ProductIdentity
+                        variant='compact'
+                        asin={item.asin}
+                        marketplace={marketplace}
+                        imageUrl={subj?.product.imageUrl}
+                        titleZh={subj?.product.titleZh}
+                        titleEn={subj?.product.titleEn}
+                        title={subj?.product.title}
+                        badges={
+                          <span className='rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px]'>
+                            {item.roleLabel}
+                          </span>
+                        }
+                      />
+                      <div className='pl-[52px] text-[11px] opacity-85'>{item.reason}</div>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ) : null}
@@ -2148,20 +2202,33 @@ export function ResearchBatchFetchPanel({
               <ul className='max-h-56 space-y-2 overflow-y-auto text-[11px]'>
                 {failureItems.map((f, idx) => {
                   const busyRow = resolvingAsin === f.asin;
+                  const subj = subjectByAsin.get(f.asin.trim().toUpperCase());
                   return (
                     <li
                       key={`${f.asin}-${f.step}-${idx}`}
-                      className='flex flex-wrap items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-2'
+                      className='flex flex-wrap items-start justify-between gap-2 rounded-md border bg-card px-2.5 py-2'
                     >
-                      <div className='min-w-0 flex-1'>
-                        <div>
-                          <span className='font-mono font-semibold text-foreground'>{f.asin}</span>
-                          <span className='ml-1 text-muted-foreground'>({f.roleLabel})</span>
-                          <span className='ml-1.5 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground'>
-                            {f.step === 'amazon' ? 'Amazon资料' : '月度趋势'}
-                          </span>
-                        </div>
-                        <div className='mt-0.5 text-muted-foreground'>{f.message}</div>
+                      <div className='min-w-0 flex-1 space-y-1'>
+                        <ProductIdentity
+                          variant='compact'
+                          asin={f.asin}
+                          marketplace={marketplace}
+                          imageUrl={subj?.product.imageUrl}
+                          titleZh={subj?.product.titleZh}
+                          titleEn={subj?.product.titleEn}
+                          title={subj?.product.title}
+                          badges={
+                            <>
+                              <span className='rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground'>
+                                {f.roleLabel}
+                              </span>
+                              <span className='rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground'>
+                                {f.step === 'amazon' ? 'Amazon资料' : '月度趋势'}
+                              </span>
+                            </>
+                          }
+                        />
+                        <div className='text-muted-foreground'>{f.message}</div>
                         {f.actionError ? (
                           <div className='mt-0.5 text-destructive'>{f.actionError}</div>
                         ) : null}

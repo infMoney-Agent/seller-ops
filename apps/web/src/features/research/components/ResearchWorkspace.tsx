@@ -149,11 +149,12 @@ function normalizeUpstreamReviewStatus(status?: string | null): string | null {
 function ResearchProductImage({ item }: { item: ResearchListItem }) {
   const title =
     item.product.titleZh || item.product.title || item.product.titleEn || item.record.targetAsin;
+  const imageUrl = item.product.imageUrl || item.upstream.imageUrl;
   return (
     <div className='shrink-0'>
       <ProductImagePreview
         asin={item.record.targetAsin}
-        imageUrl={item.upstream.imageUrl}
+        imageUrl={imageUrl}
         title={title}
         size={64}
         className='size-14 rounded-lg p-0.5 xl:size-16'
@@ -600,15 +601,7 @@ export default function ResearchWorkspace({
   const selected = (data?.items ?? []).filter(
     (i) => chosen.includes(i.record.id) && !i.record.groupMembers?.length
   );
-  const [collapsed, setCollapsed] = useState<string[]>([]);
-  const visibleItems = (data?.items ?? []).filter((item) => {
-    const group = item.record.groupMembers;
-    if (!group?.length || !collapsed.includes(group[0].id)) return true;
-    return (
-      data?.items.find((i) => i.record.groupMembers?.[0]?.id === group[0].id)?.record.id ===
-      item.record.id
-    );
-  });
+  const visibleItems = data?.items ?? [];
   const total = Number(data?.total || 0);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -620,7 +613,6 @@ export default function ResearchWorkspace({
           close={() => setSelection(null)}
           refresh={async () => {
             setChosen([]);
-            setCollapsed([]);
             if (selection.action === 'withdraw' && data?.items.length === 1 && page > 1)
               setPage(page - 1);
             await Promise.all([
@@ -1013,47 +1005,31 @@ export default function ResearchWorkspace({
                     }}
                   >
                     <th scope='row' className='border-b px-3 py-4 align-top font-normal'>
-                      {!!item.record.groupMembers?.length && (
-                        <div className='mb-2 rounded-md bg-muted px-2 py-1 text-xs'>
-                          <b>{item.record.groupName}</b> ·{' '}
-                          {item.record.groupMembers[0].id === item.record.id
-                            ? '主商品'
-                            : '共同调研'}{' '}
-                          · 共 {item.record.groupMembers.length} 款
-                          <Button
-                            size='xs'
-                            variant='ghost'
-                            onClick={() => {
-                              const id = item.record.groupMembers![0].id;
-                              setCollapsed((old) =>
-                                old.includes(id) ? old.filter((k) => k !== id) : [...old, id]
-                              );
-                            }}
-                          >
-                            {collapsed.includes(item.record.groupMembers[0].id) ? '展开' : '收起'}
-                          </Button>
-                          <p className='break-all'>
-                            {item.record.groupMembers.map((m) => m.asin).join('、')}
-                          </p>
-                        </div>
-                      )}
                       <div className='flex items-start gap-2.5'>
-                        {canManage && !item.record.groupMembers?.length && (
-                          <input
-                            type='checkbox'
-                            aria-label={'选择调研 ' + item.record.targetAsin}
-                            checked={chosen.includes(item.record.id)}
-                            onChange={(e) =>
-                              setChosen(
-                                e.target.checked
-                                  ? [...selected.map((v) => v.record.id), item.record.id]
-                                  : chosen.filter((id) => id !== item.record.id)
-                              )
-                            }
-                          />
-                        )}
+                        {canManage ? (
+                          !item.record.groupMembers?.length ? (
+                            <input
+                              type='checkbox'
+                              aria-label={'选择调研 ' + item.record.targetAsin}
+                              checked={chosen.includes(item.record.id)}
+                              onChange={(e) =>
+                                setChosen(
+                                  e.target.checked
+                                    ? [...selected.map((v) => v.record.id), item.record.id]
+                                    : chosen.filter((id) => id !== item.record.id)
+                                )
+                              }
+                            />
+                          ) : (
+                            <span className='w-4 shrink-0' aria-hidden='true' />
+                          )
+                        ) : null}
                         <ResearchProductImage
-                          key={item.upstream.imageUrl || item.record.targetAsin}
+                          key={
+                            item.product.imageUrl ||
+                            item.upstream.imageUrl ||
+                            item.record.targetAsin
+                          }
                           item={item}
                         />
                         <div className='min-w-0 flex-1 space-y-1.5'>
@@ -1073,6 +1049,14 @@ export default function ResearchWorkspace({
                             {item.product.fulfillment ? (
                               <span className='rounded-md bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-700 dark:text-sky-300'>
                                 {item.product.fulfillment}
+                              </span>
+                            ) : null}
+                            {item.record.groupMembers && item.record.groupMembers.length > 1 ? (
+                              <span
+                                className='rounded-md bg-muted px-2 py-0.5 text-[11px] text-muted-foreground'
+                                title={`${item.record.groupName || '合并调研'}：${item.record.groupMembers.map((m) => m.asin).join('、')}`}
+                              >
+                                合并 {item.record.groupMembers.length} 款
                               </span>
                             ) : null}
                           </div>
@@ -1232,7 +1216,7 @@ export default function ResearchWorkspace({
                       >
                         深度调研
                       </Button>
-                      {canManage && (
+                      {canManage && !item.record.groupMembers?.length && (
                         <div className='mt-2'>
                           <Button
                             variant='outline'
@@ -1240,12 +1224,12 @@ export default function ResearchWorkspace({
                             className='text-xs text-destructive'
                             onClick={() =>
                               setSelection({
-                                action: item.record.groupMembers?.length ? 'split' : 'withdraw',
+                                action: 'withdraw',
                                 items: [item]
                               })
                             }
                           >
-                            {item.record.groupMembers?.length ? '拆分调研' : '放弃调研'}
+                            放弃调研
                           </Button>
                         </div>
                       )}
