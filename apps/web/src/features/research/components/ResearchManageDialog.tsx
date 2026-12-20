@@ -85,11 +85,6 @@ export function ResearchManageDialog({
         event.preventDefault();
         handleRequestClose();
       }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          handleRequestClose();
-        }
-      }}
       className={cn(
         'm-auto max-h-[90dvh] w-[min(96vw,36rem)] max-w-xl flex-col overflow-hidden rounded-xl border bg-background p-0 text-foreground shadow-2xl',
         'overscroll-contain backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-black/50',

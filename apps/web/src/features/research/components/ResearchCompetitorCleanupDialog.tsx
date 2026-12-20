@@ -220,11 +220,6 @@ export function ResearchCompetitorCleanupDialog({
       onClose={() => {
         if (open) onOpenChange(false);
       }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          handleRequestClose();
-        }
-      }}
       className={cn(
         'm-auto max-h-[90dvh] w-[min(96vw,42rem)] max-w-2xl flex-col overflow-hidden rounded-xl border bg-background p-0 text-foreground shadow-2xl',
         'overscroll-contain backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-black/50',
