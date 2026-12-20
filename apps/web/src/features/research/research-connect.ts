@@ -212,6 +212,7 @@ export async function dispatchResearchRPC(
       keyword: url.searchParams.get('keyword') || '',
       statuses: statusesRaw,
       highMarginOnly: parseBoolParam(url.searchParams.get('high_margin_only')),
+      trendLevels: url.searchParams.getAll('trend_level'),
       uptrendOnly: parseBoolParam(url.searchParams.get('uptrend_only')),
       sortBy: url.searchParams.get('sort_by') || 'updated_at',
       descending: url.searchParams.has('descending')

@@ -71,6 +71,11 @@ export interface ResearchStats {
   avgMonthlySalesLowerBound?: boolean;
   avgMonthlySales?: string;
   validSalesMonths: number;
+  trendLevel?: string;
+  changeBp?: number;
+  changeBound?: string;
+  quarterYoyBp?: number;
+  streak?: string;
   yoyBp?: number;
   peakValleyRatioBp?: string;
   trend: ResearchTrend;
@@ -633,6 +638,7 @@ export interface ListResearchFilters {
   manualStatus?: string;
   highMarginOnly?: boolean;
   minProfitMarginBp?: number;
+  trendLevels?: string[];
   uptrendOnly?: boolean;
   sortBy?: string;
   descending?: boolean;
@@ -675,6 +681,40 @@ export const STATUS_LABELS: Record<ResearchStatus, string> = {
   STATUS_APPROVED: '建议开发',
   STATUS_REJECTED: '放弃'
 };
+
+export const SALES_LEVELS: Record<string, string> = {
+  rapid_up: '快速上涨',
+  up: '上涨',
+  stable: '平稳',
+  down: '下跌',
+  rapid_down: '快速下跌',
+  short: '短期观察',
+  unknown: '趋势不确定'
+};
+
+export function salesTrendLabel(stats: ResearchStats) {
+  const label = SALES_LEVELS[stats.trendLevel ?? ''] ?? TREND_LABELS[stats.trend];
+  if (stats.changeBp === undefined) return label;
+  const bound = stats.changeBound === 'lower' ? '≥' : stats.changeBound === 'upper' ? '≤' : '';
+  return (
+    label + ' ' + bound + (stats.changeBp > 0 ? '+' : '') + (stats.changeBp / 100).toFixed(2) + '%'
+  );
+}
+
+export function salesContext(stats: ResearchStats) {
+  const yoy = stats.quarterYoyBp;
+  if (yoy === undefined) return '';
+  if (stats.trend === 'TREND_UPTREND') {
+    if (yoy >= 1500) return '环比同比均涨';
+    return yoy <= -1500 ? '回升但低于去年' : '可能进入旺季';
+  }
+  if (stats.trend === 'TREND_DOWNTREND') {
+    if (yoy <= -1500) return '环比同比均跌';
+    if (yoy >= 1500) return '回落但高于去年';
+  }
+  if (stats.trend === 'TREND_STABLE' && yoy >= 1500) return '同比增长，近期趋稳';
+  return '';
+}
 
 export const TREND_LABELS: Record<ResearchTrend, string> = {
   TREND_UPTREND: '上升',

@@ -171,6 +171,11 @@ message Stats {
   Trend trend = 5;
   repeated string warnings = 6;
   bool avg_monthly_sales_lower_bound = 7;
+  string trend_level = 8;
+  optional int32 change_bp = 9;
+  string change_bound = 10;
+  optional int32 quarter_yoy_bp = 11;
+  string streak = 12;
 }
 
 message Upstream {
@@ -245,6 +250,7 @@ message ListResearchRequest {
   bool high_margin_only = 6;
   optional int32 min_profit_margin_bp = 7;
   bool uptrend_only = 8;
+  repeated string trend_levels = 13;
   string sort_by = 9;
   bool descending = 10;
   int32 page = 11;

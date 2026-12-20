@@ -87,6 +87,7 @@ export async function listResearch(
   if (filters.minProfitMarginBp !== undefined) {
     params.set('min_profit_margin_bp', String(filters.minProfitMarginBp));
   }
+  filters.trendLevels?.forEach((level) => params.append('trend_level', level));
   if (filters.uptrendOnly) params.set('uptrend_only', 'true');
   if (filters.sortBy) params.set('sort_by', filters.sortBy);
   if (filters.descending !== undefined) {

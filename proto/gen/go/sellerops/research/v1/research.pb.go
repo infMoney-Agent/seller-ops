@@ -1103,6 +1103,11 @@ type Stats struct {
 	Trend                     Trend                  `protobuf:"varint,5,opt,name=trend,proto3,enum=sellerops.research.v1.Trend" json:"trend,omitempty"`
 	Warnings                  []string               `protobuf:"bytes,6,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	AvgMonthlySalesLowerBound bool                   `protobuf:"varint,7,opt,name=avg_monthly_sales_lower_bound,json=avgMonthlySalesLowerBound,proto3" json:"avg_monthly_sales_lower_bound,omitempty"`
+	TrendLevel                string                 `protobuf:"bytes,8,opt,name=trend_level,json=trendLevel,proto3" json:"trend_level,omitempty"`
+	ChangeBp                  *int32                 `protobuf:"varint,9,opt,name=change_bp,json=changeBp,proto3,oneof" json:"change_bp,omitempty"`
+	ChangeBound               string                 `protobuf:"bytes,10,opt,name=change_bound,json=changeBound,proto3" json:"change_bound,omitempty"`
+	QuarterYoyBp              *int32                 `protobuf:"varint,11,opt,name=quarter_yoy_bp,json=quarterYoyBp,proto3,oneof" json:"quarter_yoy_bp,omitempty"`
+	Streak                    string                 `protobuf:"bytes,12,opt,name=streak,proto3" json:"streak,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -1184,6 +1189,41 @@ func (x *Stats) GetAvgMonthlySalesLowerBound() bool {
 		return x.AvgMonthlySalesLowerBound
 	}
 	return false
+}
+
+func (x *Stats) GetTrendLevel() string {
+	if x != nil {
+		return x.TrendLevel
+	}
+	return ""
+}
+
+func (x *Stats) GetChangeBp() int32 {
+	if x != nil && x.ChangeBp != nil {
+		return *x.ChangeBp
+	}
+	return 0
+}
+
+func (x *Stats) GetChangeBound() string {
+	if x != nil {
+		return x.ChangeBound
+	}
+	return ""
+}
+
+func (x *Stats) GetQuarterYoyBp() int32 {
+	if x != nil && x.QuarterYoyBp != nil {
+		return *x.QuarterYoyBp
+	}
+	return 0
+}
+
+func (x *Stats) GetStreak() string {
+	if x != nil {
+		return x.Streak
+	}
+	return ""
 }
 
 type Upstream struct {
@@ -1784,6 +1824,7 @@ type ListResearchRequest struct {
 	HighMarginOnly    bool                   `protobuf:"varint,6,opt,name=high_margin_only,json=highMarginOnly,proto3" json:"high_margin_only,omitempty"`
 	MinProfitMarginBp *int32                 `protobuf:"varint,7,opt,name=min_profit_margin_bp,json=minProfitMarginBp,proto3,oneof" json:"min_profit_margin_bp,omitempty"`
 	UptrendOnly       bool                   `protobuf:"varint,8,opt,name=uptrend_only,json=uptrendOnly,proto3" json:"uptrend_only,omitempty"`
+	TrendLevels       []string               `protobuf:"bytes,13,rep,name=trend_levels,json=trendLevels,proto3" json:"trend_levels,omitempty"`
 	SortBy            string                 `protobuf:"bytes,9,opt,name=sort_by,json=sortBy,proto3" json:"sort_by,omitempty"`
 	Descending        bool                   `protobuf:"varint,10,opt,name=descending,proto3" json:"descending,omitempty"`
 	Page              int32                  `protobuf:"varint,11,opt,name=page,proto3" json:"page,omitempty"`
@@ -1876,6 +1917,13 @@ func (x *ListResearchRequest) GetUptrendOnly() bool {
 		return x.UptrendOnly
 	}
 	return false
+}
+
+func (x *ListResearchRequest) GetTrendLevels() []string {
+	if x != nil {
+		return x.TrendLevels
+	}
+	return nil
 }
 
 func (x *ListResearchRequest) GetSortBy() string {
@@ -9304,7 +9352,7 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\t_bsr_rankB\x0f\n" +
 	"\r_bsr_categoryB\x0e\n" +
 	"\f_imported_atB\x0f\n" +
-	"\r_source_as_of\"\x84\x03\n" +
+	"\r_source_as_of\"\xce\x04\n" +
 	"\x05Stats\x12/\n" +
 	"\x11avg_monthly_sales\x18\x01 \x01(\x03H\x00R\x0favgMonthlySales\x88\x01\x01\x12,\n" +
 	"\x12valid_sales_months\x18\x02 \x01(\x05R\x10validSalesMonths\x12\x1a\n" +
@@ -9312,10 +9360,20 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\x14peak_valley_ratio_bp\x18\x04 \x01(\x03H\x02R\x11peakValleyRatioBp\x88\x01\x01\x122\n" +
 	"\x05trend\x18\x05 \x01(\x0e2\x1c.sellerops.research.v1.TrendR\x05trend\x12\x1a\n" +
 	"\bwarnings\x18\x06 \x03(\tR\bwarnings\x12@\n" +
-	"\x1davg_monthly_sales_lower_bound\x18\a \x01(\bR\x19avgMonthlySalesLowerBoundB\x14\n" +
+	"\x1davg_monthly_sales_lower_bound\x18\a \x01(\bR\x19avgMonthlySalesLowerBound\x12\x1f\n" +
+	"\vtrend_level\x18\b \x01(\tR\n" +
+	"trendLevel\x12 \n" +
+	"\tchange_bp\x18\t \x01(\x05H\x03R\bchangeBp\x88\x01\x01\x12!\n" +
+	"\fchange_bound\x18\n" +
+	" \x01(\tR\vchangeBound\x12)\n" +
+	"\x0equarter_yoy_bp\x18\v \x01(\x05H\x04R\fquarterYoyBp\x88\x01\x01\x12\x16\n" +
+	"\x06streak\x18\f \x01(\tR\x06streakB\x14\n" +
 	"\x12_avg_monthly_salesB\t\n" +
 	"\a_yoy_bpB\x17\n" +
-	"\x15_peak_valley_ratio_bp\"\x98\x03\n" +
+	"\x15_peak_valley_ratio_bpB\f\n" +
+	"\n" +
+	"_change_bpB\x11\n" +
+	"\x0f_quarter_yoy_bp\"\x98\x03\n" +
 	"\bUpstream\x12\x18\n" +
 	"\amatched\x18\x01 \x01(\bR\amatched\x12(\n" +
 	"\rmanual_status\x18\x02 \x01(\tH\x00R\fmanualStatus\x88\x01\x01\x12-\n" +
@@ -9392,7 +9450,7 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"priceGapBp\x88\x01\x01\x12\x1a\n" +
 	"\bwarnings\x18\x04 \x03(\tR\bwarningsB\x1d\n" +
 	"\x1b_competitor_avg_price_minorB\x0f\n" +
-	"\r_price_gap_bp\"\x85\x04\n" +
+	"\r_price_gap_bp\"\xa8\x04\n" +
 	"\x13ListResearchRequest\x12 \n" +
 	"\vmarketplace\x18\x01 \x01(\tR\vmarketplace\x125\n" +
 	"\x06window\x18\x02 \x01(\v2\x1d.sellerops.research.v1.WindowR\x06window\x12\x18\n" +
@@ -9401,7 +9459,8 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\rmanual_status\x18\x05 \x01(\tH\x00R\fmanualStatus\x88\x01\x01\x12(\n" +
 	"\x10high_margin_only\x18\x06 \x01(\bR\x0ehighMarginOnly\x124\n" +
 	"\x14min_profit_margin_bp\x18\a \x01(\x05H\x01R\x11minProfitMarginBp\x88\x01\x01\x12!\n" +
-	"\fuptrend_only\x18\b \x01(\bR\vuptrendOnly\x12\x17\n" +
+	"\fuptrend_only\x18\b \x01(\bR\vuptrendOnly\x12!\n" +
+	"\ftrend_levels\x18\r \x03(\tR\vtrendLevels\x12\x17\n" +
 	"\asort_by\x18\t \x01(\tR\x06sortBy\x12\x1e\n" +
 	"\n" +
 	"descending\x18\n" +

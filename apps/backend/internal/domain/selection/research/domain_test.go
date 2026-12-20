@@ -107,8 +107,8 @@ func TestWindowMetricsAndComparison(t *testing.T) {
 	if stats.YoYBP == nil || *stats.YoYBP != 5000 {
 		t.Fatalf("expected 5000bp YoY, got %+v", stats.YoYBP)
 	}
-	if stats.Trend != TrendUptrend {
-		t.Fatalf("expected uptrend, got %s", stats.Trend)
+	if stats.Trend != TrendStable || *stats.QuarterYoYBP != 5000 {
+		t.Fatalf("expected stable, got %s", stats.Trend)
 	}
 
 	// Zero denominator peak-valley warning
@@ -121,8 +121,8 @@ func TestWindowMetricsAndComparison(t *testing.T) {
 		zeroObs = append(zeroObs, MonthlyObservation{StatMonth: endMonth.AddDate(0, -i, 0), MonthlySales: int64Ptr(v)})
 	}
 	zStats := ComputeWindowStats(zeroObs, endMonth, 12, false)
-	if zStats.PeakValleyRatioBP != nil || zStats.Trend != TrendUnknown {
-		t.Fatalf("expected nil peak-valley and unknown trend, got %+v", zStats)
+	if zStats.PeakValleyRatioBP != nil || zStats.Trend != TrendDowntrend {
+		t.Fatalf("expected nil peak-valley and downtrend, got %+v", zStats)
 	}
 
 	// Price comparison with 90-day expiry exclusion

@@ -23,6 +23,9 @@ import { researchKeys, useEnsureResearch, useResearchList } from '../queries';
 import { fetchResearchProductFromAmazon } from '../service';
 import {
   STATUS_LABELS,
+  SALES_LEVELS,
+  salesTrendLabel,
+  salesContext,
   TREND_LABELS,
   formatBpPercent,
   formatDateTimeShort,
@@ -438,7 +441,7 @@ export default function ResearchWorkspace({
   const [manualStatus, setManualStatus] = useState('');
   const [highMarginOnly, setHighMarginOnly] = useState(false);
   const [minMarginPct, setMinMarginPct] = useState(25);
-  const [uptrendOnly, setUptrendOnly] = useState(false);
+  const [trendLevels, setTrendLevels] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState('updated_at');
   const [descending, setDescending] = useState(true);
   const [page, setPage] = useState(1);
@@ -547,7 +550,7 @@ export default function ResearchWorkspace({
       manualStatus: manualStatus || undefined,
       highMarginOnly,
       minProfitMarginBp: highMarginOnly ? Math.round(minMarginPct * 100) : undefined,
-      uptrendOnly,
+      trendLevels,
       sortBy,
       descending,
       page,
@@ -562,7 +565,7 @@ export default function ResearchWorkspace({
       manualStatus,
       highMarginOnly,
       minMarginPct,
-      uptrendOnly,
+      trendLevels,
       sortBy,
       descending,
       page,
@@ -886,18 +889,27 @@ export default function ResearchWorkspace({
             <span>%</span>
           </div>
 
-          <label className='inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1'>
-            <input
-              type='checkbox'
-              aria-label='仅看上升趋势'
-              checked={uptrendOnly}
-              onChange={(e) => {
-                setUptrendOnly(e.target.checked);
-                setPage(1);
-              }}
-            />
-            <span>仅看上升趋势</span>
-          </label>
+          <fieldset className='flex flex-wrap items-center gap-2 text-xs'>
+            <legend className='sr-only'>近三个月环比趋势，可多选</legend>
+            <span>环比趋势</span>
+            {Object.entries(SALES_LEVELS).map(([level, label]) => (
+              <label key={level} className='inline-flex items-center gap-1'>
+                <input
+                  type='checkbox'
+                  aria-label={label}
+                  checked={trendLevels.includes(level)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setTrendLevels((old) =>
+                      checked ? [...old, level] : old.filter((v) => v !== level)
+                    );
+                    setPage(1);
+                  }}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
 
           <div className='ml-auto flex items-center gap-1.5'>
             <select
@@ -1127,12 +1139,24 @@ export default function ResearchWorkspace({
                                   trendBadgeClass(item.stats.trend)
                                 )}
                               >
-                                {item.stats.warnings.includes('lower_bound_sales')
-                                  ? '含下限，暂不判断涨跌'
-                                  : TREND_LABELS[item.stats.trend]}
-                                {item.stats.yoyBp !== undefined
-                                  ? ` ${formatBpPercent(item.stats.yoyBp, true)}`
-                                  : ''}
+                                {salesTrendLabel(item.stats)}
+                              </span>
+                              {item.stats.streak && (
+                                <span>{item.stats.streak === 'up' ? '连续上涨' : '连续下跌'}</span>
+                              )}
+                              {item.stats.trendLevel === 'short' && (
+                                <span>近{item.stats.validSalesMonths}个月有数据</span>
+                              )}
+                              <span className='text-muted-foreground basis-full'>
+                                {item.stats.quarterYoyBp !== undefined && (
+                                  <>
+                                    近3月同比 {formatBpPercent(item.stats.quarterYoyBp, true)}{' '}
+                                    {salesContext(item.stats)}{' '}
+                                  </>
+                                )}
+                                {item.stats.yoyBp !== undefined && (
+                                  <>全年同比 {formatBpPercent(item.stats.yoyBp, true)}</>
+                                )}
                               </span>
                               <span className='text-muted-foreground'>
                                 {hasSales

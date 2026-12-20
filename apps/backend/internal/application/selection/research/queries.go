@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"math/big"
+	"slices"
 	"sort"
 	"strings"
 
@@ -110,6 +111,9 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 			return err
 		}
 		sinceMonth := endMonth.AddDate(0, -23, 0)
+		if incomplete {
+			sinceMonth = sinceMonth.AddDate(0, -1, 0)
+		}
 		monthlyByASIN, err := rs.Facts.ListProductMonthlyByASINs(ctx, actor.WorkspaceID, spec.Code, targetASINs, sinceMonth, endMonth)
 		if err != nil {
 			return err
@@ -168,6 +172,9 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 
 			obs := monthlyByASIN[rec.TargetASIN]
 			stats := domain.ComputeWindowStats(obs, endMonth, windowMonths, incomplete)
+			if len(in.TrendLevels) > 0 && !slices.Contains(in.TrendLevels, stats.TrendLevel) {
+				continue
+			}
 			if in.UptrendOnly && stats.Trend != domain.TrendUptrend {
 				continue
 			}
