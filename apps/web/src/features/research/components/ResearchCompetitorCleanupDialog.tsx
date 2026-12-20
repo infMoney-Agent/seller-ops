@@ -269,6 +269,7 @@ export function ResearchCompetitorCleanupDialog({
             <label className='ml-1 inline-flex items-center gap-1.5 text-muted-foreground'>
               <span>自定义 &lt;</span>
               <input
+                aria-label='自定义月销量上限'
                 type='number'
                 min={0}
                 step={50}
@@ -290,6 +291,7 @@ export function ResearchCompetitorCleanupDialog({
           <div className='flex flex-wrap items-center gap-x-5 gap-y-2'>
             <label className='inline-flex cursor-pointer items-center gap-1.5'>
               <input
+                aria-label='跳过暂无销量数据'
                 type='checkbox'
                 disabled={submitting}
                 checked={skipNoData}
@@ -302,6 +304,7 @@ export function ResearchCompetitorCleanupDialog({
             </label>
             <label className='inline-flex cursor-pointer items-center gap-1.5'>
               <input
+                aria-label='跳过近 6 个月新品'
                 type='checkbox'
                 disabled={submitting}
                 checked={skipNew}
@@ -351,6 +354,7 @@ export function ResearchCompetitorCleanupDialog({
                   >
                     <div className='flex min-w-0 flex-1 items-start gap-2.5'>
                       <input
+                        aria-label={`选择竞品 ${asin}`}
                         type='checkbox'
                         disabled={submitting}
                         checked={checked}
@@ -411,6 +415,7 @@ export function ResearchCompetitorCleanupDialog({
             <div className='flex flex-wrap gap-4'>
               <label className='inline-flex cursor-pointer items-center gap-1.5'>
                 <input
+                  aria-label='移出竞品池'
                   type='radio'
                   name='cleanup-action'
                   disabled={submitting}
@@ -421,6 +426,7 @@ export function ResearchCompetitorCleanupDialog({
               </label>
               <label className='inline-flex cursor-pointer items-center gap-1.5'>
                 <input
+                  aria-label='仅取消纳入均价'
                   type='radio'
                   name='cleanup-action'
                   disabled={submitting}
@@ -438,6 +444,7 @@ export function ResearchCompetitorCleanupDialog({
               <div className='space-y-1.5'>
                 <label className='flex cursor-pointer items-start gap-2'>
                   <input
+                    aria-label='不改动商品库'
                     type='radio'
                     name='cleanup-screening-sync'
                     disabled={submitting}
@@ -449,6 +456,7 @@ export function ResearchCompetitorCleanupDialog({
                 </label>
                 <label className='flex cursor-pointer items-start gap-2'>
                   <input
+                    aria-label='同步在商品库标记排除'
                     type='radio'
                     name='cleanup-screening-sync'
                     disabled={submitting}
@@ -460,6 +468,7 @@ export function ResearchCompetitorCleanupDialog({
                 </label>
                 <label className='flex cursor-pointer items-start gap-2'>
                   <input
+                    aria-label='同步从商品库删除'
                     type='radio'
                     name='cleanup-screening-sync'
                     disabled={submitting}
