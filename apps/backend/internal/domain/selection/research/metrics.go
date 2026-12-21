@@ -231,8 +231,7 @@ func ComputeWindowStats(obs []MonthlyObservation, endMonth time.Time, windowMont
 	return stats
 }
 
-// Classify recorded three-month totals. A bound in either period
-// makes this an estimate, never a guarantee about actual sales.
+// computeSalesTrend 比较相邻两个三个月的销量合计，任一时段含下限时标记为估算。
 func computeSalesTrend(s *WindowStats, end time.Time, sales map[string]int64, bounds map[string]bool) {
 	key := func(i int) string { return end.AddDate(0, -i, 0).Format("2006-01") }
 	total := func(offset int) (*big.Int, bool) {

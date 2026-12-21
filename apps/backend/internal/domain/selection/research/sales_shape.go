@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Use actual calendar distances. A gap must never become a zero or a monthly reversal.
+// classifySalesShape 按自然月间距计算长期走势、近期状态和异常高峰，缺月不补零。
 func classifySalesShape(s *WindowStats, end time.Time, sales map[string]int64, bounds map[string]bool) {
 	type point struct{ x, y float64 }
 	var points []point
