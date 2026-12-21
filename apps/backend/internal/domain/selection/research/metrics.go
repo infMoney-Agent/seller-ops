@@ -17,15 +17,19 @@ type (
 
 // WindowStats 是 12/24 月窗口的确定性聚合指标。
 type WindowStats struct {
-	AvgMonthlySalesLowerBound       bool
-	AvgMonthlySales                 *int64
-	ValidSalesMonths                int32
-	YoYBP                           *int32
-	TrendLevel, ChangeBound, Streak string
-	ChangeBP, QuarterYoYBP          *int32
-	PeakValleyRatioBP               *int64
-	Trend                           Trend
-	Warnings                        []string
+	LastSalesMonth, RecentState, PeakMonth string
+	MissingTailMonths                      int32
+	RecentAvgSales                         *int64
+	RecentAvgLowerBound, RepeatedSwings    bool
+	AvgMonthlySalesLowerBound              bool
+	AvgMonthlySales                        *int64
+	ValidSalesMonths                       int32
+	YoYBP                                  *int32
+	TrendLevel, ChangeBound, Streak        string
+	ChangeBP, QuarterYoYBP                 *int32
+	PeakValleyRatioBP                      *int64
+	Trend                                  Trend
+	Warnings                               []string
 }
 
 // ValidateWindowMonths 校验窗口长度（0 表示缺省 12，其他仅允许 12 或 24）。
@@ -170,6 +174,7 @@ func ComputeWindowStats(obs []MonthlyObservation, endMonth time.Time, windowMont
 		}
 	}
 	computeSalesTrend(&stats, endMonth, byMonth, bounds)
+	classifySalesShape(&stats, endMonth, byMonth, bounds)
 	if stats.AvgMonthlySalesLowerBound {
 		stats.Warnings = append(stats.Warnings, "lower_bound_sales")
 	}

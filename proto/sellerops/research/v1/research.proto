@@ -176,6 +176,13 @@ message Stats {
   string change_bound = 10;
   optional int32 quarter_yoy_bp = 11;
   string streak = 12;
+  string last_sales_month = 13;
+  int32 missing_tail_months = 14;
+  optional int64 recent_avg_sales = 15;
+  bool recent_avg_lower_bound = 16;
+  string recent_state = 17;
+  string peak_month = 18;
+  bool repeated_swings = 19;
 }
 
 message Upstream {

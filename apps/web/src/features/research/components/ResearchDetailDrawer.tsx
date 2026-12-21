@@ -123,6 +123,9 @@ import {
   ResearchApiError,
   STATUS_LABELS,
   UPSTREAM_STATUS_LABELS,
+  recentSalesLabel,
+  salesFeatures,
+  salesChangeLabel,
   salesTrendHint,
   salesTrendLabel,
   WARNING_LABELS,
@@ -3670,6 +3673,15 @@ export default function ResearchDetailDrawer({
                                               title={salesTrendHint(comp.stats, comp.points || [])}
                                             >
                                               {salesTrendLabel(comp.stats)}
+                                              <span className='block text-xs'>
+                                                {recentSalesLabel(comp.stats)}
+                                              </span>
+                                              <span className='block text-xs text-muted-foreground'>
+                                                {salesFeatures(comp.stats)}
+                                              </span>
+                                              <span className='block text-xs text-muted-foreground'>
+                                                {salesChangeLabel(comp.stats)}
+                                              </span>
                                             </span>
                                           </td>
                                           <td className='px-2.5 py-2'>

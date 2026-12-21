@@ -1108,6 +1108,13 @@ type Stats struct {
 	ChangeBound               string                 `protobuf:"bytes,10,opt,name=change_bound,json=changeBound,proto3" json:"change_bound,omitempty"`
 	QuarterYoyBp              *int32                 `protobuf:"varint,11,opt,name=quarter_yoy_bp,json=quarterYoyBp,proto3,oneof" json:"quarter_yoy_bp,omitempty"`
 	Streak                    string                 `protobuf:"bytes,12,opt,name=streak,proto3" json:"streak,omitempty"`
+	LastSalesMonth            string                 `protobuf:"bytes,13,opt,name=last_sales_month,json=lastSalesMonth,proto3" json:"last_sales_month,omitempty"`
+	MissingTailMonths         int32                  `protobuf:"varint,14,opt,name=missing_tail_months,json=missingTailMonths,proto3" json:"missing_tail_months,omitempty"`
+	RecentAvgSales            *int64                 `protobuf:"varint,15,opt,name=recent_avg_sales,json=recentAvgSales,proto3,oneof" json:"recent_avg_sales,omitempty"`
+	RecentAvgLowerBound       bool                   `protobuf:"varint,16,opt,name=recent_avg_lower_bound,json=recentAvgLowerBound,proto3" json:"recent_avg_lower_bound,omitempty"`
+	RecentState               string                 `protobuf:"bytes,17,opt,name=recent_state,json=recentState,proto3" json:"recent_state,omitempty"`
+	PeakMonth                 string                 `protobuf:"bytes,18,opt,name=peak_month,json=peakMonth,proto3" json:"peak_month,omitempty"`
+	RepeatedSwings            bool                   `protobuf:"varint,19,opt,name=repeated_swings,json=repeatedSwings,proto3" json:"repeated_swings,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -1224,6 +1231,55 @@ func (x *Stats) GetStreak() string {
 		return x.Streak
 	}
 	return ""
+}
+
+func (x *Stats) GetLastSalesMonth() string {
+	if x != nil {
+		return x.LastSalesMonth
+	}
+	return ""
+}
+
+func (x *Stats) GetMissingTailMonths() int32 {
+	if x != nil {
+		return x.MissingTailMonths
+	}
+	return 0
+}
+
+func (x *Stats) GetRecentAvgSales() int64 {
+	if x != nil && x.RecentAvgSales != nil {
+		return *x.RecentAvgSales
+	}
+	return 0
+}
+
+func (x *Stats) GetRecentAvgLowerBound() bool {
+	if x != nil {
+		return x.RecentAvgLowerBound
+	}
+	return false
+}
+
+func (x *Stats) GetRecentState() string {
+	if x != nil {
+		return x.RecentState
+	}
+	return ""
+}
+
+func (x *Stats) GetPeakMonth() string {
+	if x != nil {
+		return x.PeakMonth
+	}
+	return ""
+}
+
+func (x *Stats) GetRepeatedSwings() bool {
+	if x != nil {
+		return x.RepeatedSwings
+	}
+	return false
 }
 
 type Upstream struct {
@@ -9376,7 +9432,7 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\t_bsr_rankB\x0f\n" +
 	"\r_bsr_categoryB\x0e\n" +
 	"\f_imported_atB\x0f\n" +
-	"\r_source_as_of\"\xce\x04\n" +
+	"\r_source_as_of\"\x8c\a\n" +
 	"\x05Stats\x12/\n" +
 	"\x11avg_monthly_sales\x18\x01 \x01(\x03H\x00R\x0favgMonthlySales\x88\x01\x01\x12,\n" +
 	"\x12valid_sales_months\x18\x02 \x01(\x05R\x10validSalesMonths\x12\x1a\n" +
@@ -9391,13 +9447,22 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\fchange_bound\x18\n" +
 	" \x01(\tR\vchangeBound\x12)\n" +
 	"\x0equarter_yoy_bp\x18\v \x01(\x05H\x04R\fquarterYoyBp\x88\x01\x01\x12\x16\n" +
-	"\x06streak\x18\f \x01(\tR\x06streakB\x14\n" +
+	"\x06streak\x18\f \x01(\tR\x06streak\x12(\n" +
+	"\x10last_sales_month\x18\r \x01(\tR\x0elastSalesMonth\x12.\n" +
+	"\x13missing_tail_months\x18\x0e \x01(\x05R\x11missingTailMonths\x12-\n" +
+	"\x10recent_avg_sales\x18\x0f \x01(\x03H\x05R\x0erecentAvgSales\x88\x01\x01\x123\n" +
+	"\x16recent_avg_lower_bound\x18\x10 \x01(\bR\x13recentAvgLowerBound\x12!\n" +
+	"\frecent_state\x18\x11 \x01(\tR\vrecentState\x12\x1d\n" +
+	"\n" +
+	"peak_month\x18\x12 \x01(\tR\tpeakMonth\x12'\n" +
+	"\x0frepeated_swings\x18\x13 \x01(\bR\x0erepeatedSwingsB\x14\n" +
 	"\x12_avg_monthly_salesB\t\n" +
 	"\a_yoy_bpB\x17\n" +
 	"\x15_peak_valley_ratio_bpB\f\n" +
 	"\n" +
 	"_change_bpB\x11\n" +
-	"\x0f_quarter_yoy_bp\"\x98\x03\n" +
+	"\x0f_quarter_yoy_bpB\x13\n" +
+	"\x11_recent_avg_sales\"\x98\x03\n" +
 	"\bUpstream\x12\x18\n" +
 	"\amatched\x18\x01 \x01(\bR\amatched\x12(\n" +
 	"\rmanual_status\x18\x02 \x01(\tH\x00R\fmanualStatus\x88\x01\x01\x12-\n" +

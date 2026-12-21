@@ -19,7 +19,7 @@ func TestChildBoundsAggregateWithoutExactRatios(t *testing.T) {
 	if stats.ValidSalesMonths != 12 || stats.AvgMonthlySales == nil || *stats.AvgMonthlySales != 104 || !stats.AvgMonthlySalesLowerBound {
 		t.Fatalf("incorrect lower-bound average: %+v", stats)
 	}
-	if stats.YoYBP == nil || stats.PeakValleyRatioBP != nil || stats.Trend != TrendUptrend || stats.ChangeBound != "estimated" || *stats.ChangeBP != 1667 {
+	if stats.YoYBP == nil || stats.PeakValleyRatioBP != nil || stats.Trend != TrendStable || stats.ChangeBound != "estimated" || *stats.ChangeBP != 1667 {
 		t.Fatalf("bounds produced exact ratios: %+v", stats)
 	}
 	points := BuildMonthlySeries(obs, end, 12, end.AddDate(0, 1, 0))
@@ -120,7 +120,7 @@ func TestRecordedBoundDecline(t *testing.T) {
 			obs[i].SalesLowerBound = i < n
 		}
 		s := ComputeWindowStats(obs, end, 12, false)
-		if s.TrendLevel != "rapid_down" || s.ChangeBP == nil || *s.ChangeBP != -6667 || (s.ChangeBound == "estimated") != (n > 0) {
+		if s.TrendLevel != "falling" || s.ChangeBP == nil || *s.ChangeBP != -6667 || (s.ChangeBound == "estimated") != (n > 0) {
 			t.Fatal(s)
 		}
 	}
