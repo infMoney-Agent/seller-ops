@@ -1,4 +1,4 @@
-import { parseMonthlyApiResponses } from './monthly-api.js';
+import { MonthlyItemError, parseMonthlyApiResponses } from './monthly-api.js';
 import { normalizePositivePrice } from './money.js';
 import type {
   ApiResponseCapture,
@@ -251,36 +251,64 @@ function isSellerSpriteAuthFailure(status: number, bodyText: string, finalUrl: s
   );
 }
 
-export async function checkSellerSpriteLoginStatus(): Promise<{
-  loggedIn: boolean;
-  checkedAt: string;
-  loginUrl: string;
-}> {
-  const checkedAt = new Date().toISOString();
+type LoginState = 'authenticated' | 'unauthenticated' | 'unknown';
+
+function parseMonthlyResponse(res: Response, text: string): unknown {
+  const failure = (
+    code: 'LOGIN_REQUIRED' | 'CAPTCHA_REQUIRED' | 'PERMISSION_REQUIRED' | 'RATE_LIMITED' | 'NETWORK_ERROR',
+    message: string,
+    actionUrl?: string
+  ) => new AdapterError({ code, message, provider: 'sellersprite', actionUrl });
+
+  let json: Record<string, unknown> | null = null;
   try {
-    // `/v3/competitor-lookup` serves static SPA HTML (HTTP 200) even when logged out,
-    // and `/v2/extension/user/info` returns 404. Probe an authenticated v3 API endpoint
-    // that redirects to `/w/user/login` or returns a JSON auth error when unauthenticated.
+    json = JSON.parse(text);
+  } catch { /* Login redirects and gateway errors may return HTML. */ }
+  const code = String(json?.code ?? '').toUpperCase();
+  // Only inspect envelope messages. Product data can contain unrelated login text.
+  const message = json ? String(json.message ?? json.msg ?? '') : text;
+  if (res.status === 429 || code === 'RATE_LIMITED' || code === '429') {
+    throw failure('RATE_LIMITED', '请求过于频繁，请稍后继续队列');
+  }
+  if (res.status >= 500 || res.status === 408) {
+    throw failure('NETWORK_ERROR', `月度接口读取失败（HTTP ${res.status}）`);
+  }
+  if (code === 'CAPTCHA_REQUIRED' || /\/captcha\b/i.test(res.url) || /请完成人机验证/.test(message)) {
+    throw failure('CAPTCHA_REQUIRED', '请完成卖家精灵人机验证', SELLERSPRITE_LOGIN_URL);
+  }
+  if (
+    res.status === 401 || res.url.toLowerCase().includes('/user/login') ||
+    /请先登录|请登录|未登录|登录已过期|登录失效/.test(message) ||
+    ['UNAUTHENTICATED', 'ERR_GLOBAL_SESSION_EXPIRED', 'ERR_USER_NOT_LOGIN',
+      'ERR_REQUIRE_GUEST_ACCESS', 'NOT_LOGIN', 'LOGIN_REQUIRED', '401'].includes(code)
+  ) {
+    throw failure('LOGIN_REQUIRED', '卖家精灵尚未登录或登录已过期，请登录后继续队列', SELLERSPRITE_LOGIN_URL);
+  }
+  if (res.status === 403 || ['403', 'FORBIDDEN', 'PERMISSION_DENIED', 'PERMISSION_REQUIRED'].includes(code)) {
+    throw failure('PERMISSION_REQUIRED', '访问被拒绝，请检查卖家精灵账号权限或访问限制');
+  }
+  return res.ok ? json : null;
+}
+
+export async function checkSellerSpriteLoginStatus() {
+  const checkedAt = new Date().toISOString();
+  const result = (state: LoginState) => ({
+    state, loggedIn: state === 'authenticated', checkedAt, loginUrl: SELLERSPRITE_LOGIN_URL
+  });
+  try {
     const res = await fetch(`${SELLERSPRITE_BASE}/v3/api/trends/amz-unit-trend/1/B000000000`, {
-      method: 'GET',
-      credentials: 'include',
-      redirect: 'follow',
-      signal: AbortSignal.timeout(10_000),
+      credentials: 'include', signal: AbortSignal.timeout(5_000),
       headers: { Accept: 'application/json, text/plain, */*' }
     });
-    const text = await res.text();
-    if (!res.ok || isSellerSpriteAuthFailure(res.status, text, res.url)) {
-      return { loggedIn: false, checkedAt, loginUrl: SELLERSPRITE_LOGIN_URL };
-    }
-    try {
-      const json = JSON.parse(text) as Record<string, unknown> | null;
-      const loggedIn = Boolean(json && typeof json === 'object' && !Array.isArray(json));
-      return { loggedIn, checkedAt, loginUrl: SELLERSPRITE_LOGIN_URL };
-    } catch {
-      return { loggedIn: false, checkedAt, loginUrl: SELLERSPRITE_LOGIN_URL };
-    }
-  } catch {
-    return { loggedIn: false, checkedAt, loginUrl: SELLERSPRITE_LOGIN_URL };
+    const json = parseMonthlyResponse(res, await res.text()) as {
+      success?: boolean; code?: string; data?: { asin?: string; trend?: unknown };
+    } | null;
+    const valid = json?.success !== false && (json?.code == null || json.code === 'OK') &&
+      json?.data?.asin === 'B000000000' && Array.isArray(json.data.trend);
+    return result(valid ? 'authenticated' : 'unknown');
+  } catch (err) {
+    return result(err instanceof AdapterError && err.payload.code === 'LOGIN_REQUIRED'
+      ? 'unauthenticated' : 'unknown');
   }
 }
 
@@ -354,85 +382,26 @@ function summarizeJsonForLog(rawText: string): string {
   return compact.length > 260 ? `${compact.slice(0, 260)}...` : compact;
 }
 
-async function tryFetchSellerSpriteJsonWithDiag(
-  endpoints: string[],
-  diag: string[]
-): Promise<unknown | null> {
-  for (const endpoint of endpoints) {
-    try {
-      const res = await fetch(endpoint, {
-        method: 'GET',
-        credentials: 'include',
-        signal: AbortSignal.timeout(20_000),
-        redirect: 'follow',
-        headers: { Accept: 'application/json, text/plain, */*' }
-      });
-      const text = await res.text();
-      diag.push(`GET ${new URL(endpoint).pathname} => HTTP ${res.status} body=${summarizeJsonForLog(text)}`);
-      console.info('[SellerOps:ss]', diag[diag.length - 1]);
-      if (isSellerSpriteAuthFailure(res.status, text, res.url)) {
-        throw new AdapterError({
-          code: 'LOGIN_REQUIRED',
-          message: '当前浏览器尚未登录卖家精灵或登录已过期，请登录后重试',
-          actionUrl: SELLERSPRITE_LOGIN_URL,
-          provider: 'sellersprite'
-        });
-      }
-      if (!res.ok) continue;
-      const json = JSON.parse(text) as unknown;
-      if (json && typeof json === 'object') {
-        return json;
-      }
-    } catch (err) {
-      if (err instanceof AdapterError) throw err;
-      diag.push(`GET ${endpoint} => ERR ${err instanceof Error ? err.message : String(err)}`);
-      console.warn('[SellerOps:ss]', diag[diag.length - 1]);
-    }
+async function fetchMonthlyJson(url: string, diag: string[], body?: URLSearchParams): Promise<unknown> {
+  const method = body ? 'POST' : 'GET';
+  let res: Response;
+  let text: string;
+  try {
+    res = await fetch(url, {
+      method, credentials: 'include', signal: AbortSignal.timeout(16_000),
+      headers: {
+        Accept: 'application/json, text/plain, */*',
+        ...(body ? { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' } : {})
+      },
+      body: body?.toString()
+    });
+    text = await res.text();
+  } catch {
+    throw new AdapterError({ code: 'NETWORK_ERROR', provider: 'sellersprite', message: '月度接口读取失败，请检查网络连接' });
   }
-  return null;
-}
-
-async function tryPostSellerSpriteFormJsonWithDiag(
-  url: string,
-  bodies: string[],
-  diag: string[]
-): Promise<unknown | null> {
-  for (const body of bodies) {
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        credentials: 'include',
-        signal: AbortSignal.timeout(20_000),
-        redirect: 'follow',
-        headers: {
-          Accept: 'application/json, text/plain, */*',
-          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
-        },
-        body
-      });
-      const text = await res.text();
-      diag.push(`POST ${new URL(url).pathname} (${body}) => HTTP ${res.status} body=${summarizeJsonForLog(text)}`);
-      console.info('[SellerOps:ss]', diag[diag.length - 1]);
-      if (isSellerSpriteAuthFailure(res.status, text, res.url)) {
-        throw new AdapterError({
-          code: 'LOGIN_REQUIRED',
-          message: '当前浏览器尚未登录卖家精灵或登录已过期，请登录后重试',
-          actionUrl: SELLERSPRITE_LOGIN_URL,
-          provider: 'sellersprite'
-        });
-      }
-      if (!res.ok) continue;
-      const json = JSON.parse(text) as unknown;
-      if (json && typeof json === 'object') {
-        return json;
-      }
-    } catch (err) {
-      if (err instanceof AdapterError) throw err;
-      diag.push(`POST ${url} (${body}) => ERR ${err instanceof Error ? err.message : String(err)}`);
-      console.warn('[SellerOps:ss]', diag[diag.length - 1]);
-    }
-  }
-  return null;
+  const payload = parseMonthlyResponse(res, text);
+  diag.push(`${method} ${new URL(url).pathname} => HTTP ${res.status} body=${summarizeJsonForLog(text)}`);
+  return payload;
 }
 
 function buildProductMonthlyApiCapture(
@@ -530,34 +499,27 @@ export async function fetchSellerSpriteProductMonthly(
   }
 
   const diag: string[] = [];
-  const chartJson = await tryPostSellerSpriteFormJsonWithDiag(
-    `${SELLERSPRITE_BASE}/v2/competitor-lookup/chart-monthly.json`,
-    [new URLSearchParams({ asin, marketId: '1' }).toString()], diag
+  const chartJson = await fetchMonthlyJson(
+    `${SELLERSPRITE_BASE}/v2/competitor-lookup/chart-monthly.json`, diag,
+    new URLSearchParams({ asin, marketId: '1' })
   );
-  const unitJson = await tryFetchSellerSpriteJsonWithDiag(
-    [`${SELLERSPRITE_BASE}/v3/api/trends/amz-unit-trend/1/${encodeURIComponent(asin)}`], diag
+  const unitJson = await fetchMonthlyJson(
+    `${SELLERSPRITE_BASE}/v3/api/trends/amz-unit-trend/1/${encodeURIComponent(asin)}`, diag
   );
   let rows: ProductMonthlyRow[];
   try {
     rows = parseMonthlyApiResponses(asin, chartJson, unitJson);
   } catch (err) {
-    // SellerSprite unauthenticated/expired sessions sometimes return HTTP 200 `{}` or
-    // non-OK JSON without redirecting to /user/login. When at least one endpoint
-    // returned HTTP 200 JSON, verify login state before blaming payload parsing.
-    if (chartJson !== null || unitJson !== null) {
-      const loginStatus = await checkSellerSpriteLoginStatus();
-      if (!loginStatus.loggedIn) {
-        throw new AdapterError({
-          code: 'LOGIN_REQUIRED',
-          message: '当前浏览器尚未登录卖家精灵或登录已过期，请登录后重试',
-          actionUrl: loginStatus.loginUrl || SELLERSPRITE_LOGIN_URL,
-          provider: 'sellersprite'
-        });
-      }
+    const itemError = err instanceof MonthlyItemError;
+    if (!itemError && (await checkSellerSpriteLoginStatus()).state === 'unauthenticated') {
+      throw new AdapterError({
+        code: 'LOGIN_REQUIRED', message: '卖家精灵尚未登录或登录已过期，请登录后继续队列',
+        actionUrl: SELLERSPRITE_LOGIN_URL, provider: 'sellersprite'
+      });
     }
     throw new AdapterError({
-      code: 'PARSE_FAILED',
-      message: `月度接口读取失败：${err instanceof Error ? err.message : String(err)}。请检查卖家精灵登录与权限后重试。`,
+      code: itemError ? 'MONTHLY_ITEM_INVALID' : 'MONTHLY_RESPONSE_INVALID',
+      message: `月度接口读取失败：${err instanceof Error ? err.message : String(err)}`,
       provider: 'sellersprite'
     });
   }

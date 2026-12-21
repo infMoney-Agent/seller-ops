@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseMonthlyApiResponses } from '../src/adapters/sellersprite/monthly-api.js';
-import { fetchSellerSpriteProductMonthly } from '../src/adapters/sellersprite/client.js';
+import { checkSellerSpriteLoginStatus, fetchSellerSpriteProductMonthly } from '../src/adapters/sellersprite/client.js';
 import { moneyForCsv, priceForCsv } from '../src/adapters/sellersprite/money.js';
 import { buildProductMonthlyCsv } from '../src/adapters/sellersprite/csv-builder.js';
 
@@ -204,4 +204,57 @@ test('monthly APIs reject invalid months, non-US market, negative/fractional met
     () => parseMonthlyApiResponses(asin, parent, { data: { asin, trend: [{ date: '2024/10', unit: 100, amount: 1000 }] } }),
     /子体月份无效/
   );
+});
+
+test('probe distinguishes explicit auth failures from ambiguous responses', async () => {
+  const original = globalThis.fetch;
+  try {
+    for (const [status, body, expected] of [
+      [200, '{"data":{"asin":"B000000000","trend":[],"title":"请先登录"}}', 'authenticated'],
+      [200, '{}', 'unknown'], [200, '<html>', 'unknown'], [403, '', 'unknown'],
+      [429, '', 'unknown'], [503, '', 'unknown'], [401, '', 'unauthenticated'],
+      [200, '{"code": "ERR_GLOBAL_SESSION_EXPIRED"}', 'unauthenticated'],
+      [200, '{"success": false}', 'unknown'],
+      [200, '{"code":"OK","data":{"asin":"B000000000","trend":[]}}', 'authenticated']
+    ] as const) {
+      globalThis.fetch = async () => new Response(body, { status });
+      const result = await checkSellerSpriteLoginStatus();
+      assert.equal(result.state, expected);
+      assert.equal(result.loggedIn, expected === 'authenticated');
+    }
+    globalThis.fetch = async () => { throw new Error('timeout'); };
+    assert.equal((await checkSellerSpriteLoginStatus()).state, 'unknown');
+    globalThis.fetch = async () => Object.defineProperty(new Response(''), 'url', { value: 'https://www.sellersprite.com/w/user/login' });
+    assert.equal((await checkSellerSpriteLoginStatus()).state, 'unauthenticated');
+  } finally { globalThis.fetch = original; }
+});
+
+test('monthly errors stop early and only uncertain payloads trigger one extra probe', async () => {
+  const original = globalThis.fetch;
+  try {
+    for (const [status, body, code, count] of [
+      [401, {}, 'LOGIN_REQUIRED', 1], [403, {}, 'PERMISSION_REQUIRED', 1],
+      [429, {}, 'RATE_LIMITED', 1], [502, {}, 'NETWORK_ERROR', 1],
+      [200, { code: 'CAPTCHA_REQUIRED' }, 'CAPTCHA_REQUIRED', 1],
+      [200, {}, 'MONTHLY_RESPONSE_INVALID', 3],
+      [200, { data: { ...parent.data, asin: 'B000000001' } }, 'MONTHLY_ITEM_INVALID', 2]
+    ] as const) {
+      let calls = 0;
+      globalThis.fetch = async () => {
+        calls++;
+        return new Response(JSON.stringify(body), { status });
+      };
+      await assert.rejects(fetchSellerSpriteProductMonthly(asin, 'US'), (err: unknown) => (err as { payload?: { code?: string } }).payload?.code === code);
+      assert.equal(calls, count);
+    }
+  } finally { globalThis.fetch = original; }
+});
+
+test('only two verified empty series are no data', () => {
+  const emptyParent = { data: { asin, marketId: 1, chartData: {} } };
+  const emptyChild = { data: { asin, trend: [] } };
+  assert.deepEqual(parseMonthlyApiResponses(asin, emptyParent, emptyChild), []);
+  assert.throws(() => parseMonthlyApiResponses(asin, parent, emptyChild), /子体月度数据为空/);
+  assert.throws(() => parseMonthlyApiResponses(asin, emptyParent, child), /父体月度数据为空/);
+  assert.throws(() => parseMonthlyApiResponses(asin, emptyParent, {}), /响应结构无效/);
 });

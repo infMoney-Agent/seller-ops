@@ -119,6 +119,7 @@ export interface BatchFetchTaskRecord {
   cursor: number;
   pauseReason?: string;
   pauseActionUrl?: string;
+  skippableMonthlyAsin?: string;
   items: BatchFetchTaskItem[];
   createdAt: number;
   updatedAt: number;
@@ -916,6 +917,11 @@ export function sanitizeTaskForStorage(
     cursor: Math.max(0, Math.min(Math.trunc(task.cursor), items.length)),
     ...(task.pauseReason ? { pauseReason: task.pauseReason } : {}),
     ...(task.pauseActionUrl ? { pauseActionUrl: task.pauseActionUrl } : {}),
+    ...(task.status === 'paused' &&
+    task.skippableMonthlyAsin === items[task.cursor]?.asin &&
+    items[task.cursor]?.monthly.status === 'pending'
+      ? { skippableMonthlyAsin: task.skippableMonthlyAsin }
+      : {}),
     items,
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
