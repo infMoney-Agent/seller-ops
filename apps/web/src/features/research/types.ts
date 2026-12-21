@@ -71,6 +71,18 @@ export interface ResearchStats {
   avgMonthlySalesLowerBound?: boolean;
   avgMonthlySales?: string;
   validSalesMonths: number;
+  trendLevel?: string;
+  lastSalesMonth?: string;
+  missingTailMonths?: number;
+  recentAvgSales?: string;
+  recentAvgLowerBound?: boolean;
+  recentState?: string;
+  peakMonth?: string;
+  repeatedSwings?: boolean;
+  changeBp?: number;
+  changeBound?: string;
+  quarterYoyBp?: number;
+  streak?: string;
   yoyBp?: number;
   peakValleyRatioBp?: string;
   trend: ResearchTrend;
@@ -90,6 +102,7 @@ export interface UpstreamSummary {
 export interface ResearchKeyword {
   id: string;
   text: string;
+  textZh?: string;
   latestSearchVolume?: string;
   latestMonth?: string;
 }
@@ -381,6 +394,7 @@ export interface ReviewInsight extends ReviewInsightInput {
 export interface TranslateResearchContentResult {
   translatedTitlesCount: number;
   translatedReviewsCount: number;
+  translatedKeywordsCount?: number;
   skippedCount: number;
   failedCount: number;
   providerUsed: string;
@@ -633,6 +647,7 @@ export interface ListResearchFilters {
   manualStatus?: string;
   highMarginOnly?: boolean;
   minProfitMarginBp?: number;
+  trendLevels?: string[];
   uptrendOnly?: boolean;
   sortBy?: string;
   descending?: boolean;
@@ -675,6 +690,94 @@ export const STATUS_LABELS: Record<ResearchStatus, string> = {
   STATUS_APPROVED: '建议开发',
   STATUS_REJECTED: '放弃'
 };
+
+export const SHORT_LEVELS: Record<string, string> = {
+  rapid_up: '快速上涨',
+  up: '上涨',
+  stable: '平稳',
+  down: '下跌',
+  rapid_down: '快速下跌'
+};
+export const SALES_LEVELS: Record<string, string> = {
+  rising: '整体上涨',
+  uneven_up: '波动上涨',
+  oscillating: '震荡波动',
+  steady: '基本平稳',
+  uneven_down: '波动下跌',
+  falling: '整体下跌',
+  peak_drop: '高峰后回落',
+  unclear: '方向不明',
+  short: '短期观察',
+  unknown: '趋势不确定'
+};
+
+const recentStates: Record<string, string> = {
+  flat: '近期平稳',
+  low_flat: '低位趋稳',
+  low_variable: '低位波动',
+  rebound: '近期回升',
+  pullback: '近期回落',
+  up: '近3月连涨',
+  down: '近3月连跌',
+  variable: '近期波动'
+};
+export function salesTrendLabel(stats: ResearchStats) {
+  const level = stats.trendLevel ?? '';
+  const label = SALES_LEVELS[level] ?? SHORT_LEVELS[level] ?? TREND_LABELS[stats.trend];
+  const estimated =
+    stats.warnings?.includes('estimated_shape') || stats.changeBound === 'estimated';
+  return (
+    (Object.hasOwn(SHORT_LEVELS, level) ? '短期环比 · ' : '') + label + (estimated ? ' · 估算' : '')
+  );
+}
+export function recentSalesLabel(stats: ResearchStats) {
+  if (stats.recentAvgSales === undefined) return '';
+  const when = stats.missingTailMonths ? '截至' + stats.lastSalesMonth + ' ' : '';
+  const avg = Number(stats.recentAvgSales).toLocaleString('zh-CN');
+  return when + '近3月月均 ' + (stats.recentAvgLowerBound ? '≥ ' : '') + avg + ' 件/月';
+}
+export function salesFeatures(stats: ResearchStats) {
+  const state = recentStates[stats.recentState ?? ''];
+  const stale = stats.missingTailMonths ?? 0;
+  return [
+    state && (stale ? state.replace('近期', '当时').replace('近3月', '末3个月') : state),
+    stats.peakMonth && stats.peakMonth + ' 异常高峰',
+    stats.repeatedSwings && stats.trendLevel !== 'oscillating' && '多次反转',
+    stale > 0 && '最近' + stale + '个月缺数据'
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+export function salesChangeLabel(stats: ResearchStats) {
+  if (stats.changeBp === undefined) return '';
+  const rate = (stats.changeBp / 100).toFixed(1);
+  return (
+    '近3月环比 ' +
+    (stats.changeBp > 0 ? '+' : '') +
+    rate +
+    '%' +
+    (stats.changeBound === 'estimated' ? '（含下限估算）' : '')
+  );
+}
+
+const recordedSalesTotal = (rows: MonthlyPoint[]) =>
+  (rows.some((p) => p.salesLowerBound) ? '≥' : '') +
+  rows.reduce((sum, p) => sum + Number(p.sales), 0).toLocaleString('zh-CN');
+
+export function salesTrendHint(stats: ResearchStats, points: MonthlyPoint[]) {
+  if (stats.changeBp === undefined) return undefined;
+  const months = points.filter((p) => !p.incomplete).slice(-6);
+  if (months.length !== 6 || months.some((p) => p.sales === undefined)) return undefined;
+  const note = stats.changeBound === 'estimated' ? '按记录值估算，实际销量变化可能不同。' : '';
+  return (
+    '近3个月合计' +
+    recordedSalesTotal(months.slice(3)) +
+    '件，前3个月合计' +
+    recordedSalesTotal(months.slice(0, 3)) +
+    '件。' +
+    note
+  );
+}
 
 export const TREND_LABELS: Record<ResearchTrend, string> = {
   TREND_UPTREND: '上升',

@@ -3,6 +3,7 @@ import {
   EXTENSION_BRIDGE_SOURCE_WEB,
   EXTENSION_PROTOCOL_VERSION,
   type ApiResponseCapture,
+  type AuthStatusResult,
   type ExtensionErrorCode as ProtocolExtensionErrorCode,
   type FetchAmazonProductResult,
   type FetchSellerSpriteReviewsResult,
@@ -198,6 +199,20 @@ export function openLoginTabViaExtension(url: string) {
     },
     5000
   );
+}
+
+export async function getExtensionAuthStatus(force = false): Promise<AuthStatusResult | null> {
+  try {
+    return await sendBridgeRequest<AuthStatusResult>(
+      {
+        action: 'GET_AUTH_STATUS',
+        payload: { force }
+      },
+      8000
+    );
+  } catch {
+    return null;
+  }
 }
 
 export async function consumePendingExtensionPush(

@@ -21,6 +21,7 @@ const (
 
 // Error 封装结构化的大模型调用错误。
 type Error struct {
+	Stage      string
 	Kind       ErrorKind
 	Message    string
 	StatusCode int

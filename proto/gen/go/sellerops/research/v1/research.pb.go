@@ -1103,6 +1103,18 @@ type Stats struct {
 	Trend                     Trend                  `protobuf:"varint,5,opt,name=trend,proto3,enum=sellerops.research.v1.Trend" json:"trend,omitempty"`
 	Warnings                  []string               `protobuf:"bytes,6,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	AvgMonthlySalesLowerBound bool                   `protobuf:"varint,7,opt,name=avg_monthly_sales_lower_bound,json=avgMonthlySalesLowerBound,proto3" json:"avg_monthly_sales_lower_bound,omitempty"`
+	TrendLevel                string                 `protobuf:"bytes,8,opt,name=trend_level,json=trendLevel,proto3" json:"trend_level,omitempty"`
+	ChangeBp                  *int32                 `protobuf:"varint,9,opt,name=change_bp,json=changeBp,proto3,oneof" json:"change_bp,omitempty"`
+	ChangeBound               string                 `protobuf:"bytes,10,opt,name=change_bound,json=changeBound,proto3" json:"change_bound,omitempty"`
+	QuarterYoyBp              *int32                 `protobuf:"varint,11,opt,name=quarter_yoy_bp,json=quarterYoyBp,proto3,oneof" json:"quarter_yoy_bp,omitempty"`
+	Streak                    string                 `protobuf:"bytes,12,opt,name=streak,proto3" json:"streak,omitempty"`
+	LastSalesMonth            string                 `protobuf:"bytes,13,opt,name=last_sales_month,json=lastSalesMonth,proto3" json:"last_sales_month,omitempty"`
+	MissingTailMonths         int32                  `protobuf:"varint,14,opt,name=missing_tail_months,json=missingTailMonths,proto3" json:"missing_tail_months,omitempty"`
+	RecentAvgSales            *int64                 `protobuf:"varint,15,opt,name=recent_avg_sales,json=recentAvgSales,proto3,oneof" json:"recent_avg_sales,omitempty"`
+	RecentAvgLowerBound       bool                   `protobuf:"varint,16,opt,name=recent_avg_lower_bound,json=recentAvgLowerBound,proto3" json:"recent_avg_lower_bound,omitempty"`
+	RecentState               string                 `protobuf:"bytes,17,opt,name=recent_state,json=recentState,proto3" json:"recent_state,omitempty"`
+	PeakMonth                 string                 `protobuf:"bytes,18,opt,name=peak_month,json=peakMonth,proto3" json:"peak_month,omitempty"`
+	RepeatedSwings            bool                   `protobuf:"varint,19,opt,name=repeated_swings,json=repeatedSwings,proto3" json:"repeated_swings,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -1182,6 +1194,90 @@ func (x *Stats) GetWarnings() []string {
 func (x *Stats) GetAvgMonthlySalesLowerBound() bool {
 	if x != nil {
 		return x.AvgMonthlySalesLowerBound
+	}
+	return false
+}
+
+func (x *Stats) GetTrendLevel() string {
+	if x != nil {
+		return x.TrendLevel
+	}
+	return ""
+}
+
+func (x *Stats) GetChangeBp() int32 {
+	if x != nil && x.ChangeBp != nil {
+		return *x.ChangeBp
+	}
+	return 0
+}
+
+func (x *Stats) GetChangeBound() string {
+	if x != nil {
+		return x.ChangeBound
+	}
+	return ""
+}
+
+func (x *Stats) GetQuarterYoyBp() int32 {
+	if x != nil && x.QuarterYoyBp != nil {
+		return *x.QuarterYoyBp
+	}
+	return 0
+}
+
+func (x *Stats) GetStreak() string {
+	if x != nil {
+		return x.Streak
+	}
+	return ""
+}
+
+func (x *Stats) GetLastSalesMonth() string {
+	if x != nil {
+		return x.LastSalesMonth
+	}
+	return ""
+}
+
+func (x *Stats) GetMissingTailMonths() int32 {
+	if x != nil {
+		return x.MissingTailMonths
+	}
+	return 0
+}
+
+func (x *Stats) GetRecentAvgSales() int64 {
+	if x != nil && x.RecentAvgSales != nil {
+		return *x.RecentAvgSales
+	}
+	return 0
+}
+
+func (x *Stats) GetRecentAvgLowerBound() bool {
+	if x != nil {
+		return x.RecentAvgLowerBound
+	}
+	return false
+}
+
+func (x *Stats) GetRecentState() string {
+	if x != nil {
+		return x.RecentState
+	}
+	return ""
+}
+
+func (x *Stats) GetPeakMonth() string {
+	if x != nil {
+		return x.PeakMonth
+	}
+	return ""
+}
+
+func (x *Stats) GetRepeatedSwings() bool {
+	if x != nil {
+		return x.RepeatedSwings
 	}
 	return false
 }
@@ -1284,6 +1380,7 @@ type Keyword struct {
 	Text               string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	LatestSearchVolume *int64                 `protobuf:"varint,3,opt,name=latest_search_volume,json=latestSearchVolume,proto3,oneof" json:"latest_search_volume,omitempty"`
 	LatestMonth        *string                `protobuf:"bytes,4,opt,name=latest_month,json=latestMonth,proto3,oneof" json:"latest_month,omitempty"`
+	TextZh             *string                `protobuf:"bytes,5,opt,name=text_zh,json=textZh,proto3,oneof" json:"text_zh,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -1342,6 +1439,13 @@ func (x *Keyword) GetLatestSearchVolume() int64 {
 func (x *Keyword) GetLatestMonth() string {
 	if x != nil && x.LatestMonth != nil {
 		return *x.LatestMonth
+	}
+	return ""
+}
+
+func (x *Keyword) GetTextZh() string {
+	if x != nil && x.TextZh != nil {
+		return *x.TextZh
 	}
 	return ""
 }
@@ -1784,6 +1888,7 @@ type ListResearchRequest struct {
 	HighMarginOnly    bool                   `protobuf:"varint,6,opt,name=high_margin_only,json=highMarginOnly,proto3" json:"high_margin_only,omitempty"`
 	MinProfitMarginBp *int32                 `protobuf:"varint,7,opt,name=min_profit_margin_bp,json=minProfitMarginBp,proto3,oneof" json:"min_profit_margin_bp,omitempty"`
 	UptrendOnly       bool                   `protobuf:"varint,8,opt,name=uptrend_only,json=uptrendOnly,proto3" json:"uptrend_only,omitempty"`
+	TrendLevels       []string               `protobuf:"bytes,13,rep,name=trend_levels,json=trendLevels,proto3" json:"trend_levels,omitempty"`
 	SortBy            string                 `protobuf:"bytes,9,opt,name=sort_by,json=sortBy,proto3" json:"sort_by,omitempty"`
 	Descending        bool                   `protobuf:"varint,10,opt,name=descending,proto3" json:"descending,omitempty"`
 	Page              int32                  `protobuf:"varint,11,opt,name=page,proto3" json:"page,omitempty"`
@@ -1876,6 +1981,13 @@ func (x *ListResearchRequest) GetUptrendOnly() bool {
 		return x.UptrendOnly
 	}
 	return false
+}
+
+func (x *ListResearchRequest) GetTrendLevels() []string {
+	if x != nil {
+		return x.TrendLevels
+	}
+	return nil
 }
 
 func (x *ListResearchRequest) GetSortBy() string {
@@ -8015,13 +8127,14 @@ func (x *ListReviewsResponse) GetStats() *ReviewSampleStats {
 }
 
 type TranslateResearchContentRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Key            *RecordKey             `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
-	IncludeTitles  *bool                  `protobuf:"varint,2,opt,name=include_titles,json=includeTitles,proto3,oneof" json:"include_titles,omitempty"`
-	IncludeReviews *bool                  `protobuf:"varint,3,opt,name=include_reviews,json=includeReviews,proto3,oneof" json:"include_reviews,omitempty"`
-	ReviewIds      []uint64               `protobuf:"varint,4,rep,packed,name=review_ids,json=reviewIds,proto3" json:"review_ids,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Key             *RecordKey             `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	IncludeTitles   *bool                  `protobuf:"varint,2,opt,name=include_titles,json=includeTitles,proto3,oneof" json:"include_titles,omitempty"`
+	IncludeReviews  *bool                  `protobuf:"varint,3,opt,name=include_reviews,json=includeReviews,proto3,oneof" json:"include_reviews,omitempty"`
+	ReviewIds       []uint64               `protobuf:"varint,4,rep,packed,name=review_ids,json=reviewIds,proto3" json:"review_ids,omitempty"`
+	IncludeKeywords *bool                  `protobuf:"varint,5,opt,name=include_keywords,json=includeKeywords,proto3,oneof" json:"include_keywords,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *TranslateResearchContentRequest) Reset() {
@@ -8082,16 +8195,24 @@ func (x *TranslateResearchContentRequest) GetReviewIds() []uint64 {
 	return nil
 }
 
+func (x *TranslateResearchContentRequest) GetIncludeKeywords() bool {
+	if x != nil && x.IncludeKeywords != nil {
+		return *x.IncludeKeywords
+	}
+	return false
+}
+
 type TranslateResearchContentResponse struct {
-	state                  protoimpl.MessageState `protogen:"open.v1"`
-	TranslatedTitlesCount  int32                  `protobuf:"varint,1,opt,name=translated_titles_count,json=translatedTitlesCount,proto3" json:"translated_titles_count,omitempty"`
-	TranslatedReviewsCount int32                  `protobuf:"varint,2,opt,name=translated_reviews_count,json=translatedReviewsCount,proto3" json:"translated_reviews_count,omitempty"`
-	SkippedCount           int32                  `protobuf:"varint,3,opt,name=skipped_count,json=skippedCount,proto3" json:"skipped_count,omitempty"`
-	FailedCount            int32                  `protobuf:"varint,4,opt,name=failed_count,json=failedCount,proto3" json:"failed_count,omitempty"`
-	ProviderUsed           string                 `protobuf:"bytes,5,opt,name=provider_used,json=providerUsed,proto3" json:"provider_used,omitempty"`
-	Warnings               []string               `protobuf:"bytes,6,rep,name=warnings,proto3" json:"warnings,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"open.v1"`
+	TranslatedTitlesCount   int32                  `protobuf:"varint,1,opt,name=translated_titles_count,json=translatedTitlesCount,proto3" json:"translated_titles_count,omitempty"`
+	TranslatedReviewsCount  int32                  `protobuf:"varint,2,opt,name=translated_reviews_count,json=translatedReviewsCount,proto3" json:"translated_reviews_count,omitempty"`
+	SkippedCount            int32                  `protobuf:"varint,3,opt,name=skipped_count,json=skippedCount,proto3" json:"skipped_count,omitempty"`
+	FailedCount             int32                  `protobuf:"varint,4,opt,name=failed_count,json=failedCount,proto3" json:"failed_count,omitempty"`
+	ProviderUsed            string                 `protobuf:"bytes,5,opt,name=provider_used,json=providerUsed,proto3" json:"provider_used,omitempty"`
+	Warnings                []string               `protobuf:"bytes,6,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	TranslatedKeywordsCount int32                  `protobuf:"varint,7,opt,name=translated_keywords_count,json=translatedKeywordsCount,proto3" json:"translated_keywords_count,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *TranslateResearchContentResponse) Reset() {
@@ -8164,6 +8285,13 @@ func (x *TranslateResearchContentResponse) GetWarnings() []string {
 		return x.Warnings
 	}
 	return nil
+}
+
+func (x *TranslateResearchContentResponse) GetTranslatedKeywordsCount() int32 {
+	if x != nil {
+		return x.TranslatedKeywordsCount
+	}
+	return 0
 }
 
 type ReviewAnalysisFilter struct {
@@ -9304,7 +9432,7 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\t_bsr_rankB\x0f\n" +
 	"\r_bsr_categoryB\x0e\n" +
 	"\f_imported_atB\x0f\n" +
-	"\r_source_as_of\"\x84\x03\n" +
+	"\r_source_as_of\"\x8c\a\n" +
 	"\x05Stats\x12/\n" +
 	"\x11avg_monthly_sales\x18\x01 \x01(\x03H\x00R\x0favgMonthlySales\x88\x01\x01\x12,\n" +
 	"\x12valid_sales_months\x18\x02 \x01(\x05R\x10validSalesMonths\x12\x1a\n" +
@@ -9312,10 +9440,29 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\x14peak_valley_ratio_bp\x18\x04 \x01(\x03H\x02R\x11peakValleyRatioBp\x88\x01\x01\x122\n" +
 	"\x05trend\x18\x05 \x01(\x0e2\x1c.sellerops.research.v1.TrendR\x05trend\x12\x1a\n" +
 	"\bwarnings\x18\x06 \x03(\tR\bwarnings\x12@\n" +
-	"\x1davg_monthly_sales_lower_bound\x18\a \x01(\bR\x19avgMonthlySalesLowerBoundB\x14\n" +
+	"\x1davg_monthly_sales_lower_bound\x18\a \x01(\bR\x19avgMonthlySalesLowerBound\x12\x1f\n" +
+	"\vtrend_level\x18\b \x01(\tR\n" +
+	"trendLevel\x12 \n" +
+	"\tchange_bp\x18\t \x01(\x05H\x03R\bchangeBp\x88\x01\x01\x12!\n" +
+	"\fchange_bound\x18\n" +
+	" \x01(\tR\vchangeBound\x12)\n" +
+	"\x0equarter_yoy_bp\x18\v \x01(\x05H\x04R\fquarterYoyBp\x88\x01\x01\x12\x16\n" +
+	"\x06streak\x18\f \x01(\tR\x06streak\x12(\n" +
+	"\x10last_sales_month\x18\r \x01(\tR\x0elastSalesMonth\x12.\n" +
+	"\x13missing_tail_months\x18\x0e \x01(\x05R\x11missingTailMonths\x12-\n" +
+	"\x10recent_avg_sales\x18\x0f \x01(\x03H\x05R\x0erecentAvgSales\x88\x01\x01\x123\n" +
+	"\x16recent_avg_lower_bound\x18\x10 \x01(\bR\x13recentAvgLowerBound\x12!\n" +
+	"\frecent_state\x18\x11 \x01(\tR\vrecentState\x12\x1d\n" +
+	"\n" +
+	"peak_month\x18\x12 \x01(\tR\tpeakMonth\x12'\n" +
+	"\x0frepeated_swings\x18\x13 \x01(\bR\x0erepeatedSwingsB\x14\n" +
 	"\x12_avg_monthly_salesB\t\n" +
 	"\a_yoy_bpB\x17\n" +
-	"\x15_peak_valley_ratio_bp\"\x98\x03\n" +
+	"\x15_peak_valley_ratio_bpB\f\n" +
+	"\n" +
+	"_change_bpB\x11\n" +
+	"\x0f_quarter_yoy_bpB\x13\n" +
+	"\x11_recent_avg_sales\"\x98\x03\n" +
 	"\bUpstream\x12\x18\n" +
 	"\amatched\x18\x01 \x01(\bR\amatched\x12(\n" +
 	"\rmanual_status\x18\x02 \x01(\tH\x00R\fmanualStatus\x88\x01\x01\x12-\n" +
@@ -9329,14 +9476,17 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\x12_unit_profit_minorB\x10\n" +
 	"\x0e_calculated_atB\f\n" +
 	"\n" +
-	"_image_url\"\xb6\x01\n" +
+	"_image_url\"\xe0\x01\n" +
 	"\aKeyword\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x125\n" +
 	"\x14latest_search_volume\x18\x03 \x01(\x03H\x00R\x12latestSearchVolume\x88\x01\x01\x12&\n" +
-	"\flatest_month\x18\x04 \x01(\tH\x01R\vlatestMonth\x88\x01\x01B\x17\n" +
+	"\flatest_month\x18\x04 \x01(\tH\x01R\vlatestMonth\x88\x01\x01\x12\x1c\n" +
+	"\atext_zh\x18\x05 \x01(\tH\x02R\x06textZh\x88\x01\x01B\x17\n" +
 	"\x15_latest_search_volumeB\x0f\n" +
-	"\r_latest_month\"\xd1\x03\n" +
+	"\r_latest_monthB\n" +
+	"\n" +
+	"\b_text_zh\"\xd1\x03\n" +
 	"\fKeywordPoint\x12\x14\n" +
 	"\x05month\x18\x01 \x01(\tR\x05month\x12(\n" +
 	"\rsearch_volume\x18\x02 \x01(\x03H\x00R\fsearchVolume\x88\x01\x01\x12,\n" +
@@ -9392,7 +9542,7 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"priceGapBp\x88\x01\x01\x12\x1a\n" +
 	"\bwarnings\x18\x04 \x03(\tR\bwarningsB\x1d\n" +
 	"\x1b_competitor_avg_price_minorB\x0f\n" +
-	"\r_price_gap_bp\"\x85\x04\n" +
+	"\r_price_gap_bp\"\xa8\x04\n" +
 	"\x13ListResearchRequest\x12 \n" +
 	"\vmarketplace\x18\x01 \x01(\tR\vmarketplace\x125\n" +
 	"\x06window\x18\x02 \x01(\v2\x1d.sellerops.research.v1.WindowR\x06window\x12\x18\n" +
@@ -9401,7 +9551,8 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\rmanual_status\x18\x05 \x01(\tH\x00R\fmanualStatus\x88\x01\x01\x12(\n" +
 	"\x10high_margin_only\x18\x06 \x01(\bR\x0ehighMarginOnly\x124\n" +
 	"\x14min_profit_margin_bp\x18\a \x01(\x05H\x01R\x11minProfitMarginBp\x88\x01\x01\x12!\n" +
-	"\fuptrend_only\x18\b \x01(\bR\vuptrendOnly\x12\x17\n" +
+	"\fuptrend_only\x18\b \x01(\bR\vuptrendOnly\x12!\n" +
+	"\ftrend_levels\x18\r \x03(\tR\vtrendLevels\x12\x17\n" +
 	"\asort_by\x18\t \x01(\tR\x06sortBy\x12\x1e\n" +
 	"\n" +
 	"descending\x18\n" +
@@ -10011,22 +10162,25 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\x95\x01\n" +
 	"\x13ListReviewsResponse\x12>\n" +
 	"\areviews\x18\x01 \x03(\v2$.sellerops.research.v1.ReviewInsightR\areviews\x12>\n" +
-	"\x05stats\x18\x02 \x01(\v2(.sellerops.research.v1.ReviewSampleStatsR\x05stats\"\xf5\x01\n" +
+	"\x05stats\x18\x02 \x01(\v2(.sellerops.research.v1.ReviewSampleStatsR\x05stats\"\xba\x02\n" +
 	"\x1fTranslateResearchContentRequest\x122\n" +
 	"\x03key\x18\x01 \x01(\v2 .sellerops.research.v1.RecordKeyR\x03key\x12*\n" +
 	"\x0einclude_titles\x18\x02 \x01(\bH\x00R\rincludeTitles\x88\x01\x01\x12,\n" +
 	"\x0finclude_reviews\x18\x03 \x01(\bH\x01R\x0eincludeReviews\x88\x01\x01\x12\x1d\n" +
 	"\n" +
-	"review_ids\x18\x04 \x03(\x04R\treviewIdsB\x11\n" +
+	"review_ids\x18\x04 \x03(\x04R\treviewIds\x12.\n" +
+	"\x10include_keywords\x18\x05 \x01(\bH\x02R\x0fincludeKeywords\x88\x01\x01B\x11\n" +
 	"\x0f_include_titlesB\x12\n" +
-	"\x10_include_reviews\"\x9d\x02\n" +
+	"\x10_include_reviewsB\x13\n" +
+	"\x11_include_keywords\"\xd9\x02\n" +
 	" TranslateResearchContentResponse\x126\n" +
 	"\x17translated_titles_count\x18\x01 \x01(\x05R\x15translatedTitlesCount\x128\n" +
 	"\x18translated_reviews_count\x18\x02 \x01(\x05R\x16translatedReviewsCount\x12#\n" +
 	"\rskipped_count\x18\x03 \x01(\x05R\fskippedCount\x12!\n" +
 	"\ffailed_count\x18\x04 \x01(\x05R\vfailedCount\x12#\n" +
 	"\rprovider_used\x18\x05 \x01(\tR\fproviderUsed\x12\x1a\n" +
-	"\bwarnings\x18\x06 \x03(\tR\bwarnings\"|\n" +
+	"\bwarnings\x18\x06 \x03(\tR\bwarnings\x12:\n" +
+	"\x19translated_keywords_count\x18\a \x01(\x05R\x17translatedKeywordsCount\"|\n" +
 	"\x14ReviewAnalysisFilter\x12\"\n" +
 	"\n" +
 	"min_rating\x18\x01 \x01(\x05H\x00R\tminRating\x88\x01\x01\x12\"\n" +

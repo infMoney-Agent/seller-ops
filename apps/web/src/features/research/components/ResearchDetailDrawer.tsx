@@ -16,6 +16,7 @@ import {
 } from 'react';
 import dynamic from 'next/dynamic';
 import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import ExtensionSlot from '@/components/ExtensionSlot';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
@@ -70,6 +71,7 @@ import {
 import {
   QUICK_DIFF_NOTES,
   QUICK_TREND_NOTES,
+  pruneConflictingQuickConclusions,
   ResearchConclusionQuickChips,
   ResearchFieldQuickChips
 } from './ResearchConclusionQuickChips';
@@ -121,7 +123,11 @@ import {
   ResearchApiError,
   STATUS_LABELS,
   UPSTREAM_STATUS_LABELS,
-  TREND_LABELS,
+  recentSalesLabel,
+  salesFeatures,
+  salesChangeLabel,
+  salesTrendHint,
+  salesTrendLabel,
   WARNING_LABELS,
   formatBpPercent,
   formatDateTimeShort,
@@ -215,6 +221,7 @@ export default function ResearchDetailDrawer({
 
   const selectTab = (next: DetailTabKey, shouldFocus = false) => {
     setActiveTab(next);
+    setActionError('');
     if (bodyScrollRef.current) {
       bodyScrollRef.current.scrollTop = 0;
     }
@@ -268,7 +275,13 @@ export default function ResearchDetailDrawer({
     message: string;
     currentVersion?: string;
   } | null>(null);
-  const [actionError, setActionError] = useState('');
+  const [actionErrorState, setActionErrorState] = useState<{
+    message: string;
+    actionUrl?: string;
+  } | null>(null);
+  const setActionError = useCallback((message: string, actionUrl?: string) => {
+    setActionErrorState(message ? { message, actionUrl: actionUrl || undefined } : null);
+  }, []);
   const [actionNotice, setActionNotice] = useState('');
   const [amazonSyncAsin, setAmazonSyncAsin] = useState('');
   const [amazonSyncResult, setAmazonSyncResult] =
@@ -304,6 +317,7 @@ export default function ResearchDetailDrawer({
       preset: 'all' | 'monthly' | 'missing',
       options?: { targetAsins?: string[]; scopeLabel?: string }
     ) => {
+      setActionError('');
       setBatchFetchPreset(preset);
       setBatchFetchTargetAsins(options?.targetAsins || []);
       setBatchFetchScopeLabel(options?.scopeLabel || '');
@@ -312,7 +326,7 @@ export default function ResearchDetailDrawer({
         bodyScrollRef.current.scrollTop = 0;
       }
     },
-    []
+    [setActionError]
   );
 
   useEffect(() => {
@@ -414,7 +428,66 @@ export default function ResearchDetailDrawer({
     Record<string, boolean>
   >({});
 
+  // 跨标签页（销量走势 ↔ 评论洞察）联动的对比商品勾选状态
+  const [comparedAsins, setComparedAsins] = useState<string[]>([]);
+  const comparedInitializedForRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      comparedInitializedForRef.current = null;
+    }
+  }, [open]);
+
+  const computeDefaultComparedAsins = useCallback(
+    (pool: typeof subjectPool, primaryAsin: string): string[] => {
+      if (pool.length === 0) return [];
+      if (pool.length <= 3) return pool.map((s) => s.asin);
+      const mainAsin = primaryAsin || pool[0].asin;
+      const topPeers = pool
+        .filter((s) => s.asin !== mainAsin)
+        .toSorted((a, b) => {
+          const sa = Number(a.stats12m?.avgMonthlySales);
+          const sb = Number(b.stats12m?.avgMonthlySales);
+          const va = Number.isFinite(sa) ? sa : -1;
+          const vb = Number.isFinite(sb) ? sb : -1;
+          return vb - va;
+        })
+        .slice(0, 2);
+      return [mainAsin, ...topPeers.map((p) => p.asin)];
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!detail || subjectPool.length === 0) return;
+    const recordId = detail.record.id;
+    const mainAsin = activeSubject?.asin || detail.product.asin;
+    if (comparedInitializedForRef.current !== recordId) {
+      comparedInitializedForRef.current = recordId;
+      setComparedAsins(computeDefaultComparedAsins(subjectPool, mainAsin));
+      return;
+    }
+    const validSet = new Set(subjectPool.map((s) => s.asin));
+    setComparedAsins((prev) => {
+      const kept = prev.filter((a) => validSet.has(a));
+      if (kept.length === prev.length) return prev;
+      if (kept.length > 0) return kept;
+      return computeDefaultComparedAsins(subjectPool, mainAsin);
+    });
+  }, [detail, subjectPool, activeSubject?.asin, computeDefaultComparedAsins]);
+
+  const handleSetComparedAsins = useCallback((nextAsins: string[]) => {
+    setComparedAsins(Array.from(new Set(nextAsins)));
+  }, []);
+
+  const handleToggleComparedAsin = useCallback((asin: string) => {
+    setComparedAsins((prev) =>
+      prev.includes(asin) ? prev.filter((a) => a !== asin) : [...prev, asin]
+    );
+  }, []);
+
   const handleSelectSubject = useCallback((asin: string) => {
+    setComparedAsins((prev) => (prev.includes(asin) ? prev : [...prev, asin]));
     startTransition(() => {
       setActiveAsin(asin);
     });
@@ -568,7 +641,7 @@ export default function ResearchDetailDrawer({
       setActionError('');
       setActionNotice('');
     }
-  }, [detail, loadedRecordKey]);
+  }, [detail, loadedRecordKey, setActionError]);
 
   const eligibleRejectAsins = useMemo(
     () =>
@@ -1070,6 +1143,20 @@ export default function ResearchDetailDrawer({
     }
   }
 
+  function triggerAutoTranslateKeywords(targetResearchId: string) {
+    void mutations.translateContent
+      .mutateAsync({
+        marketplace,
+        researchId: targetResearchId,
+        includeTitles: false,
+        includeReviews: false,
+        includeKeywords: true
+      })
+      .catch(() => {
+        // 自动补翻失败时静默降级，用户可随时点击「翻译关键词」重试
+      });
+  }
+
   async function handleAttachKeyword(keywordId?: string, keywordText?: string) {
     if (!detail) return;
     const text = keywordText?.trim();
@@ -1093,6 +1180,9 @@ export default function ResearchDetailDrawer({
       setActionNotice(
         text ? `已为 ${targetAsin} 绑定关键词「${text}」。` : `已为 ${targetAsin} 关联关键词。`
       );
+      if (!text || /[A-Za-z]/.test(text)) {
+        triggerAutoTranslateKeywords(detail.record.id);
+      }
     } catch (err) {
       handleMutationError(err);
     }
@@ -1163,6 +1253,9 @@ export default function ResearchDetailDrawer({
         });
         version = res.version;
         boundCount++;
+      }
+      if (boundCount > 0 && toBind.some((kw) => /[A-Za-z]/.test(kw))) {
+        triggerAutoTranslateKeywords(detail.record.id);
       }
       if (!options?.silent) {
         setKwBatchText('');
@@ -1278,14 +1371,12 @@ export default function ResearchDetailDrawer({
     return Array.from(set);
   }, [detail]);
 
-  const [extActionUrl, setExtActionUrl] = useState('');
   const [monthlySyncingKey, setMonthlySyncingKey] = useState('');
 
   async function handleFetchAmazonProduct(asin: string) {
     if (!detail) return;
     setActionError('');
     setActionNotice('');
-    setExtActionUrl('');
     setAmazonFetchingAsin(asin);
     try {
       const captured = await fetchAmazonProductViaExtension(asin, marketplace);
@@ -1304,8 +1395,7 @@ export default function ResearchDetailDrawer({
       setAmazonSyncResult(res);
     } catch (err) {
       if (err instanceof ExtensionBridgeError) {
-        setActionError(err.message);
-        if (err.actionUrl) setExtActionUrl(err.actionUrl);
+        setActionError(err.message, err.actionUrl);
       } else {
         setActionError(err instanceof Error ? err.message : '获取商品资料失败。');
       }
@@ -1322,7 +1412,8 @@ export default function ResearchDetailDrawer({
     source?: 'amazon' | 'sellersprite';
   }) {
     const { source: _source, ...request } = params;
-    setExtActionUrl('');
+    setActionError('');
+    setActionNotice('');
     let snapshot: { pageHtml: string; pageUrl: string; clientSource: string };
     try {
       const captured = await fetchSellerSpriteReviewsViaExtension(
@@ -1337,8 +1428,7 @@ export default function ResearchDetailDrawer({
       };
     } catch (err) {
       if (err instanceof ExtensionBridgeError && err.actionUrl) {
-        setExtActionUrl(err.actionUrl);
-        setActionError(err.message);
+        setActionError(err.message, err.actionUrl);
       }
       throw err;
     }
@@ -1365,7 +1455,6 @@ export default function ResearchDetailDrawer({
     const syncKey = `${targetKind}:${trimmed}`;
     setActionError('');
     setActionNotice('');
-    setExtActionUrl('');
     setMonthlySyncingKey(syncKey);
     try {
       const csvRes =
@@ -1414,8 +1503,7 @@ export default function ResearchDetailDrawer({
       }
     } catch (err) {
       if (err instanceof ExtensionBridgeError) {
-        setActionError(err.message);
-        if (err.actionUrl) setExtActionUrl(err.actionUrl);
+        setActionError(err.message, err.actionUrl);
       } else {
         setActionError(err instanceof Error ? err.message : '同步月度趋势失败。');
       }
@@ -1435,7 +1523,6 @@ export default function ResearchDetailDrawer({
     setBatchFetchOpen(false);
     setActionError('');
     setActionNotice('');
-    setExtActionUrl('');
     setMonthlySyncingKey('keyword_monthly:__pool__');
 
     const rawCsvs: string[] = [];
@@ -1500,8 +1587,7 @@ export default function ResearchDetailDrawer({
               err.code === 'RATE_LIMITED')
           ) {
             abortedByAuth = true;
-            setActionError(err.message);
-            if (err.actionUrl) setExtActionUrl(err.actionUrl);
+            setActionError(err.message, err.actionUrl);
             break;
           }
           emptyAsins.push(asin);
@@ -1558,9 +1644,9 @@ export default function ResearchDetailDrawer({
         onImportCsvFile?.('keyword_monthly', mergedFile);
       } else if (!abortedByAuth) {
         setActionError(
-          `全部 ${orderedSubjects.length} 款商品均未在卖家精灵读取到有效（月搜索量 > 0）的关键词月度趋势${lastErrorMessage ? `：${lastErrorMessage}` : ''}。`
+          `全部 ${orderedSubjects.length} 款商品均未在卖家精灵读取到有效（月搜索量 > 0）的关键词月度趋势${lastErrorMessage ? `：${lastErrorMessage}` : ''}。`,
+          lastActionUrl || undefined
         );
-        if (lastActionUrl) setExtActionUrl(lastActionUrl);
       }
     } finally {
       setMonthlySyncingKey('');
@@ -1586,7 +1672,6 @@ export default function ResearchDetailDrawer({
     setBatchFetchOpen(false);
     setActionError('');
     setActionNotice('');
-    setExtActionUrl('');
     setMonthlySyncingKey('keyword_monthly:__pending__');
 
     const rawCsvs: string[] = [];
@@ -1624,8 +1709,7 @@ export default function ResearchDetailDrawer({
               err.code === 'RATE_LIMITED')
           ) {
             abortedByAuth = true;
-            setActionError(err.message);
-            if (err.actionUrl) setExtActionUrl(err.actionUrl);
+            setActionError(err.message, err.actionUrl);
             break;
           }
           emptyWords.push(kw);
@@ -1988,25 +2072,42 @@ export default function ResearchDetailDrawer({
             </div>
           ) : detail ? (
             <>
-              {actionError || actionNotice || allWarnings.length > 0 ? (
+              {actionErrorState || actionNotice || allWarnings.length > 0 ? (
                 <div className='mb-5 space-y-3'>
-                  {actionError ? (
-                    <div className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive'>
+                  {actionErrorState ? (
+                    <div
+                      role='alert'
+                      className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive'
+                    >
                       <div className='flex items-start gap-2'>
-                        <Icons.alertCircle className='mt-0.5 size-4 shrink-0' />
-                        <span>{actionError}</span>
+                        <Icons.alertCircle aria-hidden='true' className='mt-0.5 size-4 shrink-0' />
+                        <span>{actionErrorState.message}</span>
                       </div>
-                      {extActionUrl ? (
+                      <div className='flex items-center gap-1.5'>
+                        {actionErrorState.actionUrl ? (
+                          <Button
+                            type='button'
+                            variant='outline'
+                            size='xs'
+                            onClick={() =>
+                              void openLoginTabViaExtension(actionErrorState.actionUrl!)
+                            }
+                            className='border-destructive/40 text-foreground'
+                          >
+                            前往登录 / 验证
+                          </Button>
+                        ) : null}
                         <Button
                           type='button'
-                          variant='outline'
+                          variant='ghost'
                           size='xs'
-                          onClick={() => void openLoginTabViaExtension(extActionUrl)}
-                          className='border-destructive/40 text-foreground'
+                          aria-label='关闭错误提示'
+                          onClick={() => setActionError('')}
+                          className='min-h-6 min-w-6 px-1 text-destructive hover:bg-destructive/15 hover:text-destructive'
                         >
-                          前往登录 / 验证
+                          <Icons.close aria-hidden='true' className='size-3.5' />
                         </Button>
-                      ) : null}
+                      </div>
                     </div>
                   ) : null}
                   {actionNotice ? (
@@ -2346,6 +2447,8 @@ export default function ResearchDetailDrawer({
                           ? (activeSubject?.stats24m || detail.stats24m).peakValleyRatioBp
                           : (activeSubject?.stats12m || detail.stats12m).peakValleyRatioBp
                       }
+                      selectedAsins={comparedAsins}
+                      onSelectedAsinsChange={handleSetComparedAsins}
                       onSelectSubject={handleSelectSubject}
                       switchingPrimaryAsin={switchingPrimaryAsin}
                       onSwitchPrimarySubject={
@@ -2439,7 +2542,19 @@ export default function ResearchDetailDrawer({
                                       onClick={() => void handleAttachKeyword(kw.id)}
                                       className='flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs hover:bg-muted disabled:opacity-50'
                                     >
-                                      <span className='truncate font-medium'>{kw.text}</span>
+                                      <span className='min-w-0 truncate'>
+                                        <span lang='en' className='font-medium'>
+                                          {kw.text}
+                                        </span>
+                                        {kw.textZh?.trim() ? (
+                                          <span
+                                            lang='zh-CN'
+                                            className='ml-1.5 text-[11px] font-normal text-muted-foreground'
+                                          >
+                                            {kw.textZh.trim()}
+                                          </span>
+                                        ) : null}
+                                      </span>
                                       <span className='ml-2 shrink-0 text-[11px] text-muted-foreground'>
                                         {already
                                           ? '当前主体已绑定'
@@ -2524,6 +2639,53 @@ export default function ResearchDetailDrawer({
                           >
                             批量粘贴
                           </Button>
+                          {(() => {
+                            const untranslatedCount = detail.keywords.filter(
+                              (k) => !k.keyword.textZh?.trim() && /[A-Za-z]/.test(k.keyword.text)
+                            ).length;
+                            if (untranslatedCount === 0) return null;
+                            return (
+                              <Button
+                                type='button'
+                                variant='outline'
+                                size='xs'
+                                disabled={mutations.translateContent.isPending}
+                                onClick={async () => {
+                                  try {
+                                    const res = await mutations.translateContent.mutateAsync({
+                                      marketplace,
+                                      researchId: detail.record.id,
+                                      includeTitles: false,
+                                      includeReviews: false,
+                                      includeKeywords: true
+                                    });
+                                    const count = res.translatedKeywordsCount ?? 0;
+                                    if (count > 0) {
+                                      toast.success(`已翻译 ${count} 个关键词`);
+                                    } else if (res.failedCount > 0) {
+                                      toast.warning(
+                                        res.warnings?.[0] ||
+                                          `有 ${res.failedCount} 个关键词翻译失败，请稍后重试`
+                                      );
+                                    } else {
+                                      toast.info('当前关键词均已翻译或无需翻译');
+                                    }
+                                  } catch (err) {
+                                    toast.error(
+                                      err instanceof Error ? err.message : '翻译关键词失败'
+                                    );
+                                  }
+                                }}
+                              >
+                                {mutations.translateContent.isPending ? (
+                                  <Icons.spinner className='size-3 animate-spin' />
+                                ) : (
+                                  <Icons.sparkles className='size-3 text-amber-500' />
+                                )}
+                                翻译关键词 ({untranslatedCount})
+                              </Button>
+                            );
+                          })()}
                         </div>
                       </div>
 
@@ -2675,8 +2837,16 @@ export default function ResearchDetailDrawer({
                                                 KEYWORD_COLORS[idx % KEYWORD_COLORS.length]
                                             }}
                                           />
-                                          {link.keyword.text}
+                                          <span lang='en'>{link.keyword.text}</span>
                                         </span>
+                                        {link.keyword.textZh?.trim() ? (
+                                          <span
+                                            lang='zh-CN'
+                                            className='text-[11px] font-normal text-muted-foreground'
+                                          >
+                                            {link.keyword.textZh.trim()}
+                                          </span>
+                                        ) : null}
                                         {isHighlighted && subjectPool.length > 1 ? (
                                           <span className='inline-flex items-center rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary'>
                                             当前主体
@@ -3499,7 +3669,20 @@ export default function ResearchDetailDrawer({
                                             {formatInteger(comp.stats.avgMonthlySales)}
                                           </td>
                                           <td className='px-2.5 py-2'>
-                                            {TREND_LABELS[comp.stats.trend]}
+                                            <span
+                                              title={salesTrendHint(comp.stats, comp.points || [])}
+                                            >
+                                              {salesTrendLabel(comp.stats)}
+                                              <span className='block text-xs'>
+                                                {recentSalesLabel(comp.stats)}
+                                              </span>
+                                              <span className='block text-xs text-muted-foreground'>
+                                                {salesFeatures(comp.stats)}
+                                              </span>
+                                              <span className='block text-xs text-muted-foreground'>
+                                                {salesChangeLabel(comp.stats)}
+                                              </span>
+                                            </span>
                                           </td>
                                           <td className='px-2.5 py-2'>
                                             <div className='flex flex-wrap items-center gap-2'>
@@ -3617,21 +3800,33 @@ export default function ResearchDetailDrawer({
                       insights={detail.reviewInsights || []}
                       activeAsin={activeSubject?.asin}
                       competitorOptions={reviewCompetitorOptions}
-                      onSaveInsight={(params) => mutations.saveReviewInsight.mutateAsync(params)}
-                      onDeleteInsight={(params) =>
-                        mutations.deleteReviewInsight.mutateAsync(params)
-                      }
+                      compareAsins={comparedAsins}
+                      onToggleCompareAsin={handleToggleComparedAsin}
+                      onSaveInsight={(params) => {
+                        setActionError('');
+                        return mutations.saveReviewInsight.mutateAsync(params);
+                      }}
+                      onDeleteInsight={(params) => {
+                        setActionError('');
+                        return mutations.deleteReviewInsight.mutateAsync(params);
+                      }}
                       onFetchReviews={(params) => handleFetchReviews(params)}
-                      onConfirmReviewDiffs={(params) =>
-                        mutations.confirmAmazonReviewDiffs.mutateAsync(params)
-                      }
-                      onTranslateContent={(params) =>
-                        mutations.translateContent.mutateAsync(params)
-                      }
-                      onAnalyzeReviews={(params) => mutations.analyzeReviews.mutateAsync(params)}
-                      onApplyReviewAnalysisInsights={(params) =>
-                        mutations.applyReviewAnalysisInsights.mutateAsync(params)
-                      }
+                      onConfirmReviewDiffs={(params) => {
+                        setActionError('');
+                        return mutations.confirmAmazonReviewDiffs.mutateAsync(params);
+                      }}
+                      onTranslateContent={(params) => {
+                        setActionError('');
+                        return mutations.translateContent.mutateAsync(params);
+                      }}
+                      onAnalyzeReviews={(params) => {
+                        setActionError('');
+                        return mutations.analyzeReviews.mutateAsync(params);
+                      }}
+                      onApplyReviewAnalysisInsights={(params) => {
+                        setActionError('');
+                        return mutations.applyReviewAnalysisInsights.mutateAsync(params);
+                      }}
                       isSaving={mutations.saveReviewInsight.isPending}
                       isDeleting={mutations.deleteReviewInsight.isPending}
                       isFetchingReviews={mutations.fetchReviewsFromAmazon.isPending}
@@ -3673,9 +3868,18 @@ export default function ResearchDetailDrawer({
                           : undefined
                       }
                       plans={detail.costPlans || []}
-                      onSavePlan={(params) => mutations.saveCostPlan.mutateAsync(params)}
-                      onDeletePlan={(params) => mutations.deleteCostPlan.mutateAsync(params)}
-                      onSetActivePlan={(params) => mutations.setActiveCostPlan.mutateAsync(params)}
+                      onSavePlan={(params) => {
+                        setActionError('');
+                        return mutations.saveCostPlan.mutateAsync(params);
+                      }}
+                      onDeletePlan={(params) => {
+                        setActionError('');
+                        return mutations.deleteCostPlan.mutateAsync(params);
+                      }}
+                      onSetActivePlan={(params) => {
+                        setActionError('');
+                        return mutations.setActiveCostPlan.mutateAsync(params);
+                      }}
                       isSaving={mutations.saveCostPlan.isPending}
                       isDeleting={mutations.deleteCostPlan.isPending}
                       isSettingActive={mutations.setActiveCostPlan.isPending}
@@ -3746,7 +3950,10 @@ export default function ResearchDetailDrawer({
                           type='button'
                           aria-pressed={statusDraft === st}
                           disabled={mutations.saveConclusion.isPending}
-                          onClick={() => setStatusDraft(st)}
+                          onClick={() => {
+                            setStatusDraft(st);
+                            setNoteSummary((prev) => pruneConflictingQuickConclusions(prev, st));
+                          }}
                           className={cn(
                             'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors disabled:pointer-events-none disabled:opacity-50',
                             statusDraft === st
@@ -3760,6 +3967,7 @@ export default function ResearchDetailDrawer({
                     </div>
 
                     <ResearchConclusionQuickChips
+                      selectedStatus={statusDraft}
                       currentSummary={noteSummary}
                       disabled={mutations.saveConclusion.isPending}
                       onPick={(pickedSummary, suggestedStatus) => {

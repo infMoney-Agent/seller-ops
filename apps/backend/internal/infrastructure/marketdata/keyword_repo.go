@@ -36,6 +36,7 @@ func toKeywordFact(m model.Keyword) md.KeywordFact {
 		Marketplace:       m.Marketplace,
 		Keyword:           m.Keyword,
 		KeywordNormalized: m.KeywordNormalized,
+		KeywordZh:         m.KeywordZh,
 		Source:            m.Source,
 		SourceAsOf:        m.SourceAsOf,
 		ImportBatchID:     m.ImportBatchID,
@@ -154,12 +155,39 @@ func escapeLikeLiteral(s string) string {
 	return s
 }
 
+// UpdateKeywordTranslations 批量补齐关键词中文译文（仅填充空译文，不覆盖已有中文）。
+func (r *gormKeywordRepo) UpdateKeywordTranslations(ctx context.Context, wsID uint64, marketplace string, updates map[uint64]string, now time.Time) (int32, error) {
+	var updated int32
+	for id, zh := range updates {
+		zh = strings.TrimSpace(zh)
+		if id == 0 || zh == "" {
+			continue
+		}
+		res := r.db.WithContext(ctx).
+			Model(&model.Keyword{}).
+			Where("workspace_id = ? AND marketplace = ? AND id = ? AND (keyword_zh IS NULL OR keyword_zh = '')", wsID, marketplace, id).
+			Updates(map[string]any{
+				"keyword_zh": zh,
+				"revision":   gorm.Expr("revision + 1"),
+				"updated_at": now,
+			})
+		if res.Error != nil {
+			return updated, translateErr(res.Error)
+		}
+		if res.RowsAffected > 0 {
+			updated += int32(res.RowsAffected)
+		}
+	}
+	return updated, nil
+}
+
 // Search 搜索相关数据。
 func (r *gormKeywordRepo) Search(ctx context.Context, wsID uint64, marketplace, normalizedQuery string, afterNorm string, afterID uint64, limit int) ([]md.KeywordFact, error) {
 	q := r.db.WithContext(ctx).
 		Where("workspace_id = ? AND marketplace = ?", wsID, marketplace)
 	if normalizedQuery != "" {
-		q = q.Where("keyword_normalized LIKE ? ESCAPE '\\\\'", "%"+escapeLikeLiteral(normalizedQuery)+"%")
+		like := "%" + escapeLikeLiteral(normalizedQuery) + "%"
+		q = q.Where("(keyword_normalized LIKE ? ESCAPE '\\\\' OR keyword_zh LIKE ? ESCAPE '\\\\')", like, like)
 	}
 	if afterNorm != "" || afterID > 0 {
 		q = q.Where("(keyword_normalized > ? OR (keyword_normalized = ? AND id > ?))", afterNorm, afterNorm, afterID)

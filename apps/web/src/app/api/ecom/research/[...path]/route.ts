@@ -5,6 +5,7 @@ import { serverTiming } from '@/lib/http-performance';
 import { resolveWorkspaceSession } from '@/lib/workspace-session';
 import {
   dispatchResearchRPC,
+  researchTimeoutMs,
   researchConnectFailure,
   signResearchHeaders
 } from '@/features/research/research-connect';
@@ -150,7 +151,7 @@ async function handle(request: Request, { params }: { params: Promise<{ path: st
         session,
         secret,
         write
-          ? AbortSignal.timeout(120000)
+          ? AbortSignal.timeout(researchTimeoutMs(request.method, path))
           : AbortSignal.any([request.signal, AbortSignal.timeout(120000)])
       );
       if (!result) {

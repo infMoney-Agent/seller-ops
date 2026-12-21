@@ -23,6 +23,13 @@ import { researchKeys, useEnsureResearch, useResearchList } from '../queries';
 import { fetchResearchProductFromAmazon } from '../service';
 import {
   STATUS_LABELS,
+  SALES_LEVELS,
+  SHORT_LEVELS,
+  recentSalesLabel,
+  salesFeatures,
+  salesChangeLabel,
+  salesTrendHint,
+  salesTrendLabel,
   TREND_LABELS,
   formatBpPercent,
   formatDateTimeShort,
@@ -63,7 +70,13 @@ function MiniSalesTrend({ points, trend }: { points: MonthlyPoint[]; trend: stri
   if (!valid.length) return <span className='text-[11px] text-muted-foreground'>暂无曲线</span>;
   const max = Math.max(...valid.map((p) => Number(p.sales)), 1);
   const color =
-    trend === 'TREND_DOWNTREND' ? '#f43f5e' : trend === 'TREND_UPTREND' ? '#10b981' : '#64748b';
+    trend === 'oscillating'
+      ? '#3b82f6'
+      : trend === 'TREND_DOWNTREND'
+        ? '#f43f5e'
+        : trend === 'TREND_UPTREND'
+          ? '#10b981'
+          : '#64748b';
   const x = (i: number) => 4 + (i * 112) / Math.max(ordered.length - 1, 1);
   const y = (v: number) => 33 - (v / max) * 27;
   const segments: Array<Array<{ x: number; y: number }>> = [];
@@ -85,7 +98,9 @@ function MiniSalesTrend({ points, trend }: { points: MonthlyPoint[]; trend: stri
         '子体销量趋势，' +
         (valid.some((p) => p.salesLowerBound)
           ? '含下限观测，非精确销量'
-          : TREND_LABELS[trend as keyof typeof TREND_LABELS])
+          : trend === 'oscillating'
+            ? '震荡波动'
+            : TREND_LABELS[trend as keyof typeof TREND_LABELS])
       }
     >
       <title>
@@ -438,7 +453,7 @@ export default function ResearchWorkspace({
   const [manualStatus, setManualStatus] = useState('');
   const [highMarginOnly, setHighMarginOnly] = useState(false);
   const [minMarginPct, setMinMarginPct] = useState(25);
-  const [uptrendOnly, setUptrendOnly] = useState(false);
+  const [trendLevels, setTrendLevels] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState('updated_at');
   const [descending, setDescending] = useState(true);
   const [page, setPage] = useState(1);
@@ -547,7 +562,7 @@ export default function ResearchWorkspace({
       manualStatus: manualStatus || undefined,
       highMarginOnly,
       minProfitMarginBp: highMarginOnly ? Math.round(minMarginPct * 100) : undefined,
-      uptrendOnly,
+      trendLevels,
       sortBy,
       descending,
       page,
@@ -562,7 +577,7 @@ export default function ResearchWorkspace({
       manualStatus,
       highMarginOnly,
       minMarginPct,
-      uptrendOnly,
+      trendLevels,
       sortBy,
       descending,
       page,
@@ -886,18 +901,32 @@ export default function ResearchWorkspace({
             <span>%</span>
           </div>
 
-          <label className='inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1'>
-            <input
-              type='checkbox'
-              aria-label='仅看上升趋势'
-              checked={uptrendOnly}
-              onChange={(e) => {
-                setUptrendOnly(e.target.checked);
-                setPage(1);
-              }}
-            />
-            <span>仅看上升趋势</span>
-          </label>
+          {[
+            { name: '近12月走势', levels: SALES_LEVELS },
+            { name: '短期环比（历史较短）', levels: SHORT_LEVELS }
+          ].map(({ name, levels }) => (
+            <fieldset key={name} className='flex flex-wrap items-center gap-2 text-xs'>
+              <legend className='sr-only'>{name}，可多选</legend>
+              <span title='按近12个已结束月份中的有效记录判断走势，短期环比单独展示'>{name}</span>
+              {Object.entries(levels).map(([level, label]) => (
+                <label key={level} className='inline-flex items-center gap-1'>
+                  <input
+                    type='checkbox'
+                    aria-label={label}
+                    checked={trendLevels.includes(level)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setTrendLevels((old) =>
+                        checked ? [...old, level] : old.filter((v) => v !== level)
+                      );
+                      setPage(1);
+                    }}
+                  />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+          ))}
 
           <div className='ml-auto flex items-center gap-1.5'>
             <select
@@ -1118,21 +1147,54 @@ export default function ResearchWorkspace({
                                   ) : null}
                                 </div>
                               </div>
-                              <MiniSalesTrend points={item.sparkline} trend={item.stats.trend} />
+                              <MiniSalesTrend
+                                points={item.sparkline}
+                                trend={
+                                  item.stats.trendLevel === 'oscillating'
+                                    ? 'oscillating'
+                                    : item.stats.trend
+                                }
+                              />
                             </div>
                             <div className='flex flex-wrap items-center gap-1.5 text-[11px]'>
                               <span
                                 className={cn(
                                   'inline-flex items-center rounded px-1.5 py-0.5 font-medium',
-                                  trendBadgeClass(item.stats.trend)
+                                  item.stats.trendLevel === 'oscillating'
+                                    ? 'bg-blue-500/10 text-blue-600 dark:text-blue-300'
+                                    : trendBadgeClass(item.stats.trend)
                                 )}
                               >
-                                {item.stats.warnings.includes('lower_bound_sales')
-                                  ? '含下限，暂不判断涨跌'
-                                  : TREND_LABELS[item.stats.trend]}
-                                {item.stats.yoyBp !== undefined
-                                  ? ` ${formatBpPercent(item.stats.yoyBp, true)}`
-                                  : ''}
+                                <span title={salesTrendHint(item.stats, item.sparkline)}>
+                                  {salesTrendLabel(item.stats)}
+                                </span>
+                              </span>
+                              {item.stats.changeBp !== undefined && (
+                                <span
+                                  className='basis-full text-muted-foreground'
+                                  title={salesTrendHint(item.stats, item.sparkline)}
+                                >
+                                  {salesChangeLabel(item.stats)}
+                                </span>
+                              )}
+                              {item.stats.recentAvgSales !== undefined && (
+                                <span className='basis-full'>{recentSalesLabel(item.stats)}</span>
+                              )}
+                              {salesFeatures(item.stats) && (
+                                <span className='basis-full text-muted-foreground'>
+                                  {salesFeatures(item.stats)}
+                                </span>
+                              )}
+                              {item.stats.trendLevel === 'short' && (
+                                <span>近{item.stats.validSalesMonths}个月有数据</span>
+                              )}
+                              <span className='text-muted-foreground basis-full'>
+                                {item.stats.quarterYoyBp !== undefined && (
+                                  <>近3月同比 {formatBpPercent(item.stats.quarterYoyBp, true)} </>
+                                )}
+                                {item.stats.yoyBp !== undefined && (
+                                  <>全年同比 {formatBpPercent(item.stats.yoyBp, true)}</>
+                                )}
                               </span>
                               <span className='text-muted-foreground'>
                                 {hasSales
@@ -1163,7 +1225,16 @@ export default function ResearchWorkspace({
                                 <li key={keyword.id}>
                                   <div className='flex flex-wrap items-baseline justify-between gap-x-2'>
                                     <span className='break-words font-medium text-foreground'>
-                                      {keyword.text}
+                                      <span lang='en'>{keyword.text}</span>
+                                      {keyword.textZh?.trim() &&
+                                      keyword.textZh.trim() !== keyword.text ? (
+                                        <span
+                                          lang='zh-CN'
+                                          className='ml-1 font-normal text-muted-foreground'
+                                        >
+                                          · {keyword.textZh.trim()}
+                                        </span>
+                                      ) : null}
                                     </span>
                                     <span className='whitespace-nowrap text-muted-foreground'>
                                       月搜 {formatInteger(keyword.latestSearchVolume)}

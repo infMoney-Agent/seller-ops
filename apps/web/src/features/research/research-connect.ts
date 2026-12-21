@@ -106,8 +106,12 @@ export function signResearchHeaders(
   };
 }
 
-function getClient() {
-  return getInternalConnectClient(ResearchService, SCREENING_API_URL(), 120000);
+export function researchTimeoutMs(method: string, path: string) {
+  return method === 'POST' && /^records\/[1-9]\d*\/review-analysis$/.test(path) ? 285000 : 120000;
+}
+
+function getClient(timeoutMs: number) {
+  return getInternalConnectClient(ResearchService, SCREENING_API_URL(), timeoutMs);
 }
 
 function rpcCallOptions(
@@ -177,7 +181,7 @@ export async function dispatchResearchRPC(
   secret: string,
   signal: AbortSignal
 ): Promise<{ status: number; body: unknown } | null> {
-  const client = getClient();
+  const client = getClient(researchTimeoutMs(request.method, path));
   const method = request.method;
   const mp = url.searchParams.get('marketplace') || 'US';
 
@@ -212,6 +216,7 @@ export async function dispatchResearchRPC(
       keyword: url.searchParams.get('keyword') || '',
       statuses: statusesRaw,
       highMarginOnly: parseBoolParam(url.searchParams.get('high_margin_only')),
+      trendLevels: url.searchParams.getAll('trend_level'),
       uptrendOnly: parseBoolParam(url.searchParams.get('uptrend_only')),
       sortBy: url.searchParams.get('sort_by') || 'updated_at',
       descending: url.searchParams.has('descending')
@@ -831,6 +836,9 @@ export async function dispatchResearchRPC(
         ...(typeof body.includeTitles === 'boolean' ? { includeTitles: body.includeTitles } : {}),
         ...(typeof body.includeReviews === 'boolean'
           ? { includeReviews: body.includeReviews }
+          : {}),
+        ...(typeof body.includeKeywords === 'boolean'
+          ? { includeKeywords: body.includeKeywords }
           : {}),
         ...(Array.isArray(body.reviewIds) ? { reviewIds: body.reviewIds.map(String) } : {})
       },

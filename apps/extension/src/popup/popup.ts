@@ -68,7 +68,7 @@ async function refreshAuthStatus(force = false) {
     void sendPopupRequest({ action: 'OPEN_LOGIN_TAB', payload: { url: amazon.loginUrl } });
   };
 
-  ssStatusEl.textContent = sellersprite.loggedIn ? '已登录' : '未登录';
+  ssStatusEl.textContent = sellersprite.state === 'unknown' ? '状态未知' : sellersprite.loggedIn ? '已登录' : '未登录';
   ssStatusEl.className = `badge ${sellersprite.loggedIn ? 'ok' : 'warn'}`;
   ssLoginBtn.hidden = sellersprite.loggedIn;
   ssLoginBtn.onclick = () => {

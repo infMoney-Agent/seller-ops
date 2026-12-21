@@ -126,6 +126,7 @@ type KeywordFact struct {
 	Marketplace       string
 	Keyword           string
 	KeywordNormalized string
+	KeywordZh         *string
 	Source            string
 	SourceAsOf        *time.Time
 	ImportBatchID     *uint64

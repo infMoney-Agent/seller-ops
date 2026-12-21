@@ -161,6 +161,7 @@ type ListResearchInput struct {
 	HighMarginOnly    bool
 	MinProfitMarginBP *int32
 	UptrendOnly       bool
+	TrendLevels       []string
 	SortBy            string
 	Descending        bool
 	Page              int32
@@ -170,6 +171,7 @@ type ListResearchInput struct {
 type KeywordSummaryDTO struct {
 	ID                 uint64
 	Text               string
+	TextZh             *string
 	LatestSearchVolume *int64
 	LatestMonth        *string
 }
@@ -265,18 +267,18 @@ type CompetitorDetailDTO struct {
 }
 
 type ResearchDetailDTO struct {
-	Record         domain.ResearchAggregate
-	Product        ProductFact
-	Upstream       UpstreamSummary
-	Stats12m       domain.WindowStats
-	Stats24m       domain.WindowStats
-	EndMonth       string
-	Points         []domain.MonthlyPointView
-	Keywords       []KeywordLinkDetailDTO
-	Competitors    []CompetitorDetailDTO
-	Comparison     domain.PriceComparison
-	RecentLogs     []AuditLogEntry
-	Warnings       []string
+	Record          domain.ResearchAggregate
+	Product         ProductFact
+	Upstream        UpstreamSummary
+	Stats12m        domain.WindowStats
+	Stats24m        domain.WindowStats
+	EndMonth        string
+	Points          []domain.MonthlyPointView
+	Keywords        []KeywordLinkDetailDTO
+	Competitors     []CompetitorDetailDTO
+	Comparison      domain.PriceComparison
+	RecentLogs      []AuditLogEntry
+	Warnings        []string
 	CostPlans       []CostPlanDTO
 	ReviewInsights  []ReviewInsightDTO
 	SubjectKeywords []SubjectKeywordsDTO

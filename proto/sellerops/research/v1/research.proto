@@ -171,6 +171,18 @@ message Stats {
   Trend trend = 5;
   repeated string warnings = 6;
   bool avg_monthly_sales_lower_bound = 7;
+  string trend_level = 8;
+  optional int32 change_bp = 9;
+  string change_bound = 10;
+  optional int32 quarter_yoy_bp = 11;
+  string streak = 12;
+  string last_sales_month = 13;
+  int32 missing_tail_months = 14;
+  optional int64 recent_avg_sales = 15;
+  bool recent_avg_lower_bound = 16;
+  string recent_state = 17;
+  string peak_month = 18;
+  bool repeated_swings = 19;
 }
 
 message Upstream {
@@ -188,6 +200,7 @@ message Keyword {
   string text = 2;
   optional int64 latest_search_volume = 3;
   optional string latest_month = 4;
+  optional string text_zh = 5;
 }
 
 message KeywordPoint {
@@ -245,6 +258,7 @@ message ListResearchRequest {
   bool high_margin_only = 6;
   optional int32 min_profit_margin_bp = 7;
   bool uptrend_only = 8;
+  repeated string trend_levels = 13;
   string sort_by = 9;
   bool descending = 10;
   int32 page = 11;
@@ -917,6 +931,7 @@ message TranslateResearchContentRequest {
   optional bool include_titles = 2;
   optional bool include_reviews = 3;
   repeated uint64 review_ids = 4;
+  optional bool include_keywords = 5;
 }
 
 message TranslateResearchContentResponse {
@@ -926,6 +941,7 @@ message TranslateResearchContentResponse {
   int32 failed_count = 4;
   string provider_used = 5;
   repeated string warnings = 6;
+  int32 translated_keywords_count = 7;
 }
 
 message ReviewAnalysisFilter {

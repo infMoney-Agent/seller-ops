@@ -54,7 +54,7 @@ func handler(ecommerce, screen component) http.Handler {
 // Workers run in goroutines in this process, and drain before their stores close.
 func serve(ctx context.Context, listener net.Listener, ecommerce, screen component) error {
 	group, ctx := errgroup.WithContext(ctx)
-	server := &http.Server{Handler: handler(ecommerce, screen), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 180 * time.Second, WriteTimeout: 180 * time.Second, IdleTimeout: 60 * time.Second}
+	server := &http.Server{Handler: handler(ecommerce, screen), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 180 * time.Second, WriteTimeout: 300 * time.Second, IdleTimeout: 60 * time.Second}
 	group.Go(func() error {
 		err := server.Serve(listener)
 		if errors.Is(err, http.ErrServerClosed) {
