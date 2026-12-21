@@ -341,7 +341,7 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 						continue
 					}
 					if kw, ok := kwByID[link.KeywordID]; ok {
-						dto := KeywordSummaryDTO{ID: kw.ID, Text: kw.Keyword}
+						dto := KeywordSummaryDTO{ID: kw.ID, Text: kw.Keyword, TextZh: kw.KeywordZh}
 						if km, ok := latestKWMonthly[kw.ID]; ok && km.SearchVolume != nil {
 							dto.LatestSearchVolume = km.SearchVolume
 							ms := km.StatMonth.Format("2006-01")
@@ -645,7 +645,7 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 		for idx, l := range kwLinks {
 			kw := kwByID[l.KeywordID]
 			pts := kwMonthlyByID[l.KeywordID]
-			summary := KeywordSummaryDTO{ID: kw.ID, Text: kw.Keyword}
+			summary := KeywordSummaryDTO{ID: kw.ID, Text: kw.Keyword, TextZh: kw.KeywordZh}
 			for i := len(pts) - 1; i >= 0; i-- {
 				if pts[i].SearchVolume != nil {
 					summary.LatestSearchVolume = pts[i].SearchVolume
@@ -788,7 +788,7 @@ func (s *Service) SearchKeywords(ctx context.Context, actor Actor, in SearchKeyw
 		}
 		items := make([]KeywordSummaryDTO, 0, len(rows))
 		for _, r := range rows {
-			dto := KeywordSummaryDTO{ID: r.ID, Text: r.Keyword}
+			dto := KeywordSummaryDTO{ID: r.ID, Text: r.Keyword, TextZh: r.KeywordZh}
 			if km, ok := latest[r.ID]; ok && km.SearchVolume != nil {
 				dto.LatestSearchVolume = km.SearchVolume
 				ms := km.StatMonth.Format("2006-01")

@@ -16,6 +16,7 @@ import {
 } from 'react';
 import dynamic from 'next/dynamic';
 import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import ExtensionSlot from '@/components/ExtensionSlot';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
@@ -70,6 +71,7 @@ import {
 import {
   QUICK_DIFF_NOTES,
   QUICK_TREND_NOTES,
+  pruneConflictingQuickConclusions,
   ResearchConclusionQuickChips,
   ResearchFieldQuickChips
 } from './ResearchConclusionQuickChips';
@@ -414,7 +416,66 @@ export default function ResearchDetailDrawer({
     Record<string, boolean>
   >({});
 
+  // 跨标签页（销量走势 ↔ 评论洞察）联动的对比商品勾选状态
+  const [comparedAsins, setComparedAsins] = useState<string[]>([]);
+  const comparedInitializedForRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      comparedInitializedForRef.current = null;
+    }
+  }, [open]);
+
+  const computeDefaultComparedAsins = useCallback(
+    (pool: typeof subjectPool, primaryAsin: string): string[] => {
+      if (pool.length === 0) return [];
+      if (pool.length <= 3) return pool.map((s) => s.asin);
+      const mainAsin = primaryAsin || pool[0].asin;
+      const topPeers = pool
+        .filter((s) => s.asin !== mainAsin)
+        .toSorted((a, b) => {
+          const sa = Number(a.stats12m?.avgMonthlySales);
+          const sb = Number(b.stats12m?.avgMonthlySales);
+          const va = Number.isFinite(sa) ? sa : -1;
+          const vb = Number.isFinite(sb) ? sb : -1;
+          return vb - va;
+        })
+        .slice(0, 2);
+      return [mainAsin, ...topPeers.map((p) => p.asin)];
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!detail || subjectPool.length === 0) return;
+    const recordId = detail.record.id;
+    const mainAsin = activeSubject?.asin || detail.product.asin;
+    if (comparedInitializedForRef.current !== recordId) {
+      comparedInitializedForRef.current = recordId;
+      setComparedAsins(computeDefaultComparedAsins(subjectPool, mainAsin));
+      return;
+    }
+    const validSet = new Set(subjectPool.map((s) => s.asin));
+    setComparedAsins((prev) => {
+      const kept = prev.filter((a) => validSet.has(a));
+      if (kept.length === prev.length) return prev;
+      if (kept.length > 0) return kept;
+      return computeDefaultComparedAsins(subjectPool, mainAsin);
+    });
+  }, [detail, subjectPool, activeSubject?.asin, computeDefaultComparedAsins]);
+
+  const handleSetComparedAsins = useCallback((nextAsins: string[]) => {
+    setComparedAsins(Array.from(new Set(nextAsins)));
+  }, []);
+
+  const handleToggleComparedAsin = useCallback((asin: string) => {
+    setComparedAsins((prev) =>
+      prev.includes(asin) ? prev.filter((a) => a !== asin) : [...prev, asin]
+    );
+  }, []);
+
   const handleSelectSubject = useCallback((asin: string) => {
+    setComparedAsins((prev) => (prev.includes(asin) ? prev : [...prev, asin]));
     startTransition(() => {
       setActiveAsin(asin);
     });
@@ -1070,6 +1131,20 @@ export default function ResearchDetailDrawer({
     }
   }
 
+  function triggerAutoTranslateKeywords(targetResearchId: string) {
+    void mutations.translateContent
+      .mutateAsync({
+        marketplace,
+        researchId: targetResearchId,
+        includeTitles: false,
+        includeReviews: false,
+        includeKeywords: true
+      })
+      .catch(() => {
+        // 自动补翻失败时静默降级，用户可随时点击「翻译关键词」重试
+      });
+  }
+
   async function handleAttachKeyword(keywordId?: string, keywordText?: string) {
     if (!detail) return;
     const text = keywordText?.trim();
@@ -1093,6 +1168,9 @@ export default function ResearchDetailDrawer({
       setActionNotice(
         text ? `已为 ${targetAsin} 绑定关键词「${text}」。` : `已为 ${targetAsin} 关联关键词。`
       );
+      if (!text || /[A-Za-z]/.test(text)) {
+        triggerAutoTranslateKeywords(detail.record.id);
+      }
     } catch (err) {
       handleMutationError(err);
     }
@@ -1163,6 +1241,9 @@ export default function ResearchDetailDrawer({
         });
         version = res.version;
         boundCount++;
+      }
+      if (boundCount > 0 && toBind.some((kw) => /[A-Za-z]/.test(kw))) {
+        triggerAutoTranslateKeywords(detail.record.id);
       }
       if (!options?.silent) {
         setKwBatchText('');
@@ -2346,6 +2427,8 @@ export default function ResearchDetailDrawer({
                           ? (activeSubject?.stats24m || detail.stats24m).peakValleyRatioBp
                           : (activeSubject?.stats12m || detail.stats12m).peakValleyRatioBp
                       }
+                      selectedAsins={comparedAsins}
+                      onSelectedAsinsChange={handleSetComparedAsins}
                       onSelectSubject={handleSelectSubject}
                       switchingPrimaryAsin={switchingPrimaryAsin}
                       onSwitchPrimarySubject={
@@ -2439,7 +2522,19 @@ export default function ResearchDetailDrawer({
                                       onClick={() => void handleAttachKeyword(kw.id)}
                                       className='flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs hover:bg-muted disabled:opacity-50'
                                     >
-                                      <span className='truncate font-medium'>{kw.text}</span>
+                                      <span className='min-w-0 truncate'>
+                                        <span lang='en' className='font-medium'>
+                                          {kw.text}
+                                        </span>
+                                        {kw.textZh?.trim() ? (
+                                          <span
+                                            lang='zh-CN'
+                                            className='ml-1.5 text-[11px] font-normal text-muted-foreground'
+                                          >
+                                            {kw.textZh.trim()}
+                                          </span>
+                                        ) : null}
+                                      </span>
                                       <span className='ml-2 shrink-0 text-[11px] text-muted-foreground'>
                                         {already
                                           ? '当前主体已绑定'
@@ -2524,6 +2619,53 @@ export default function ResearchDetailDrawer({
                           >
                             批量粘贴
                           </Button>
+                          {(() => {
+                            const untranslatedCount = detail.keywords.filter(
+                              (k) => !k.keyword.textZh?.trim() && /[A-Za-z]/.test(k.keyword.text)
+                            ).length;
+                            if (untranslatedCount === 0) return null;
+                            return (
+                              <Button
+                                type='button'
+                                variant='outline'
+                                size='xs'
+                                disabled={mutations.translateContent.isPending}
+                                onClick={async () => {
+                                  try {
+                                    const res = await mutations.translateContent.mutateAsync({
+                                      marketplace,
+                                      researchId: detail.record.id,
+                                      includeTitles: false,
+                                      includeReviews: false,
+                                      includeKeywords: true
+                                    });
+                                    const count = res.translatedKeywordsCount ?? 0;
+                                    if (count > 0) {
+                                      toast.success(`已翻译 ${count} 个关键词`);
+                                    } else if (res.failedCount > 0) {
+                                      toast.warning(
+                                        res.warnings?.[0] ||
+                                          `有 ${res.failedCount} 个关键词翻译失败，请稍后重试`
+                                      );
+                                    } else {
+                                      toast.info('当前关键词均已翻译或无需翻译');
+                                    }
+                                  } catch (err) {
+                                    toast.error(
+                                      err instanceof Error ? err.message : '翻译关键词失败'
+                                    );
+                                  }
+                                }}
+                              >
+                                {mutations.translateContent.isPending ? (
+                                  <Icons.spinner className='size-3 animate-spin' />
+                                ) : (
+                                  <Icons.sparkles className='size-3 text-amber-500' />
+                                )}
+                                翻译关键词 ({untranslatedCount})
+                              </Button>
+                            );
+                          })()}
                         </div>
                       </div>
 
@@ -2675,8 +2817,16 @@ export default function ResearchDetailDrawer({
                                                 KEYWORD_COLORS[idx % KEYWORD_COLORS.length]
                                             }}
                                           />
-                                          {link.keyword.text}
+                                          <span lang='en'>{link.keyword.text}</span>
                                         </span>
+                                        {link.keyword.textZh?.trim() ? (
+                                          <span
+                                            lang='zh-CN'
+                                            className='text-[11px] font-normal text-muted-foreground'
+                                          >
+                                            {link.keyword.textZh.trim()}
+                                          </span>
+                                        ) : null}
                                         {isHighlighted && subjectPool.length > 1 ? (
                                           <span className='inline-flex items-center rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary'>
                                             当前主体
@@ -3617,6 +3767,8 @@ export default function ResearchDetailDrawer({
                       insights={detail.reviewInsights || []}
                       activeAsin={activeSubject?.asin}
                       competitorOptions={reviewCompetitorOptions}
+                      compareAsins={comparedAsins}
+                      onToggleCompareAsin={handleToggleComparedAsin}
                       onSaveInsight={(params) => mutations.saveReviewInsight.mutateAsync(params)}
                       onDeleteInsight={(params) =>
                         mutations.deleteReviewInsight.mutateAsync(params)
@@ -3746,7 +3898,10 @@ export default function ResearchDetailDrawer({
                           type='button'
                           aria-pressed={statusDraft === st}
                           disabled={mutations.saveConclusion.isPending}
-                          onClick={() => setStatusDraft(st)}
+                          onClick={() => {
+                            setStatusDraft(st);
+                            setNoteSummary((prev) => pruneConflictingQuickConclusions(prev, st));
+                          }}
                           className={cn(
                             'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors disabled:pointer-events-none disabled:opacity-50',
                             statusDraft === st
@@ -3760,6 +3915,7 @@ export default function ResearchDetailDrawer({
                     </div>
 
                     <ResearchConclusionQuickChips
+                      selectedStatus={statusDraft}
                       currentSummary={noteSummary}
                       disabled={mutations.saveConclusion.isPending}
                       onPick={(pickedSummary, suggestedStatus) => {

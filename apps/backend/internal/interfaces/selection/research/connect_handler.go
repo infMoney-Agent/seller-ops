@@ -294,6 +294,7 @@ func toProtoKeyword(k application.KeywordSummaryDTO) *researchv1.Keyword {
 	return &researchv1.Keyword{
 		Id:                 k.ID,
 		Text:               k.Text,
+		TextZh:             k.TextZh,
 		LatestSearchVolume: k.LatestSearchVolume,
 		LatestMonth:        k.LatestMonth,
 	}

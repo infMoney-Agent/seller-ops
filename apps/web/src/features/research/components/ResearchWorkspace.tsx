@@ -1163,7 +1163,16 @@ export default function ResearchWorkspace({
                                 <li key={keyword.id}>
                                   <div className='flex flex-wrap items-baseline justify-between gap-x-2'>
                                     <span className='break-words font-medium text-foreground'>
-                                      {keyword.text}
+                                      <span lang='en'>{keyword.text}</span>
+                                      {keyword.textZh?.trim() &&
+                                      keyword.textZh.trim() !== keyword.text ? (
+                                        <span
+                                          lang='zh-CN'
+                                          className='ml-1 font-normal text-muted-foreground'
+                                        >
+                                          · {keyword.textZh.trim()}
+                                        </span>
+                                      ) : null}
                                     </span>
                                     <span className='whitespace-nowrap text-muted-foreground'>
                                       月搜 {formatInteger(keyword.latestSearchVolume)}

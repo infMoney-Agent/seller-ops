@@ -201,3 +201,95 @@ func TestTranslateResearchContentPersistsPartialResultsOnCancel(t *testing.T) {
 		t.Fatalf("expected second review untranslated, got %q", researchRepo.reviews[1].ReviewTitleZh)
 	}
 }
+
+type memTranslateKeywordRepo struct {
+	KeywordRepo
+	byID map[uint64]KeywordFact
+}
+
+func (r *memTranslateKeywordRepo) GetByIDs(_ context.Context, _ uint64, _ string, ids []uint64) (map[uint64]KeywordFact, error) {
+	out := make(map[uint64]KeywordFact, len(ids))
+	for _, id := range ids {
+		if kw, ok := r.byID[id]; ok {
+			out[id] = kw
+		}
+	}
+	return out, nil
+}
+
+func (r *memTranslateKeywordRepo) UpdateKeywordTranslations(_ context.Context, _ uint64, _ string, updates map[uint64]string, now time.Time) (int32, error) {
+	var updated int32
+	for id, zh := range updates {
+		kw, ok := r.byID[id]
+		if !ok {
+			continue
+		}
+		if kw.KeywordZh != nil && *kw.KeywordZh != "" {
+			continue
+		}
+		v := zh
+		kw.KeywordZh = &v
+		kw.UpdatedAt = now
+		r.byID[id] = kw
+		updated++
+	}
+	return updated, nil
+}
+
+func TestTranslateResearchContentBackfillsKeywords(t *testing.T) {
+	existingZh := "头皮按摩刷"
+	researchRepo := &memResearchRepo{
+		rec: &domain.ResearchAggregate{ID: 12, WorkspaceID: 1, Marketplace: "US", TargetASIN: "B0TARGET12"},
+		comps: []domain.CompetitorRel{
+			{CompetitorASIN: "B0COMP0012"},
+		},
+		kwLinksByASIN: map[string][]domain.KeywordLinkRel{
+			"B0TARGET12": {
+				{KeywordID: 101, RankOrder: 1, IsVisible: true},
+				{KeywordID: 102, RankOrder: 2, IsVisible: true},
+			},
+			"B0COMP0012": {
+				{KeywordID: 102, RankOrder: 1, IsVisible: true},
+				{KeywordID: 103, RankOrder: 2, IsVisible: true},
+			},
+		},
+	}
+	kwRepo := &memTranslateKeywordRepo{
+		byID: map[uint64]KeywordFact{
+			101: {ID: 101, Keyword: "hair accessories", KeywordNormalized: "hair accessories"},
+			102: {ID: 102, Keyword: "scalp massager", KeywordNormalized: "scalp massager", KeywordZh: &existingZh},
+			103: {ID: 103, Keyword: "shower caddy", KeywordNormalized: "shower caddy"},
+		},
+	}
+	uow := &memUnitOfWork{
+		research: researchRepo,
+		facts:    &memFactRepo{products: map[string]ProductFact{}},
+		keywords: kwRepo,
+	}
+	svc := NewService(uow, RealClock{})
+	svc.SetTranslator(&fakeTranslator{provider: "edge"})
+
+	actor := Actor{WorkspaceID: 1, UserID: 7, Role: "owner"}
+	res, err := svc.TranslateResearchContent(context.Background(), actor, TranslateResearchContentInput{
+		Marketplace:     "US",
+		ResearchID:      12,
+		IncludeTitles:   false,
+		IncludeReviews:  false,
+		IncludeKeywords: true,
+	})
+	if err != nil {
+		t.Fatalf("TranslateResearchContent keywords failed: %v", err)
+	}
+	if res.TranslatedKeywordsCount != 2 || res.SkippedCount != 1 || res.FailedCount != 0 {
+		t.Fatalf("unexpected keyword translate counts: %+v", res)
+	}
+	if got := *kwRepo.byID[101].KeywordZh; got != "译文:hair accessories" {
+		t.Fatalf("unexpected kw 101 zh: %q", got)
+	}
+	if got := *kwRepo.byID[102].KeywordZh; got != existingZh {
+		t.Fatalf("existing kw 102 zh must not be overwritten, got %q", got)
+	}
+	if got := *kwRepo.byID[103].KeywordZh; got != "译文:shower caddy" {
+		t.Fatalf("unexpected kw 103 zh: %q", got)
+	}
+}

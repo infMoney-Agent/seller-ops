@@ -170,6 +170,7 @@ type ListResearchInput struct {
 type KeywordSummaryDTO struct {
 	ID                 uint64
 	Text               string
+	TextZh             *string
 	LatestSearchVolume *int64
 	LatestMonth        *string
 }

@@ -90,6 +90,7 @@ export interface UpstreamSummary {
 export interface ResearchKeyword {
   id: string;
   text: string;
+  textZh?: string;
   latestSearchVolume?: string;
   latestMonth?: string;
 }
@@ -381,6 +382,7 @@ export interface ReviewInsight extends ReviewInsightInput {
 export interface TranslateResearchContentResult {
   translatedTitlesCount: number;
   translatedReviewsCount: number;
+  translatedKeywordsCount?: number;
   skippedCount: number;
   failedCount: number;
   providerUsed: string;
