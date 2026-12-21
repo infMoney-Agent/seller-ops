@@ -837,6 +837,9 @@ export async function dispatchResearchRPC(
         ...(typeof body.includeReviews === 'boolean'
           ? { includeReviews: body.includeReviews }
           : {}),
+        ...(typeof body.includeKeywords === 'boolean'
+          ? { includeKeywords: body.includeKeywords }
+          : {}),
         ...(Array.isArray(body.reviewIds) ? { reviewIds: body.reviewIds.map(String) } : {})
       },
       { ignoreUnknownFields: true }

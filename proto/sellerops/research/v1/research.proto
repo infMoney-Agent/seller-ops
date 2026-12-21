@@ -193,6 +193,7 @@ message Keyword {
   string text = 2;
   optional int64 latest_search_volume = 3;
   optional string latest_month = 4;
+  optional string text_zh = 5;
 }
 
 message KeywordPoint {
@@ -923,6 +924,7 @@ message TranslateResearchContentRequest {
   optional bool include_titles = 2;
   optional bool include_reviews = 3;
   repeated uint64 review_ids = 4;
+  optional bool include_keywords = 5;
 }
 
 message TranslateResearchContentResponse {
@@ -932,6 +934,7 @@ message TranslateResearchContentResponse {
   int32 failed_count = 4;
   string provider_used = 5;
   repeated string warnings = 6;
+  int32 translated_keywords_count = 7;
 }
 
 message ReviewAnalysisFilter {

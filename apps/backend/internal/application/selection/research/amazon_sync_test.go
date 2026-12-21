@@ -13,22 +13,34 @@ import (
 type memUnitOfWork struct {
 	research *memResearchRepo
 	facts    *memFactRepo
+	keywords KeywordRepo
 }
 
 func (m *memUnitOfWork) Within(_ context.Context, fn func(Stores) error) error {
-	return fn(Stores{Research: m.research, Facts: m.facts})
+	return fn(Stores{Research: m.research, Facts: m.facts, Keywords: m.keywords})
 }
 
 func (m *memUnitOfWork) WithinReadOnly(_ context.Context, fn func(ReadStores) error) error {
-	return fn(ReadStores{Research: m.research, Facts: m.facts})
+	return fn(ReadStores{Research: m.research, Facts: m.facts, Keywords: m.keywords})
 }
 
 type memResearchRepo struct {
 	ResearchRepo
-	rec     *domain.ResearchAggregate
-	comps   []domain.CompetitorRel
-	reviews []ReviewInsightDTO
-	nextID  uint64
+	rec           *domain.ResearchAggregate
+	comps         []domain.CompetitorRel
+	reviews       []ReviewInsightDTO
+	kwLinksByASIN map[string][]domain.KeywordLinkRel
+	nextID        uint64
+}
+
+func (r *memResearchRepo) ListKeywordLinksByASINs(_ context.Context, _ uint64, _ string, asins []string) (map[string][]domain.KeywordLinkRel, error) {
+	out := make(map[string][]domain.KeywordLinkRel, len(asins))
+	for _, a := range asins {
+		if links, ok := r.kwLinksByASIN[a]; ok {
+			out[a] = links
+		}
+	}
+	return out, nil
 }
 
 func (r *memResearchRepo) GetByID(_ context.Context, wsID uint64, marketplace string, id uint64) (*domain.ResearchAggregate, error) {

@@ -111,22 +111,28 @@ func (h *ConnectHandler) TranslateResearchContent(ctx context.Context, req *conn
 	if req.Msg.IncludeReviews != nil {
 		includeReviews = req.Msg.GetIncludeReviews()
 	}
+	includeKeywords := false
+	if req.Msg.IncludeKeywords != nil {
+		includeKeywords = req.Msg.GetIncludeKeywords()
+	}
 	res, err := h.svc.TranslateResearchContent(ctx, actor, application.TranslateResearchContentInput{
-		Marketplace:    key.GetMarketplace(),
-		ResearchID:     key.GetResearchId(),
-		IncludeTitles:  includeTitles,
-		IncludeReviews: includeReviews,
-		ReviewIDs:      req.Msg.GetReviewIds(),
+		Marketplace:     key.GetMarketplace(),
+		ResearchID:      key.GetResearchId(),
+		IncludeTitles:   includeTitles,
+		IncludeReviews:  includeReviews,
+		IncludeKeywords: includeKeywords,
+		ReviewIDs:       req.Msg.GetReviewIds(),
 	})
 	if err != nil {
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&researchv1.TranslateResearchContentResponse{
-		TranslatedTitlesCount:  res.TranslatedTitlesCount,
-		TranslatedReviewsCount: res.TranslatedReviewsCount,
-		SkippedCount:           res.SkippedCount,
-		FailedCount:            res.FailedCount,
-		ProviderUsed:           res.ProviderUsed,
-		Warnings:               res.Warnings,
+		TranslatedTitlesCount:   res.TranslatedTitlesCount,
+		TranslatedReviewsCount:  res.TranslatedReviewsCount,
+		TranslatedKeywordsCount: res.TranslatedKeywordsCount,
+		SkippedCount:            res.SkippedCount,
+		FailedCount:             res.FailedCount,
+		ProviderUsed:            res.ProviderUsed,
+		Warnings:                res.Warnings,
 	}), nil
 }
