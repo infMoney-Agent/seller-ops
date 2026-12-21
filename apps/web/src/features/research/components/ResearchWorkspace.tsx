@@ -24,6 +24,7 @@ import { fetchResearchProductFromAmazon } from '../service';
 import {
   STATUS_LABELS,
   SALES_LEVELS,
+  salesTrendHint,
   salesTrendLabel,
   salesContext,
   TREND_LABELS,
@@ -1139,7 +1140,9 @@ export default function ResearchWorkspace({
                                   trendBadgeClass(item.stats.trend)
                                 )}
                               >
-                                {salesTrendLabel(item.stats)}
+                                <span title={salesTrendHint(item.stats, item.sparkline)}>
+                                  {salesTrendLabel(item.stats)}
+                                </span>
                               </span>
                               {item.stats.streak && (
                                 <span>{item.stats.streak === 'up' ? '连续上涨' : '连续下跌'}</span>

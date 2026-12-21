@@ -123,6 +123,7 @@ import {
   ResearchApiError,
   STATUS_LABELS,
   UPSTREAM_STATUS_LABELS,
+  salesTrendHint,
   salesTrendLabel,
   WARNING_LABELS,
   formatBpPercent,
@@ -3665,7 +3666,11 @@ export default function ResearchDetailDrawer({
                                             {formatInteger(comp.stats.avgMonthlySales)}
                                           </td>
                                           <td className='px-2.5 py-2'>
-                                            {salesTrendLabel(comp.stats)}
+                                            <span
+                                              title={salesTrendHint(comp.stats, comp.points || [])}
+                                            >
+                                              {salesTrendLabel(comp.stats)}
+                                            </span>
                                           </td>
                                           <td className='px-2.5 py-2'>
                                             <div className='flex flex-wrap items-center gap-2'>

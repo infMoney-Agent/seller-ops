@@ -226,8 +226,8 @@ func ComputeWindowStats(obs []MonthlyObservation, endMonth time.Time, windowMont
 	return stats
 }
 
-// Compare rolling three-month totals. Only a one-sided bound proving
-// direction can be classified. Never round a bound toward a stronger claim.
+// Classify recorded three-month totals. A bound in either period
+// makes this an estimate, never a guarantee about actual sales.
 func computeSalesTrend(s *WindowStats, end time.Time, sales map[string]int64, bounds map[string]bool) {
 	key := func(i int) string { return end.AddDate(0, -i, 0).Format("2006-01") }
 	total := func(offset int) (*big.Int, bool) {
@@ -248,13 +248,12 @@ func computeSalesTrend(s *WindowStats, end time.Time, sales map[string]int64, bo
 	if now == nil {
 		return
 	}
-	if !lower {
-		a, b, c := sales[key(2)], sales[key(1)], sales[key(0)]
-		if a < b && b < c {
-			s.Streak = "up"
-		} else if a > b && b > c {
-			s.Streak = "down"
-		}
+
+	a, b, c := sales[key(2)], sales[key(1)], sales[key(0)]
+	if a < b && b < c {
+		s.Streak = "up"
+	} else if a > b && b > c {
+		s.Streak = "down"
 	}
 	rate := func(base *big.Int) *big.Rat {
 		diff := new(big.Int).Sub(now, base)
@@ -276,47 +275,37 @@ func computeSalesTrend(s *WindowStats, end time.Time, sales map[string]int64, bo
 				}
 			}
 		}
-		if !lower {
-			s.TrendLevel = "short"
+		if lower {
+			s.ChangeBound = "estimated"
 		}
+		s.TrendLevel = "short"
 		return
 	}
-	if prev.Sign() <= 0 || lower && upper {
+	if prev.Sign() <= 0 {
 		return
 	}
 	r := rate(prev)
 	cmp := func(bp int64) int { return r.Cmp(big.NewRat(bp, 1)) }
 	switch {
-	case !upper && cmp(1500) >= 0:
+	case cmp(1500) >= 0:
 		s.Trend = TrendUptrend
 		s.TrendLevel = "up"
 		if cmp(5000) >= 0 {
 			s.TrendLevel = "rapid_up"
 		}
-	case !lower && cmp(-1500) <= 0:
+	case cmp(-1500) <= 0:
 		s.Trend = TrendDowntrend
 		s.TrendLevel = "down"
 		if cmp(-4000) <= 0 {
 			s.TrendLevel = "rapid_down"
 		}
-	case !lower && !upper:
+	default:
 		s.Trend = TrendStable
 		s.TrendLevel = "stable"
-	default:
-		return
 	}
 	n, err := roundRatToInt64(r)
 	if lower || upper {
-		if lower {
-			s.ChangeBound = "lower"
-		} else {
-			s.ChangeBound = "upper"
-		}
-		q := new(big.Int).Quo(r.Num(), r.Denom())
-		if !q.IsInt64() {
-			return
-		}
-		n = q.Int64()
+		s.ChangeBound = "estimated"
 	}
 	if err == nil {
 		if bp, e := SafeInt64ToInt32(n); e == nil {

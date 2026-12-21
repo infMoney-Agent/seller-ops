@@ -696,10 +696,30 @@ export const SALES_LEVELS: Record<string, string> = {
 
 export function salesTrendLabel(stats: ResearchStats) {
   const label = SALES_LEVELS[stats.trendLevel ?? ''] ?? TREND_LABELS[stats.trend];
-  if (stats.changeBp === undefined) return label;
+  const estimated = stats.changeBound === 'estimated';
+  const suffix = estimated ? ' · 估算（含销量下限）' : '';
+  if (stats.changeBp === undefined) return label + suffix;
   const bound = stats.changeBound === 'lower' ? '≥' : stats.changeBound === 'upper' ? '≤' : '';
+  const rate = (stats.changeBp / 100).toFixed(estimated ? 1 : 2);
+  return label + ' ' + bound + (stats.changeBp > 0 ? '+' : '') + rate + '%' + suffix;
+}
+
+const recordedSalesTotal = (rows: MonthlyPoint[]) =>
+  (rows.some((p) => p.salesLowerBound) ? '≥' : '') +
+  rows.reduce((sum, p) => sum + Number(p.sales), 0).toLocaleString('zh-CN');
+
+export function salesTrendHint(stats: ResearchStats, points: MonthlyPoint[]) {
+  if (stats.changeBp === undefined) return undefined;
+  const months = points.filter((p) => !p.incomplete).slice(-6);
+  if (months.length !== 6 || months.some((p) => p.sales === undefined)) return undefined;
+  const note = stats.changeBound === 'estimated' ? '按记录值估算，实际销量变化可能不同。' : '';
   return (
-    label + ' ' + bound + (stats.changeBp > 0 ? '+' : '') + (stats.changeBp / 100).toFixed(2) + '%'
+    '近3个月合计' +
+    recordedSalesTotal(months.slice(3)) +
+    '件，前3个月合计' +
+    recordedSalesTotal(months.slice(0, 3)) +
+    '件。' +
+    note
   );
 }
 

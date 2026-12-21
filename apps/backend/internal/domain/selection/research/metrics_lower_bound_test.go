@@ -19,7 +19,7 @@ func TestChildBoundsAggregateWithoutExactRatios(t *testing.T) {
 	if stats.ValidSalesMonths != 12 || stats.AvgMonthlySales == nil || *stats.AvgMonthlySales != 104 || !stats.AvgMonthlySalesLowerBound {
 		t.Fatalf("incorrect lower-bound average: %+v", stats)
 	}
-	if stats.YoYBP == nil || stats.PeakValleyRatioBP != nil || stats.Trend != TrendUptrend || stats.ChangeBound != "lower" || *stats.ChangeBP != 1666 {
+	if stats.YoYBP == nil || stats.PeakValleyRatioBP != nil || stats.Trend != TrendUptrend || stats.ChangeBound != "estimated" || *stats.ChangeBP != 1667 {
 		t.Fatalf("bounds produced exact ratios: %+v", stats)
 	}
 	points := BuildMonthlySeries(obs, end, 12, end.AddDate(0, 1, 0))
@@ -76,7 +76,7 @@ func TestRollingSalesLevels(t *testing.T) {
 		want      string
 	}{
 		{150, 100, 0, "rapid_up"}, {115, 100, 0, "up"}, {114, 100, 0, "stable"}, {86, 100, 0, "stable"}, {85, 100, 0, "down"}, {60, 100, 0, "rapid_down"},
-		{150, 100, 1, "rapid_up"}, {80, 100, 1, "unknown"}, {80, 100, 2, "down"}, {150, 100, 3, "unknown"}, {100, 0, 0, "unknown"},
+		{150, 100, 1, "rapid_up"}, {80, 100, 1, "down"}, {80, 100, 2, "down"}, {150, 100, 3, "rapid_up"}, {100, 0, 0, "unknown"},
 	} {
 		var obs []MonthlyObservation
 		for i := 0; i < 6; i++ {
@@ -106,5 +106,22 @@ func TestCompleteMonthsAndShortHistory(t *testing.T) {
 	obs[4].MonthlySales = nil
 	if s := ComputeWindowStats(obs, end, 12, true); s.TrendLevel != "unknown" {
 		t.Fatal(s)
+	}
+}
+
+func TestRecordedBoundDecline(t *testing.T) {
+	end := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
+	var obs []MonthlyObservation
+	for i, v := range []int64{1000, 1000, 2000, 1000, 5000, 6000, 8000, 7000, 10000} {
+		obs = append(obs, MonthlyObservation{StatMonth: end.AddDate(0, -i, 0), MonthlySales: &v, SalesLowerBound: true})
+	}
+	for _, n := range []int{6, 3, 0} {
+		for i := 0; i < 6; i++ {
+			obs[i].SalesLowerBound = i < n
+		}
+		s := ComputeWindowStats(obs, end, 12, false)
+		if s.TrendLevel != "rapid_down" || s.ChangeBP == nil || *s.ChangeBP != -6667 || (s.ChangeBound == "estimated") != (n > 0) {
+			t.Fatal(s)
+		}
 	}
 }
