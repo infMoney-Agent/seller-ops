@@ -203,6 +203,7 @@ export default function ResearchDetailDrawer({
   const switchPrimaryTitleId = useId();
 
   const [activeTab, setActiveTab] = useState<DetailTabKey>(initialTab);
+  const [reviewsTabMounted, setReviewsTabMounted] = useState<boolean>(initialTab === 'reviews');
   const [competitorSubView, setCompetitorSubView] = useState<'table' | 'new_entry'>('table');
   const [newEntryMaxAgeMonths, setNewEntryMaxAgeMonths] = useState<number>(DEFAULT_MAX_AGE_MONTHS);
   const [newEntrySalesTarget, setNewEntrySalesTarget] = useState<number>(DEFAULT_SALES_TARGET);
@@ -220,9 +221,18 @@ export default function ResearchDetailDrawer({
   useEffect(() => {
     if (open) {
       setActiveTab(initialTab);
+      setReviewsTabMounted(initialTab === 'reviews');
       setCompetitorSubView('table');
+    } else {
+      setReviewsTabMounted(false);
     }
   }, [open, researchId, initialTab]);
+
+  useEffect(() => {
+    if (activeTab === 'reviews') {
+      setReviewsTabMounted(true);
+    }
+  }, [activeTab]);
 
   const selectTab = (next: DetailTabKey, shouldFocus = false) => {
     setActiveTab(next);
@@ -3870,10 +3880,11 @@ export default function ResearchDetailDrawer({
                 aria-labelledby={`${tabBaseId}-tab-reviews`}
                 hidden={hiddenAttr('reviews')}
               >
-                {activeTab === 'reviews' ? (
+                {reviewsTabMounted ? (
                   <div className='space-y-5'>
                     {/* Section 4.2: Competitor Review Analysis (Pain Points & Delight Points) */}
                     <ResearchReviewSection
+                      key={detail.record.id}
                       marketplace={marketplace}
                       researchId={detail.record.id}
                       recordVersion={detail.record.version}
