@@ -30,6 +30,8 @@ export interface SalesComparisonSubject {
   titleZh?: string;
   titleEn?: string;
   imageUrl?: string;
+  sellerRegion?: string;
+  sellerName?: string;
   roleLabel?: string;
   isPrimary?: boolean;
   points: MonthlyPoint[];
@@ -153,6 +155,8 @@ interface ComputedProduct {
   titleZh?: string;
   titleEn?: string;
   imageUrl?: string;
+  sellerRegion?: string;
+  sellerName?: string;
   roleLabel: string;
   isPrimary: boolean;
   color: string;
@@ -446,6 +450,8 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
                       titleZh={p.titleZh}
                       titleEn={p.titleEn}
                       title={p.title}
+                      sellerRegion={p.sellerRegion}
+                      sellerName={p.sellerName}
                       dotColor={p.color}
                       badges={
                         <>
@@ -1039,6 +1045,8 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
         titleZh: subj.titleZh,
         titleEn: subj.titleEn,
         imageUrl: subj.imageUrl,
+        sellerRegion: subj.sellerRegion,
+        sellerName: subj.sellerName,
         roleLabel: subj.roleLabel || (subj.isPrimary ? '主款' : '竞品'),
         isPrimary: Boolean(subj.isPrimary),
         color: PRODUCT_COLORS[idx % PRODUCT_COLORS.length],

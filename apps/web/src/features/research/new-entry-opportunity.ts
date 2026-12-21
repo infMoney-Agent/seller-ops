@@ -22,6 +22,8 @@ export interface NewEntryItem {
   titleZh?: string;
   titleEn?: string;
   title?: string;
+  sellerRegion?: string;
+  sellerName?: string;
   mergedVariantCount: number;
   displayName: string;
   fullTitle: string;
@@ -332,6 +334,8 @@ export function computeNewEntryOpportunity(params: {
       titleZh: rep.product.titleZh,
       titleEn: rep.product.titleEn,
       title: rep.product.title,
+      sellerRegion: rep.product.sellerRegion,
+      sellerName: rep.product.sellerName,
       mergedVariantCount: group.length,
       displayName,
       fullTitle,

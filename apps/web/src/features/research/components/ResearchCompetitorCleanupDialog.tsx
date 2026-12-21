@@ -535,6 +535,8 @@ export function ResearchCompetitorCleanupDialog({
                           titleZh={comp.product.titleZh}
                           titleEn={comp.product.titleEn}
                           title={comp.product.title}
+                          sellerRegion={comp.product.sellerRegion}
+                          sellerName={comp.product.sellerName}
                           badges={
                             <>
                               {badge ? (

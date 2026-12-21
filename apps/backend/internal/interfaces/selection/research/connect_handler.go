@@ -224,6 +224,8 @@ func toProtoProduct(p application.ProductFact) *researchv1.Product {
 		TitleZh:          p.TitleZh,
 		TitleEn:          p.TitleEn,
 		ImageUrl:         p.ImageURL,
+		SellerRegion:     p.SellerRegion,
+		SellerName:       p.SellerName,
 		Currency:         p.Currency,
 		PriceMinor:       p.PriceMinor,
 		PriceAsOf:        optTimestamp(p.PriceAsOf),

@@ -145,6 +145,8 @@ message Product {
   optional string title_zh = 11;
   optional string title_en = 12;
   optional string image_url = 13;
+  optional string seller_region = 14;
+  optional string seller_name = 15;
 }
 
 message MonthlyPoint {

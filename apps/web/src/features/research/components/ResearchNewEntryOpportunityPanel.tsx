@@ -856,6 +856,8 @@ export function ResearchNewEntryOpportunityPanel({
                         titleZh={item.titleZh}
                         titleEn={item.titleEn}
                         title={item.title}
+                        sellerRegion={item.sellerRegion}
+                        sellerName={item.sellerName}
                         badges={
                           <>
                             {item.isLowReviewReached ? (

@@ -40,7 +40,8 @@ import { AmazonFieldSyncCard } from '@/features/screening/components/AmazonField
 import ProductIdentity, {
   AsinTools,
   ParentAsinBadge,
-  ProductImagePreview
+  ProductImagePreview,
+  SellerRegionBadge
 } from '@/components/product/ProductIdentity';
 import { FamilyToggleButton } from '@/features/screening/components/shared';
 import {
@@ -506,6 +507,8 @@ export default function ResearchDetailDrawer({
         titleZh: s.product.titleZh,
         titleEn: s.product.titleEn,
         imageUrl: s.product.imageUrl || (s.isPrimary ? detail?.upstream.imageUrl : undefined),
+        sellerRegion: s.product.sellerRegion,
+        sellerName: s.product.sellerName,
         roleLabel: s.roleLabel,
         isPrimary: s.isPrimary,
         points: s.points
@@ -1840,6 +1843,10 @@ export default function ResearchDetailDrawer({
                       {headerAsin || '加载中...'}
                     </h2>
                     {headerAsin ? <AsinTools asin={headerAsin} marketplace={marketplace} /> : null}
+                    <SellerRegionBadge
+                      sellerRegion={(activeSubject?.product || detail?.product)?.sellerRegion}
+                      sellerName={(activeSubject?.product || detail?.product)?.sellerName}
+                    />
                     {subjectPool.length > 1 && activeSubject ? (
                       <div className='flex items-center gap-1.5'>
                         <select
@@ -3587,6 +3594,10 @@ export default function ResearchDetailDrawer({
                                                     asin={comp.product.asin}
                                                     marketplace={marketplace}
                                                   />
+                                                  <SellerRegionBadge
+                                                    sellerRegion={comp.product.sellerRegion}
+                                                    sellerName={comp.product.sellerName}
+                                                  />
                                                   {sameParent ? (
                                                     <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-300'>
                                                       同父ASIN
@@ -4161,6 +4172,8 @@ export default function ResearchDetailDrawer({
                                     titleZh={comp.product.titleZh}
                                     titleEn={comp.product.titleEn}
                                     title={comp.product.title}
+                                    sellerRegion={comp.product.sellerRegion}
+                                    sellerName={comp.product.sellerName}
                                     badges={
                                       <>
                                         <span className='rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground'>
