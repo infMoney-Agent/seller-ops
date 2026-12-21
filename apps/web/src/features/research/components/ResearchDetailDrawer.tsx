@@ -217,6 +217,7 @@ export default function ResearchDetailDrawer({
 
   const selectTab = (next: DetailTabKey, shouldFocus = false) => {
     setActiveTab(next);
+    setActionError('');
     if (bodyScrollRef.current) {
       bodyScrollRef.current.scrollTop = 0;
     }
@@ -270,7 +271,13 @@ export default function ResearchDetailDrawer({
     message: string;
     currentVersion?: string;
   } | null>(null);
-  const [actionError, setActionError] = useState('');
+  const [actionErrorState, setActionErrorState] = useState<{
+    message: string;
+    actionUrl?: string;
+  } | null>(null);
+  const setActionError = useCallback((message: string, actionUrl?: string) => {
+    setActionErrorState(message ? { message, actionUrl: actionUrl || undefined } : null);
+  }, []);
   const [actionNotice, setActionNotice] = useState('');
   const [amazonSyncAsin, setAmazonSyncAsin] = useState('');
   const [amazonSyncResult, setAmazonSyncResult] =
@@ -306,6 +313,7 @@ export default function ResearchDetailDrawer({
       preset: 'all' | 'monthly' | 'missing',
       options?: { targetAsins?: string[]; scopeLabel?: string }
     ) => {
+      setActionError('');
       setBatchFetchPreset(preset);
       setBatchFetchTargetAsins(options?.targetAsins || []);
       setBatchFetchScopeLabel(options?.scopeLabel || '');
@@ -314,7 +322,7 @@ export default function ResearchDetailDrawer({
         bodyScrollRef.current.scrollTop = 0;
       }
     },
-    []
+    [setActionError]
   );
 
   useEffect(() => {
@@ -629,7 +637,7 @@ export default function ResearchDetailDrawer({
       setActionError('');
       setActionNotice('');
     }
-  }, [detail, loadedRecordKey]);
+  }, [detail, loadedRecordKey, setActionError]);
 
   const eligibleRejectAsins = useMemo(
     () =>
@@ -1359,14 +1367,12 @@ export default function ResearchDetailDrawer({
     return Array.from(set);
   }, [detail]);
 
-  const [extActionUrl, setExtActionUrl] = useState('');
   const [monthlySyncingKey, setMonthlySyncingKey] = useState('');
 
   async function handleFetchAmazonProduct(asin: string) {
     if (!detail) return;
     setActionError('');
     setActionNotice('');
-    setExtActionUrl('');
     setAmazonFetchingAsin(asin);
     try {
       const captured = await fetchAmazonProductViaExtension(asin, marketplace);
@@ -1385,8 +1391,7 @@ export default function ResearchDetailDrawer({
       setAmazonSyncResult(res);
     } catch (err) {
       if (err instanceof ExtensionBridgeError) {
-        setActionError(err.message);
-        if (err.actionUrl) setExtActionUrl(err.actionUrl);
+        setActionError(err.message, err.actionUrl);
       } else {
         setActionError(err instanceof Error ? err.message : '获取商品资料失败。');
       }
@@ -1403,7 +1408,8 @@ export default function ResearchDetailDrawer({
     source?: 'amazon' | 'sellersprite';
   }) {
     const { source: _source, ...request } = params;
-    setExtActionUrl('');
+    setActionError('');
+    setActionNotice('');
     let snapshot: { pageHtml: string; pageUrl: string; clientSource: string };
     try {
       const captured = await fetchSellerSpriteReviewsViaExtension(
@@ -1418,8 +1424,7 @@ export default function ResearchDetailDrawer({
       };
     } catch (err) {
       if (err instanceof ExtensionBridgeError && err.actionUrl) {
-        setExtActionUrl(err.actionUrl);
-        setActionError(err.message);
+        setActionError(err.message, err.actionUrl);
       }
       throw err;
     }
@@ -1446,7 +1451,6 @@ export default function ResearchDetailDrawer({
     const syncKey = `${targetKind}:${trimmed}`;
     setActionError('');
     setActionNotice('');
-    setExtActionUrl('');
     setMonthlySyncingKey(syncKey);
     try {
       const csvRes =
@@ -1495,8 +1499,7 @@ export default function ResearchDetailDrawer({
       }
     } catch (err) {
       if (err instanceof ExtensionBridgeError) {
-        setActionError(err.message);
-        if (err.actionUrl) setExtActionUrl(err.actionUrl);
+        setActionError(err.message, err.actionUrl);
       } else {
         setActionError(err instanceof Error ? err.message : '同步月度趋势失败。');
       }
@@ -1516,7 +1519,6 @@ export default function ResearchDetailDrawer({
     setBatchFetchOpen(false);
     setActionError('');
     setActionNotice('');
-    setExtActionUrl('');
     setMonthlySyncingKey('keyword_monthly:__pool__');
 
     const rawCsvs: string[] = [];
@@ -1581,8 +1583,7 @@ export default function ResearchDetailDrawer({
               err.code === 'RATE_LIMITED')
           ) {
             abortedByAuth = true;
-            setActionError(err.message);
-            if (err.actionUrl) setExtActionUrl(err.actionUrl);
+            setActionError(err.message, err.actionUrl);
             break;
           }
           emptyAsins.push(asin);
@@ -1639,9 +1640,9 @@ export default function ResearchDetailDrawer({
         onImportCsvFile?.('keyword_monthly', mergedFile);
       } else if (!abortedByAuth) {
         setActionError(
-          `全部 ${orderedSubjects.length} 款商品均未在卖家精灵读取到有效（月搜索量 > 0）的关键词月度趋势${lastErrorMessage ? `：${lastErrorMessage}` : ''}。`
+          `全部 ${orderedSubjects.length} 款商品均未在卖家精灵读取到有效（月搜索量 > 0）的关键词月度趋势${lastErrorMessage ? `：${lastErrorMessage}` : ''}。`,
+          lastActionUrl || undefined
         );
-        if (lastActionUrl) setExtActionUrl(lastActionUrl);
       }
     } finally {
       setMonthlySyncingKey('');
@@ -1667,7 +1668,6 @@ export default function ResearchDetailDrawer({
     setBatchFetchOpen(false);
     setActionError('');
     setActionNotice('');
-    setExtActionUrl('');
     setMonthlySyncingKey('keyword_monthly:__pending__');
 
     const rawCsvs: string[] = [];
@@ -1705,8 +1705,7 @@ export default function ResearchDetailDrawer({
               err.code === 'RATE_LIMITED')
           ) {
             abortedByAuth = true;
-            setActionError(err.message);
-            if (err.actionUrl) setExtActionUrl(err.actionUrl);
+            setActionError(err.message, err.actionUrl);
             break;
           }
           emptyWords.push(kw);
@@ -2069,25 +2068,42 @@ export default function ResearchDetailDrawer({
             </div>
           ) : detail ? (
             <>
-              {actionError || actionNotice || allWarnings.length > 0 ? (
+              {actionErrorState || actionNotice || allWarnings.length > 0 ? (
                 <div className='mb-5 space-y-3'>
-                  {actionError ? (
-                    <div className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive'>
+                  {actionErrorState ? (
+                    <div
+                      role='alert'
+                      className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive'
+                    >
                       <div className='flex items-start gap-2'>
-                        <Icons.alertCircle className='mt-0.5 size-4 shrink-0' />
-                        <span>{actionError}</span>
+                        <Icons.alertCircle aria-hidden='true' className='mt-0.5 size-4 shrink-0' />
+                        <span>{actionErrorState.message}</span>
                       </div>
-                      {extActionUrl ? (
+                      <div className='flex items-center gap-1.5'>
+                        {actionErrorState.actionUrl ? (
+                          <Button
+                            type='button'
+                            variant='outline'
+                            size='xs'
+                            onClick={() =>
+                              void openLoginTabViaExtension(actionErrorState.actionUrl!)
+                            }
+                            className='border-destructive/40 text-foreground'
+                          >
+                            前往登录 / 验证
+                          </Button>
+                        ) : null}
                         <Button
                           type='button'
-                          variant='outline'
+                          variant='ghost'
                           size='xs'
-                          onClick={() => void openLoginTabViaExtension(extActionUrl)}
-                          className='border-destructive/40 text-foreground'
+                          aria-label='关闭错误提示'
+                          onClick={() => setActionError('')}
+                          className='min-h-6 min-w-6 px-1 text-destructive hover:bg-destructive/15 hover:text-destructive'
                         >
-                          前往登录 / 验证
+                          <Icons.close aria-hidden='true' className='size-3.5' />
                         </Button>
-                      ) : null}
+                      </div>
                     </div>
                   ) : null}
                   {actionNotice ? (
@@ -3769,21 +3785,31 @@ export default function ResearchDetailDrawer({
                       competitorOptions={reviewCompetitorOptions}
                       compareAsins={comparedAsins}
                       onToggleCompareAsin={handleToggleComparedAsin}
-                      onSaveInsight={(params) => mutations.saveReviewInsight.mutateAsync(params)}
-                      onDeleteInsight={(params) =>
-                        mutations.deleteReviewInsight.mutateAsync(params)
-                      }
+                      onSaveInsight={(params) => {
+                        setActionError('');
+                        return mutations.saveReviewInsight.mutateAsync(params);
+                      }}
+                      onDeleteInsight={(params) => {
+                        setActionError('');
+                        return mutations.deleteReviewInsight.mutateAsync(params);
+                      }}
                       onFetchReviews={(params) => handleFetchReviews(params)}
-                      onConfirmReviewDiffs={(params) =>
-                        mutations.confirmAmazonReviewDiffs.mutateAsync(params)
-                      }
-                      onTranslateContent={(params) =>
-                        mutations.translateContent.mutateAsync(params)
-                      }
-                      onAnalyzeReviews={(params) => mutations.analyzeReviews.mutateAsync(params)}
-                      onApplyReviewAnalysisInsights={(params) =>
-                        mutations.applyReviewAnalysisInsights.mutateAsync(params)
-                      }
+                      onConfirmReviewDiffs={(params) => {
+                        setActionError('');
+                        return mutations.confirmAmazonReviewDiffs.mutateAsync(params);
+                      }}
+                      onTranslateContent={(params) => {
+                        setActionError('');
+                        return mutations.translateContent.mutateAsync(params);
+                      }}
+                      onAnalyzeReviews={(params) => {
+                        setActionError('');
+                        return mutations.analyzeReviews.mutateAsync(params);
+                      }}
+                      onApplyReviewAnalysisInsights={(params) => {
+                        setActionError('');
+                        return mutations.applyReviewAnalysisInsights.mutateAsync(params);
+                      }}
                       isSaving={mutations.saveReviewInsight.isPending}
                       isDeleting={mutations.deleteReviewInsight.isPending}
                       isFetchingReviews={mutations.fetchReviewsFromAmazon.isPending}
@@ -3825,9 +3851,18 @@ export default function ResearchDetailDrawer({
                           : undefined
                       }
                       plans={detail.costPlans || []}
-                      onSavePlan={(params) => mutations.saveCostPlan.mutateAsync(params)}
-                      onDeletePlan={(params) => mutations.deleteCostPlan.mutateAsync(params)}
-                      onSetActivePlan={(params) => mutations.setActiveCostPlan.mutateAsync(params)}
+                      onSavePlan={(params) => {
+                        setActionError('');
+                        return mutations.saveCostPlan.mutateAsync(params);
+                      }}
+                      onDeletePlan={(params) => {
+                        setActionError('');
+                        return mutations.deleteCostPlan.mutateAsync(params);
+                      }}
+                      onSetActivePlan={(params) => {
+                        setActionError('');
+                        return mutations.setActiveCostPlan.mutateAsync(params);
+                      }}
                       isSaving={mutations.saveCostPlan.isPending}
                       isDeleting={mutations.deleteCostPlan.isPending}
                       isSettingActive={mutations.setActiveCostPlan.isPending}

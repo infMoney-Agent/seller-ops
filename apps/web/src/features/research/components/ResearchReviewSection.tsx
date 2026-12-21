@@ -428,10 +428,13 @@ export function ResearchReviewSection({
         });
       }
     } catch (err) {
-      setStatusMessage({
-        type: 'err',
-        text: err instanceof Error ? err.message : '获取评论失败。'
-      });
+      // 带 actionUrl 的插件登录/验证异常已由抽屉顶部横幅承接（含“前往登录 / 验证”按钮），避免重复展示
+      if (!(err instanceof ExtensionBridgeError && err.actionUrl)) {
+        setStatusMessage({
+          type: 'err',
+          text: err instanceof Error ? err.message : '获取评论失败。'
+        });
+      }
     } finally {
       setCollectingSource(null);
     }
@@ -517,7 +520,9 @@ export function ResearchReviewSection({
             err.code === 'CAPTCHA_REQUIRED' ||
             err.code === 'RATE_LIMITED')
         ) {
-          setStatusMessage({ type: 'err', text: `${asin}：${err.message}` });
+          if (!err.actionUrl) {
+            setStatusMessage({ type: 'err', text: `${asin}：${err.message}` });
+          }
           break;
         }
         failures.push({
@@ -1448,8 +1453,7 @@ export function ResearchReviewSection({
       {/* Status Feedback */}
       {statusMessage ? (
         <div
-          role='status'
-          aria-live='polite'
+          role={statusMessage.type === 'err' ? 'alert' : 'status'}
           className={cn(
             'rounded-lg border px-3 py-2 text-xs',
             statusMessage.type === 'ok'
