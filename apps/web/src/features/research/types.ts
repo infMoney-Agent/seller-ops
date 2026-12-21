@@ -42,6 +42,8 @@ export interface ResearchProduct {
   titleZh?: string;
   titleEn?: string;
   imageUrl?: string;
+  sellerRegion?: string;
+  sellerName?: string;
   currency: string;
   priceMinor?: string;
   priceAsOf?: string;

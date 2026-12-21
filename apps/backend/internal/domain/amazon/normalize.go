@@ -102,19 +102,57 @@ func ParseWeightToGrams(raw string) (float64, bool) {
 	return Round2(grams), true
 }
 
+var (
+	zhDateRE     = regexp.MustCompile(`^(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?$`)
+	monthDotRepl = strings.NewReplacer(
+		"Sept.", "Sep",
+		"sept.", "Sep",
+		"Jan.", "Jan",
+		"Feb.", "Feb",
+		"Mar.", "Mar",
+		"Apr.", "Apr",
+		"Jun.", "Jun",
+		"Jul.", "Jul",
+		"Aug.", "Aug",
+		"Sep.", "Sep",
+		"Oct.", "Oct",
+		"Nov.", "Nov",
+		"Dec.", "Dec",
+	)
+)
+
 // NormalizeLaunchDate 将亚马逊上架日期文本规范化为 YYYY-MM-DD。
 func NormalizeLaunchDate(raw string) (string, bool) {
-	trimmed := strings.Join(strings.Fields(strings.TrimSpace(raw)), " ")
+	cleaned := strings.NewReplacer(
+		"\u200e", "",
+		"\u200f", "",
+		"\u00a0", " ",
+	).Replace(raw)
+	trimmed := strings.Join(strings.Fields(strings.TrimSpace(cleaned)), " ")
 	if trimmed == "" {
 		return "", false
 	}
+	if m := zhDateRE.FindStringSubmatch(trimmed); len(m) == 4 {
+		y, err1 := strconv.Atoi(m[1])
+		mo, err2 := strconv.Atoi(m[2])
+		d, err3 := strconv.Atoi(m[3])
+		if err1 == nil && err2 == nil && err3 == nil {
+			t := time.Date(y, time.Month(mo), d, 0, 0, 0, 0, time.UTC)
+			if t.Year() == y && int(t.Month()) == mo && t.Day() == d {
+				return t.Format("2006-01-02"), true
+			}
+		}
+	}
+	trimmed = monthDotRepl.Replace(trimmed)
 	layouts := []string{
 		"2006-01-02",
+		"2006-1-2",
 		"January 2, 2006",
 		"Jan 2, 2006",
 		"2 January 2006",
 		"2 Jan 2006",
 		"2006/01/02",
+		"2006/1/2",
 	}
 	for _, layout := range layouts {
 		if t, err := time.Parse(layout, trimmed); err == nil {

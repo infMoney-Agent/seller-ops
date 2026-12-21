@@ -1,7 +1,9 @@
 package marketdata
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -101,6 +103,29 @@ func (r *gormFactRepo) ExcludeProductInLibrary(ctx context.Context, wsID uint64,
 	return nil
 }
 
+type sourceDataSellerMeta struct {
+	SellerRegion string `json:"seller_region"`
+	SellerName   string `json:"seller_name"`
+}
+
+// extractSellerMeta 从 products.source_data 轻量提取卖家所属地与卖家名（零额外查询，未含 seller_ 字段时短路跳过）。
+func extractSellerMeta(raw []byte) (region, name *string) {
+	if len(raw) == 0 || !bytes.Contains(raw, []byte("seller_")) {
+		return nil, nil
+	}
+	var meta sourceDataSellerMeta
+	if err := json.Unmarshal(raw, &meta); err != nil {
+		return nil, nil
+	}
+	if r := strings.TrimSpace(meta.SellerRegion); r != "" {
+		region = &r
+	}
+	if n := strings.TrimSpace(meta.SellerName); n != "" {
+		name = &n
+	}
+	return region, name
+}
+
 // toProductFact 将统一 products 表中的调研事实列转换为应用层 ProductFact。
 func toProductFact(m model.Product) md.ProductFact {
 	currency := m.Currency
@@ -129,6 +154,7 @@ func toProductFact(m model.Product) md.ProductFact {
 	if img := strings.TrimSpace(m.ImageURL); img != "" {
 		imageURLPtr = &img
 	}
+	sellerRegionPtr, sellerNamePtr := extractSellerMeta(m.SourceData)
 	return md.ProductFact{
 		ID:               m.ID,
 		WorkspaceID:      m.WorkspaceID,
@@ -139,6 +165,8 @@ func toProductFact(m model.Product) md.ProductFact {
 		TitleZh:          titleZhPtr,
 		TitleEn:          titleEnPtr,
 		ImageURL:         imageURLPtr,
+		SellerRegion:     sellerRegionPtr,
+		SellerName:       sellerNamePtr,
 		Currency:         currency,
 		PriceMinor:       m.PriceMinor,
 		PriceAsOf:        m.PriceAsOf,
@@ -207,6 +235,9 @@ func (r *gormFactRepo) GetProductsByASINs(ctx context.Context, wsID uint64, mark
 				if (pf.ImageURL == nil || strings.TrimSpace(*pf.ImageURL) == "") && strings.TrimSpace(m.ImageURL) != "" {
 					img := strings.TrimSpace(m.ImageURL)
 					pf.ImageURL = &img
+				}
+				if pf.SellerRegion == nil && pf.SellerName == nil {
+					pf.SellerRegion, pf.SellerName = extractSellerMeta(m.SourceData)
 				}
 				if (pf.ParentASIN == nil || strings.TrimSpace(*pf.ParentASIN) == "") && strings.TrimSpace(m.ParentASIN) != "" {
 					pa := strings.TrimSpace(m.ParentASIN)

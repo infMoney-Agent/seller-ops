@@ -209,4 +209,43 @@ func TestSnapshotAdapterParseProductAndReviews(t *testing.T) {
 			t.Fatalf("expected largest dynamic image url, got %v", obs2.ImageURL)
 		}
 	})
+
+	t.Run("extracts launch date from extended containers and localized formats", func(t *testing.T) {
+		cases := []struct {
+			name string
+			body string
+			want string
+		}{
+			{
+				name: "db_sections abbreviated month with period",
+				body: `<div id="productDetails_db_sections"><table><tr><th>Date First Available</th><td>Sept. 5, 2026</td></tr></table></div>`,
+				want: "2026-09-05",
+			},
+			{
+				name: "prodDetails two-td row",
+				body: `<div id="prodDetails"><table><tr><td>Date First Available</td><td>Oct. 18, 2026</td></tr></table></div>`,
+				want: "2026-10-18",
+			},
+			{
+				name: "detailBullets Chinese label and full-width colon",
+				body: `<div id="detailBullets_feature_div"><ul><li><span>上架日期 &rlm; ： &lrm; 2026年11月8日</span></li></ul></div>`,
+				want: "2026-11-08",
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				doc := `<html><head><link rel="canonical" href="https://www.amazon.com/dp/B0TEST1234" /></head><body><span id="productTitle">Test Product</span>` + tc.body + `</body></html>`
+				obs, err := adapter.ParseProductSnapshot(ctx, amazon.ProductQuery{WorkspaceID: 1, Marketplace: "US", ASIN: "B0TEST1234"}, amazon.HTMLSnapshot{
+					HTML:    doc,
+					PageURL: "https://www.amazon.com/dp/B0TEST1234",
+				})
+				if err != nil {
+					t.Fatalf("ParseProductSnapshot failed: %v", err)
+				}
+				if obs.LaunchDate == nil || *obs.LaunchDate != tc.want {
+					t.Fatalf("expected launch date %s, got %v", tc.want, obs.LaunchDate)
+				}
+			})
+		}
+	})
 }

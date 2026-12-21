@@ -73,6 +73,8 @@ type ProductFact struct {
 	TitleZh          *string
 	TitleEn          *string
 	ImageURL         *string
+	SellerRegion     *string
+	SellerName       *string
 	Currency         string
 	PriceMinor       *int64
 	PriceAsOf        *time.Time

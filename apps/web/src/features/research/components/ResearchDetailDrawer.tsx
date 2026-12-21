@@ -16,7 +16,6 @@ import {
 } from 'react';
 import dynamic from 'next/dynamic';
 import { useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import ExtensionSlot from '@/components/ExtensionSlot';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
@@ -40,7 +39,8 @@ import { AmazonFieldSyncCard } from '@/features/screening/components/AmazonField
 import ProductIdentity, {
   AsinTools,
   ParentAsinBadge,
-  ProductImagePreview
+  ProductImagePreview,
+  SellerRegionBadge
 } from '@/components/product/ProductIdentity';
 import { FamilyToggleButton } from '@/features/screening/components/shared';
 import {
@@ -69,6 +69,11 @@ import {
   ResearchNewEntryOpportunityPanel
 } from './ResearchNewEntryOpportunityPanel';
 import {
+  computeLaunchAgeMonths,
+  diffMonths,
+  findEarliestRecordedMonth
+} from '../new-entry-opportunity';
+import {
   QUICK_DIFF_NOTES,
   QUICK_TREND_NOTES,
   pruneConflictingQuickConclusions,
@@ -89,7 +94,7 @@ const ResearchCostPlanSection = dynamic(
 const ResearchCompetitorPickerDialog = dynamic(() => import('./ResearchCompetitorPickerDialog'));
 import {
   ResearchCompetitorCleanupDialog,
-  countDefaultLowSalesCandidates,
+  countDefaultCleanupCandidates,
   getCompetitorAvgSales
 } from './ResearchCompetitorCleanupDialog';
 import { ResearchManageDialog } from './ResearchManageDialog';
@@ -198,6 +203,7 @@ export default function ResearchDetailDrawer({
   const switchPrimaryTitleId = useId();
 
   const [activeTab, setActiveTab] = useState<DetailTabKey>(initialTab);
+  const [reviewsTabMounted, setReviewsTabMounted] = useState<boolean>(initialTab === 'reviews');
   const [competitorSubView, setCompetitorSubView] = useState<'table' | 'new_entry'>('table');
   const [newEntryMaxAgeMonths, setNewEntryMaxAgeMonths] = useState<number>(DEFAULT_MAX_AGE_MONTHS);
   const [newEntrySalesTarget, setNewEntrySalesTarget] = useState<number>(DEFAULT_SALES_TARGET);
@@ -215,9 +221,18 @@ export default function ResearchDetailDrawer({
   useEffect(() => {
     if (open) {
       setActiveTab(initialTab);
+      setReviewsTabMounted(initialTab === 'reviews');
       setCompetitorSubView('table');
+    } else {
+      setReviewsTabMounted(false);
     }
   }, [open, researchId, initialTab]);
+
+  useEffect(() => {
+    if (activeTab === 'reviews') {
+      setReviewsTabMounted(true);
+    }
+  }, [activeTab]);
 
   const selectTab = (next: DetailTabKey, shouldFocus = false) => {
     setActiveTab(next);
@@ -506,6 +521,9 @@ export default function ResearchDetailDrawer({
         titleZh: s.product.titleZh,
         titleEn: s.product.titleEn,
         imageUrl: s.product.imageUrl || (s.isPrimary ? detail?.upstream.imageUrl : undefined),
+        sellerRegion: s.product.sellerRegion,
+        sellerName: s.product.sellerName,
+        launchDate: s.product.launchDate,
         roleLabel: s.roleLabel,
         isPrimary: s.isPrimary,
         points: s.points
@@ -705,8 +723,8 @@ export default function ResearchDetailDrawer({
     return out;
   }, [detail?.record.groupMembers, detail?.record.targetAsin]);
 
-  const lowSalesCandidateCount = useMemo(
-    () => countDefaultLowSalesCandidates(detail?.competitors ?? [], groupMemberAsinSet, 300),
+  const lowScaleCandidateCount = useMemo(
+    () => countDefaultCleanupCandidates(detail?.competitors ?? [], groupMemberAsinSet),
     [detail?.competitors, groupMemberAsinSet]
   );
 
@@ -1043,7 +1061,7 @@ export default function ResearchDetailDrawer({
       });
       setCompCleanupOpen(false);
       if (params.action === 'exclude_avg') {
-        setActionNotice(`已取消 ${res.affectedCount} 款低销量竞品纳入均价计算`);
+        setActionNotice(`已取消 ${res.affectedCount} 款低体量竞品纳入均价计算`);
       } else {
         const syncPart =
           res.screeningAffectedCount > 0
@@ -1051,7 +1069,7 @@ export default function ResearchDetailDrawer({
               ? `，同步从商品库删除 ${res.screeningAffectedCount} 款`
               : `，同步在商品库标记排除 ${res.screeningAffectedCount} 款`
             : '';
-        setActionNotice(`已移出 ${res.affectedCount} 款低销量竞品${syncPart}`);
+        setActionNotice(`已移出 ${res.affectedCount} 款低体量竞品${syncPart}`);
       }
     } catch (err) {
       setCompCleanupError(err instanceof Error ? err.message : '批量清理失败，请重试');
@@ -1840,6 +1858,10 @@ export default function ResearchDetailDrawer({
                       {headerAsin || '加载中...'}
                     </h2>
                     {headerAsin ? <AsinTools asin={headerAsin} marketplace={marketplace} /> : null}
+                    <SellerRegionBadge
+                      sellerRegion={(activeSubject?.product || detail?.product)?.sellerRegion}
+                      sellerName={(activeSubject?.product || detail?.product)?.sellerName}
+                    />
                     {subjectPool.length > 1 && activeSubject ? (
                       <div className='flex items-center gap-1.5'>
                         <select
@@ -2651,6 +2673,9 @@ export default function ResearchDetailDrawer({
                                 size='xs'
                                 disabled={mutations.translateContent.isPending}
                                 onClick={async () => {
+                                  setActionError('');
+                                  setActionNotice('');
+                                  setActionNoticeFetchAsins([]);
                                   try {
                                     const res = await mutations.translateContent.mutateAsync({
                                       marketplace,
@@ -2661,17 +2686,23 @@ export default function ResearchDetailDrawer({
                                     });
                                     const count = res.translatedKeywordsCount ?? 0;
                                     if (count > 0) {
-                                      toast.success(`已翻译 ${count} 个关键词`);
+                                      setActionNotice(`已翻译 ${count} 个关键词。`);
+                                      if (res.failedCount > 0) {
+                                        setActionError(
+                                          res.warnings?.[0] ||
+                                            `有 ${res.failedCount} 个关键词翻译失败，请稍后重试。`
+                                        );
+                                      }
                                     } else if (res.failedCount > 0) {
-                                      toast.warning(
+                                      setActionError(
                                         res.warnings?.[0] ||
-                                          `有 ${res.failedCount} 个关键词翻译失败，请稍后重试`
+                                          `有 ${res.failedCount} 个关键词翻译失败，请稍后重试。`
                                       );
                                     } else {
-                                      toast.info('当前关键词均已翻译或无需翻译');
+                                      setActionNotice('当前关键词均已翻译或无需翻译。');
                                     }
                                   } catch (err) {
-                                    toast.error(
+                                    setActionError(
                                       err instanceof Error ? err.message : '翻译关键词失败'
                                     );
                                   }
@@ -3103,6 +3134,12 @@ export default function ResearchDetailDrawer({
                           salesTarget={newEntrySalesTarget}
                           onExpandMaxAgeMonths={(next) => setNewEntryMaxAgeMonths(next)}
                           onSwitchToCompetitorTable={() => setCompetitorSubView('table')}
+                          onBackfillMissingLaunchDate={(asins) =>
+                            openBatchFetch('missing', {
+                              targetAsins: asins,
+                              scopeLabel: '缺失上架日期竞品'
+                            })
+                          }
                           onViewTrend={(asin) => {
                             setActiveAsin(asin);
                             selectTab('overview');
@@ -3192,10 +3229,10 @@ export default function ResearchDetailDrawer({
                                   }}
                                   className='inline-flex items-center gap-1.5 text-xs text-amber-700 hover:text-amber-800 dark:text-amber-400'
                                 >
-                                  <span>清理低销量</span>
-                                  {lowSalesCandidateCount > 0 ? (
+                                  <span>清理低体量竞品</span>
+                                  {lowScaleCandidateCount > 0 ? (
                                     <span className='rounded-full bg-amber-500/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold'>
-                                      {lowSalesCandidateCount}
+                                      {lowScaleCandidateCount}
                                     </span>
                                   ) : null}
                                 </Button>
@@ -3515,6 +3552,24 @@ export default function ResearchDetailDrawer({
                                         comp.product.titleEn.trim() !== primaryTitle.trim()
                                           ? comp.product.titleEn
                                           : '';
+                                      const launchAgeMonths = computeLaunchAgeMonths(
+                                        comp.product.launchDate,
+                                        detail.endMonth
+                                      );
+                                      const recordedMonthly = !comp.product.launchDate
+                                        ? findEarliestRecordedMonth(comp.points)
+                                        : null;
+                                      const recordedDelta =
+                                        recordedMonthly && detail.endMonth
+                                          ? diffMonths(
+                                              recordedMonthly.earliestMonth,
+                                              detail.endMonth
+                                            )
+                                          : null;
+                                      const suspectedRecentMonths =
+                                        recordedDelta !== null && recordedDelta >= 0
+                                          ? recordedDelta + 1
+                                          : null;
 
                                       return (
                                         <tr
@@ -3587,6 +3642,10 @@ export default function ResearchDetailDrawer({
                                                     asin={comp.product.asin}
                                                     marketplace={marketplace}
                                                   />
+                                                  <SellerRegionBadge
+                                                    sellerRegion={comp.product.sellerRegion}
+                                                    sellerName={comp.product.sellerName}
+                                                  />
                                                   {sameParent ? (
                                                     <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-300'>
                                                       同父ASIN
@@ -3615,6 +3674,37 @@ export default function ResearchDetailDrawer({
                                                       待补齐
                                                     </span>
                                                   ) : null}
+                                                  {comp.product.launchDate ? (
+                                                    launchAgeMonths !== null &&
+                                                    launchAgeMonths <= 6 ? (
+                                                      <span
+                                                        className='rounded bg-emerald-500/15 px-1 py-0.5 font-sans text-[10px] font-medium text-emerald-700 dark:text-emerald-300'
+                                                        title={`上架日期：${comp.product.launchDate}`}
+                                                      >
+                                                        新品 · 上架 {launchAgeMonths} 月
+                                                      </span>
+                                                    ) : (
+                                                      <span
+                                                        className='rounded bg-muted px-1 py-0.5 font-sans text-[10px] text-muted-foreground'
+                                                        title={`上架日期：${comp.product.launchDate}`}
+                                                      >
+                                                        上架 {comp.product.launchDate.slice(0, 7)}
+                                                      </span>
+                                                    )
+                                                  ) : suspectedRecentMonths !== null &&
+                                                    suspectedRecentMonths <= 3 ? (
+                                                    <span
+                                                      className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] font-medium text-amber-800 dark:text-amber-300'
+                                                      title={`缺少上架日期，最早月度记录为 ${recordedMonthly?.earliestMonth}${recordedMonthly?.hasAnySales ? '' : '（目前仅有价格记录）'}`}
+                                                    >
+                                                      疑似新品 · 仅近 {suspectedRecentMonths}{' '}
+                                                      月有记录
+                                                    </span>
+                                                  ) : (
+                                                    <span className='rounded bg-muted px-1 py-0.5 font-sans text-[10px] text-muted-foreground'>
+                                                      缺上架日期
+                                                    </span>
+                                                  )}
                                                 </div>
                                                 <div
                                                   className='line-clamp-2 max-w-[230px] text-[11px] leading-4 text-muted-foreground'
@@ -3790,10 +3880,11 @@ export default function ResearchDetailDrawer({
                 aria-labelledby={`${tabBaseId}-tab-reviews`}
                 hidden={hiddenAttr('reviews')}
               >
-                {activeTab === 'reviews' ? (
+                {reviewsTabMounted ? (
                   <div className='space-y-5'>
                     {/* Section 4.2: Competitor Review Analysis (Pain Points & Delight Points) */}
                     <ResearchReviewSection
+                      key={detail.record.id}
                       marketplace={marketplace}
                       researchId={detail.record.id}
                       recordVersion={detail.record.version}
@@ -4161,6 +4252,8 @@ export default function ResearchDetailDrawer({
                                     titleZh={comp.product.titleZh}
                                     titleEn={comp.product.titleEn}
                                     title={comp.product.title}
+                                    sellerRegion={comp.product.sellerRegion}
+                                    sellerName={comp.product.sellerName}
                                     badges={
                                       <>
                                         <span className='rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground'>

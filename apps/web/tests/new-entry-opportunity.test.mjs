@@ -35,13 +35,24 @@ function makeCompetitor({
       trend: 'TREND_UPTREND',
       warnings: []
     },
-    points: points.map(([month, sales]) => ({
-      month,
-      sales: String(sales),
-      avgPriceDerived: false,
-      incomplete: false,
-      source: 'test'
-    }))
+    points: points.map((entry) => {
+      if (Array.isArray(entry)) {
+        const [month, sales] = entry;
+        return {
+          month,
+          sales: sales === null || sales === undefined ? undefined : String(sales),
+          avgPriceDerived: false,
+          incomplete: false,
+          source: 'test'
+        };
+      }
+      return {
+        avgPriceDerived: false,
+        incomplete: false,
+        source: 'test',
+        ...entry
+      };
+    })
   };
 }
 
@@ -149,14 +160,53 @@ try {
       launchDate: '2026-10-01',
       points: [['2026-11', 900]]
     }),
-    // Missing launch date -> tracked in missingLaunchDateCount
+    // Missing launch date with recent sales -> tracked in missingLaunchDateCount & suspectedNewItems (NOT formal items)
     makeCompetitor({
       asin: 'B0NOLCH001',
       title: 'NoLaunch',
       launchDate: undefined,
       points: [['2026-11', 500]]
+    }),
+    // Missing launch date with price-only recent 2 months -> suspected new item (hasAnySales = false)
+    makeCompetitor({
+      asin: 'B0NOLCH002',
+      title: 'PriceOnlyNew',
+      launchDate: undefined,
+      priceMinor: '999',
+      points: [
+        { month: '2026-10', avgPriceMinor: '999' },
+        { month: '2026-11', avgPriceMinor: '783' }
+      ]
+    }),
+    // Missing launch date but has old history (> 6 months ago) -> missingLaunchDateCount only, NOT suspectedNewItems
+    makeCompetitor({
+      asin: 'B0NOLCHOLD',
+      title: 'OldNoLaunch',
+      launchDate: undefined,
+      points: [
+        { month: '2025-12', avgPriceMinor: '1299' },
+        { month: '2026-11', avgPriceMinor: '1299' }
+      ]
     })
   ];
+
+  const gap = computeNewEntryOpportunity({
+    competitors: [
+      makeCompetitor({
+        asin: 'B0MONTHGAP',
+        points: [
+          { month: '2026-10', sales: '120' },
+          { month: '2026-12', sales: '900', salesLowerBound: true }
+        ]
+      })
+    ],
+    endMonth: '2026-11',
+    maxAgeMonths: 6,
+    salesTarget: 300
+  });
+  assert.equal(gap.suspectedNewItems[0]?.latestSales, null);
+  assert.equal(gap.suspectedNewItems[0]?.latestSalesLowerBound, false);
+  assert.equal(gap.suspectedNewItems[0]?.recordedMonthsCount, 1);
 
   const res = computeNewEntryOpportunity({
     competitors,
@@ -167,10 +217,21 @@ try {
 
   assert.equal(res.referenceMonth, '2026-11');
   assert.equal(res.referenceMonthLabel, '11 月');
-  assert.equal(res.totalDirectSelected, 7);
-  assert.equal(res.dedupedParentCount, 6);
-  assert.equal(res.missingLaunchDateCount, 1);
+  assert.equal(res.totalDirectSelected, 9);
+  assert.equal(res.dedupedParentCount, 8);
+  assert.equal(res.missingLaunchDateCount, 3);
+  assert.deepEqual(res.missingLaunchDateAsins, ['B0NOLCH001', 'B0NOLCH002', 'B0NOLCHOLD']);
   assert.equal(res.totalNewProducts, 4);
+  assert.equal(res.suspectedNewItems.length, 2);
+  assert.equal(res.suspectedNewItems[0]?.asin, 'B0NOLCH001');
+  assert.equal(res.suspectedNewItems[0]?.inferredAgeMonths, 1);
+  assert.equal(res.suspectedNewItems[0]?.hasAnySales, true);
+  assert.equal(res.suspectedNewItems[1]?.asin, 'B0NOLCH002');
+  assert.equal(res.suspectedNewItems[1]?.earliestMonth, '2026-10');
+  assert.equal(res.suspectedNewItems[1]?.inferredAgeMonths, 2);
+  assert.equal(res.suspectedNewItems[1]?.recordedMonthsCount, 2);
+  assert.equal(res.suspectedNewItems[1]?.hasAnySales, false);
+  assert.equal(res.suspectedNewItems[1]?.latestSales, null);
   assert.equal(res.currentReachedCount, 3);
   assert.equal(res.consecutiveReachedCount, 2);
   assert.equal(res.lowReviewReachedCount, 2);

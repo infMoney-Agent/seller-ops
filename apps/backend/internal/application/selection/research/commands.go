@@ -530,7 +530,7 @@ func (s *Service) RemoveCompetitor(ctx context.Context, actor Actor, in RemoveCo
 		})
 }
 
-// CleanupCompetitors 批量清理低销量竞品（支持移出竞品池/仅取消纳入均价，以及可选同步排除或删除初筛商品库）。
+// CleanupCompetitors 批量清理低体量竞品（支持移出竞品池/仅取消纳入均价，以及可选同步排除或删除初筛商品库）。
 func (s *Service) CleanupCompetitors(ctx context.Context, actor Actor, in CleanupCompetitorsInput) (*CleanupCompetitorsResultDTO, error) {
 	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
 	if err != nil {
@@ -658,7 +658,7 @@ func (s *Service) CleanupCompetitors(ctx context.Context, actor Actor, in Cleanu
 							return nil, nil, rerr
 						}
 					} else {
-						if eerr := st.Facts.ExcludeProductInLibrary(ctx, actor.WorkspaceID, spec.Code, a, "低销量清理", actor.ActorID, now); eerr != nil {
+						if eerr := st.Facts.ExcludeProductInLibrary(ctx, actor.WorkspaceID, spec.Code, a, "低体量竞品清理", actor.ActorID, now); eerr != nil {
 							return nil, nil, eerr
 						}
 					}

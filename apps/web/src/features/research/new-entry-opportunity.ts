@@ -22,6 +22,8 @@ export interface NewEntryItem {
   titleZh?: string;
   titleEn?: string;
   title?: string;
+  sellerRegion?: string;
+  sellerName?: string;
   mergedVariantCount: number;
   displayName: string;
   fullTitle: string;
@@ -43,6 +45,29 @@ export interface NewEntryItem {
   sparkline: NewEntrySparklinePoint[];
 }
 
+export interface SuspectedNewEntryItem {
+  asin: string;
+  parentAsin?: string;
+  imageUrl?: string;
+  titleZh?: string;
+  titleEn?: string;
+  title?: string;
+  sellerRegion?: string;
+  sellerName?: string;
+  mergedVariantCount: number;
+  displayName: string;
+  fullTitle: string;
+  earliestMonth: string;
+  inferredAgeMonths: number;
+  recordedMonthsCount: number;
+  priceMinor?: string;
+  latestAvgPriceMinor?: string;
+  reviewCount: number | null;
+  latestSales: number | null;
+  latestSalesLowerBound: boolean;
+  hasAnySales: boolean;
+}
+
 export interface NewEntryOpportunityResult {
   referenceMonth: string;
   referenceMonthLabel: string;
@@ -51,8 +76,10 @@ export interface NewEntryOpportunityResult {
   totalDirectSelected: number;
   dedupedParentCount: number;
   missingLaunchDateCount: number;
+  missingLaunchDateAsins: string[];
   missingLatestSalesCount: number;
   items: NewEntryItem[];
+  suspectedNewItems: SuspectedNewEntryItem[];
   totalNewProducts: number;
   currentReachedCount: number;
   consecutiveReachedCount: number;
@@ -115,6 +142,55 @@ function parseFiniteNonNegative(raw?: string): number | null {
   const n = Number(raw);
   if (!Number.isFinite(n) || n < 0) return null;
   return n;
+}
+
+function hasAnyMonthlyMetric(pt: MonthlyPoint): boolean {
+  return (
+    parseFiniteNonNegative(pt.sales) !== null ||
+    parseFiniteNonNegative(pt.revenueMinor) !== null ||
+    parseFiniteNonNegative(pt.avgPriceMinor) !== null ||
+    (typeof pt.bsrRank === 'number' && Number.isFinite(pt.bsrRank) && pt.bsrRank > 0)
+  );
+}
+
+export function findEarliestRecordedMonth(points?: MonthlyPoint[]): {
+  earliestMonth: string;
+  latestMonth: string;
+  recordedMonthsCount: number;
+  hasAnySales: boolean;
+} | null {
+  if (!points || points.length === 0) return null;
+  const validMonths = new Set<string>();
+  let earliest = '';
+  let latest = '';
+  let hasAnySales = false;
+  for (const pt of points) {
+    const parsed = parseYearMonth(pt.month);
+    if (!parsed || !hasAnyMonthlyMetric(pt)) continue;
+    validMonths.add(parsed.ym);
+    if (!earliest || parsed.ym < earliest) earliest = parsed.ym;
+    if (!latest || parsed.ym > latest) latest = parsed.ym;
+    if (parseFiniteNonNegative(pt.sales) !== null) hasAnySales = true;
+  }
+  if (!earliest) return null;
+  return {
+    earliestMonth: earliest,
+    latestMonth: latest,
+    recordedMonthsCount: validMonths.size,
+    hasAnySales
+  };
+}
+
+export function computeLaunchAgeMonths(
+  launchDate?: string,
+  referenceMonth?: string
+): number | null {
+  const launch = parseYearMonth(launchDate);
+  const ref = parseYearMonth(referenceMonth);
+  if (!launch || !ref) return null;
+  const delta = diffMonths(launch.ym, ref.ym);
+  if (delta === null || delta < 0) return null;
+  return delta + 1;
 }
 
 function buildPointMap(points?: MonthlyPoint[]): Map<string, MonthlyPoint> {
@@ -235,8 +311,10 @@ export function computeNewEntryOpportunity(params: {
   }
 
   let missingLaunchDateCount = 0;
+  const missingLaunchDateAsinSet = new Set<string>();
   let missingLatestSalesCount = 0;
   const items: NewEntryItem[] = [];
+  const suspectedNewItems: SuspectedNewEntryItem[] = [];
 
   for (const group of parentGroups.values()) {
     const sorted = group.toSorted((a, b) => compareRepresentative(a, b, referenceMonth));
@@ -244,11 +322,53 @@ export function computeNewEntryOpportunity(params: {
     if (!rep) continue;
 
     const launchParsed = parseYearMonth(rep.product.launchDate);
-    if (!launchParsed || !referenceMonth) {
+    if (!launchParsed) {
       missingLaunchDateCount += 1;
+      for (const member of group) {
+        if (!parseYearMonth(member.product.launchDate)) {
+          missingLaunchDateAsinSet.add(member.product.asin.trim().toUpperCase());
+        }
+      }
+      if (referenceMonth) {
+        const recorded = findEarliestRecordedMonth(
+          rep.points?.filter((point) => (parseYearMonth(point.month)?.ym ?? '') <= referenceMonth)
+        );
+        if (recorded) {
+          const inferredDelta = diffMonths(recorded.earliestMonth, referenceMonth);
+          if (inferredDelta !== null && inferredDelta >= 0 && inferredDelta + 1 <= maxAgeMonths) {
+            const pointMap = buildPointMap(rep.points);
+            const latestPoint = pointMap.get(referenceMonth);
+            const latestSales = parseFiniteNonNegative(latestPoint?.sales);
+            const { displayName, fullTitle } = pickDisplayName(rep);
+            suspectedNewItems.push({
+              asin: rep.product.asin,
+              parentAsin: rep.product.parentAsin,
+              imageUrl: rep.product.imageUrl,
+              titleZh: rep.product.titleZh,
+              titleEn: rep.product.titleEn,
+              title: rep.product.title,
+              sellerRegion: rep.product.sellerRegion,
+              sellerName: rep.product.sellerName,
+              mergedVariantCount: group.length,
+              displayName,
+              fullTitle,
+              earliestMonth: recorded.earliestMonth,
+              inferredAgeMonths: inferredDelta + 1,
+              recordedMonthsCount: recorded.recordedMonthsCount,
+              priceMinor: rep.product.priceMinor,
+              latestAvgPriceMinor: latestPoint?.avgPriceMinor,
+              reviewCount: parseFiniteNonNegative(rep.product.reviewCount),
+              latestSales,
+              latestSalesLowerBound: Boolean(latestPoint?.salesLowerBound),
+              hasAnySales: recorded.hasAnySales
+            });
+          }
+        }
+      }
       continue;
     }
 
+    if (!referenceMonth) continue;
     const monthDelta = diffMonths(launchParsed.ym, referenceMonth);
     if (monthDelta === null || monthDelta < 0) {
       // 上架时间晚于基准月，不在该基准月的新品统计内
@@ -332,6 +452,8 @@ export function computeNewEntryOpportunity(params: {
       titleZh: rep.product.titleZh,
       titleEn: rep.product.titleEn,
       title: rep.product.title,
+      sellerRegion: rep.product.sellerRegion,
+      sellerName: rep.product.sellerName,
       mergedVariantCount: group.length,
       displayName,
       fullTitle,
@@ -355,6 +477,15 @@ export function computeNewEntryOpportunity(params: {
   }
 
   items.sort(compareItemsForDisplay);
+  suspectedNewItems.sort((a, b) => {
+    if (a.inferredAgeMonths !== b.inferredAgeMonths) {
+      return a.inferredAgeMonths - b.inferredAgeMonths;
+    }
+    const aSales = a.latestSales ?? -1;
+    const bSales = b.latestSales ?? -1;
+    if (aSales !== bSales) return bSales - aSales;
+    return a.asin.localeCompare(b.asin);
+  });
 
   const currentReachedCount = items.filter((item) => item.isCurrentReached).length;
   const consecutiveReachedCount = items.filter((item) => item.isConsecutiveReached).length;
@@ -371,8 +502,10 @@ export function computeNewEntryOpportunity(params: {
     totalDirectSelected: directSelected.length,
     dedupedParentCount: parentGroups.size,
     missingLaunchDateCount,
+    missingLaunchDateAsins: Array.from(missingLaunchDateAsinSet),
     missingLatestSalesCount,
     items,
+    suspectedNewItems,
     totalNewProducts: items.length,
     currentReachedCount,
     consecutiveReachedCount,

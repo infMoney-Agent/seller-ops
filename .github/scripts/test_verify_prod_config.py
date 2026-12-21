@@ -34,6 +34,10 @@ class ProductionConfigTests(unittest.TestCase):
         self.config['services']['backend-migrate']['environment']['MYSQL_DSN'] = 'app:secret@tcp(db:3306)/another'
         with self.assertRaises(AssertionError): self.check()
 
+    def test_rejects_writable_migration(self):
+        self.config['services']['backend-migrate']['environment']['MIGRATE_MODE'] = 'apply'
+        with self.assertRaises(AssertionError): self.check()
+
     def test_rejects_shared_auth_business_database(self):
         self.config['services']['api']['environment']['DATABASE_URL'] = self.config['services']['backend']['environment']['MYSQL_DSN']
         with self.assertRaises(AssertionError): self.check()

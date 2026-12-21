@@ -189,6 +189,7 @@ export function ResearchReviewSection({
   const [reviewSource, setReviewSource] = useState<'amazon' | 'sellersprite'>('sellersprite');
   const [collectingSource, setCollectingSource] = useState<'amazon' | 'sellersprite' | null>(null);
   const [fetchingAsin, setFetchingAsin] = useState<string | null>(null);
+  const [fetchingPage, setFetchingPage] = useState<number>(1);
   const fetchingReviews = isFetchingReviews || collectingSource !== null;
   const [fetchResult, setFetchResult] = useState<FetchResearchReviewsFromAmazonResult | null>(null);
   const [pendingReviewDiffs, setPendingReviewDiffs] = useState<ResearchAmazonReviewDiff[]>([]);
@@ -198,6 +199,7 @@ export function ResearchReviewSection({
   const [batchReviewState, setBatchReviewState] = useState<{
     scope: 'selected' | 'all';
     running: boolean;
+    stopped?: boolean;
     current: number;
     total: number;
     currentAsin: string;
@@ -421,9 +423,11 @@ export function ResearchReviewSection({
       setFetchAsin(targetAsin);
     }
     setStatusMessage(null);
+    setBatchReviewState(null);
     setReviewSource(source);
     setCollectingSource(source);
     setFetchingAsin(asinToFetch);
+    setFetchingPage(page);
     setFetchResult(null);
     setPendingReviewDiffs([]);
     setReviewConfirmToken('');
@@ -492,10 +496,13 @@ export function ResearchReviewSection({
     }> = [];
     let okCount = 0;
     let insertedTotal = 0;
+    let processedCount = 0;
+    let stopped = false;
 
     setBatchReviewState({
       scope,
       running: true,
+      stopped: false,
       current: 0,
       total: asins.length,
       currentAsin: asins[0] || '',
@@ -507,11 +514,15 @@ export function ResearchReviewSection({
     });
 
     for (let i = 0; i < asins.length; i++) {
-      if (batchCancelRef.current) break;
+      if (batchCancelRef.current) {
+        stopped = true;
+        break;
+      }
       const asin = asins[i];
       setBatchReviewState({
         scope,
         running: true,
+        stopped: false,
         current: i,
         total: asins.length,
         currentAsin: asin,
@@ -529,6 +540,7 @@ export function ResearchReviewSection({
           page: 1,
           source: 'sellersprite'
         });
+        processedCount = i + 1;
         if (
           (res.insertedCount || 0) === 0 &&
           (res.updatedScrapedCount || 0) === 0 &&
@@ -557,8 +569,10 @@ export function ResearchReviewSection({
           if (!err.actionUrl) {
             setStatusMessage({ type: 'err', text: `${asin}：${err.message}` });
           }
+          stopped = true;
           break;
         }
+        processedCount = i + 1;
         failures.push({
           asin,
           message: err instanceof Error ? err.message : '获取评论失败'
@@ -569,10 +583,15 @@ export function ResearchReviewSection({
       }
     }
 
+    if (batchCancelRef.current && processedCount < asins.length) {
+      stopped = true;
+    }
+
     setBatchReviewState({
       scope,
       running: false,
-      current: asins.length,
+      stopped,
+      current: stopped ? processedCount : asins.length,
       total: asins.length,
       currentAsin: '',
       okCount,
@@ -749,6 +768,13 @@ export function ResearchReviewSection({
     stopped: boolean;
   } | null>(null);
   const translateCancelRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      batchCancelRef.current = true;
+      translateCancelRef.current = true;
+    };
+  }, []);
   const translatingNow = Boolean(isTranslatingContent) || Boolean(translateProgress?.running);
 
   const handleTranslateUntranslated = async () => {
@@ -998,17 +1024,24 @@ export function ResearchReviewSection({
 
       {/* Original review collection sources and filters */}
       <div className='space-y-2.5 rounded-xl border border-border/60 bg-muted/20 p-3 text-xs'>
-        {fetchingReviews ? <Progress aria-label='原始评论采集进度' size='sm' /> : null}
         {batchReviewState ? (
           <TaskProgressBanner
-            status={batchReviewState.running ? 'running' : 'done'}
+            status={
+              batchReviewState.running ? 'running' : batchReviewState.stopped ? 'stopped' : 'done'
+            }
             ariaLabel='批量评论采集进度'
-            value={batchReviewState.running ? batchReviewState.current : batchReviewState.total}
+            value={
+              batchReviewState.running || batchReviewState.stopped
+                ? batchReviewState.current
+                : batchReviewState.total
+            }
             max={Math.max(1, batchReviewState.total)}
             title={
               batchReviewState.running
                 ? `${batchReviewState.scope === 'selected' ? '获取选定商品评论中' : '获取全量评论中'} ${batchReviewState.current}/${batchReviewState.total}`
-                : `${batchReviewState.scope === 'selected' ? '选定商品评论采集完成' : '全量评论采集完成'}`
+                : batchReviewState.stopped
+                  ? `${batchReviewState.scope === 'selected' ? '选定商品评论采集已停止' : '全量评论采集已停止'}（已完成 ${batchReviewState.current}/${batchReviewState.total}）`
+                  : `${batchReviewState.scope === 'selected' ? '选定商品评论采集完成' : '全量评论采集完成'}`
             }
             meta={
               batchReviewState.running
@@ -1068,6 +1101,17 @@ export function ResearchReviewSection({
               </div>
             ) : null}
           </TaskProgressBanner>
+        ) : fetchingReviews ? (
+          <TaskProgressBanner
+            status='running'
+            ariaLabel='原始评论采集进度'
+            title={
+              fetchingAsin
+                ? `正在获取 ${fetchingAsin} 第 ${fetchingPage} 页评论…`
+                : '正在获取原始评论…'
+            }
+            meta='· 完成后将自动更新评论样本'
+          />
         ) : null}
         <div className='flex flex-wrap items-center justify-between gap-2'>
           {onFetchReviews ? (

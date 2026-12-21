@@ -3,8 +3,9 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import AsinTools, { ParentAsinBadge } from '@/features/screening/components/AsinTools';
 import ProductImagePreview from '@/features/screening/components/ProductImagePreview';
+import SellerRegionBadge from './SellerRegionBadge';
 
-export { AsinTools, ParentAsinBadge, ProductImagePreview };
+export { AsinTools, ParentAsinBadge, ProductImagePreview, SellerRegionBadge };
 
 export type ProductIdentityVariant = 'standard' | 'compact' | 'header' | 'card';
 
@@ -28,6 +29,10 @@ export interface ProductIdentityProps {
   asinTitle?: string;
   /** 紧跟 ASIN 与操作按钮之后的徽标/状态标签 */
   badges?: ReactNode;
+  /** 卖家所属国家/地区（显式传入时才展示，用于竞争格局与选品对比场景） */
+  sellerRegion?: string | null;
+  /** 卖家名称（仅用于悬停提示补充） */
+  sellerName?: string | null;
   /** 紧跟中文标题行的额外操作（如「一键翻译」按钮） */
   titleExtra?: ReactNode;
   /** 主图下方的额外控件（如父体折叠按钮） */
@@ -144,6 +149,8 @@ export default function ProductIdentity({
   onAsinClick,
   asinTitle,
   badges,
+  sellerRegion,
+  sellerName,
   titleExtra,
   imageFooter,
   className
@@ -199,6 +206,9 @@ export default function ProductIdentity({
             </span>
           )}
           {cleanAsin ? <AsinTools asin={cleanAsin} marketplace={marketplace} /> : null}
+          {sellerRegion ? (
+            <SellerRegionBadge sellerRegion={sellerRegion} sellerName={sellerName} />
+          ) : null}
           {badges}
         </div>
 
