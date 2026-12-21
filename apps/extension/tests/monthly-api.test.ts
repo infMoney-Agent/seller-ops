@@ -80,6 +80,35 @@ test('monthly sync uses exactly two APIs and opens no tab, including on failure'
     await assert.rejects(() => fetchSellerSpriteProductMonthly(asin, 'US'), /月度接口读取失败/);
     globalThis.fetch = async () => new Response('', { status: 401 });
     await assert.rejects(() => fetchSellerSpriteProductMonthly(asin, 'US'), /登录/);
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ code: 'ERR_USER_NOT_LOGIN', success: false }), { status: 200 });
+    await assert.rejects(
+      () => fetchSellerSpriteProductMonthly(asin, 'US'),
+      (err: unknown) =>
+        Boolean(
+          err &&
+            typeof err === 'object' &&
+            'payload' in err &&
+            (err as { payload?: { code?: string } }).payload?.code === 'LOGIN_REQUIRED'
+        )
+    );
+    globalThis.fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('/v2/extension/user/info') || url.includes('/v3/competitor-lookup')) {
+        return new Response('', { status: 401 });
+      }
+      return new Response('{}', { status: 200 });
+    };
+    await assert.rejects(
+      () => fetchSellerSpriteProductMonthly(asin, 'US'),
+      (err: unknown) =>
+        Boolean(
+          err &&
+            typeof err === 'object' &&
+            'payload' in err &&
+            (err as { payload?: { code?: string } }).payload?.code === 'LOGIN_REQUIRED'
+        )
+    );
   } finally { globalThis.fetch = originalFetch; }
 });
 

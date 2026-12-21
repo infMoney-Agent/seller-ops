@@ -9,8 +9,19 @@ import {
   ExtensionBridgeError,
   fetchAmazonProductViaExtension,
   fetchSellerSpriteProductMonthlyViaExtension,
+  getExtensionAuthStatus,
   openLoginTabViaExtension
 } from '@/lib/extension-bridge';
+
+const SELLERSPRITE_LOGIN_URL = 'https://www.sellersprite.com/w/user/login';
+
+function looksLikeSellerSpriteAuthError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return (
+    /卖家精灵登录|未登录|请先登录|登录已过期|登录失效|接口未成功返回数据|响应结构无效/.test(msg) ||
+    (err instanceof ExtensionBridgeError && err.code === 'PARSE_FAILED')
+  );
+}
 import { cn } from '@/lib/utils';
 import {
   BATCH_FETCH_LOCK_HEARTBEAT_MS,
@@ -514,6 +525,30 @@ export function ResearchBatchFetchPanel({
     });
 
     try {
+      const hasPendingMonthly = Boolean(
+        taskRef.current?.items.some((entry) => entry.monthly.status === 'pending')
+      );
+      if (hasPendingMonthly) {
+        setCurrentStepLabel('检查卖家精灵登录状态');
+        const authStatus = await getExtensionAuthStatus(true);
+        if (cancelledRef.current) return;
+        if (authStatus?.sellersprite && !authStatus.sellersprite.loggedIn) {
+          pausedRef.current = true;
+          if (taskRef.current) {
+            commitTask({
+              ...taskRef.current,
+              status: 'paused',
+              cursor: 0,
+              pauseReason:
+                '卖家精灵尚未登录或登录已过期，无法采集月度趋势。请先登录卖家精灵，然后点击「继续队列」恢复批量采集。',
+              pauseActionUrl: authStatus.sellersprite.loginUrl || SELLERSPRITE_LOGIN_URL,
+              updatedAt: Date.now()
+            });
+          }
+          return;
+        }
+      }
+
       let idx = 0;
       while (taskRef.current && idx < taskRef.current.items.length) {
         if (cancelledRef.current) {
@@ -737,6 +772,25 @@ export function ResearchBatchFetchPanel({
                 });
               }
               return;
+            }
+            if (looksLikeSellerSpriteAuthError(err)) {
+              const authStatus = await getExtensionAuthStatus(true);
+              if (cancelledRef.current) return;
+              if (authStatus?.sellersprite && !authStatus.sellersprite.loggedIn) {
+                pausedRef.current = true;
+                if (taskRef.current) {
+                  commitTask({
+                    ...taskRef.current,
+                    status: 'paused',
+                    cursor: idx,
+                    pauseReason:
+                      '卖家精灵尚未登录或登录已过期，无法采集月度趋势。请先登录卖家精灵，然后点击「继续队列」恢复批量采集。',
+                    pauseActionUrl: authStatus.sellersprite.loginUrl || SELLERSPRITE_LOGIN_URL,
+                    updatedAt: Date.now()
+                  });
+                }
+                return;
+              }
             }
             if (isSessionExpiredError(err)) {
               pausedRef.current = true;
@@ -1595,6 +1649,22 @@ export function ResearchBatchFetchPanel({
   });
 
   const unresolvedFailures = failureItems.filter((f) => !f.resolution);
+  const amazonFailures = failureItems.filter((f) => f.step === 'amazon');
+  const unresolvedAmazonFailures = amazonFailures.filter((f) => !f.resolution);
+  const monthlyFailures = failureItems.filter((f) => f.step === 'monthly');
+  const unresolvedMonthlyFailures = monthlyFailures.filter((f) => !f.resolution);
+  const allFailed = Boolean(
+    task &&
+    task.status === 'done' &&
+    failureItems.length > 0 &&
+    stats &&
+    stats.successCount === 0 &&
+    pendingDiffItems.length === 0 &&
+    monthlyItems.length === 0
+  );
+  const distinctFailureReasons = Array.from(
+    new Set(failureItems.map((f) => f.message.trim()).filter(Boolean))
+  ).slice(0, 2);
   const canContinueQueue = Boolean(task && task.status === 'paused' && hasPendingAcquisition(task));
 
   return (
@@ -1799,7 +1869,11 @@ export function ResearchBatchFetchPanel({
         <div className='space-y-2.5'>
           <TaskProgressBanner
             status={
-              task.status === 'running' ? 'running' : task.status === 'paused' ? 'paused' : 'done'
+              task.status === 'running'
+                ? 'running'
+                : task.status === 'paused' || allFailed
+                  ? 'paused'
+                  : 'done'
             }
             ariaLabel='批量采集进度'
             value={stats.completedCount}
@@ -1809,7 +1883,9 @@ export function ResearchBatchFetchPanel({
                 ? `进行中 ${stats.completedCount} / ${stats.totalCount}`
                 : task.status === 'paused'
                   ? `已暂停 ${stats.completedCount} / ${stats.totalCount}`
-                  : `已完成 ${stats.completedCount} / ${stats.totalCount}`
+                  : allFailed
+                    ? `已结束（全部失败 ${failureItems.length} / ${stats.totalCount}）`
+                    : `已完成 ${stats.completedCount} / ${stats.totalCount}`
             }
             meta={
               <>
@@ -1893,6 +1969,26 @@ export function ResearchBatchFetchPanel({
                     onClick={() => void openLoginTabViaExtension(task.pauseActionUrl!)}
                   >
                     前往登录 / 验证
+                  </Button>
+                ) : null}
+              </div>
+            ) : allFailed ? (
+              <div
+                role='alert'
+                className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-destructive'
+              >
+                <span>
+                  本次批量获取全部失败：
+                  {distinctFailureReasons.join('；') || '请检查扩展与目标站点登录状态后重试。'}
+                </span>
+                {monthlyFailures.length > 0 ? (
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='xs'
+                    onClick={() => void openLoginTabViaExtension(SELLERSPRITE_LOGIN_URL)}
+                  >
+                    前往卖家精灵登录
                   </Button>
                 ) : null}
               </div>
@@ -2188,19 +2284,112 @@ export function ResearchBatchFetchPanel({
             </details>
           ) : null}
 
-          {failureItems.length > 0 ? (
+          {monthlyFailures.length > 0 ? (
             <div className='space-y-2 rounded-lg border border-destructive/35 bg-destructive/[0.04] p-3'>
               <div className='flex flex-wrap items-center justify-between gap-2'>
                 <span className='font-medium text-destructive'>
-                  异常 / 疑似下架或重定向商品（待人工确认 {unresolvedFailures.length} / 共{' '}
-                  {failureItems.length} 条）
+                  月度趋势获取失败（待处理 {unresolvedMonthlyFailures.length} / 共{' '}
+                  {monthlyFailures.length} 条）
+                </span>
+                <div className='flex flex-wrap items-center gap-2'>
+                  <span className='text-[11px] text-muted-foreground'>
+                    通常由卖家精灵未登录、会话过期或接口权限不足导致，不影响商品是否下架
+                  </span>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='xs'
+                    onClick={() => void openLoginTabViaExtension(SELLERSPRITE_LOGIN_URL)}
+                  >
+                    前往卖家精灵登录
+                  </Button>
+                </div>
+              </div>
+              <ul className='max-h-56 space-y-2 overflow-y-auto text-[11px]'>
+                {monthlyFailures.map((f, idx) => {
+                  const busyRow = resolvingAsin === f.asin;
+                  const subj = subjectByAsin.get(f.asin.trim().toUpperCase());
+                  return (
+                    <li
+                      key={`${f.asin}-${f.step}-${idx}`}
+                      className='flex flex-wrap items-start justify-between gap-2 rounded-md border bg-card px-2.5 py-2'
+                    >
+                      <div className='min-w-0 flex-1 space-y-1'>
+                        <ProductIdentity
+                          variant='compact'
+                          asin={f.asin}
+                          marketplace={marketplace}
+                          imageUrl={subj?.product.imageUrl}
+                          titleZh={subj?.product.titleZh}
+                          titleEn={subj?.product.titleEn}
+                          title={subj?.product.title}
+                          badges={
+                            <>
+                              <span className='rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground'>
+                                {f.roleLabel}
+                              </span>
+                              <span className='rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground'>
+                                月度趋势
+                              </span>
+                            </>
+                          }
+                        />
+                        <div className='text-destructive'>{f.message}</div>
+                        {f.actionError ? (
+                          <div className='mt-0.5 text-destructive'>{f.actionError}</div>
+                        ) : null}
+                      </div>
+                      <div className='flex flex-wrap items-center gap-1.5'>
+                        {f.resolution === 'kept' ? (
+                          <span className='rounded bg-muted px-2 py-0.5 font-medium text-muted-foreground'>
+                            已忽略
+                          </span>
+                        ) : (
+                          <>
+                            <Button
+                              type='button'
+                              variant='outline'
+                              size='xs'
+                              disabled={busyRow}
+                              onClick={() => handleMarkKept(f.asin, f.step)}
+                              aria-label={`忽略 ${f.asin} 月度失败`}
+                              className='text-muted-foreground hover:text-foreground'
+                            >
+                              暂不处理
+                            </Button>
+                            <Button
+                              type='button'
+                              variant='outline'
+                              size='xs'
+                              disabled={busyRow || task.status === 'running' || lockedByOtherTab}
+                              onClick={() => handleRetrySingleAsin(f.asin, f.step)}
+                              aria-label={`重试 ${f.asin}`}
+                            >
+                              重试
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+
+          {amazonFailures.length > 0 ? (
+            <div className='space-y-2 rounded-lg border border-destructive/35 bg-destructive/[0.04] p-3'>
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <span className='font-medium text-destructive'>
+                  异常 / 疑似下架或重定向商品（待人工确认 {unresolvedAmazonFailures.length} / 共{' '}
+                  {amazonFailures.length} 条）
                 </span>
                 <span className='text-[11px] text-muted-foreground'>
                   核实后可从商品库下架并移出竞品、替换 ASIN 或确认保留；下架保留已有资料和历史
                 </span>
               </div>
               <ul className='max-h-56 space-y-2 overflow-y-auto text-[11px]'>
-                {failureItems.map((f, idx) => {
+                {amazonFailures.map((f, idx) => {
                   const busyRow = resolvingAsin === f.asin;
                   const subj = subjectByAsin.get(f.asin.trim().toUpperCase());
                   return (

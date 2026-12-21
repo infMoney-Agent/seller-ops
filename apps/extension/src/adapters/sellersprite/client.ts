@@ -237,8 +237,17 @@ function isSellerSpriteAuthFailure(status: number, bodyText: string, finalUrl: s
   return (
     urlLower.includes('/user/login') ||
     lower.includes('"code":"unauthenticated"') ||
+    lower.includes('"code":"err_global_session_expired"') ||
+    lower.includes('"code":"err_user_not_login"') ||
+    lower.includes('"code":"err_require_guest_access"') ||
+    lower.includes('"code":"not_login"') ||
+    lower.includes('"code":"login_required"') ||
     lower.includes('"code":401') ||
-    lower.includes('请先登录')
+    lower.includes('请先登录') ||
+    lower.includes('请登录') ||
+    lower.includes('未登录') ||
+    lower.includes('登录已过期') ||
+    lower.includes('登录失效')
   );
 }
 
@@ -529,6 +538,20 @@ export async function fetchSellerSpriteProductMonthly(
   try {
     rows = parseMonthlyApiResponses(asin, chartJson, unitJson);
   } catch (err) {
+    // SellerSprite unauthenticated/expired sessions sometimes return HTTP 200 `{}` or
+    // non-OK JSON without redirecting to /user/login. When at least one endpoint
+    // returned HTTP 200 JSON, verify login state before blaming payload parsing.
+    if (chartJson !== null || unitJson !== null) {
+      const loginStatus = await checkSellerSpriteLoginStatus();
+      if (!loginStatus.loggedIn) {
+        throw new AdapterError({
+          code: 'LOGIN_REQUIRED',
+          message: '当前浏览器尚未登录卖家精灵或登录已过期，请登录后重试',
+          actionUrl: loginStatus.loginUrl || SELLERSPRITE_LOGIN_URL,
+          provider: 'sellersprite'
+        });
+      }
+    }
     throw new AdapterError({
       code: 'PARSE_FAILED',
       message: `月度接口读取失败：${err instanceof Error ? err.message : String(err)}。请检查卖家精灵登录与权限后重试。`,
