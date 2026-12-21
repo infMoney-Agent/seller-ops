@@ -254,10 +254,15 @@ func ParseProductHTML(raw, asin, marketplace, baseURL string, observedAt time.Ti
 				obs.NetWeightGrams = &g
 				obs.NetWeightRaw = v
 			}
-		case strings.Contains(kl, "date first available"):
-			if dt, ok := amazon.NormalizeLaunchDate(v); ok {
-				obs.LaunchDate = &dt
-				obs.LaunchDateRaw = v
+		case strings.Contains(kl, "date first available") ||
+			strings.Contains(kl, "first available") ||
+			strings.Contains(kl, "上架日期") ||
+			strings.Contains(kl, "首次上架"):
+			if obs.LaunchDate == nil {
+				if dt, ok := amazon.NormalizeLaunchDate(v); ok {
+					obs.LaunchDate = &dt
+					obs.LaunchDateRaw = v
+				}
 			}
 		}
 	}
@@ -270,9 +275,16 @@ func ParseProductHTML(raw, asin, marketplace, baseURL string, observedAt time.Ti
 // extractDetailKeyValues 从亚马逊商品详情页的表格与条目列表中提取键值对。
 func extractDetailKeyValues(d *goquery.Document) map[string]string {
 	out := make(map[string]string)
-	d.Find("#productDetails_techSpec_section_1 tr, #productDetails_detailBullets_sections1 tr, table.prodDetTable tr").Each(func(_ int, tr *goquery.Selection) {
+	d.Find("#productDetails_techSpec_section_1 tr, #productDetails_techSpec_section_2 tr, #productDetails_detailBullets_sections1 tr, #productDetails_db_sections tr, #productDetails_feature_div tr, #prodDetails tr, table.prodDetTable tr, table.a-keyvalue tr").Each(func(_ int, tr *goquery.Selection) {
 		k := cleanText(tr.Find("th"))
 		v := cleanText(tr.Find("td"))
+		if k == "" {
+			tds := tr.Find("td")
+			if tds.Length() >= 2 {
+				k = cleanText(tds.Eq(0))
+				v = cleanText(tds.Eq(1))
+			}
+		}
 		if k != "" && v != "" {
 			if _, exists := out[k]; !exists {
 				out[k] = v
@@ -281,9 +293,18 @@ func extractDetailKeyValues(d *goquery.Document) map[string]string {
 	})
 	d.Find("#detailBullets_feature_div li, #detailBulletsWrapper_feature_div li").Each(func(_ int, li *goquery.Selection) {
 		text := cleanText(li)
-		if idx := strings.Index(text, ":"); idx > 0 {
+		idx := -1
+		sepLen := 1
+		if asciiIdx := strings.Index(text, ":"); asciiIdx > 0 {
+			idx = asciiIdx
+		}
+		if fullIdx := strings.Index(text, "："); fullIdx > 0 && (idx < 0 || fullIdx < idx) {
+			idx = fullIdx
+			sepLen = len("：")
+		}
+		if idx > 0 {
 			k := strings.TrimSpace(text[:idx])
-			v := strings.TrimSpace(text[idx+1:])
+			v := strings.TrimSpace(text[idx+sepLen:])
 			if k != "" && v != "" {
 				if _, exists := out[k]; !exists {
 					out[k] = v

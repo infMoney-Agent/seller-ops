@@ -16,7 +16,7 @@ import (
 func main() {
 	appEnv := flag.String("env", os.Getenv("APP_ENV"), "target environment: test | dev | prod")
 	envFile := flag.String("env-file", os.Getenv("ENV_FILE"), "path to connection.env (defaults to 43 server path if present)")
-	mode := flag.String("mode", os.Getenv("MIGRATE_MODE"), "schema sync mode: dry-run | apply (syncs tables/indexes only, no data transfer; prod defaults to dry-run)")
+	mode := flag.String("mode", os.Getenv("MIGRATE_MODE"), "schema sync mode: dry-run | apply (syncs tables, columns and indexes, no data transfer; prod defaults to dry-run)")
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -43,11 +43,11 @@ func main() {
 	if report != nil {
 		fmt.Printf("env=%s db=%s mode=%s applied=%v\n", report.AppEnv, cfg.MySQLDatabase, report.Mode, report.Applied)
 		for _, t := range report.Tables {
-			fmt.Printf("  table=%-32s exists=%-5v missing_indexes=%v\n", t.Table, t.Exists, t.MissingIndexes)
+			fmt.Printf("  table=%-32s exists=%-5v missing_columns=%v missing_indexes=%v\n", t.Table, t.Exists, t.MissingColumns, t.MissingIndexes)
 		}
 	}
 	if err != nil {
 		log.Fatalf("migrate failed: %v", err)
 	}
-	fmt.Println("schema sync (tables & indexes) and verification succeeded")
+	fmt.Println("schema sync (tables, columns & indexes) and verification succeeded")
 }

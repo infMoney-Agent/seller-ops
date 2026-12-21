@@ -2041,6 +2041,8 @@ export function ResearchBatchFetchPanel({
                             titleZh={subj?.product.titleZh}
                             titleEn={subj?.product.titleEn}
                             title={subj?.product.title}
+                            sellerRegion={subj?.product.sellerRegion}
+                            sellerName={subj?.product.sellerName}
                             badges={
                               <>
                                 <span className='rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground'>
@@ -2172,6 +2174,8 @@ export function ResearchBatchFetchPanel({
                           titleZh={subj?.product.titleZh}
                           titleEn={subj?.product.titleEn}
                           title={subj?.product.title}
+                          sellerRegion={subj?.product.sellerRegion}
+                          sellerName={subj?.product.sellerName}
                           badges={
                             <>
                               <span className='rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground'>
@@ -2262,6 +2266,8 @@ export function ResearchBatchFetchPanel({
                         titleZh={subj?.product.titleZh}
                         titleEn={subj?.product.titleEn}
                         title={subj?.product.title}
+                        sellerRegion={subj?.product.sellerRegion}
+                        sellerName={subj?.product.sellerName}
                         badges={
                           <span className='rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px]'>
                             {item.roleLabel}
@@ -2325,6 +2331,8 @@ export function ResearchBatchFetchPanel({
                           titleZh={subj?.product.titleZh}
                           titleEn={subj?.product.titleEn}
                           title={subj?.product.title}
+                          sellerRegion={subj?.product.sellerRegion}
+                          sellerName={subj?.product.sellerName}
                           badges={
                             <>
                               <span className='rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground'>
@@ -2408,6 +2416,8 @@ export function ResearchBatchFetchPanel({
                           titleZh={subj?.product.titleZh}
                           titleEn={subj?.product.titleEn}
                           title={subj?.product.title}
+                          sellerRegion={subj?.product.sellerRegion}
+                          sellerName={subj?.product.sellerName}
                           badges={
                             <>
                               <span className='rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground'>

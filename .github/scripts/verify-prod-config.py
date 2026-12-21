@@ -14,6 +14,8 @@ def verify(config, revision, business_database):
     auth = services['api']['environment']
     assert backend.get('APP_ENV') == 'prod', 'APP_ENV must be prod'
     assert backend.get('MIGRATE_MODE') == 'dry-run', 'Production must check existing schema before serving'
+    assert migrate.get('APP_ENV') == 'prod', 'Migration must target prod'
+    assert migrate.get('MIGRATE_MODE') == 'dry-run', 'Production migration must be read-only'
     dsn = backend.get('MYSQL_DSN', '')
     assert dsn == migrate.get('MYSQL_DSN'), 'Backend and migration databases differ'
     def database(value):

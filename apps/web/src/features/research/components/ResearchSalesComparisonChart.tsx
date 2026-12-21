@@ -17,6 +17,11 @@ import { Button } from '@/components/ui/button';
 import ProductIdentity from '@/components/product/ProductIdentity';
 import { cn } from '@/lib/utils';
 import {
+  computeLaunchAgeMonths,
+  diffMonths,
+  findEarliestRecordedMonth
+} from '../new-entry-opportunity';
+import {
   formatBpPercent,
   formatInteger,
   formatMinorUSD,
@@ -30,6 +35,9 @@ export interface SalesComparisonSubject {
   titleZh?: string;
   titleEn?: string;
   imageUrl?: string;
+  sellerRegion?: string;
+  sellerName?: string;
+  launchDate?: string;
   roleLabel?: string;
   isPrimary?: boolean;
   points: MonthlyPoint[];
@@ -153,6 +161,13 @@ interface ComputedProduct {
   titleZh?: string;
   titleEn?: string;
   imageUrl?: string;
+  sellerRegion?: string;
+  sellerName?: string;
+  launchDate?: string;
+  launchAgeMonths: number | null;
+  suspectedRecentMonths: number | null;
+  earliestRecordedMonth: string | null;
+  hasAnySalesRecord: boolean;
   roleLabel: string;
   isPrimary: boolean;
   color: string;
@@ -446,6 +461,8 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
                       titleZh={p.titleZh}
                       titleEn={p.titleEn}
                       title={p.title}
+                      sellerRegion={p.sellerRegion}
+                      sellerName={p.sellerName}
                       dotColor={p.color}
                       badges={
                         <>
@@ -455,6 +472,30 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
                           {isMain ? (
                             <span className='rounded bg-blue-600 px-1.5 py-0.5 text-[11px] font-semibold text-white'>
                               当前主体
+                            </span>
+                          ) : null}
+                          {p.launchDate ? (
+                            p.launchAgeMonths !== null && p.launchAgeMonths <= 6 ? (
+                              <span
+                                className='rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300'
+                                title={`上架日期：${p.launchDate}`}
+                              >
+                                新品 · 上架 {p.launchAgeMonths} 月
+                              </span>
+                            ) : (
+                              <span
+                                className='rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground'
+                                title={`上架日期：${p.launchDate}`}
+                              >
+                                上架 {p.launchDate.slice(0, 7)}
+                              </span>
+                            )
+                          ) : p.suspectedRecentMonths !== null && p.suspectedRecentMonths <= 3 ? (
+                            <span
+                              className='rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-300'
+                              title={`缺少上架日期，最早月度记录为 ${p.earliestRecordedMonth}${p.hasAnySalesRecord ? '' : '（目前仅有价格记录）'}`}
+                            >
+                              疑似新品 · 仅近 {p.suspectedRecentMonths} 月有记录
                             </span>
                           ) : null}
                         </>
@@ -1032,6 +1073,13 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
         }
       }
 
+      const launchAgeMonths = computeLaunchAgeMonths(subj.launchDate, endMonth);
+      const recorded = !subj.launchDate ? findEarliestRecordedMonth(subj.points) : null;
+      const recordedDelta =
+        recorded && endMonth ? diffMonths(recorded.earliestMonth, endMonth) : null;
+      const suspectedRecentMonths =
+        recordedDelta !== null && recordedDelta >= 0 ? recordedDelta + 1 : null;
+
       return {
         index: idx,
         asin: subj.asin,
@@ -1039,6 +1087,13 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
         titleZh: subj.titleZh,
         titleEn: subj.titleEn,
         imageUrl: subj.imageUrl,
+        sellerRegion: subj.sellerRegion,
+        sellerName: subj.sellerName,
+        launchDate: subj.launchDate,
+        launchAgeMonths,
+        suspectedRecentMonths,
+        earliestRecordedMonth: recorded?.earliestMonth ?? null,
+        hasAnySalesRecord: recorded?.hasAnySales ?? false,
         roleLabel: subj.roleLabel || (subj.isPrimary ? '主款' : '竞品'),
         isPrimary: Boolean(subj.isPrimary),
         color: PRODUCT_COLORS[idx % PRODUCT_COLORS.length],
@@ -1055,7 +1110,7 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
         hasLowerBoundRevenue: hasLbRev
       };
     });
-  }, [subjects, slots]);
+  }, [subjects, slots, endMonth]);
 
   const subjectKey = useMemo(() => subjects.map((s) => s.asin).join(','), [subjects]);
   const isControlledSelection = selectedAsins !== undefined && onSelectedAsinsChange !== undefined;

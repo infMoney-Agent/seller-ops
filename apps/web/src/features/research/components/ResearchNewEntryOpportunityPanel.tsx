@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icons } from '@/components/icons';
 import ProductIdentity from '@/components/product/ProductIdentity';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import {
   DEFAULT_MAX_AGE_MONTHS,
@@ -15,7 +16,8 @@ import {
   filterNewEntryItems,
   type NewEntryFilterKey,
   type NewEntryItem,
-  type NewEntryStatus
+  type NewEntryStatus,
+  type SuspectedNewEntryItem
 } from '../new-entry-opportunity';
 import { formatInteger, formatMinorUSD, type CompetitorItem } from '../types';
 
@@ -456,6 +458,173 @@ function NewEntryScatterChart({
   );
 }
 
+function SuspectedNewEntriesSection({
+  items,
+  marketplace,
+  maxAgeMonths,
+  referenceMonthLabel,
+  missingLaunchDateAsins,
+  onBackfillMissingLaunchDate,
+  onViewTrend
+}: {
+  items: SuspectedNewEntryItem[];
+  marketplace?: string;
+  maxAgeMonths: number;
+  referenceMonthLabel: string;
+  missingLaunchDateAsins: string[];
+  onBackfillMissingLaunchDate?: (asins: string[]) => void;
+  onViewTrend: (asin: string) => void;
+}) {
+  const headingId = useId();
+  if (items.length === 0) return null;
+
+  return (
+    <section
+      aria-labelledby={headingId}
+      className='space-y-2.5 rounded-xl border border-amber-500/35 bg-amber-500/[0.04] p-4'
+    >
+      <div className='flex flex-wrap items-start justify-between gap-2'>
+        <div className='space-y-0.5'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <h4 id={headingId} className='text-sm font-semibold text-foreground'>
+              疑似新品（缺上架日期，暂未计入上方统计）
+            </h4>
+            <span className='rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300'>
+              {items.length} 款
+            </span>
+          </div>
+          <p className='text-xs text-muted-foreground'>
+            以下直接竞品缺少亚马逊上架日期，但月度记录最早仅出现在近 {maxAgeMonths}{' '}
+            个月内；补齐上架日期后将自动纳入上方正式统计。
+          </p>
+        </div>
+        {onBackfillMissingLaunchDate && missingLaunchDateAsins.length > 0 ? (
+          <Button
+            type='button'
+            size='xs'
+            variant='outline'
+            onClick={() => onBackfillMissingLaunchDate(missingLaunchDateAsins)}
+          >
+            一键补齐缺失上架日期 ({missingLaunchDateAsins.length})
+          </Button>
+        ) : null}
+      </div>
+
+      <div
+        tabIndex={0}
+        role='region'
+        aria-labelledby={headingId}
+        className='overflow-x-auto rounded-lg border bg-card'
+      >
+        <table className='w-full min-w-[740px] border-separate border-spacing-0 text-left text-xs'>
+          <thead className='sticky top-0 z-10 bg-muted text-muted-foreground [&_th]:bg-muted'>
+            <tr>
+              <th scope='col' className='border-b px-3 py-2 font-medium'>
+                商品 / ASIN
+              </th>
+              <th scope='col' className='border-b px-3 py-2 font-medium'>
+                最早记录月（推算）
+              </th>
+              <th scope='col' className='border-b px-3 py-2 font-medium'>
+                售价
+              </th>
+              <th scope='col' className='border-b px-3 py-2 font-medium'>
+                评论数
+              </th>
+              <th scope='col' className='border-b px-3 py-2 font-medium'>
+                {referenceMonthLabel}销量
+              </th>
+              <th scope='col' className='border-b px-3 py-2 text-right font-medium'>
+                操作
+              </th>
+            </tr>
+          </thead>
+          <tbody className='divide-y'>
+            {items.map((item) => (
+              <tr key={item.asin} className='hover:bg-muted/30'>
+                <th
+                  scope='row'
+                  className='min-w-[260px] max-w-[320px] px-3 py-2.5 align-top font-normal'
+                >
+                  <ProductIdentity
+                    variant='compact'
+                    asin={item.asin}
+                    marketplace={marketplace}
+                    imageUrl={item.imageUrl}
+                    titleZh={item.titleZh}
+                    titleEn={item.titleEn}
+                    title={item.title}
+                    sellerRegion={item.sellerRegion}
+                    sellerName={item.sellerName}
+                    badges={
+                      <>
+                        <span className='inline-flex shrink-0 items-center rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-300'>
+                          疑似新品 · 缺上架日期
+                        </span>
+                        {!item.hasAnySales ? (
+                          <span className='inline-flex shrink-0 items-center rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground'>
+                            仅有价格记录
+                          </span>
+                        ) : null}
+                        {item.mergedVariantCount > 1 ? (
+                          <span className='rounded bg-muted px-1 py-0.5 font-sans text-[10px] text-muted-foreground'>
+                            同父体合并 {item.mergedVariantCount} 款
+                          </span>
+                        ) : null}
+                      </>
+                    }
+                  />
+                </th>
+                <td className='px-3 py-2.5 tabular-nums text-foreground'>
+                  <div>{item.earliestMonth} 起</div>
+                  <div className='text-[11px] text-muted-foreground'>
+                    推算约 {item.inferredAgeMonths} 个月（共 {item.recordedMonthsCount} 期记录）
+                  </div>
+                </td>
+                <td className='px-3 py-2.5 tabular-nums text-foreground'>
+                  {formatMinorUSD(item.priceMinor || item.latestAvgPriceMinor)}
+                </td>
+                <td className='px-3 py-2.5 tabular-nums text-foreground'>
+                  {item.reviewCount !== null ? formatInteger(item.reviewCount) : '暂无'}
+                </td>
+                <td className='px-3 py-2.5 tabular-nums text-foreground'>
+                  {item.latestSales !== null
+                    ? `${item.latestSalesLowerBound ? '≥ ' : ''}${formatInteger(item.latestSales)}`
+                    : '暂无'}
+                </td>
+                <td className='px-3 py-2.5 text-right'>
+                  <div className='inline-flex items-center justify-end gap-2'>
+                    {onBackfillMissingLaunchDate ? (
+                      <Button
+                        type='button'
+                        size='xs'
+                        variant='outline'
+                        onClick={() => onBackfillMissingLaunchDate([item.asin])}
+                      >
+                        补齐资料
+                      </Button>
+                    ) : null}
+                    <Button
+                      type='button'
+                      size='xs'
+                      variant='ghost'
+                      onClick={() => onViewTrend(item.asin)}
+                      className='text-blue-600 hover:text-blue-700 dark:text-blue-400'
+                    >
+                      <span>查看走势</span>
+                      <Icons.chevronRight className='size-3.5' />
+                    </Button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 export interface ResearchNewEntryOpportunityPanelProps {
   competitors: CompetitorItem[];
   marketplace?: string;
@@ -464,6 +633,7 @@ export interface ResearchNewEntryOpportunityPanelProps {
   salesTarget: number;
   onExpandMaxAgeMonths?: (nextMonths: number) => void;
   onSwitchToCompetitorTable?: () => void;
+  onBackfillMissingLaunchDate?: (asins: string[]) => void;
   onViewTrend: (asin: string) => void;
 }
 
@@ -475,6 +645,7 @@ export function ResearchNewEntryOpportunityPanel({
   salesTarget,
   onExpandMaxAgeMonths,
   onSwitchToCompetitorTable,
+  onBackfillMissingLaunchDate,
   onViewTrend
 }: ResearchNewEntryOpportunityPanelProps) {
   const [detailFilter, setDetailFilter] = useState<NewEntryFilterKey>('all');
@@ -544,26 +715,46 @@ export function ResearchNewEntryOpportunityPanel({
             。
           </p>
           <div className='mt-4 flex flex-wrap items-center justify-center gap-2'>
-            {result.maxAgeMonths < 12 && onExpandMaxAgeMonths ? (
-              <button
+            {result.missingLaunchDateAsins.length > 0 && onBackfillMissingLaunchDate ? (
+              <Button
                 type='button'
+                size='sm'
+                onClick={() => onBackfillMissingLaunchDate(result.missingLaunchDateAsins)}
+              >
+                一键补齐缺失上架日期 ({result.missingLaunchDateAsins.length})
+              </Button>
+            ) : null}
+            {result.maxAgeMonths < 12 && onExpandMaxAgeMonths ? (
+              <Button
+                type='button'
+                size='sm'
+                variant={
+                  result.missingLaunchDateAsins.length > 0 && onBackfillMissingLaunchDate
+                    ? 'outline'
+                    : 'default'
+                }
                 onClick={() => onExpandMaxAgeMonths(12)}
-                className='rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90'
               >
                 放宽至 ≤ 12 个月
-              </button>
+              </Button>
             ) : null}
             {onSwitchToCompetitorTable ? (
-              <button
-                type='button'
-                onClick={onSwitchToCompetitorTable}
-                className='rounded-md border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted'
-              >
+              <Button type='button' size='sm' variant='outline' onClick={onSwitchToCompetitorTable}>
                 返回竞品对比补齐数据
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>
+
+        <SuspectedNewEntriesSection
+          items={result.suspectedNewItems}
+          marketplace={marketplace}
+          maxAgeMonths={result.maxAgeMonths}
+          referenceMonthLabel={result.referenceMonthLabel}
+          missingLaunchDateAsins={result.missingLaunchDateAsins}
+          onBackfillMissingLaunchDate={onBackfillMissingLaunchDate}
+          onViewTrend={onViewTrend}
+        />
       </div>
     );
   }
@@ -856,6 +1047,8 @@ export function ResearchNewEntryOpportunityPanel({
                         titleZh={item.titleZh}
                         titleEn={item.titleEn}
                         title={item.title}
+                        sellerRegion={item.sellerRegion}
+                        sellerName={item.sellerName}
                         badges={
                           <>
                             {item.isLowReviewReached ? (
@@ -918,6 +1111,33 @@ export function ResearchNewEntryOpportunityPanel({
           </table>
         </div>
       </section>
+
+      {result.suspectedNewItems.length > 0 ? (
+        <SuspectedNewEntriesSection
+          items={result.suspectedNewItems}
+          marketplace={marketplace}
+          maxAgeMonths={result.maxAgeMonths}
+          referenceMonthLabel={result.referenceMonthLabel}
+          missingLaunchDateAsins={result.missingLaunchDateAsins}
+          onBackfillMissingLaunchDate={onBackfillMissingLaunchDate}
+          onViewTrend={onViewTrend}
+        />
+      ) : result.missingLaunchDateAsins.length > 0 && onBackfillMissingLaunchDate ? (
+        <div className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/[0.04] px-3.5 py-2.5 text-xs'>
+          <span className='text-muted-foreground'>
+            另有 {result.missingLaunchDateCount}{' '}
+            款已勾选直接竞品缺少上架日期，暂未纳入上方新品统计。
+          </span>
+          <Button
+            type='button'
+            size='xs'
+            variant='outline'
+            onClick={() => onBackfillMissingLaunchDate(result.missingLaunchDateAsins)}
+          >
+            一键补齐缺失上架日期 ({result.missingLaunchDateAsins.length})
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

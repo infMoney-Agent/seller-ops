@@ -829,6 +829,8 @@ type Product struct {
 	TitleZh          *string                `protobuf:"bytes,11,opt,name=title_zh,json=titleZh,proto3,oneof" json:"title_zh,omitempty"`
 	TitleEn          *string                `protobuf:"bytes,12,opt,name=title_en,json=titleEn,proto3,oneof" json:"title_en,omitempty"`
 	ImageUrl         *string                `protobuf:"bytes,13,opt,name=image_url,json=imageUrl,proto3,oneof" json:"image_url,omitempty"`
+	SellerRegion     *string                `protobuf:"bytes,14,opt,name=seller_region,json=sellerRegion,proto3,oneof" json:"seller_region,omitempty"`
+	SellerName       *string                `protobuf:"bytes,15,opt,name=seller_name,json=sellerName,proto3,oneof" json:"seller_name,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -950,6 +952,20 @@ func (x *Product) GetTitleEn() string {
 func (x *Product) GetImageUrl() string {
 	if x != nil && x.ImageUrl != nil {
 		return *x.ImageUrl
+	}
+	return ""
+}
+
+func (x *Product) GetSellerRegion() string {
+	if x != nil && x.SellerRegion != nil {
+		return *x.SellerRegion
+	}
+	return ""
+}
+
+func (x *Product) GetSellerName() string {
+	if x != nil && x.SellerName != nil {
+		return *x.SellerName
 	}
 	return ""
 }
@@ -9375,7 +9391,7 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"updated_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12K\n" +
 	"\x11last_concluded_at\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampH\x00R\x0flastConcludedAt\x88\x01\x01B\x14\n" +
-	"\x12_last_concluded_at\"\x93\x05\n" +
+	"\x12_last_concluded_at\"\x85\x06\n" +
 	"\aProduct\x12\x12\n" +
 	"\x04asin\x18\x01 \x01(\tR\x04asin\x12$\n" +
 	"\vparent_asin\x18\x02 \x01(\tH\x00R\n" +
@@ -9394,7 +9410,10 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\btitle_zh\x18\v \x01(\tH\bR\atitleZh\x88\x01\x01\x12\x1e\n" +
 	"\btitle_en\x18\f \x01(\tH\tR\atitleEn\x88\x01\x01\x12 \n" +
 	"\timage_url\x18\r \x01(\tH\n" +
-	"R\bimageUrl\x88\x01\x01B\x0e\n" +
+	"R\bimageUrl\x88\x01\x01\x12(\n" +
+	"\rseller_region\x18\x0e \x01(\tH\vR\fsellerRegion\x88\x01\x01\x12$\n" +
+	"\vseller_name\x18\x0f \x01(\tH\fR\n" +
+	"sellerName\x88\x01\x01B\x0e\n" +
 	"\f_parent_asinB\b\n" +
 	"\x06_titleB\x0e\n" +
 	"\f_price_minorB\x0e\n" +
@@ -9406,7 +9425,9 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\t_title_zhB\v\n" +
 	"\t_title_enB\f\n" +
 	"\n" +
-	"_image_url\"\x92\x05\n" +
+	"_image_urlB\x10\n" +
+	"\x0e_seller_regionB\x0e\n" +
+	"\f_seller_name\"\x92\x05\n" +
 	"\fMonthlyPoint\x12\x14\n" +
 	"\x05month\x18\x01 \x01(\tR\x05month\x12\x19\n" +
 	"\x05sales\x18\x02 \x01(\x03H\x00R\x05sales\x88\x01\x01\x12(\n" +

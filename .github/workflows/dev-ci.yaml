@@ -228,6 +228,25 @@ jobs:
           cache-dependency-path: apps/backend/go.sum
       - name: Check DDD layer boundaries and Chinese func comments
         run: go test -count=1 -v ./internal/screening -run '^(TestDDDLayerBoundaries|TestFuncChineseDocComments)$'
+      - name: Verify dry-run rejects a missing business column
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          go build -o "$RUNNER_TEMP/schema-check" ./cmd/migrate
+          "$RUNNER_TEMP/schema-check" -env test -mode apply
+          # Only the ephemeral MySQL service created by this job is changed.
+          mysql_ci() {
+            docker exec "$MYSQL_CONTAINER" mysql -uroot -pscreening-test screening_ci_test -e "$1"
+          }
+          mysql_ci "ALTER TABLE keywords RENAME COLUMN keyword_zh TO keyword_zh_hidden"
+          if "$RUNNER_TEMP/schema-check" -env test -mode dry-run >"$RUNNER_TEMP/schema-failure.log" 2>&1; then
+            echo 'Missing keywords.keyword_zh was not detected'
+            exit 1
+          fi
+          grep -F 'column keywords.keyword_zh' "$RUNNER_TEMP/schema-failure.log"
+          mysql_ci "ALTER TABLE keywords RENAME COLUMN keyword_zh_hidden TO keyword_zh"
+          "$RUNNER_TEMP/schema-check" -env test -mode dry-run
       # Integration packages share this job-local schema; serialize their migrations.
       - run: go test -race -count=1 -p 1 -v ./...
         env:

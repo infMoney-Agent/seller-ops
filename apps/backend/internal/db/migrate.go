@@ -14,16 +14,17 @@ const (
 	MigrateModeApply  = "apply"
 )
 
-// MigrateOptions 控制受控表结构同步行为（仅建表/补索引，不搬运业务数据）。
+// MigrateOptions 控制受控表结构同步行为（不搬运业务数据）。
 type MigrateOptions struct {
 	AppEnv string
 	Mode   string
 }
 
-// TableCheck 记录单张表与关键索引的校验结果。
+// TableCheck 记录单张表、模型字段与关键索引的校验结果。
 type TableCheck struct {
 	Table          string
 	Exists         bool
+	MissingColumns []string
 	MissingIndexes []string
 }
 
@@ -35,37 +36,30 @@ type MigrateReport struct {
 	Tables  []TableCheck
 }
 
-type requiredIndexes struct {
-	model   any
-	table   string
-	indexes []string
+// requiredIndexes 保留关键索引约束，表和字段由迁移模型统一提供。
+var requiredIndexes = map[string][]string{
+	"workspaces":                                   {"uk_workspace_code"},
+	"workspace_members":                            {"uk_ws_user", "idx_ws_member_ws", "idx_ws_member_user"},
+	"import_tasks":                                 {"uk_import_task_no", "idx_import_task_ws_status", "idx_imp_ws_mkt_created", "uk_imp_task_research_public_id"},
+	"import_records":                               {"uk_task_row", "idx_import_rec_ws_task", "idx_impr_ws_mkt_task_id", "idx_impr_kind"},
+	"export_tasks":                                 {"uk_export_task_no", "idx_export_task_ws"},
+	"products":                                     {"uk_prod_ws_mkt_asin", "idx_prod_ws_parent", "idx_prod_ws_updated", "idx_prod_ws_in_screening"},
+	"product_monthly_metrics":                      {"uk_pm_ws_mkt_asin_month", "idx_pm_ws_mkt_month", "idx_pm_item"},
+	"product_evaluations":                          {"uk_eval_ws_mkt_prod", "uk_eval_ws_mkt_asin", "idx_eval_ws_status", "idx_eval_ws_mkt_res_status", "uk_eval_research_public_id"},
+	"product_evaluation_logs":                      {"uk_eval_log_ws_mkt_eval_op", "idx_eval_log_ws_mkt_eval_id", "idx_eval_log_ws_prod", "idx_eval_log_scope", "uk_eval_log_research_public_id"},
+	"product_evaluation_competitors":               {"uk_eval_comp_ws_mkt_eval_asin", "idx_eval_comp_ws_mkt_eval_sort"},
+	"product_evaluation_reviews":                   {"idx_eval_rev_ws_mkt_eval", "idx_eval_rev_ws_asin_ext"},
+	"product_evaluation_review_analyses":           {"uk_eval_ra_ws_req", "uk_eval_ra_active_dedupe", "idx_eval_ra_latest"},
+	"product_evaluation_review_analysis_adoptions": {"uk_eval_raa_analysis_cand", "idx_eval_raa_ws_eval_analysis"},
+	"product_evaluation_keywords":                  {"uk_eval_kwl_ws_mkt_eval_kw", "idx_eval_kwl_ws_mkt_eval_rank"},
+	"keywords":                                     {"uk_kw_ws_mkt_norm", "uk_kw_ws_mkt_id"},
+	"keyword_monthly_metrics":                      {"uk_km_ws_mkt_kw_month", "idx_km_ws_mkt_month"},
+	"profit_calculations":                          {"idx_profit_ws_kind_item", "idx_profit_ws_mkt_eval", "uk_profit_cost_plan_public_id"},
+	"screening_configs":                            {"uk_cfg_ws_kind_ver", "idx_cfg_ws_kind_active"},
+	"screening_jobs":                               {"idx_sjob_ws_kind_state"},
 }
 
-func expectedSchema() []requiredIndexes {
-	return []requiredIndexes{
-		{&model.Workspace{}, "workspaces", []string{"uk_workspace_code"}},
-		{&model.WorkspaceMember{}, "workspace_members", []string{"uk_ws_user", "idx_ws_member_ws", "idx_ws_member_user"}},
-		{&model.ImportTask{}, "import_tasks", []string{"uk_import_task_no", "idx_import_task_ws_status", "idx_imp_ws_mkt_created", "uk_imp_task_research_public_id"}},
-		{&model.ImportRecord{}, "import_records", []string{"uk_task_row", "idx_import_rec_ws_task", "idx_impr_ws_mkt_task_id", "idx_impr_kind"}},
-		{&model.ExportTask{}, "export_tasks", []string{"uk_export_task_no", "idx_export_task_ws"}},
-		{&model.Product{}, "products", []string{"uk_prod_ws_mkt_asin", "idx_prod_ws_parent", "idx_prod_ws_updated", "idx_prod_ws_in_screening"}},
-		{&model.ProductMonthlyMetric{}, "product_monthly_metrics", []string{"uk_pm_ws_mkt_asin_month", "idx_pm_ws_mkt_month", "idx_pm_item"}},
-		{&model.ProductEvaluation{}, "product_evaluations", []string{"uk_eval_ws_mkt_prod", "uk_eval_ws_mkt_asin", "idx_eval_ws_status", "idx_eval_ws_mkt_res_status", "uk_eval_research_public_id"}},
-		{&model.ProductEvaluationLog{}, "product_evaluation_logs", []string{"uk_eval_log_ws_mkt_eval_op", "idx_eval_log_ws_mkt_eval_id", "idx_eval_log_ws_prod", "idx_eval_log_scope", "uk_eval_log_research_public_id"}},
-		{&model.ProductEvaluationCompetitor{}, "product_evaluation_competitors", []string{"uk_eval_comp_ws_mkt_eval_asin", "idx_eval_comp_ws_mkt_eval_sort"}},
-		{&model.ProductEvaluationReview{}, "product_evaluation_reviews", []string{"idx_eval_rev_ws_mkt_eval", "idx_eval_rev_ws_asin_ext"}},
-		{&model.ProductEvaluationReviewAnalysis{}, "product_evaluation_review_analyses", []string{"uk_eval_ra_ws_req", "uk_eval_ra_active_dedupe", "idx_eval_ra_latest"}},
-		{&model.ProductEvaluationReviewAnalysisAdoption{}, "product_evaluation_review_analysis_adoptions", []string{"uk_eval_raa_analysis_cand", "idx_eval_raa_ws_eval_analysis"}},
-		{&model.ProductEvaluationKeyword{}, "product_evaluation_keywords", []string{"uk_eval_kwl_ws_mkt_eval_kw", "idx_eval_kwl_ws_mkt_eval_rank"}},
-		{&model.Keyword{}, "keywords", []string{"uk_kw_ws_mkt_norm", "uk_kw_ws_mkt_id"}},
-		{&model.KeywordMonthlyMetric{}, "keyword_monthly_metrics", []string{"uk_km_ws_mkt_kw_month", "idx_km_ws_mkt_month"}},
-		{&model.ProfitCalculation{}, "profit_calculations", []string{"idx_profit_ws_kind_item", "idx_profit_ws_mkt_eval", "uk_profit_cost_plan_public_id"}},
-		{&model.ScreeningConfig{}, "screening_configs", []string{"uk_cfg_ws_kind_ver", "idx_cfg_ws_kind_active"}},
-		{&model.ScreeningJob{}, "screening_jobs", []string{"idx_sjob_ws_kind_state"}},
-	}
-}
-
-// Migrate 执行受控表结构同步与索引校验（17 张目标物理表）。
+// Migrate 执行受控表结构同步与索引校验。
 func Migrate(ctx context.Context, gdb *gorm.DB, opts MigrateOptions) (*MigrateReport, error) {
 	mode := strings.ToLower(strings.TrimSpace(opts.Mode))
 	if mode == "" {
@@ -99,31 +93,58 @@ func Migrate(ctx context.Context, gdb *gorm.DB, opts MigrateOptions) (*MigrateRe
 	return report, nil
 }
 
-// VerifySchema 校验全部 17 张目标表和核心唯一索引/联合索引是否存在。
+// VerifySchema 只读校验所有迁移模型的表、字段和关键索引，允许额外的历史列。
 func VerifySchema(ctx context.Context, gdb *gorm.DB) ([]TableCheck, error) {
-	migrator := gdb.WithContext(ctx).Migrator()
-	specs := expectedSchema()
-	checks := make([]TableCheck, 0, len(specs))
-	var missing []string
-
-	for _, spec := range specs {
-		check := TableCheck{
-			Table:  spec.table,
-			Exists: migrator.HasTable(spec.model),
+	db := gdb.WithContext(ctx)
+	var columns []struct {
+		TableName  string
+		ColumnName string
+	}
+	// 一次读取当前业务库的列，避免为每个字段单独访问 MySQL。
+	if err := db.Raw("SELECT TABLE_NAME AS table_name, COLUMN_NAME AS column_name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()").Scan(&columns).Error; err != nil {
+		return nil, fmt.Errorf("read schema columns: %w", err)
+	}
+	actual := make(map[string]map[string]bool)
+	for _, col := range columns {
+		if actual[col.TableName] == nil {
+			actual[col.TableName] = make(map[string]bool)
 		}
-		if !check.Exists {
-			missing = append(missing, fmt.Sprintf("table %s", spec.table))
+		actual[col.TableName][col.ColumnName] = true
+	}
+	return verifyModels(db, actual)
+}
+
+// verifyModels 使用与 AutoMigrate 一致的命名规则检查实际字段，跳过明确排除的列。
+func verifyModels(db *gorm.DB, actual map[string]map[string]bool) ([]TableCheck, error) {
+	migrator := db.Migrator()
+	var checks []TableCheck
+	var missing []string
+	for _, m := range model.AllModels() {
+		stmt := &gorm.Statement{DB: db}
+		if err := stmt.Parse(m); err != nil {
+			return nil, fmt.Errorf("parse model %T: %w", m, err)
+		}
+		table := stmt.Schema.Table
+		cols, exists := actual[table]
+		check := TableCheck{Table: table, Exists: exists}
+		if !exists {
+			missing = append(missing, "table "+table)
 		} else {
-			for _, idx := range spec.indexes {
-				if !migrator.HasIndex(spec.model, idx) {
+			for _, name := range stmt.Schema.DBNames {
+				if !stmt.Schema.FieldsByDBName[name].IgnoreMigration && !cols[name] {
+					check.MissingColumns = append(check.MissingColumns, name)
+					missing = append(missing, "column "+table+"."+name)
+				}
+			}
+			for _, idx := range requiredIndexes[table] {
+				if !migrator.HasIndex(m, idx) {
 					check.MissingIndexes = append(check.MissingIndexes, idx)
-					missing = append(missing, fmt.Sprintf("index %s.%s", spec.table, idx))
+					missing = append(missing, "index "+table+"."+idx)
 				}
 			}
 		}
 		checks = append(checks, check)
 	}
-
 	if len(missing) > 0 {
 		return checks, fmt.Errorf("schema verification incomplete: missing %s", strings.Join(missing, ", "))
 	}
