@@ -89,7 +89,7 @@ const ResearchCostPlanSection = dynamic(
 const ResearchCompetitorPickerDialog = dynamic(() => import('./ResearchCompetitorPickerDialog'));
 import {
   ResearchCompetitorCleanupDialog,
-  countDefaultLowSalesCandidates,
+  countDefaultCleanupCandidates,
   getCompetitorAvgSales
 } from './ResearchCompetitorCleanupDialog';
 import { ResearchManageDialog } from './ResearchManageDialog';
@@ -705,8 +705,8 @@ export default function ResearchDetailDrawer({
     return out;
   }, [detail?.record.groupMembers, detail?.record.targetAsin]);
 
-  const lowSalesCandidateCount = useMemo(
-    () => countDefaultLowSalesCandidates(detail?.competitors ?? [], groupMemberAsinSet, 300),
+  const lowScaleCandidateCount = useMemo(
+    () => countDefaultCleanupCandidates(detail?.competitors ?? [], groupMemberAsinSet),
     [detail?.competitors, groupMemberAsinSet]
   );
 
@@ -1043,7 +1043,7 @@ export default function ResearchDetailDrawer({
       });
       setCompCleanupOpen(false);
       if (params.action === 'exclude_avg') {
-        setActionNotice(`已取消 ${res.affectedCount} 款低销量竞品纳入均价计算`);
+        setActionNotice(`已取消 ${res.affectedCount} 款低体量竞品纳入均价计算`);
       } else {
         const syncPart =
           res.screeningAffectedCount > 0
@@ -1051,7 +1051,7 @@ export default function ResearchDetailDrawer({
               ? `，同步从商品库删除 ${res.screeningAffectedCount} 款`
               : `，同步在商品库标记排除 ${res.screeningAffectedCount} 款`
             : '';
-        setActionNotice(`已移出 ${res.affectedCount} 款低销量竞品${syncPart}`);
+        setActionNotice(`已移出 ${res.affectedCount} 款低体量竞品${syncPart}`);
       }
     } catch (err) {
       setCompCleanupError(err instanceof Error ? err.message : '批量清理失败，请重试');
@@ -3192,10 +3192,10 @@ export default function ResearchDetailDrawer({
                                   }}
                                   className='inline-flex items-center gap-1.5 text-xs text-amber-700 hover:text-amber-800 dark:text-amber-400'
                                 >
-                                  <span>清理低销量</span>
-                                  {lowSalesCandidateCount > 0 ? (
+                                  <span>清理低体量竞品</span>
+                                  {lowScaleCandidateCount > 0 ? (
                                     <span className='rounded-full bg-amber-500/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold'>
-                                      {lowSalesCandidateCount}
+                                      {lowScaleCandidateCount}
                                     </span>
                                   ) : null}
                                 </Button>
