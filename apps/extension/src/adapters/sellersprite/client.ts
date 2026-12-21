@@ -258,24 +258,27 @@ export async function checkSellerSpriteLoginStatus(): Promise<{
 }> {
   const checkedAt = new Date().toISOString();
   try {
-    const res = await fetch(`${SELLERSPRITE_BASE}/v2/extension/user/info`, {
+    // `/v3/competitor-lookup` serves static SPA HTML (HTTP 200) even when logged out,
+    // and `/v2/extension/user/info` returns 404. Probe an authenticated v3 API endpoint
+    // that redirects to `/w/user/login` or returns a JSON auth error when unauthenticated.
+    const res = await fetch(`${SELLERSPRITE_BASE}/v3/api/trends/amz-unit-trend/1/B000000000`, {
       method: 'GET',
       credentials: 'include',
-      redirect: 'follow'
+      redirect: 'follow',
+      signal: AbortSignal.timeout(10_000),
+      headers: { Accept: 'application/json, text/plain, */*' }
     });
     const text = await res.text();
     if (!res.ok || isSellerSpriteAuthFailure(res.status, text, res.url)) {
-      // Fallback check on workspace home page
-      const home = await fetch(`${SELLERSPRITE_BASE}/v3/competitor-lookup`, {
-        method: 'GET',
-        credentials: 'include',
-        redirect: 'follow'
-      });
-      const homeText = await home.text();
-      const loggedIn = home.ok && !isSellerSpriteAuthFailure(home.status, homeText, home.url);
-      return { loggedIn, checkedAt, loginUrl: SELLERSPRITE_LOGIN_URL };
+      return { loggedIn: false, checkedAt, loginUrl: SELLERSPRITE_LOGIN_URL };
     }
-    return { loggedIn: true, checkedAt, loginUrl: SELLERSPRITE_LOGIN_URL };
+    try {
+      const json = JSON.parse(text) as Record<string, unknown> | null;
+      const loggedIn = Boolean(json && typeof json === 'object' && !Array.isArray(json));
+      return { loggedIn, checkedAt, loginUrl: SELLERSPRITE_LOGIN_URL };
+    } catch {
+      return { loggedIn: false, checkedAt, loginUrl: SELLERSPRITE_LOGIN_URL };
+    }
   } catch {
     return { loggedIn: false, checkedAt, loginUrl: SELLERSPRITE_LOGIN_URL };
   }

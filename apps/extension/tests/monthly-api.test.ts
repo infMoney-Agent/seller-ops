@@ -94,7 +94,7 @@ test('monthly sync uses exactly two APIs and opens no tab, including on failure'
     );
     globalThis.fetch = async (input) => {
       const url = String(input);
-      if (url.includes('/v2/extension/user/info') || url.includes('/v3/competitor-lookup')) {
+      if (url.includes('/v3/api/trends/amz-unit-trend/1/B000000000')) {
         return new Response('', { status: 401 });
       }
       return new Response('{}', { status: 200 });

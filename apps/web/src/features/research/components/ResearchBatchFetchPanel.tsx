@@ -776,21 +776,23 @@ export function ResearchBatchFetchPanel({
             if (looksLikeSellerSpriteAuthError(err)) {
               const authStatus = await getExtensionAuthStatus(true);
               if (cancelledRef.current) return;
-              if (authStatus?.sellersprite && !authStatus.sellersprite.loggedIn) {
-                pausedRef.current = true;
-                if (taskRef.current) {
-                  commitTask({
-                    ...taskRef.current,
-                    status: 'paused',
-                    cursor: idx,
-                    pauseReason:
-                      '卖家精灵尚未登录或登录已过期，无法采集月度趋势。请先登录卖家精灵，然后点击「继续队列」恢复批量采集。',
-                    pauseActionUrl: authStatus.sellersprite.loginUrl || SELLERSPRITE_LOGIN_URL,
-                    updatedAt: Date.now()
-                  });
-                }
-                return;
+              const isConfirmedLoggedOut = Boolean(
+                authStatus?.sellersprite && !authStatus.sellersprite.loggedIn
+              );
+              pausedRef.current = true;
+              if (taskRef.current) {
+                commitTask({
+                  ...taskRef.current,
+                  status: 'paused',
+                  cursor: idx,
+                  pauseReason: isConfirmedLoggedOut
+                    ? '卖家精灵尚未登录或登录已过期，无法采集月度趋势。请先登录卖家精灵，然后点击「继续队列」恢复批量采集。'
+                    : `${item.asin} 卖家精灵月度接口读取失败，大概率尚未登录卖家精灵、登录已过期或无接口权限（${err instanceof Error ? err.message : String(err)}）。已自动暂停队列，请先登录卖家精灵后点击「继续队列」。`,
+                  pauseActionUrl: authStatus?.sellersprite?.loginUrl || SELLERSPRITE_LOGIN_URL,
+                  updatedAt: Date.now()
+                });
               }
+              return;
             }
             if (isSessionExpiredError(err)) {
               pausedRef.current = true;
