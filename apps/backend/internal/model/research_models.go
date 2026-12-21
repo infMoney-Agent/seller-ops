@@ -225,6 +225,7 @@ type Keyword struct {
 	Marketplace       string         `gorm:"type:varchar(16);not null;uniqueIndex:uk_kw_ws_mkt_norm,priority:2;uniqueIndex:uk_kw_ws_mkt_id,priority:2"`
 	Keyword           string         `gorm:"type:varchar(255);not null"`
 	KeywordNormalized string         `gorm:"type:varchar(255) COLLATE utf8mb4_bin;not null;uniqueIndex:uk_kw_ws_mkt_norm,priority:3"`
+	KeywordZh         *string        `gorm:"type:varchar(255)"`
 	Source            string         `gorm:"type:varchar(32);not null"`
 	SourceAsOf        *time.Time     `gorm:"type:datetime(6)"`
 	ImportBatchID     *uint64        `gorm:""`

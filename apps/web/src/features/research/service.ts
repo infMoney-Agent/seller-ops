@@ -87,6 +87,7 @@ export async function listResearch(
   if (filters.minProfitMarginBp !== undefined) {
     params.set('min_profit_margin_bp', String(filters.minProfitMarginBp));
   }
+  filters.trendLevels?.forEach((level) => params.append('trend_level', level));
   if (filters.uptrendOnly) params.set('uptrend_only', 'true');
   if (filters.sortBy) params.set('sort_by', filters.sortBy);
   if (filters.descending !== undefined) {
@@ -727,6 +728,7 @@ export async function translateResearchContent(params: {
   researchId: string;
   includeTitles?: boolean;
   includeReviews?: boolean;
+  includeKeywords?: boolean;
   reviewIds?: string[];
 }): Promise<TranslateResearchContentResult> {
   return researchFetch<TranslateResearchContentResult>(
@@ -737,6 +739,9 @@ export async function translateResearchContent(params: {
         marketplace: params.marketplace,
         ...(params.includeTitles !== undefined ? { includeTitles: params.includeTitles } : {}),
         ...(params.includeReviews !== undefined ? { includeReviews: params.includeReviews } : {}),
+        ...(params.includeKeywords !== undefined
+          ? { includeKeywords: params.includeKeywords }
+          : {}),
         ...(params.reviewIds?.length ? { reviewIds: params.reviewIds } : {})
       })
     }

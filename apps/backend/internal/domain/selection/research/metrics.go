@@ -17,13 +17,19 @@ type (
 
 // WindowStats 是 12/24 月窗口的确定性聚合指标。
 type WindowStats struct {
-	AvgMonthlySalesLowerBound bool
-	AvgMonthlySales           *int64
-	ValidSalesMonths          int32
-	YoYBP                     *int32
-	PeakValleyRatioBP         *int64
-	Trend                     Trend
-	Warnings                  []string
+	LastSalesMonth, RecentState, PeakMonth string
+	MissingTailMonths                      int32
+	RecentAvgSales                         *int64
+	RecentAvgLowerBound, RepeatedSwings    bool
+	AvgMonthlySalesLowerBound              bool
+	AvgMonthlySales                        *int64
+	ValidSalesMonths                       int32
+	YoYBP                                  *int32
+	TrendLevel, ChangeBound, Streak        string
+	ChangeBP, QuarterYoYBP                 *int32
+	PeakValleyRatioBP                      *int64
+	Trend                                  Trend
+	Warnings                               []string
 }
 
 // ValidateWindowMonths 校验窗口长度（0 表示缺省 12，其他仅允许 12 或 24）。
@@ -105,7 +111,7 @@ func BuildMonthlySeries(obs []MonthlyObservation, endMonth time.Time, months int
 // ComputeWindowStats 按方案第 6.1 节精确计算月均销量、峰谷比、配对年同比和自动趋势。
 func ComputeWindowStats(obs []MonthlyObservation, endMonth time.Time, windowMonths int32, incompleteEndMonth bool) WindowStats {
 	stats := WindowStats{
-		Trend:    TrendUnknown,
+		Trend: TrendUnknown, TrendLevel: "unknown",
 		Warnings: []string{},
 	}
 	if incompleteEndMonth {
@@ -158,16 +164,21 @@ func ComputeWindowStats(obs []MonthlyObservation, endMonth time.Time, windowMont
 		stats.Warnings = append(stats.Warnings, "missing_sales_history")
 	}
 
-	// Bounds can be summed, but their ratios and direction are not exact.
-	comparisonStart := endMonth.AddDate(0, -23, 0)
+	if incompleteEndMonth {
+		endMonth = endMonth.AddDate(0, -1, 0)
+	}
+	bounds := map[string]bool{}
 	for _, o := range obs {
-		if o.MonthlySales != nil && o.SalesLowerBound && !o.StatMonth.Before(comparisonStart) && !o.StatMonth.After(endMonth) {
-			stats.Warnings = append(stats.Warnings, "lower_bound_sales")
-			return stats
+		if o.MonthlySales != nil && o.SalesLowerBound {
+			bounds[o.StatMonth.Format("2006-01")] = true
 		}
 	}
-
-	if validCount >= 6 {
+	computeSalesTrend(&stats, endMonth, byMonth, bounds)
+	classifySalesShape(&stats, endMonth, byMonth, bounds)
+	if stats.AvgMonthlySalesLowerBound {
+		stats.Warnings = append(stats.Warnings, "lower_bound_sales")
+	}
+	if validCount >= 6 && !stats.AvgMonthlySalesLowerBound {
 		if minSales == 0 {
 			stats.Warnings = append(stats.Warnings, "zero_denominator")
 		} else if minSales > 0 {
@@ -198,7 +209,7 @@ func ComputeWindowStats(obs []MonthlyObservation, endMonth time.Time, windowMont
 		if pOK {
 			priorValid++
 		}
-		if rOK && pOK {
+		if rOK && pOK && !bounds[rm] && !bounds[pm] {
 			pairedCount++
 			recentPairedSum.Add(recentPairedSum, big.NewInt(rv))
 			priorPairedSum.Add(priorPairedSum, big.NewInt(pv))
@@ -217,41 +228,94 @@ func ComputeWindowStats(obs []MonthlyObservation, endMonth time.Time, windowMont
 		}
 	}
 
-	// 3. 自动趋势：end_month 最近 3 个月 vs 去年同期 3 个月，6 个月均有销量且同期合计 > 0
-	recent3Sum := new(big.Int)
-	prior3Sum := new(big.Int)
-	all6Present := true
-	for i := 0; i < 3; i++ {
-		rm := endMonth.AddDate(0, -i, 0).Format("2006-01")
-		pm := endMonth.AddDate(-1, -i, 0).Format("2006-01")
-		rv, rOK := byMonth[rm]
-		pv, pOK := byMonth[pm]
-		if !rOK || !pOK {
-			all6Present = false
-			break
+	return stats
+}
+
+// computeSalesTrend 比较相邻两个三个月的销量合计，任一时段含下限时标记为估算。
+func computeSalesTrend(s *WindowStats, end time.Time, sales map[string]int64, bounds map[string]bool) {
+	key := func(i int) string { return end.AddDate(0, -i, 0).Format("2006-01") }
+	total := func(offset int) (*big.Int, bool) {
+		sum := new(big.Int)
+		bounded := false
+		for i := offset; i < offset+3; i++ {
+			k := key(i)
+			v, ok := sales[k]
+			if !ok {
+				return nil, false
+			}
+			sum.Add(sum, big.NewInt(v))
+			bounded = bounded || bounds[k]
 		}
-		recent3Sum.Add(recent3Sum, big.NewInt(rv))
-		prior3Sum.Add(prior3Sum, big.NewInt(pv))
+		return sum, bounded
 	}
-	if all6Present && prior3Sum.Sign() > 0 {
-		diff := new(big.Int).Sub(recent3Sum, prior3Sum)
-		trendRat := new(big.Rat).Mul(
-			new(big.Rat).SetFrac(diff, prior3Sum),
-			big.NewRat(10000, 1),
-		)
-		if trendBP, err := roundRatToInt64(trendRat); err == nil {
-			switch {
-			case trendBP >= 2000:
-				stats.Trend = TrendUptrend
-			case trendBP <= -2000:
-				stats.Trend = TrendDowntrend
-			default:
-				stats.Trend = TrendStable
+	now, lower := total(0)
+	if now == nil {
+		return
+	}
+
+	a, b, c := sales[key(2)], sales[key(1)], sales[key(0)]
+	if a < b && b < c {
+		s.Streak = "up"
+	} else if a > b && b > c {
+		s.Streak = "down"
+	}
+	rate := func(base *big.Int) *big.Rat {
+		diff := new(big.Int).Sub(now, base)
+		return new(big.Rat).SetFrac(diff.Mul(diff, big.NewInt(10000)), base)
+	}
+	if year, b := total(12); year != nil && year.Sign() > 0 && !lower && !b {
+		if n, err := roundRatToInt64(rate(year)); err == nil {
+			if bp, err := SafeInt64ToInt32(n); err == nil {
+				s.QuarterYoYBP = &bp
 			}
 		}
 	}
-
-	return stats
+	prev, upper := total(3)
+	if prev == nil {
+		for i := 3; i < 24; i++ {
+			if _, ok := sales[key(i)]; ok {
+				if _, ok := sales[key(i-1)]; !ok {
+					return
+				}
+			}
+		}
+		if lower {
+			s.ChangeBound = "estimated"
+		}
+		s.TrendLevel = "short"
+		return
+	}
+	if prev.Sign() <= 0 {
+		return
+	}
+	r := rate(prev)
+	cmp := func(bp int64) int { return r.Cmp(big.NewRat(bp, 1)) }
+	switch {
+	case cmp(1500) >= 0:
+		s.Trend = TrendUptrend
+		s.TrendLevel = "up"
+		if cmp(5000) >= 0 {
+			s.TrendLevel = "rapid_up"
+		}
+	case cmp(-1500) <= 0:
+		s.Trend = TrendDowntrend
+		s.TrendLevel = "down"
+		if cmp(-4000) <= 0 {
+			s.TrendLevel = "rapid_down"
+		}
+	default:
+		s.Trend = TrendStable
+		s.TrendLevel = "stable"
+	}
+	n, err := roundRatToInt64(r)
+	if lower || upper {
+		s.ChangeBound = "estimated"
+	}
+	if err == nil {
+		if bp, e := SafeInt64ToInt32(n); e == nil {
+			s.ChangeBP = &bp
+		}
+	}
 }
 
 // ComputeComparison 计算已勾选有效竞品均价及目标价差（bp），仅纳入 ≤90 天有效期的同币种正价格。

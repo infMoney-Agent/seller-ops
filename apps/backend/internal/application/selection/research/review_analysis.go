@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -18,11 +19,11 @@ const (
 	ReviewAnalysisStatusFailed    = "failed"
 	ReviewAnalysisStatusUnknown   = "unknown"
 
-	reviewAnalysisTotalBudget    = 105 * time.Second
-	reviewAnalysisModelBudget    = 90 * time.Second
+	reviewAnalysisTotalBudget    = 270 * time.Second
+	reviewAnalysisModelBudget    = 240 * time.Second
 	reviewAnalysisPersistReserve = 5 * time.Second
 	reviewAnalysisPersistTimeout = 5 * time.Second
-	reviewAnalysisStaleWindow    = 120 * time.Second
+	reviewAnalysisStaleWindow    = 300 * time.Second
 
 	reviewMaxSamples         = 100
 	reviewMaxBodyRunes       = 500
@@ -248,7 +249,8 @@ func (s *Service) AnalyzeResearchReviews(ctx context.Context, actor Actor, in An
 		return nil, err
 	}
 
-	// 应用总预算 105 秒
+	// 应用总预算 270 秒
+	started := time.Now()
 	totalCtx, totalCancel := context.WithTimeout(ctx, reviewAnalysisTotalBudget)
 	defer totalCancel()
 
@@ -372,7 +374,7 @@ func (s *Service) AnalyzeResearchReviews(ctx context.Context, actor Actor, in An
 		}, nil
 	}
 
-	// 阶段 2：在无数据库事务与无根锁状态下调用模型（受 90 秒模型预算及总预算剩余时间双重约束）
+	// 阶段 2：在无数据库事务与无根锁状态下调用模型（受 240 秒模型预算及总预算剩余时间双重约束）
 	modelBudget := reviewAnalysisModelBudget
 	if deadline, ok := totalCtx.Deadline(); ok {
 		remaining := time.Until(deadline) - reviewAnalysisPersistReserve
@@ -385,6 +387,9 @@ func (s *Service) AnalyzeResearchReviews(ctx context.Context, actor Actor, in An
 	}
 	llmCtx, llmCancel := context.WithTimeout(totalCtx, modelBudget)
 	systemPrompt, userPrompt := buildReviewAnalysisPrompts(normASIN, filter, sampled)
+	logger := slog.With("analysis_id", pendingRec.ID, "research_id", in.ResearchID, "asin", normASIN, "provider", providerName, "model", modelName, "samples", len(sampled.Analyzed), "eligible", sampled.EligibleCount, "budget_ms", modelBudget.Milliseconds())
+	logger.InfoContext(ctx, "review_analysis.start", "prepare_ms", time.Since(started).Milliseconds())
+	modelStart := time.Now()
 	llmRes, llmErr := s.llmClient.CompleteJSON(llmCtx, domainllm.CompletionRequest{
 		System:      systemPrompt,
 		Prompt:      userPrompt,
@@ -392,17 +397,37 @@ func (s *Service) AnalyzeResearchReviews(ctx context.Context, actor Actor, in An
 		MaxTokens:   4096,
 		Timeout:     modelBudget,
 	})
+	modelEnd := time.Now()
 	llmCancel()
+	logger = logger.With("model_ms", modelEnd.Sub(modelStart).Milliseconds(), "prompt_tokens", llmRes.PromptTokens, "completion_tokens", llmRes.CompletionTokens)
+	if llmErr != nil {
+		var detail *domainllm.Error
+		if errors.As(llmErr, &detail) {
+			logger = logger.With("error_kind", detail.Kind, "http_status", detail.StatusCode, "error_stage", detail.Stage, "cause_type", fmt.Sprintf("%T", detail.Cause))
+		}
+		logger.WarnContext(ctx, "review_analysis.model_error", "error_type", fmt.Sprintf("%T", llmErr), "deadline_exceeded", errors.Is(llmCtx.Err(), context.DeadlineExceeded))
+	}
 
 	// 阶段 3：落库结果或失败/未知状态（使用独立短超时确保状态持久化）
 	finishTime := s.clock.Now().UTC()
 	persistCtx, persistCancel := context.WithTimeout(context.WithoutCancel(ctx), reviewAnalysisPersistTimeout)
 	defer persistCancel()
+	persist := func(status string, fn func(Stores) error) error {
+		begin := time.Now()
+		saveErr := s.uow.Within(persistCtx, fn)
+		done := logger.With("status", status, "postprocess_ms", begin.Sub(modelEnd).Milliseconds(), "save_ms", time.Since(begin).Milliseconds(), "total_ms", time.Since(started).Milliseconds())
+		if saveErr != nil {
+			done.ErrorContext(ctx, "review_analysis.save_error", "error_type", fmt.Sprintf("%T", saveErr), "deadline_exceeded", errors.Is(saveErr, context.DeadlineExceeded))
+		} else {
+			done.InfoContext(ctx, "review_analysis.saved")
+		}
+		return saveErr
+	}
 
 	if llmErr != nil {
 		if domainllm.IsKind(llmErr, domainllm.ErrKindTimeout) || errors.Is(llmCtx.Err(), context.DeadlineExceeded) {
 			errMsg := "模型分析超时，上游执行结果未知；请稍后刷新查看或手动重试（系统不会自动重复扣费调用）"
-			_ = s.uow.Within(persistCtx, func(st Stores) error {
+			_ = persist(ReviewAnalysisStatusUnknown, func(st Stores) error {
 				return st.Research.CompleteReviewAnalysis(persistCtx, actor.WorkspaceID, spec.Code, in.ResearchID, pendingRec.ID, ReviewAnalysisCompletionUpdate{
 					Status:       ReviewAnalysisStatusUnknown,
 					ErrorMessage: errMsg,
@@ -422,7 +447,7 @@ func (s *Service) AnalyzeResearchReviews(ctx context.Context, actor Actor, in An
 		}
 
 		errMsg, domainErr := classifyReviewLLMError(llmErr)
-		_ = s.uow.Within(persistCtx, func(st Stores) error {
+		_ = persist(ReviewAnalysisStatusFailed, func(st Stores) error {
 			return st.Research.CompleteReviewAnalysis(persistCtx, actor.WorkspaceID, spec.Code, in.ResearchID, pendingRec.ID, ReviewAnalysisCompletionUpdate{
 				Status:       ReviewAnalysisStatusFailed,
 				ErrorMessage: truncateRunes(errMsg, 500),
@@ -436,8 +461,9 @@ func (s *Service) AnalyzeResearchReviews(ctx context.Context, actor Actor, in An
 
 	payload, normErr := validateAndBuildReviewAnalysisPayload(normASIN, sampled, llmRes.Data)
 	if normErr != nil {
+		logger.WarnContext(ctx, "review_analysis.invalid_result", "error_type", fmt.Sprintf("%T", normErr))
 		errMsg := truncateRunes(normErr.Error(), 500)
-		_ = s.uow.Within(persistCtx, func(st Stores) error {
+		_ = persist(ReviewAnalysisStatusFailed, func(st Stores) error {
 			return st.Research.CompleteReviewAnalysis(persistCtx, actor.WorkspaceID, spec.Code, in.ResearchID, pendingRec.ID, ReviewAnalysisCompletionUpdate{
 				Status:           ReviewAnalysisStatusFailed,
 				ErrorMessage:     errMsg,
@@ -454,7 +480,7 @@ func (s *Service) AnalyzeResearchReviews(ctx context.Context, actor Actor, in An
 	resultBytes := marshalJSON(payload)
 	actualProvider := fallbackString(llmRes.Provider, providerName)
 	actualModel := fallbackString(llmRes.Model, modelName)
-	if err := s.uow.Within(persistCtx, func(st Stores) error {
+	if err := persist(ReviewAnalysisStatusSucceeded, func(st Stores) error {
 		return st.Research.CompleteReviewAnalysis(persistCtx, actor.WorkspaceID, spec.Code, in.ResearchID, pendingRec.ID, ReviewAnalysisCompletionUpdate{
 			Status:           ReviewAnalysisStatusSucceeded,
 			ResultJSON:       resultBytes,

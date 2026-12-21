@@ -166,9 +166,9 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 		t.Fatalf("idempotent re-commit failed: %+v %v", commProfAgain, err)
 	}
 
-	// 导入月度销量（包含 2025-08..10 与 2026-08..10 触发 uptrend）
+	// 导入月度销量（包含 2026-05..07 与 2026-08..10 触发 uptrend）
 	monthlyLines := []string{"asin,stat_month,currency,monthly_sales,monthly_revenue,avg_price,bsr_rank,bsr_category,source_as_of,child_sales"}
-	for _, m := range []string{"2025-08", "2025-09", "2025-10"} {
+	for _, m := range []string{"2026-05", "2026-06", "2026-07"} {
 		monthlyLines = append(monthlyLines, fmt.Sprintf("B0RES00001,%s,USD,1000,2999.00,29.99,500,Sports,%s,100", m, nowStr))
 	}
 	for _, m := range []string{"2026-08", "2026-09", "2026-10"} {
@@ -290,6 +290,7 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 		EndMonth:       &endM,
 		HighMarginOnly: true,
 		UptrendOnly:    true,
+		TrendLevels:    []string{"rapid_up", "up"},
 		Page:           1,
 		PageSize:       20,
 	})

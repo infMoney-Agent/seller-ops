@@ -15,26 +15,28 @@ const (
 	translatePersistTimeout = 5 * time.Second
 )
 
-// TranslateResearchContentInput 定义手动补翻调研商品英文标题与评论的请求参数。
+// TranslateResearchContentInput 定义手动补翻调研商品英文标题、评论与核心关键词的请求参数。
 type TranslateResearchContentInput struct {
-	Marketplace    string
-	ResearchID     uint64
-	IncludeTitles  bool
-	IncludeReviews bool
-	ReviewIDs      []uint64
+	Marketplace     string
+	ResearchID      uint64
+	IncludeTitles   bool
+	IncludeReviews  bool
+	IncludeKeywords bool
+	ReviewIDs       []uint64
 }
 
 // TranslateResearchContentResult 定义手动补翻的执行统计结果。
 type TranslateResearchContentResult struct {
-	TranslatedTitlesCount  int32
-	TranslatedReviewsCount int32
-	SkippedCount           int32
-	FailedCount            int32
-	ProviderUsed           string
-	Warnings               []string
+	TranslatedTitlesCount   int32
+	TranslatedReviewsCount  int32
+	TranslatedKeywordsCount int32
+	SkippedCount            int32
+	FailedCount             int32
+	ProviderUsed            string
+	Warnings                []string
 }
 
-// TranslateResearchContent 批量补翻当前调研下尚未翻译的英文商品标题与评论（仅补齐空译文，不覆盖已有中文）。
+// TranslateResearchContent 批量补翻当前调研下尚未翻译的英文商品标题、评论与核心关键词（仅补齐空译文，不覆盖已有中文）。
 func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in TranslateResearchContentInput) (*TranslateResearchContentResult, error) {
 	if err := requireWriteAccess(actor); err != nil {
 		return nil, err
@@ -48,9 +50,10 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 	}
 
 	var (
-		asins   []string
-		facts   map[string]ProductFact
-		reviews []ReviewInsightDTO
+		asins    []string
+		facts    map[string]ProductFact
+		reviews  []ReviewInsightDTO
+		keywords []KeywordFact
 	)
 	err = s.uow.WithinReadOnly(ctx, func(st ReadStores) error {
 		rec, err := st.Research.GetByID(ctx, actor.WorkspaceID, mkt, in.ResearchID)
@@ -59,6 +62,13 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 		}
 		if rec == nil {
 			return domain.NotFound("未找到对应的商品调研记录")
+		}
+		var comps []domain.CompetitorRel
+		if in.IncludeTitles || in.IncludeKeywords {
+			comps, err = st.Research.ListCompetitors(ctx, actor.WorkspaceID, mkt, in.ResearchID)
+			if err != nil {
+				return err
+			}
 		}
 		if in.IncludeTitles {
 			seen := map[string]struct{}{}
@@ -74,10 +84,6 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 				asins = append(asins, a)
 			}
 			addASIN(rec.TargetASIN)
-			comps, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, mkt, in.ResearchID)
-			if err != nil {
-				return err
-			}
 			for _, c := range comps {
 				addASIN(c.CompetitorASIN)
 			}
@@ -94,6 +100,56 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 				return err
 			}
 		}
+		if in.IncludeKeywords {
+			allASINs := make([]string, 0, len(comps)+1)
+			seenASIN := map[string]struct{}{}
+			addPoolASIN := func(a string) {
+				a = strings.TrimSpace(a)
+				if a == "" {
+					return
+				}
+				if _, ok := seenASIN[a]; ok {
+					return
+				}
+				seenASIN[a] = struct{}{}
+				allASINs = append(allASINs, a)
+			}
+			addPoolASIN(rec.TargetASIN)
+			if rec.Group != nil {
+				for _, m := range rec.Group.Members {
+					addPoolASIN(m.ASIN)
+				}
+			}
+			for _, c := range comps {
+				addPoolASIN(c.CompetitorASIN)
+			}
+			kwLinksByASIN, err := st.Research.ListKeywordLinksByASINs(ctx, actor.WorkspaceID, mkt, allASINs)
+			if err != nil {
+				return err
+			}
+			kwIDs := make([]uint64, 0)
+			seenKW := map[uint64]struct{}{}
+			for _, asin := range allASINs {
+				for _, l := range kwLinksByASIN[asin] {
+					if _, ok := seenKW[l.KeywordID]; !ok {
+						seenKW[l.KeywordID] = struct{}{}
+						kwIDs = append(kwIDs, l.KeywordID)
+					}
+				}
+			}
+			if len(kwIDs) > 0 {
+				kwByID, err := st.Keywords.GetByIDs(ctx, actor.WorkspaceID, mkt, kwIDs)
+				if err != nil {
+					return err
+				}
+				keywords = make([]KeywordFact, 0, len(kwIDs))
+				for _, id := range kwIDs {
+					if kw, ok := kwByID[id]; ok {
+						keywords = append(keywords, kw)
+					}
+				}
+			}
+		}
 		return nil
 	})
 	if err != nil {
@@ -108,9 +164,10 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 	}
 
 	type translateSlot struct {
-		kind     string // "product_title", "review_title", "review_quote"
-		asin     string
-		reviewID uint64
+		kind      string // "product_title", "review_title", "review_quote", "keyword"
+		asin      string
+		reviewID  uint64
+		keywordID uint64
 	}
 	batchTexts := make([]string, 0)
 	slots := make([]translateSlot, 0)
@@ -166,6 +223,22 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 		}
 	}
 
+	if in.IncludeKeywords {
+		for _, kw := range keywords {
+			if kw.KeywordZh != nil && strings.TrimSpace(*kw.KeywordZh) != "" {
+				skipped++
+				continue
+			}
+			srcKw := strings.TrimSpace(kw.Keyword)
+			if !domaintranslate.NeedsZhTranslation(srcKw) {
+				skipped++
+				continue
+			}
+			batchTexts = append(batchTexts, srcKw)
+			slots = append(slots, translateSlot{kind: "keyword", keywordID: kw.ID})
+		}
+	}
+
 	out := &TranslateResearchContentResult{
 		SkippedCount: skipped,
 	}
@@ -190,6 +263,7 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 	}
 
 	titleUpdates := make(map[string]string)
+	keywordUpdates := make(map[uint64]string)
 	type reviewZhPair struct {
 		titleZh string
 		quoteZh string
@@ -207,7 +281,7 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 			out.ProviderUsed = provider
 		}
 		if zh == "" {
-			if slot.kind == "product_title" {
+			if slot.kind == "product_title" || slot.kind == "keyword" {
 				out.FailedCount++
 			} else {
 				failedReviewIDs[slot.reviewID] = struct{}{}
@@ -217,6 +291,8 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 		switch slot.kind {
 		case "product_title":
 			titleUpdates[slot.asin] = zh
+		case "keyword":
+			keywordUpdates[slot.keywordID] = zh
 		case "review_title":
 			p := reviewUpdates[slot.reviewID]
 			if p == nil {
@@ -239,7 +315,7 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 		}
 	}
 
-	if len(titleUpdates) == 0 && len(reviewUpdates) == 0 {
+	if len(titleUpdates) == 0 && len(reviewUpdates) == 0 && len(keywordUpdates) == 0 {
 		return out, nil
 	}
 
@@ -305,6 +381,17 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 				return err
 			}
 			out.TranslatedReviewsCount++
+		}
+
+		if len(keywordUpdates) > 0 {
+			updatedKW, err := st.Keywords.UpdateKeywordTranslations(writeCtx, actor.WorkspaceID, mkt, keywordUpdates, now)
+			if err != nil {
+				return err
+			}
+			out.TranslatedKeywordsCount += updatedKW
+			if skippedKW := int32(len(keywordUpdates)) - updatedKW; skippedKW > 0 {
+				out.SkippedCount += skippedKW
+			}
 		}
 		return nil
 	})

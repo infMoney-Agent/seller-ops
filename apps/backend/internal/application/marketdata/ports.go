@@ -30,6 +30,7 @@ type KeywordRepo interface {
 	GetByNormalizedList(ctx context.Context, wsID uint64, marketplace string, normalized []string) (map[string]domain.KeywordFact, error)
 	LockByNormalizedList(ctx context.Context, wsID uint64, marketplace string, normalized []string) (map[string]domain.KeywordFact, error)
 	EnsureKeyword(ctx context.Context, wsID uint64, marketplace string, display, normalized, source string, sourceAsOf *time.Time, batchID *uint64, now time.Time) (*domain.KeywordFact, error)
+	UpdateKeywordTranslations(ctx context.Context, wsID uint64, marketplace string, updates map[uint64]string, now time.Time) (int32, error)
 	Search(ctx context.Context, wsID uint64, marketplace, normalizedQuery string, afterNorm string, afterID uint64, limit int) ([]domain.KeywordFact, error)
 
 	ListKeywordMonthlyByIDs(ctx context.Context, wsID uint64, marketplace string, keywordIDs []uint64, sinceMonth, endMonth time.Time) (map[uint64][]domain.KeywordMonthlyFact, error)

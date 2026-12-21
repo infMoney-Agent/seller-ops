@@ -120,6 +120,8 @@ interface Props {
   isTranslatingContent?: boolean;
   isAnalyzingReviews?: boolean;
   isApplyingReviewAnalysis?: boolean;
+  compareAsins?: string[];
+  onToggleCompareAsin?: (asin: string) => void;
   onConflict?: (err: ResearchApiError) => void;
 }
 
@@ -154,6 +156,8 @@ export function ResearchReviewSection({
   isTranslatingContent = false,
   isAnalyzingReviews = false,
   isApplyingReviewAnalysis = false,
+  compareAsins: controlledCompareAsins,
+  onToggleCompareAsin,
   onConflict
 }: Props) {
   const uid = useId();
@@ -164,10 +168,12 @@ export function ResearchReviewSection({
   const [focusedAsin, setFocusedAsin] = useState(
     () => activeAsin || competitorOptions[0]?.asin || ''
   );
-  const [compareAsins, setCompareAsins] = useState<string[]>([]);
+  const [internalCompareAsins, setInternalCompareAsins] = useState<string[]>([]);
+  const compareAsins = controlledCompareAsins ?? internalCompareAsins;
   const [expandedQuoteIds, setExpandedQuoteIds] = useState<Record<string, boolean>>({});
   const [analysisTargetAsin, setAnalysisTargetAsin] = useState<string | undefined>(undefined);
   const tabButtonRefs = useRef<Partial<Record<ReviewWorkspaceTab, HTMLButtonElement | null>>>({});
+  const workspaceRef = useRef<HTMLDivElement>(null);
 
   const [filter, setFilter] = useState<'all' | ReviewInsightType>('all');
   const [asinFilter, setAsinFilter] = useState('');
@@ -182,6 +188,7 @@ export function ResearchReviewSection({
   }, [activeAsin]);
   const [reviewSource, setReviewSource] = useState<'amazon' | 'sellersprite'>('sellersprite');
   const [collectingSource, setCollectingSource] = useState<'amazon' | 'sellersprite' | null>(null);
+  const [fetchingAsin, setFetchingAsin] = useState<string | null>(null);
   const fetchingReviews = isFetchingReviews || collectingSource !== null;
   const [fetchResult, setFetchResult] = useState<FetchResearchReviewsFromAmazonResult | null>(null);
   const [pendingReviewDiffs, setPendingReviewDiffs] = useState<ResearchAmazonReviewDiff[]>([]);
@@ -189,6 +196,7 @@ export function ResearchReviewSection({
   const [selectedDiffIds, setSelectedDiffIds] = useState<Record<string, boolean>>({});
   const [showOverwrittenManuals, setShowOverwrittenManuals] = useState(false);
   const [batchReviewState, setBatchReviewState] = useState<{
+    scope: 'selected' | 'all';
     running: boolean;
     current: number;
     total: number;
@@ -253,19 +261,20 @@ export function ResearchReviewSection({
     [summaryMap, effectiveFocusedAsin]
   );
 
-  // Initialize compareAsins (2-3 products, prioritizing those with insights) when options load
+  // Initialize compareAsins (uncontrolled fallback only) when options load
   useEffect(() => {
+    if (controlledCompareAsins !== undefined) return;
     const validSet = new Set(productSummaries.map((s) => s.asin));
-    setCompareAsins((prev) => {
+    setInternalCompareAsins((prev) => {
       const kept = prev.filter((a) => validSet.has(a));
-      if (kept.length >= 2) return kept.slice(0, 3);
+      if (kept.length >= 2) return kept;
       if (productSummaries.length === 0) return [];
       const withInsights = productSummaries.filter((s) => s.hasInsights).map((s) => s.asin);
       const fallback = productSummaries.map((s) => s.asin);
       const merged = Array.from(new Set([...kept, ...withInsights, ...fallback]));
       return merged.slice(0, Math.min(3, merged.length));
     });
-  }, [productSummaries]);
+  }, [controlledCompareAsins, productSummaries]);
 
   const counts = useMemo(() => {
     let pain = 0;
@@ -297,25 +306,37 @@ export function ResearchReviewSection({
     return { dist, rated, vpKnown, vpTrue };
   }, [insights]);
 
+  const scrollToWorkspace = () => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.requestAnimationFrame(() => {
+      workspaceRef.current?.scrollIntoView({
+        behavior: prefersReduced ? 'auto' : 'smooth',
+        block: 'start'
+      });
+    });
+  };
+
   const handleSelectProductCard = (asin: string) => {
     setFocusedAsin(asin);
     setActiveTab('single');
+    scrollToWorkspace();
+  };
+
+  const handleOpenCompareTab = () => {
+    setActiveTab('compare');
+    scrollToWorkspace();
   };
 
   const handleToggleCompare = (asin: string) => {
-    setCompareAsins((prev) => {
-      if (prev.includes(asin)) {
-        return prev.filter((a) => a !== asin);
-      }
-      if (prev.length >= 3) {
-        setStatusMessage({
-          type: 'ok',
-          text: `并排对比最多选择 3 款商品，已自动替换为 ${asin}。`
-        });
-        return [...prev.slice(1), asin];
-      }
-      return [...prev, asin];
-    });
+    if (onToggleCompareAsin) {
+      onToggleCompareAsin(asin);
+      return;
+    }
+    setInternalCompareAsins((prev) =>
+      prev.includes(asin) ? prev.filter((a) => a !== asin) : [...prev, asin]
+    );
   };
 
   const handleOpenAnalyzeForAsin = (asin?: string) => {
@@ -392,12 +413,17 @@ export function ResearchReviewSection({
     setFormOpen(true);
   };
 
-  async function handleFetchReviews(page: number, source = reviewSource) {
-    if (!onFetchReviews || !effectiveFetchAsin || fetchingReviews) return;
+  async function handleFetchReviews(page: number, source = reviewSource, targetAsin?: string) {
+    const asinToFetch = targetAsin || effectiveFetchAsin;
+    if (!onFetchReviews || !asinToFetch || fetchingReviews || batchReviewState?.running) return;
     if (!confirmDiscardDraft()) return;
+    if (targetAsin) {
+      setFetchAsin(targetAsin);
+    }
     setStatusMessage(null);
     setReviewSource(source);
     setCollectingSource(source);
+    setFetchingAsin(asinToFetch);
     setFetchResult(null);
     setPendingReviewDiffs([]);
     setReviewConfirmToken('');
@@ -405,7 +431,7 @@ export function ResearchReviewSection({
       const res = await onFetchReviews({
         marketplace,
         researchId,
-        asin: effectiveFetchAsin,
+        asin: asinToFetch,
         page,
         source
       });
@@ -424,21 +450,31 @@ export function ResearchReviewSection({
       ) {
         setStatusMessage({
           type: 'err',
-          text: `单子体「${effectiveFetchAsin}」在卖家精灵暂无可采集评论（或均已同步）。`
+          text: `单子体「${asinToFetch}」在卖家精灵暂无可采集评论（或均已同步）。`
         });
       }
     } catch (err) {
-      setStatusMessage({
-        type: 'err',
-        text: err instanceof Error ? err.message : '获取评论失败。'
-      });
+      // 带 actionUrl 的插件登录/验证异常已由抽屉顶部横幅承接（含“前往登录 / 验证”按钮），避免重复展示
+      if (!(err instanceof ExtensionBridgeError && err.actionUrl)) {
+        setStatusMessage({
+          type: 'err',
+          text: err instanceof Error ? err.message : '获取评论失败。'
+        });
+      }
     } finally {
       setCollectingSource(null);
+      setFetchingAsin(null);
     }
   }
 
-  async function handleBatchFetchReviews() {
-    if (!onFetchReviews || competitorOptions.length === 0) return;
+  async function handleBatchFetchReviews(
+    scope: 'selected' | 'all' = 'all',
+    targetAsins?: string[]
+  ) {
+    if (!onFetchReviews || fetchingReviews || batchReviewState?.running) return;
+    const rawList = targetAsins ?? competitorOptions.map((o) => o.asin);
+    const asins = Array.from(new Set(rawList.filter(Boolean)));
+    if (asins.length === 0) return;
     if (!confirmDiscardDraft()) return;
     batchCancelRef.current = false;
     setStatusMessage(null);
@@ -446,7 +482,6 @@ export function ResearchReviewSection({
     setPendingReviewDiffs([]);
     setReviewConfirmToken('');
 
-    const asins = Array.from(new Set(competitorOptions.map((o) => o.asin).filter(Boolean)));
     const emptyAsins: string[] = [];
     const failures: Array<{ asin: string; message: string }> = [];
     const pendingDiffs: Array<{
@@ -459,6 +494,7 @@ export function ResearchReviewSection({
     let insertedTotal = 0;
 
     setBatchReviewState({
+      scope,
       running: true,
       current: 0,
       total: asins.length,
@@ -474,6 +510,7 @@ export function ResearchReviewSection({
       if (batchCancelRef.current) break;
       const asin = asins[i];
       setBatchReviewState({
+        scope,
         running: true,
         current: i,
         total: asins.length,
@@ -517,7 +554,9 @@ export function ResearchReviewSection({
             err.code === 'CAPTCHA_REQUIRED' ||
             err.code === 'RATE_LIMITED')
         ) {
-          setStatusMessage({ type: 'err', text: `${asin}：${err.message}` });
+          if (!err.actionUrl) {
+            setStatusMessage({ type: 'err', text: `${asin}：${err.message}` });
+          }
           break;
         }
         failures.push({
@@ -531,6 +570,7 @@ export function ResearchReviewSection({
     }
 
     setBatchReviewState({
+      scope,
       running: false,
       current: asins.length,
       total: asins.length,
@@ -967,8 +1007,8 @@ export function ResearchReviewSection({
             max={Math.max(1, batchReviewState.total)}
             title={
               batchReviewState.running
-                ? `批量获取评论中 ${batchReviewState.current}/${batchReviewState.total}`
-                : '批量评论采集完成'
+                ? `${batchReviewState.scope === 'selected' ? '获取选定商品评论中' : '获取全量评论中'} ${batchReviewState.current}/${batchReviewState.total}`
+                : `${batchReviewState.scope === 'selected' ? '选定商品评论采集完成' : '全量评论采集完成'}`
             }
             meta={
               batchReviewState.running
@@ -1032,45 +1072,36 @@ export function ResearchReviewSection({
         <div className='flex flex-wrap items-center justify-between gap-2'>
           {onFetchReviews ? (
             <div className='flex flex-wrap items-center gap-2'>
-              <select
-                aria-label='选择要采集评论的商品 ASIN'
-                value={effectiveFetchAsin}
-                onChange={(e) => setFetchAsin(e.target.value)}
-                className='h-7 rounded-md border bg-background px-2 text-xs'
-              >
-                {competitorOptions.map((opt) => (
-                  <option key={opt.asin} value={opt.asin}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
               <ExtensionSlot
                 slot='research-reviews'
                 variant='primary'
+                asin={compareAsins[0] || effectiveFetchAsin}
+                marketplace={marketplace}
+                researchId={researchId}
+                page={1}
+                label={`获取选定商品评论 (${compareAsins.length})`}
+                busy={Boolean(batchReviewState?.running && batchReviewState.scope === 'selected')}
+                disabled={
+                  fetchingReviews || Boolean(batchReviewState?.running) || compareAsins.length === 0
+                }
+                onAction={() => void handleBatchFetchReviews('selected', compareAsins)}
+              />
+              <ExtensionSlot
+                slot='research-reviews'
+                variant='button'
                 asin={effectiveFetchAsin}
                 marketplace={marketplace}
                 researchId={researchId}
                 page={1}
-                busy={fetchingReviews && collectingSource === 'sellersprite'}
+                label={`获取全量评论 (${competitorOptions.length})`}
+                busy={Boolean(batchReviewState?.running && batchReviewState.scope === 'all')}
                 disabled={
-                  fetchingReviews || Boolean(batchReviewState?.running) || !effectiveFetchAsin
+                  fetchingReviews ||
+                  Boolean(batchReviewState?.running) ||
+                  competitorOptions.length === 0
                 }
-                onAction={() => void handleFetchReviews(1, 'sellersprite')}
+                onAction={() => void handleBatchFetchReviews('all')}
               />
-              {competitorOptions.length > 1 ? (
-                <ExtensionSlot
-                  slot='research-reviews'
-                  variant='button'
-                  asin={effectiveFetchAsin}
-                  marketplace={marketplace}
-                  researchId={researchId}
-                  page={1}
-                  label={`批量获取全池评论 (${competitorOptions.length})`}
-                  busy={Boolean(batchReviewState?.running)}
-                  disabled={fetchingReviews || Boolean(batchReviewState?.running)}
-                  onAction={() => void handleBatchFetchReviews()}
-                />
-              ) : null}
               {fetchResult?.hasNextPage && fetchResult.nextPage > 0 ? (
                 <ExtensionSlot
                   slot='research-reviews'
@@ -1213,11 +1244,18 @@ export function ResearchReviewSection({
         summaries={productSummaries}
         focusedAsin={effectiveFocusedAsin}
         compareAsins={compareAsins}
+        marketplace={marketplace}
+        researchId={researchId}
+        fetchingAsin={fetchingAsin}
+        isFetchingAny={fetchingReviews || Boolean(batchReviewState?.running)}
         onSelectProduct={handleSelectProductCard}
         onToggleCompare={handleToggleCompare}
-        onOpenCompareTab={() => setActiveTab('compare')}
+        onOpenCompareTab={handleOpenCompareTab}
         onOpenAnalyzeForAsin={
           onAnalyzeReviews && onApplyReviewAnalysisInsights ? handleOpenAnalyzeForAsin : undefined
+        }
+        onFetchReviewsForAsin={
+          onFetchReviews ? (asin) => void handleFetchReviews(1, 'sellersprite', asin) : undefined
         }
       />
 
@@ -1448,8 +1486,7 @@ export function ResearchReviewSection({
       {/* Status Feedback */}
       {statusMessage ? (
         <div
-          role='status'
-          aria-live='polite'
+          role={statusMessage.type === 'err' ? 'alert' : 'status'}
           className={cn(
             'rounded-lg border px-3 py-2 text-xs',
             statusMessage.type === 'ok'
@@ -1462,7 +1499,7 @@ export function ResearchReviewSection({
       ) : null}
 
       {/* Bottom: 4-Tab Review Analysis Workspace */}
-      <div className='space-y-4'>
+      <div ref={workspaceRef} className='scroll-mt-4 space-y-4'>
         <div
           role='tablist'
           tabIndex={-1}
@@ -1542,7 +1579,16 @@ export function ResearchReviewSection({
               focusedSummary={focusedSummary}
               commonKeySet={consolidatedModel.commonKeySet}
               isDeleting={isDeleting}
+              marketplace={marketplace}
+              researchId={researchId}
+              fetchingAsin={fetchingAsin}
+              isFetchingAny={fetchingReviews || Boolean(batchReviewState?.running)}
               onSelectProduct={(asin) => setFocusedAsin(asin)}
+              onFetchReviewsForAsin={
+                onFetchReviews
+                  ? (asin) => void handleFetchReviews(1, 'sellersprite', asin)
+                  : undefined
+              }
               onOpenAnalyzeForAsin={
                 onAnalyzeReviews && onApplyReviewAnalysisInsights
                   ? handleOpenAnalyzeForAsin

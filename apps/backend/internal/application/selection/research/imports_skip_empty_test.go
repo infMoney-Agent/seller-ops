@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,6 +71,25 @@ func (r *memImportKeywordRepo) EnsureKeyword(_ context.Context, wsID uint64, mar
 	}
 	r.keywords[norm] = kw
 	return &kw, nil
+}
+
+func (r *memImportKeywordRepo) UpdateKeywordTranslations(_ context.Context, _ uint64, _ string, updates map[uint64]string, now time.Time) (int32, error) {
+	var updated int32
+	for norm, kw := range r.keywords {
+		zh, ok := updates[kw.ID]
+		if !ok || strings.TrimSpace(zh) == "" {
+			continue
+		}
+		if kw.KeywordZh != nil && strings.TrimSpace(*kw.KeywordZh) != "" {
+			continue
+		}
+		v := strings.TrimSpace(zh)
+		kw.KeywordZh = &v
+		kw.UpdatedAt = now
+		r.keywords[norm] = kw
+		updated++
+	}
+	return updated, nil
 }
 
 func (r *memImportKeywordRepo) LockKeywordMonthly(_ context.Context, _ uint64, _ string, keys []KeywordMonthlyKey) (map[KeywordMonthlyKey]KeywordMonthlyFact, error) {

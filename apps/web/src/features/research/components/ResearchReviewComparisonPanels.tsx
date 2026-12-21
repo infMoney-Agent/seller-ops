@@ -1,8 +1,10 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
+import ExtensionSlot from '@/components/ExtensionSlot';
 import { Icons } from '@/components/icons';
 import ProductIdentity from '@/components/product/ProductIdentity';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { ReviewInsight, ReviewInsightType } from '../types';
 import {
@@ -77,20 +79,30 @@ interface MatrixProps {
   summaries: ProductReviewSummary[];
   focusedAsin: string;
   compareAsins: string[];
+  marketplace?: string;
+  researchId?: string;
+  fetchingAsin?: string | null;
+  isFetchingAny?: boolean;
   onSelectProduct: (asin: string) => void;
   onToggleCompare: (asin: string) => void;
   onOpenCompareTab: () => void;
   onOpenAnalyzeForAsin?: (asin: string) => void;
+  onFetchReviewsForAsin?: (asin: string) => void;
 }
 
 export function ProductFeatureMatrix({
   summaries,
   focusedAsin,
   compareAsins,
+  marketplace,
+  researchId,
+  fetchingAsin,
+  isFetchingAny = false,
   onSelectProduct,
   onToggleCompare,
   onOpenCompareTab,
-  onOpenAnalyzeForAsin
+  onOpenAnalyzeForAsin,
+  onFetchReviewsForAsin
 }: MatrixProps) {
   if (summaries.length === 0) return null;
 
@@ -100,12 +112,12 @@ export function ProductFeatureMatrix({
         <div className='flex flex-wrap items-center gap-2 text-xs'>
           <span className='font-semibold text-foreground'>商品评论特征矩阵</span>
           <span className='text-[11px] text-muted-foreground'>
-            点击商品卡片查看单品详情；勾选 2–3 款可按维度并排对比
+            点击商品卡片查看单品详情；勾选至少 2 款可按维度并排对比（与销量走势勾选联动）
           </span>
         </div>
         <div className='flex items-center gap-2 text-xs'>
           <span className='text-[11px] text-muted-foreground tabular-nums'>
-            已选对比 {compareAsins.length}/3
+            已选对比 {compareAsins.length} 款
           </span>
           {compareAsins.length >= 2 ? (
             <button
@@ -223,22 +235,53 @@ export function ProductFeatureMatrix({
                       : '暂未采集评论或录入洞察'}
                   </div>
                   {onOpenAnalyzeForAsin && s.rawReviews.length > 0 ? (
-                    <button
-                      type='button'
-                      onClick={() => onOpenAnalyzeForAsin(s.asin)}
-                      className='inline-flex w-full items-center justify-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-2 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300'
-                    >
-                      <Icons.sparkles className='size-3' />
-                      AI 分析该商品
-                    </button>
+                    <div className='flex flex-wrap items-center gap-1.5'>
+                      <Button
+                        type='button'
+                        variant='outline'
+                        size='xs'
+                        onClick={() => onOpenAnalyzeForAsin(s.asin)}
+                        className='flex-1 border-indigo-500/40 bg-indigo-500/10 text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300'
+                      >
+                        <Icons.sparkles className='size-3' />
+                        AI 分析
+                      </Button>
+                      <Button
+                        type='button'
+                        variant='outline'
+                        size='xs'
+                        onClick={() => onSelectProduct(s.asin)}
+                        className='text-muted-foreground hover:text-foreground'
+                      >
+                        查看详情
+                      </Button>
+                    </div>
                   ) : (
-                    <button
-                      type='button'
-                      onClick={() => onSelectProduct(s.asin)}
-                      className='w-full rounded-md border border-border bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground'
-                    >
-                      查看单品详情
-                    </button>
+                    <div className='flex flex-wrap items-center gap-1.5'>
+                      {onFetchReviewsForAsin ? (
+                        <ExtensionSlot
+                          slot='research-reviews'
+                          variant='primary'
+                          asin={s.asin}
+                          marketplace={marketplace}
+                          researchId={researchId}
+                          page={1}
+                          label={fetchingAsin === s.asin ? '获取中...' : '获取评论'}
+                          busy={fetchingAsin === s.asin}
+                          disabled={isFetchingAny}
+                          onAction={() => onFetchReviewsForAsin(s.asin)}
+                        />
+                      ) : null}
+                      <Button
+                        type='button'
+                        variant='outline'
+                        size='xs'
+                        onClick={() => onSelectProduct(s.asin)}
+                        className='flex-1 text-muted-foreground hover:text-foreground'
+                      >
+                        查看单品详情
+                      </Button>
+                    </div>
                   )}
                 </div>
               )}
@@ -744,7 +787,12 @@ interface SingleDetailProps {
   focusedSummary?: ProductReviewSummary;
   commonKeySet: Set<string>;
   isDeleting: boolean;
+  marketplace?: string;
+  researchId?: string;
+  fetchingAsin?: string | null;
+  isFetchingAny?: boolean;
   onSelectProduct: (asin: string) => void;
+  onFetchReviewsForAsin?: (asin: string) => void;
   onOpenAnalyzeForAsin?: (asin: string) => void;
   onOpenCreateForAsin: (asin: string, type?: ReviewInsightType) => void;
   onEdit: (item: ReviewInsight) => void;
@@ -757,7 +805,12 @@ export function SingleProductDetailPanel({
   focusedSummary,
   commonKeySet,
   isDeleting,
+  marketplace,
+  researchId,
+  fetchingAsin,
+  isFetchingAny = false,
   onSelectProduct,
+  onFetchReviewsForAsin,
   onOpenAnalyzeForAsin,
   onOpenCreateForAsin,
   onEdit,
@@ -808,6 +861,20 @@ export function SingleProductDetailPanel({
           </div>
 
           <div className='flex flex-wrap items-center gap-2'>
+            {onFetchReviewsForAsin ? (
+              <ExtensionSlot
+                slot='research-reviews'
+                variant='button'
+                asin={active.asin}
+                marketplace={marketplace}
+                researchId={researchId}
+                page={1}
+                label={fetchingAsin === active.asin ? '获取中...' : '获取评论'}
+                busy={fetchingAsin === active.asin}
+                disabled={isFetchingAny}
+                onAction={() => onFetchReviewsForAsin(active.asin)}
+              />
+            ) : null}
             {onOpenAnalyzeForAsin ? (
               <button
                 type='button'
@@ -977,7 +1044,7 @@ export function SideBySideComparePanel({
       {/* Product picker strip */}
       <div className='flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/15 p-3 text-xs'>
         <div className='flex flex-wrap items-center gap-2'>
-          <span className='font-semibold text-foreground'>选择对比商品（2–3 款）：</span>
+          <span className='font-semibold text-foreground'>选择对比商品（与销量走势联动）：</span>
           {summaries.map((s) => {
             const checked = compareAsins.includes(s.asin);
             return (
@@ -1032,15 +1099,15 @@ export function SideBySideComparePanel({
             </button>
           </div>
           <span className='text-[11px] text-muted-foreground tabular-nums'>
-            已勾选 {selectedSummaries.length} / 3 款
+            已勾选 {selectedSummaries.length} 款
           </span>
         </div>
       </div>
 
       {selectedSummaries.length < 2 ? (
         <div className='rounded-xl border border-dashed bg-muted/10 px-4 py-10 text-center text-xs text-muted-foreground'>
-          请至少勾选 <strong>2 款</strong>（最多 3
-          款）商品，系统将按相同评价维度横向对比各商品的痛点与爽点。
+          请至少勾选 <strong>2 款</strong>
+          商品，系统将按相同评价维度横向对比各商品的痛点与爽点。
         </div>
       ) : (
         <div

@@ -30,6 +30,8 @@ export type ExtensionErrorCode =
   | 'RATE_LIMITED'
   | 'NOT_FOUND'
   | 'PARSE_FAILED'
+  | 'MONTHLY_ITEM_INVALID'
+  | 'MONTHLY_RESPONSE_INVALID'
   | 'NETWORK_ERROR'
   | 'UNSUPPORTED_MARKETPLACE'
   | 'INVALID_ARGUMENT'
@@ -65,6 +67,7 @@ export interface AuthStatusResult {
     loginUrl: string;
   };
   sellersprite: {
+    state?: 'authenticated' | 'unauthenticated' | 'unknown';
     loggedIn: boolean;
     checkedAt: string;
     loginUrl: string;

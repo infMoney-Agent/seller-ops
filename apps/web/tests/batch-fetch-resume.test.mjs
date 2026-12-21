@@ -1,3 +1,10 @@
+import { ExtensionBridgeError } from '../src/lib/extension-bridge.ts';
+import {
+  monthlyFailureKind,
+  createMonthlyStreak,
+  fetchWithMonthlyRetry,
+  skipPausedMonthly
+} from '../src/features/research/monthly-queue.ts';
 import { describe, expect, test } from 'bun:test';
 import {
   BATCH_FETCH_LOCK_TTL_MS,
@@ -1039,5 +1046,98 @@ describe('batch-fetch-store persistence and resume', () => {
     const quotaStorage = createMemoryStorage({ failOnceQuota: true });
     const res = saveBatchFetchTask(validTask, quotaStorage, now);
     expect(res.saved).toBe(true);
+  });
+});
+
+const failure = (code, message = '') => new ExtensionBridgeError({ code, message });
+
+describe('monthly queue', () => {
+  test('typed errors take priority over text and legacy login advice is not a login failure', () => {
+    for (const [code, kind] of [
+      ['RATE_LIMITED', 'rate'],
+      ['LOGIN_REQUIRED', 'login'],
+      ['CAPTCHA_REQUIRED', 'captcha'],
+      ['PERMISSION_REQUIRED', 'permission'],
+      ['MONTHLY_ITEM_INVALID', 'item'],
+      ['MONTHLY_RESPONSE_INVALID', 'response'],
+      ['TIMEOUT', 'network']
+    ])
+      expect(monthlyFailureKind(failure(code, '请先登录'))).toBe(kind);
+    expect(
+      monthlyFailureKind(
+        failure('PARSE_FAILED', '父体月度数据为空。请检查卖家精灵登录与权限后重试。')
+      )
+    ).toBe('item');
+    expect(monthlyFailureKind(failure('PARSE_FAILED', '响应结构无效'))).toBe('legacy');
+    expect(monthlyFailureKind(new Error('卖家精灵登录已过期'))).toBe('login');
+  });
+
+  test('pause only on third distinct consecutive ASIN of the same kind', () => {
+    const record = createMonthlyStreak();
+    for (const kind of ['response', 'network', 'legacy']) {
+      for (const asin of ['A', 'A', 'B']) expect(record(asin, kind)).toBe(false);
+      expect(record('C', kind)).toBe(true);
+      expect(record('D', 'success')).toBe(false);
+      expect(record('E', kind)).toBe(false);
+    }
+    for (const asin of ['A', 'B', 'C']) expect(record(asin, 'item')).toBe(false);
+  });
+
+  test('retry transient failures only and stop when cancelled during backoff', async () => {
+    const waits = [];
+    let calls = 0;
+    const request = async () => {
+      calls++;
+      throw failure('NETWORK_ERROR');
+    };
+    await expect(
+      fetchWithMonthlyRetry(
+        request,
+        async (ms) => waits.push(ms),
+        () => false
+      )
+    ).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+    expect(calls).toBe(3);
+    expect(waits).toEqual([2000, 5000]);
+    let stopped = false;
+    await fetchWithMonthlyRetry(
+      request,
+      async () => {
+        stopped = true;
+      },
+      () => stopped
+    );
+    expect(calls).toBe(4);
+    await expect(
+      fetchWithMonthlyRetry(
+        async () => {
+          throw failure('LOGIN_REQUIRED');
+        },
+        async (ms) => waits.push(ms),
+        () => false
+      )
+    ).rejects.toMatchObject({ code: 'LOGIN_REQUIRED' });
+    expect(waits).toHaveLength(2);
+  });
+
+  test('skip only eligible pending monthly step after persistence', () => {
+    const asin = 'B000000002';
+    const task = createBatchFetchTask(
+      baseScope,
+      { fetchAmazon: true, fetchMonthly: true, missingOnly: false, preset: 'all' },
+      [makeSubject('B000000001'), makeSubject(asin)]
+    );
+    task.status = 'paused';
+    task.cursor = 1;
+    task.items[1].amazon = { status: 'persisted', filledCount: 1, updatedAt: Date.now() };
+    expect(skipPausedMonthly(task, asin)).toBe(task);
+    task.skippableMonthlyAsin = asin;
+    const saved = sanitizeTaskForStorage(task).sanitized;
+    expect(skipPausedMonthly(saved, 'B000000001')).toBe(saved);
+    const next = skipPausedMonthly(saved, asin);
+    expect(next.items[1].monthly.status).toBe('failed');
+    expect(next.items[1].amazon.status).toBe('persisted');
+    expect(next.items[0].monthly.status).toBe('pending');
+    expect(next.skippableMonthlyAsin).toBeUndefined();
   });
 });

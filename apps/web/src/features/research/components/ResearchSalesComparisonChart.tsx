@@ -44,6 +44,8 @@ export interface ResearchSalesComparisonChartProps {
   launchDate?: string;
   yoyBp?: number;
   peakValleyRatioBp?: string;
+  selectedAsins?: string[];
+  onSelectedAsinsChange?: (asins: string[]) => void;
   onSelectSubject?: (asin: string) => void;
   switchingPrimaryAsin?: string | null;
   onSwitchPrimarySubject?: (asin: string) => void;
@@ -248,7 +250,7 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
             多商品横向指标对比矩阵
           </h4>
           <span className='text-[11px] text-muted-foreground'>
-            点击行可设为对比主款（顺序稳定不跳动）· 勾选框控制下方趋势图显示
+            点击行可设为对比主款（顺序稳定不跳动）· 勾选框控制趋势图并与评论洞察联动
           </span>
         </div>
         <div className='flex flex-wrap items-center gap-1.5'>
@@ -972,6 +974,8 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
   launchDate,
   yoyBp,
   peakValleyRatioBp,
+  selectedAsins,
+  onSelectedAsinsChange,
   onSelectSubject,
   switchingPrimaryAsin,
   onSwitchPrimarySubject
@@ -1054,23 +1058,32 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
   }, [subjects, slots]);
 
   const subjectKey = useMemo(() => subjects.map((s) => s.asin).join(','), [subjects]);
+  const isControlledSelection = selectedAsins !== undefined && onSelectedAsinsChange !== undefined;
 
-  const [selectedMap, setSelectedMap] = useState<Record<string, boolean>>(() =>
+  const [internalSelectedMap, setInternalSelectedMap] = useState<Record<string, boolean>>(() =>
     computeDefaultSelection(products, activeAsin)
   );
   const prevSubjectKeyRef = useRef(subjectKey);
 
   useEffect(() => {
+    if (isControlledSelection) return;
     if (prevSubjectKeyRef.current !== subjectKey) {
       prevSubjectKeyRef.current = subjectKey;
-      setSelectedMap(computeDefaultSelection(products, activeAsin));
+      setInternalSelectedMap(computeDefaultSelection(products, activeAsin));
     }
-  }, [subjectKey, products, activeAsin]);
+  }, [isControlledSelection, subjectKey, products, activeAsin]);
 
   useEffect(() => {
-    if (!activeAsin) return;
-    setSelectedMap((prev) => (prev[activeAsin] ? prev : { ...prev, [activeAsin]: true }));
-  }, [activeAsin]);
+    if (isControlledSelection || !activeAsin) return;
+    setInternalSelectedMap((prev) => (prev[activeAsin] ? prev : { ...prev, [activeAsin]: true }));
+  }, [isControlledSelection, activeAsin]);
+
+  const selectedMap = useMemo(() => {
+    if (!isControlledSelection) return internalSelectedMap;
+    const map: Record<string, boolean> = {};
+    for (const asin of selectedAsins) map[asin] = true;
+    return map;
+  }, [isControlledSelection, internalSelectedMap, selectedAsins]);
 
   const [metric, setMetric] = useState<MetricKey>('sales');
   const [hoveredAsin, setHoveredAsin] = useState<string | null>(null);
@@ -1113,42 +1126,60 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
 
   const handleToggleProduct = useCallback(
     (asin: string) => {
-      setSelectedMap((prev) => {
+      if (isControlledSelection) {
+        const currentlySelected = Boolean(selectedMap[asin]);
+        const selectedCount = products.filter((p) => selectedMap[p.asin]).length;
+        if (currentlySelected && selectedCount <= 1) return;
+        const nextAsins = currentlySelected
+          ? selectedAsins.filter((a) => a !== asin)
+          : [...selectedAsins, asin];
+        onSelectedAsinsChange(nextAsins);
+        return;
+      }
+      setInternalSelectedMap((prev) => {
         const currentlySelected = Boolean(prev[asin]);
         const selectedCount = products.filter((p) => prev[p.asin]).length;
         if (currentlySelected && selectedCount <= 1) return prev;
         return { ...prev, [asin]: !currentlySelected };
       });
     },
-    [products]
+    [isControlledSelection, onSelectedAsinsChange, products, selectedAsins, selectedMap]
   );
 
   const handleSelectPreset = useCallback(
     (preset: 'top3' | 'onlyMain' | 'all') => {
       const mainKey = activeProduct?.asin || activeAsin;
+      let next: Record<string, boolean>;
       if (preset === 'onlyMain') {
-        const next: Record<string, boolean> = {};
+        next = {};
         for (const p of products) next[p.asin] = p.asin === mainKey;
-        setSelectedMap(next);
-        return;
-      }
-      if (preset === 'all') {
-        const next: Record<string, boolean> = {};
+      } else if (preset === 'all') {
+        next = {};
         for (const p of products) next[p.asin] = true;
-        setSelectedMap(next);
+      } else {
+        next = computeDefaultSelection(products, mainKey);
+      }
+      if (isControlledSelection) {
+        onSelectedAsinsChange(products.filter((p) => next[p.asin]).map((p) => p.asin));
         return;
       }
-      setSelectedMap(computeDefaultSelection(products, mainKey));
+      setInternalSelectedMap(next);
     },
-    [products, activeProduct, activeAsin]
+    [isControlledSelection, onSelectedAsinsChange, products, activeProduct, activeAsin]
   );
 
   const handleSelectMain = useCallback(
     (asin: string) => {
-      setSelectedMap((prev) => (prev[asin] ? prev : { ...prev, [asin]: true }));
+      if (isControlledSelection) {
+        if (!selectedMap[asin]) {
+          onSelectedAsinsChange([...selectedAsins, asin]);
+        }
+      } else {
+        setInternalSelectedMap((prev) => (prev[asin] ? prev : { ...prev, [asin]: true }));
+      }
       onSelectSubject?.(asin);
     },
-    [onSelectSubject]
+    [isControlledSelection, onSelectSubject, onSelectedAsinsChange, selectedAsins, selectedMap]
   );
 
   const handleSortTable = useCallback(

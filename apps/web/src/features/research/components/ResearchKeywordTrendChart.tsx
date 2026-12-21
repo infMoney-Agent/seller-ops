@@ -11,7 +11,31 @@ import {
   formatWanAxis,
   shortMonthLabel
 } from '../detail-helpers';
-import { formatInteger, type KeywordLink } from '../types';
+import { formatInteger, type KeywordLink, type ResearchKeyword } from '../types';
+
+function formatKeywordTitle(keyword: ResearchKeyword): string | undefined {
+  const zh = keyword.textZh?.trim();
+  if (!zh || zh === keyword.text) return undefined;
+  return `${keyword.text}（${zh}）`;
+}
+
+function renderKeywordLabel(keyword: ResearchKeyword) {
+  const zh = keyword.textZh?.trim();
+  if (!zh || zh === keyword.text) {
+    return <span lang='en'>{keyword.text}</span>;
+  }
+  return (
+    <span className='inline-flex flex-wrap items-center gap-1'>
+      <span lang='en'>{keyword.text}</span>
+      <span aria-hidden='true' className='opacity-55'>
+        ·
+      </span>
+      <span lang='zh-CN' className='font-normal opacity-85'>
+        {zh}
+      </span>
+    </span>
+  );
+}
 
 export function KeywordTrendChart({
   keywords,
@@ -131,6 +155,7 @@ export function KeywordTrendChart({
                 type='button'
                 disabled={busy}
                 aria-pressed={isVisible}
+                title={formatKeywordTitle(kw.keyword)}
                 onClick={() => onToggleVisible(kw.keyword.id, !isVisible)}
                 className={cn(
                   'inline-flex items-center gap-1.5 min-h-8 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
@@ -146,7 +171,7 @@ export function KeywordTrendChart({
                   className='inline-block size-2 rounded-full border-2 bg-white'
                   style={{ borderColor: isVisible || isHighlighted ? color : 'currentColor' }}
                 />
-                <span>{kw.keyword.text}</span>
+                {renderKeywordLabel(kw.keyword)}
                 {isHighlighted && hasPoolSubjects ? (
                   <span className='rounded bg-primary/15 px-1 py-0.5 text-[10px] leading-none font-semibold text-primary no-underline'>
                     主体
@@ -172,7 +197,10 @@ export function KeywordTrendChart({
                     className='inline-block size-2 rounded-full'
                     style={{ backgroundColor: KEYWORD_COLORS[idx % KEYWORD_COLORS.length] }}
                   />
-                  <span>{kw.keyword.text}：</span>
+                  <span>
+                    {renderKeywordLabel(kw.keyword)}
+                    <span>：</span>
+                  </span>
                   <strong className='text-foreground'>
                     {pt?.searchVolume !== undefined ? formatInteger(pt.searchVolume) : '无数据'}
                   </strong>

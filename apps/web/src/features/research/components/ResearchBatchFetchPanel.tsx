@@ -9,8 +9,18 @@ import {
   ExtensionBridgeError,
   fetchAmazonProductViaExtension,
   fetchSellerSpriteProductMonthlyViaExtension,
+  getExtensionAuthStatus,
   openLoginTabViaExtension
 } from '@/lib/extension-bridge';
+
+const SELLERSPRITE_LOGIN_URL = 'https://www.sellersprite.com/w/user/login';
+
+import {
+  createMonthlyStreak,
+  fetchWithMonthlyRetry,
+  monthlyFailureKind,
+  skipPausedMonthly
+} from '../monthly-queue';
 import { cn } from '@/lib/utils';
 import {
   BATCH_FETCH_LOCK_HEARTBEAT_MS,
@@ -464,348 +474,380 @@ export function ResearchBatchFetchPanel({
     };
   }, [scope, stopHeartbeat]);
 
-  const runLoop = useCallback(async () => {
-    if (runningRef.current) return;
-    const initial = taskRef.current;
-    if (!initial || initial.status === 'cancelled') return;
+  const runLoop = useCallback(
+    async (skipAsin?: string) => {
+      if (runningRef.current) return;
+      const initial = taskRef.current;
+      if (!initial || initial.status === 'cancelled') return;
 
-    runningRef.current = true;
-    // Acquire atomic exclusive cross-tab lock (Web Locks primary + IndexedDB readwrite tx fallback; fail-closed if unavailable)
-    const lockRes = await acquireExclusiveBatchFetchLock(scope, tabIdRef.current, initial.taskId);
-    if (!lockRes.acquired || !lockRes.handle) {
-      runningRef.current = false;
-      if (lockRes.reason === 'LOCK_UNAVAILABLE') {
-        setLockUnavailableError(
-          '当前浏览器环境不支持跨标签页互斥锁（Web Locks 与 IndexedDB 均不可用），为避免重复采集与重复提交，已阻止并发执行。'
-        );
-      } else {
-        setLockedByOtherTab(true);
-      }
-      return;
-    }
-    lockHandleRef.current = lockRes.handle;
-    setLockedByOtherTab(false);
-    setLockUnavailableError('');
-    broadcastSync('lock');
-
-    pausedRef.current = false;
-    cancelledRef.current = false;
-    setStorageWarning('');
-    setStatusNotice('');
-
-    stopHeartbeat();
-    heartbeatRef.current = window.setInterval(() => {
-      const cur = taskRef.current;
-      if (!cur || !runningRef.current || !lockHandleRef.current) return;
-      void lockHandleRef.current.renew().then((ok) => {
-        if (!ok) {
-          pausedRef.current = true;
+      runningRef.current = true;
+      // Acquire atomic exclusive cross-tab lock (Web Locks primary + IndexedDB readwrite tx fallback; fail-closed if unavailable)
+      const lockRes = await acquireExclusiveBatchFetchLock(scope, tabIdRef.current, initial.taskId);
+      if (!lockRes.acquired || !lockRes.handle) {
+        runningRef.current = false;
+        if (lockRes.reason === 'LOCK_UNAVAILABLE') {
+          setLockUnavailableError(
+            '当前浏览器环境不支持跨标签页互斥锁（Web Locks 与 IndexedDB 均不可用），为避免重复采集与重复提交，已阻止并发执行。'
+          );
+        } else {
           setLockedByOtherTab(true);
         }
+        return;
+      }
+      if (taskRef.current !== initial) {
+        runningRef.current = false;
+        await lockRes.handle.release();
+        return;
+      }
+      lockHandleRef.current = lockRes.handle;
+      setLockedByOtherTab(false);
+      setLockUnavailableError('');
+      broadcastSync('lock');
+
+      pausedRef.current = false;
+      cancelledRef.current = false;
+      setStorageWarning('');
+      setStatusNotice('');
+
+      stopHeartbeat();
+      heartbeatRef.current = window.setInterval(() => {
+        const cur = taskRef.current;
+        if (!cur || !runningRef.current || !lockHandleRef.current) return;
+        void lockHandleRef.current.renew().then((ok) => {
+          if (!ok) {
+            pausedRef.current = true;
+            setLockedByOtherTab(true);
+          }
+        });
+      }, BATCH_FETCH_LOCK_HEARTBEAT_MS);
+
+      commitTask({
+        ...(skipAsin ? skipPausedMonthly(initial, skipAsin) : initial),
+        skippableMonthlyAsin: undefined,
+        status: 'running',
+        pauseReason: undefined,
+        pauseActionUrl: undefined,
+        updatedAt: Date.now()
       });
-    }, BATCH_FETCH_LOCK_HEARTBEAT_MS);
 
-    commitTask({
-      ...initial,
-      status: 'running',
-      pauseReason: undefined,
-      pauseActionUrl: undefined,
-      updatedAt: Date.now()
-    });
+      try {
+        // Real requests already validate the session. Only legacy parse errors need a Web probe.
+        const recordMonthly = createMonthlyStreak();
+        let idx = 0;
+        while (taskRef.current && idx < taskRef.current.items.length) {
+          if (cancelledRef.current) {
+            return;
+          }
+          if (pausedRef.current) {
+            commitTask({
+              ...taskRef.current,
+              status: 'paused',
+              cursor: idx,
+              updatedAt: Date.now()
+            });
+            return;
+          }
 
-    try {
-      let idx = 0;
-      while (taskRef.current && idx < taskRef.current.items.length) {
-        if (cancelledRef.current) {
-          return;
-        }
-        if (pausedRef.current) {
-          commitTask({
-            ...taskRef.current,
-            status: 'paused',
-            cursor: idx,
-            updatedAt: Date.now()
-          });
-          return;
-        }
+          const curTask = taskRef.current;
+          const item = curTask.items[idx];
+          if (!item) break;
 
-        const curTask = taskRef.current;
-        const item = curTask.items[idx];
-        if (!item) break;
+          const needAmazon =
+            item.amazon.status === 'pending' || item.amazon.status === 'submitting';
+          const needMonthly = item.monthly.status === 'pending';
 
-        const needAmazon = item.amazon.status === 'pending' || item.amazon.status === 'submitting';
-        const needMonthly = item.monthly.status === 'pending';
+          if (!needAmazon && !needMonthly) {
+            idx += 1;
+            continue;
+          }
 
-        if (!needAmazon && !needMonthly) {
-          idx += 1;
-          continue;
-        }
+          setCurrentAsin(item.asin);
+          commitTask({ ...curTask, cursor: idx, updatedAt: Date.now() });
 
-        setCurrentAsin(item.asin);
-        commitTask({ ...curTask, cursor: idx, updatedAt: Date.now() });
+          if (needAmazon) {
+            const isVerifyingPrevious = item.amazon.status === 'submitting';
+            setCurrentStepLabel(
+              isVerifyingPrevious ? '核验上次 Amazon 采集结果' : '采集 Amazon 商品资料'
+            );
+            try {
+              const captured = await fetchAmazonProductViaExtension(item.asin, marketplace);
+              if (cancelledRef.current) return;
+              if (lockHandleRef.current) {
+                const stillOwned = await lockHandleRef.current.renew();
+                if (!stillOwned) {
+                  pausedRef.current = true;
+                  setLockedByOtherTab(true);
+                  return;
+                }
+              }
 
-        if (needAmazon) {
-          const isVerifyingPrevious = item.amazon.status === 'submitting';
-          setCurrentStepLabel(
-            isVerifyingPrevious ? '核验上次 Amazon 采集结果' : '采集 Amazon 商品资料'
-          );
-          try {
-            const captured = await fetchAmazonProductViaExtension(item.asin, marketplace);
-            if (cancelledRef.current) return;
-            if (lockHandleRef.current) {
-              const stillOwned = await lockHandleRef.current.renew();
-              if (!stillOwned) {
+              // Mark submitting before backend call (never persist pageHtml!)
+              mutateTaskItem(item.asin, (entry) => ({
+                ...entry,
+                amazon: {
+                  ...entry.amazon,
+                  status: 'submitting',
+                  error: undefined,
+                  updatedAt: Date.now()
+                }
+              }));
+
+              const res = await onFetchAmazonToBackend({
+                marketplace,
+                researchId,
+                asin: item.asin,
+                pageHtml: captured.pageHtml,
+                pageUrl: captured.pageUrl,
+                clientSource: captured.clientSource
+              });
+              if (cancelledRef.current) return;
+
+              const filled = (res.filledFields || []).length;
+              const unchanged = (res.unchangedFields || []).length;
+              const pending = (res.pendingDiffs || []).length;
+
+              mutateTaskItem(item.asin, (entry) => {
+                if (pending > 0 && res.confirmToken) {
+                  return {
+                    ...entry,
+                    amazon: {
+                      status: 'pending_confirm',
+                      filledCount: filled,
+                      confirmToken: res.confirmToken,
+                      confirmTokenExpiresAt: parseConfirmTokenExpiryMs(res.confirmToken),
+                      pendingDiffs: res.pendingDiffs,
+                      updatedAt: Date.now()
+                    }
+                  };
+                }
+                if (filled + unchanged === 0) {
+                  return {
+                    ...entry,
+                    amazon: {
+                      status: 'no_data',
+                      filledCount: 0,
+                      noDataReason: 'Amazon 页面未解析到可用商品资料',
+                      updatedAt: Date.now()
+                    }
+                  };
+                }
+                return {
+                  ...entry,
+                  amazon: {
+                    status: 'persisted',
+                    filledCount: filled,
+                    updatedAt: Date.now()
+                  }
+                };
+              });
+            } catch (err) {
+              if (cancelledRef.current) return;
+              if (
+                err instanceof ExtensionBridgeError &&
+                (err.code === 'LOGIN_REQUIRED' ||
+                  err.code === 'CAPTCHA_REQUIRED' ||
+                  err.code === 'RATE_LIMITED')
+              ) {
                 pausedRef.current = true;
-                setLockedByOtherTab(true);
+                mutateTaskItem(item.asin, (entry) => ({
+                  ...entry,
+                  amazon: {
+                    ...entry.amazon,
+                    status: 'pending',
+                    updatedAt: Date.now()
+                  }
+                }));
+                if (taskRef.current) {
+                  commitTask({
+                    ...taskRef.current,
+                    status: 'paused',
+                    cursor: idx,
+                    pauseReason: `${item.asin} 需要登录或人机验证：${err.message}`,
+                    pauseActionUrl: err.actionUrl || undefined,
+                    updatedAt: Date.now()
+                  });
+                }
                 return;
               }
-            }
-
-            // Mark submitting before backend call (never persist pageHtml!)
-            mutateTaskItem(item.asin, (entry) => ({
-              ...entry,
-              amazon: {
-                ...entry.amazon,
-                status: 'submitting',
-                error: undefined,
-                updatedAt: Date.now()
-              }
-            }));
-
-            const res = await onFetchAmazonToBackend({
-              marketplace,
-              researchId,
-              asin: item.asin,
-              pageHtml: captured.pageHtml,
-              pageUrl: captured.pageUrl,
-              clientSource: captured.clientSource
-            });
-            if (cancelledRef.current) return;
-
-            const filled = (res.filledFields || []).length;
-            const unchanged = (res.unchangedFields || []).length;
-            const pending = (res.pendingDiffs || []).length;
-
-            mutateTaskItem(item.asin, (entry) => {
-              if (pending > 0 && res.confirmToken) {
-                return {
+              if (isSessionExpiredError(err)) {
+                pausedRef.current = true;
+                mutateTaskItem(item.asin, (entry) => ({
                   ...entry,
                   amazon: {
-                    status: 'pending_confirm',
-                    filledCount: filled,
-                    confirmToken: res.confirmToken,
-                    confirmTokenExpiresAt: parseConfirmTokenExpiryMs(res.confirmToken),
-                    pendingDiffs: res.pendingDiffs,
+                    ...entry.amazon,
+                    status: 'pending',
                     updatedAt: Date.now()
                   }
-                };
+                }));
+                if (taskRef.current) {
+                  commitTask({
+                    ...taskRef.current,
+                    status: 'paused',
+                    cursor: idx,
+                    pauseReason: '系统登录已过期，请重新登录后恢复批量采集任务（已完成步骤已保留）',
+                    pauseActionUrl: undefined,
+                    updatedAt: Date.now()
+                  });
+                }
+                return;
               }
-              if (filled + unchanged === 0) {
-                return {
+              const msg = err instanceof Error ? err.message : 'Amazon 采集失败';
+              mutateTaskItem(item.asin, (entry) => ({
+                ...entry,
+                amazon: {
+                  status: 'failed',
+                  filledCount: entry.amazon.filledCount || 0,
+                  error: msg,
+                  redirectedAsin: extractRedirectedAsin(msg, item.asin),
+                  updatedAt: Date.now()
+                }
+              }));
+            }
+          }
+
+          if (needMonthly && !cancelledRef.current && !pausedRef.current) {
+            setCurrentStepLabel('采集卖家精灵月度趋势');
+            try {
+              const stopped = () => cancelledRef.current || pausedRef.current;
+              const csvRes = await fetchWithMonthlyRetry(
+                () => fetchSellerSpriteProductMonthlyViaExtension(item.asin, marketplace),
+                async (ms) => {
+                  setCurrentStepLabel(`网络异常，${ms / 1000} 秒后重试月度趋势`);
+                  for (let elapsed = 0; elapsed < ms && !stopped(); elapsed += 250)
+                    await sleep(250);
+                  if (!stopped()) setCurrentStepLabel('重试卖家精灵月度趋势');
+                },
+                stopped
+              );
+              if (cancelledRef.current) return;
+              if (!csvRes) continue;
+              recordMonthly(item.asin, 'success');
+              const dataRows = countCsvDataRows(csvRes.csvText || '');
+              if (dataRows > 0) {
+                mutateTaskItem(item.asin, (entry) => ({
                   ...entry,
-                  amazon: {
+                  monthly: {
+                    status: 'collected',
+                    csvText: csvRes.csvText,
+                    dataRows,
+                    csvTruncated: false,
+                    updatedAt: Date.now()
+                  }
+                }));
+              } else {
+                mutateTaskItem(item.asin, (entry) => ({
+                  ...entry,
+                  monthly: {
                     status: 'no_data',
-                    filledCount: 0,
-                    noDataReason: 'Amazon 页面未解析到可用商品资料',
+                    dataRows: 0,
+                    noDataReason: '卖家精灵该单子体暂无任何月度销量数据',
                     updatedAt: Date.now()
                   }
-                };
+                }));
               }
-              return {
-                ...entry,
-                amazon: {
-                  status: 'persisted',
-                  filledCount: filled,
-                  updatedAt: Date.now()
+            } catch (err) {
+              if (cancelledRef.current) return;
+              const kind = monthlyFailureKind(err);
+              const bridge = err instanceof ExtensionBridgeError ? err : undefined;
+              const message = err instanceof Error ? err.message : '月度趋势采集失败';
+              let reason = '';
+              let actionUrl: string | undefined;
+              let skippable = false;
+              if (kind === 'login' || kind === 'captcha') {
+                reason = `${item.asin} ${message}`;
+                actionUrl = bridge?.actionUrl || SELLERSPRITE_LOGIN_URL;
+              } else if (kind === 'rate') {
+                reason = '卖家精灵请求过于频繁，请稍后点击「继续队列」。';
+              } else if (kind === 'permission') {
+                reason = '卖家精灵拒绝访问，请检查账号权限或访问限制后继续队列。';
+              } else if (kind === 'legacy') {
+                const status = (await getExtensionAuthStatus(true))?.sellersprite;
+                if (cancelledRef.current) return;
+                if (
+                  status &&
+                  (status.state === 'unauthenticated' || (!status.state && !status.loggedIn))
+                ) {
+                  reason = '卖家精灵登录可能已过期，请检查登录状态后继续队列。';
+                  actionUrl = status.loginUrl || SELLERSPRITE_LOGIN_URL;
+                  skippable = !status.state;
                 }
-              };
-            });
-          } catch (err) {
-            if (cancelledRef.current) return;
-            if (
-              err instanceof ExtensionBridgeError &&
-              (err.code === 'LOGIN_REQUIRED' ||
-                err.code === 'CAPTCHA_REQUIRED' ||
-                err.code === 'RATE_LIMITED')
-            ) {
-              pausedRef.current = true;
-              mutateTaskItem(item.asin, (entry) => ({
-                ...entry,
-                amazon: {
-                  ...entry.amazon,
-                  status: 'pending',
-                  updatedAt: Date.now()
-                }
-              }));
-              if (taskRef.current) {
+              } else if (kind === 'other' && isSessionExpiredError(err)) {
+                reason = '系统登录已过期，请重新登录后恢复批量采集任务';
+              }
+              if (!reason && recordMonthly(item.asin, kind)) {
+                reason = `连续 3 个商品${kind === 'network' ? '网络重试失败' : '月度接口响应异常'}，当前商品 ${item.asin}。前两项已记为失败，可稍后重试。最新错误：${message}`;
+                skippable = kind !== 'network';
+              }
+              if (reason && taskRef.current) {
+                pausedRef.current = true;
                 commitTask({
                   ...taskRef.current,
                   status: 'paused',
                   cursor: idx,
-                  pauseReason: `${item.asin} 需要登录或人机验证：${err.message}`,
-                  pauseActionUrl: err.actionUrl || undefined,
+                  pauseReason: reason,
+                  pauseActionUrl: actionUrl,
+                  skippableMonthlyAsin: skippable ? item.asin : undefined,
                   updatedAt: Date.now()
                 });
+                return;
               }
-              return;
-            }
-            if (isSessionExpiredError(err)) {
-              pausedRef.current = true;
-              mutateTaskItem(item.asin, (entry) => ({
-                ...entry,
-                amazon: {
-                  ...entry.amazon,
-                  status: 'pending',
-                  updatedAt: Date.now()
-                }
-              }));
-              if (taskRef.current) {
-                commitTask({
-                  ...taskRef.current,
-                  status: 'paused',
-                  cursor: idx,
-                  pauseReason: '系统登录已过期，请重新登录后恢复批量采集任务（已完成步骤已保留）',
-                  pauseActionUrl: undefined,
-                  updatedAt: Date.now()
-                });
-              }
-              return;
-            }
-            const msg = err instanceof Error ? err.message : 'Amazon 采集失败';
-            mutateTaskItem(item.asin, (entry) => ({
-              ...entry,
-              amazon: {
-                status: 'failed',
-                filledCount: entry.amazon.filledCount || 0,
-                error: msg,
-                redirectedAsin: extractRedirectedAsin(msg, item.asin),
-                updatedAt: Date.now()
-              }
-            }));
-          }
-        }
-
-        if (needMonthly && !cancelledRef.current && !pausedRef.current) {
-          setCurrentStepLabel('采集卖家精灵月度趋势');
-          try {
-            const csvRes = await fetchSellerSpriteProductMonthlyViaExtension(
-              item.asin,
-              marketplace
-            );
-            if (cancelledRef.current) return;
-
-            const dataRows = countCsvDataRows(csvRes.csvText || '');
-            if (dataRows > 0) {
               mutateTaskItem(item.asin, (entry) => ({
                 ...entry,
                 monthly: {
-                  status: 'collected',
-                  csvText: csvRes.csvText,
-                  dataRows,
-                  csvTruncated: false,
-                  updatedAt: Date.now()
-                }
-              }));
-            } else {
-              mutateTaskItem(item.asin, (entry) => ({
-                ...entry,
-                monthly: {
-                  status: 'no_data',
+                  status: 'failed',
                   dataRows: 0,
-                  noDataReason: '卖家精灵该单子体暂无任何月度销量数据',
+                  error: err instanceof Error ? err.message : '月度趋势采集失败',
                   updatedAt: Date.now()
                 }
               }));
             }
-          } catch (err) {
-            if (cancelledRef.current) return;
-            if (
-              err instanceof ExtensionBridgeError &&
-              (err.code === 'LOGIN_REQUIRED' ||
-                err.code === 'CAPTCHA_REQUIRED' ||
-                err.code === 'RATE_LIMITED')
-            ) {
-              pausedRef.current = true;
-              if (taskRef.current) {
-                commitTask({
-                  ...taskRef.current,
-                  status: 'paused',
-                  cursor: idx,
-                  pauseReason: `${item.asin} 卖家精灵需要登录/验证：${err.message}`,
-                  pauseActionUrl: err.actionUrl || undefined,
-                  updatedAt: Date.now()
-                });
-              }
-              return;
-            }
-            if (isSessionExpiredError(err)) {
-              pausedRef.current = true;
-              if (taskRef.current) {
-                commitTask({
-                  ...taskRef.current,
-                  status: 'paused',
-                  cursor: idx,
-                  pauseReason: '系统登录已过期，请重新登录后恢复批量采集任务',
-                  pauseActionUrl: undefined,
-                  updatedAt: Date.now()
-                });
-              }
-              return;
-            }
-            mutateTaskItem(item.asin, (entry) => ({
-              ...entry,
-              monthly: {
-                status: 'failed',
-                dataRows: 0,
-                error: err instanceof Error ? err.message : '月度趋势采集失败',
-                updatedAt: Date.now()
-              }
-            }));
+          }
+
+          if (pausedRef.current) continue;
+          idx += 1;
+
+          if (
+            taskRef.current &&
+            taskRef.current.items
+              .slice(idx)
+              .some((nextItem) => !isItemAcquisitionComplete(nextItem)) &&
+            !cancelledRef.current &&
+            !pausedRef.current
+          ) {
+            setCurrentStepLabel('节流等待中…');
+            await sleep(1800 + Math.floor(Math.random() * 1000));
           }
         }
 
-        idx += 1;
-
-        if (
-          taskRef.current &&
-          taskRef.current.items
-            .slice(idx)
-            .some((nextItem) => !isItemAcquisitionComplete(nextItem)) &&
-          !cancelledRef.current &&
-          !pausedRef.current
-        ) {
-          setCurrentStepLabel('节流等待中…');
-          await sleep(1800 + Math.floor(Math.random() * 1000));
+        if (taskRef.current && !cancelledRef.current && !pausedRef.current) {
+          commitTask({
+            ...taskRef.current,
+            status: 'done',
+            cursor: taskRef.current.items.length,
+            pauseReason: undefined,
+            pauseActionUrl: undefined,
+            updatedAt: Date.now()
+          });
         }
+      } finally {
+        setCurrentAsin('');
+        setCurrentStepLabel('');
+        runningRef.current = false;
+        releaseLock();
       }
-
-      if (taskRef.current && !cancelledRef.current && !pausedRef.current) {
-        commitTask({
-          ...taskRef.current,
-          status: 'done',
-          cursor: taskRef.current.items.length,
-          pauseReason: undefined,
-          pauseActionUrl: undefined,
-          updatedAt: Date.now()
-        });
-      }
-    } finally {
-      setCurrentAsin('');
-      setCurrentStepLabel('');
-      runningRef.current = false;
-      releaseLock();
-    }
-  }, [
-    broadcastSync,
-    commitTask,
-    marketplace,
-    mutateTaskItem,
-    onFetchAmazonToBackend,
-    releaseLock,
-    researchId,
-    scope,
-    stopHeartbeat
-  ]);
+    },
+    [
+      broadcastSync,
+      commitTask,
+      marketplace,
+      mutateTaskItem,
+      onFetchAmazonToBackend,
+      releaseLock,
+      researchId,
+      scope,
+      stopHeartbeat
+    ]
+  );
 
   const fetchSubmittingBatchStatusMap = useCallback(
     async (candidate: BatchFetchTaskRecord) => {
@@ -1595,6 +1637,22 @@ export function ResearchBatchFetchPanel({
   });
 
   const unresolvedFailures = failureItems.filter((f) => !f.resolution);
+  const amazonFailures = failureItems.filter((f) => f.step === 'amazon');
+  const unresolvedAmazonFailures = amazonFailures.filter((f) => !f.resolution);
+  const monthlyFailures = failureItems.filter((f) => f.step === 'monthly');
+  const unresolvedMonthlyFailures = monthlyFailures.filter((f) => !f.resolution);
+  const allFailed = Boolean(
+    task &&
+    task.status === 'done' &&
+    failureItems.length > 0 &&
+    stats &&
+    stats.successCount === 0 &&
+    pendingDiffItems.length === 0 &&
+    monthlyItems.length === 0
+  );
+  const distinctFailureReasons = Array.from(
+    new Set(failureItems.map((f) => f.message.trim()).filter(Boolean))
+  ).slice(0, 2);
   const canContinueQueue = Boolean(task && task.status === 'paused' && hasPendingAcquisition(task));
 
   return (
@@ -1799,7 +1857,11 @@ export function ResearchBatchFetchPanel({
         <div className='space-y-2.5'>
           <TaskProgressBanner
             status={
-              task.status === 'running' ? 'running' : task.status === 'paused' ? 'paused' : 'done'
+              task.status === 'running'
+                ? 'running'
+                : task.status === 'paused' || allFailed
+                  ? 'paused'
+                  : 'done'
             }
             ariaLabel='批量采集进度'
             value={stats.completedCount}
@@ -1809,7 +1871,9 @@ export function ResearchBatchFetchPanel({
                 ? `进行中 ${stats.completedCount} / ${stats.totalCount}`
                 : task.status === 'paused'
                   ? `已暂停 ${stats.completedCount} / ${stats.totalCount}`
-                  : `已完成 ${stats.completedCount} / ${stats.totalCount}`
+                  : allFailed
+                    ? `已结束（全部失败 ${failureItems.length} / ${stats.totalCount}）`
+                    : `已完成 ${stats.completedCount} / ${stats.totalCount}`
             }
             meta={
               <>
@@ -1885,6 +1949,20 @@ export function ResearchBatchFetchPanel({
                 className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200'
               >
                 <span>{task.pauseReason}</span>
+                {canContinueQueue &&
+                task.skippableMonthlyAsin &&
+                task.items[task.cursor]?.asin === task.skippableMonthlyAsin &&
+                task.items[task.cursor].monthly.status === 'pending' ? (
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='xs'
+                    disabled={lockedByOtherTab}
+                    onClick={() => void runLoop(task.skippableMonthlyAsin)}
+                  >
+                    跳过当前商品并继续
+                  </Button>
+                ) : null}
                 {task.pauseActionUrl ? (
                   <Button
                     type='button'
@@ -1893,6 +1971,26 @@ export function ResearchBatchFetchPanel({
                     onClick={() => void openLoginTabViaExtension(task.pauseActionUrl!)}
                   >
                     前往登录 / 验证
+                  </Button>
+                ) : null}
+              </div>
+            ) : allFailed ? (
+              <div
+                role='alert'
+                className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-destructive'
+              >
+                <span>
+                  本次批量获取全部失败：
+                  {distinctFailureReasons.join('；') || '请检查扩展与目标站点登录状态后重试。'}
+                </span>
+                {monthlyFailures.length > 0 ? (
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='xs'
+                    onClick={() => void openLoginTabViaExtension(SELLERSPRITE_LOGIN_URL)}
+                  >
+                    前往卖家精灵登录
                   </Button>
                 ) : null}
               </div>
@@ -2188,19 +2286,112 @@ export function ResearchBatchFetchPanel({
             </details>
           ) : null}
 
-          {failureItems.length > 0 ? (
+          {monthlyFailures.length > 0 ? (
             <div className='space-y-2 rounded-lg border border-destructive/35 bg-destructive/[0.04] p-3'>
               <div className='flex flex-wrap items-center justify-between gap-2'>
                 <span className='font-medium text-destructive'>
-                  异常 / 疑似下架或重定向商品（待人工确认 {unresolvedFailures.length} / 共{' '}
-                  {failureItems.length} 条）
+                  月度趋势获取失败（待处理 {unresolvedMonthlyFailures.length} / 共{' '}
+                  {monthlyFailures.length} 条）
+                </span>
+                <div className='flex flex-wrap items-center gap-2'>
+                  <span className='text-[11px] text-muted-foreground'>
+                    通常由卖家精灵未登录、会话过期或接口权限不足导致，不影响商品是否下架
+                  </span>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='xs'
+                    onClick={() => void openLoginTabViaExtension(SELLERSPRITE_LOGIN_URL)}
+                  >
+                    前往卖家精灵登录
+                  </Button>
+                </div>
+              </div>
+              <ul className='max-h-56 space-y-2 overflow-y-auto text-[11px]'>
+                {monthlyFailures.map((f, idx) => {
+                  const busyRow = resolvingAsin === f.asin;
+                  const subj = subjectByAsin.get(f.asin.trim().toUpperCase());
+                  return (
+                    <li
+                      key={`${f.asin}-${f.step}-${idx}`}
+                      className='flex flex-wrap items-start justify-between gap-2 rounded-md border bg-card px-2.5 py-2'
+                    >
+                      <div className='min-w-0 flex-1 space-y-1'>
+                        <ProductIdentity
+                          variant='compact'
+                          asin={f.asin}
+                          marketplace={marketplace}
+                          imageUrl={subj?.product.imageUrl}
+                          titleZh={subj?.product.titleZh}
+                          titleEn={subj?.product.titleEn}
+                          title={subj?.product.title}
+                          badges={
+                            <>
+                              <span className='rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground'>
+                                {f.roleLabel}
+                              </span>
+                              <span className='rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground'>
+                                月度趋势
+                              </span>
+                            </>
+                          }
+                        />
+                        <div className='text-destructive'>{f.message}</div>
+                        {f.actionError ? (
+                          <div className='mt-0.5 text-destructive'>{f.actionError}</div>
+                        ) : null}
+                      </div>
+                      <div className='flex flex-wrap items-center gap-1.5'>
+                        {f.resolution === 'kept' ? (
+                          <span className='rounded bg-muted px-2 py-0.5 font-medium text-muted-foreground'>
+                            已忽略
+                          </span>
+                        ) : (
+                          <>
+                            <Button
+                              type='button'
+                              variant='outline'
+                              size='xs'
+                              disabled={busyRow}
+                              onClick={() => handleMarkKept(f.asin, f.step)}
+                              aria-label={`忽略 ${f.asin} 月度失败`}
+                              className='text-muted-foreground hover:text-foreground'
+                            >
+                              暂不处理
+                            </Button>
+                            <Button
+                              type='button'
+                              variant='outline'
+                              size='xs'
+                              disabled={busyRow || task.status === 'running' || lockedByOtherTab}
+                              onClick={() => handleRetrySingleAsin(f.asin, f.step)}
+                              aria-label={`重试 ${f.asin}`}
+                            >
+                              重试
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+
+          {amazonFailures.length > 0 ? (
+            <div className='space-y-2 rounded-lg border border-destructive/35 bg-destructive/[0.04] p-3'>
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <span className='font-medium text-destructive'>
+                  异常 / 疑似下架或重定向商品（待人工确认 {unresolvedAmazonFailures.length} / 共{' '}
+                  {amazonFailures.length} 条）
                 </span>
                 <span className='text-[11px] text-muted-foreground'>
                   核实后可从商品库下架并移出竞品、替换 ASIN 或确认保留；下架保留已有资料和历史
                 </span>
               </div>
               <ul className='max-h-56 space-y-2 overflow-y-auto text-[11px]'>
-                {failureItems.map((f, idx) => {
+                {amazonFailures.map((f, idx) => {
                   const busyRow = resolvingAsin === f.asin;
                   const subj = subjectByAsin.get(f.asin.trim().toUpperCase());
                   return (
