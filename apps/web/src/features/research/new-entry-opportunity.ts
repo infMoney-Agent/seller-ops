@@ -322,20 +322,22 @@ export function computeNewEntryOpportunity(params: {
     if (!rep) continue;
 
     const launchParsed = parseYearMonth(rep.product.launchDate);
-    if (!launchParsed || !referenceMonth) {
+    if (!launchParsed) {
       missingLaunchDateCount += 1;
       for (const member of group) {
         if (!parseYearMonth(member.product.launchDate)) {
           missingLaunchDateAsinSet.add(member.product.asin.trim().toUpperCase());
         }
       }
-      if (!launchParsed && referenceMonth) {
-        const recorded = findEarliestRecordedMonth(rep.points);
+      if (referenceMonth) {
+        const recorded = findEarliestRecordedMonth(
+          rep.points?.filter((point) => (parseYearMonth(point.month)?.ym ?? '') <= referenceMonth)
+        );
         if (recorded) {
           const inferredDelta = diffMonths(recorded.earliestMonth, referenceMonth);
           if (inferredDelta !== null && inferredDelta >= 0 && inferredDelta + 1 <= maxAgeMonths) {
             const pointMap = buildPointMap(rep.points);
-            const latestPoint = pointMap.get(referenceMonth) || pointMap.get(recorded.latestMonth);
+            const latestPoint = pointMap.get(referenceMonth);
             const latestSales = parseFiniteNonNegative(latestPoint?.sales);
             const { displayName, fullTitle } = pickDisplayName(rep);
             suspectedNewItems.push({
@@ -366,6 +368,7 @@ export function computeNewEntryOpportunity(params: {
       continue;
     }
 
+    if (!referenceMonth) continue;
     const monthDelta = diffMonths(launchParsed.ym, referenceMonth);
     if (monthDelta === null || monthDelta < 0) {
       // 上架时间晚于基准月，不在该基准月的新品统计内

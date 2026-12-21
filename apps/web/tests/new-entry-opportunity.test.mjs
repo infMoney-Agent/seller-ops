@@ -190,6 +190,24 @@ try {
     })
   ];
 
+  const gap = computeNewEntryOpportunity({
+    competitors: [
+      makeCompetitor({
+        asin: 'B0MONTHGAP',
+        points: [
+          { month: '2026-10', sales: '120' },
+          { month: '2026-12', sales: '900', salesLowerBound: true }
+        ]
+      })
+    ],
+    endMonth: '2026-11',
+    maxAgeMonths: 6,
+    salesTarget: 300
+  });
+  assert.equal(gap.suspectedNewItems[0]?.latestSales, null);
+  assert.equal(gap.suspectedNewItems[0]?.latestSalesLowerBound, false);
+  assert.equal(gap.suspectedNewItems[0]?.recordedMonthsCount, 1);
+
   const res = computeNewEntryOpportunity({
     competitors,
     endMonth: '2026-11',
