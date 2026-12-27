@@ -1,4 +1,4 @@
-import { MonthlyItemError, parseMonthlyApiResponses } from './monthly-api.js';
+import { MonthlyItemError, parseParentMonths, mergeChildMonths } from './monthly-api.js';
 import { normalizePositivePrice } from './money.js';
 import type {
   ApiResponseCapture,
@@ -253,7 +253,7 @@ function isSellerSpriteAuthFailure(status: number, bodyText: string, finalUrl: s
 
 type LoginState = 'authenticated' | 'unauthenticated' | 'unknown';
 
-function parseMonthlyResponse(res: Response, text: string): unknown {
+export function parseSellerSpriteResponse(res: Response, text: string, label = '月度'): unknown {
   const failure = (
     code: 'LOGIN_REQUIRED' | 'CAPTCHA_REQUIRED' | 'PERMISSION_REQUIRED' | 'RATE_LIMITED' | 'NETWORK_ERROR',
     message: string,
@@ -271,7 +271,7 @@ function parseMonthlyResponse(res: Response, text: string): unknown {
     throw failure('RATE_LIMITED', '请求过于频繁，请稍后继续队列');
   }
   if (res.status >= 500 || res.status === 408) {
-    throw failure('NETWORK_ERROR', `月度接口读取失败（HTTP ${res.status}）`);
+    throw failure('NETWORK_ERROR', `${label}接口读取失败（HTTP ${res.status}）`);
   }
   if (code === 'CAPTCHA_REQUIRED' || /\/captcha\b/i.test(res.url) || /请完成人机验证/.test(message)) {
     throw failure('CAPTCHA_REQUIRED', '请完成卖家精灵人机验证', SELLERSPRITE_LOGIN_URL);
@@ -300,7 +300,7 @@ export async function checkSellerSpriteLoginStatus() {
       credentials: 'include', signal: AbortSignal.timeout(5_000),
       headers: { Accept: 'application/json, text/plain, */*' }
     });
-    const json = parseMonthlyResponse(res, await res.text()) as {
+    const json = parseSellerSpriteResponse(res, await res.text()) as {
       success?: boolean; code?: string; data?: { asin?: string; trend?: unknown };
     } | null;
     const valid = json?.success !== false && (json?.code == null || json.code === 'OK') &&
@@ -399,7 +399,7 @@ async function fetchMonthlyJson(url: string, diag: string[], body?: URLSearchPar
   } catch {
     throw new AdapterError({ code: 'NETWORK_ERROR', provider: 'sellersprite', message: '月度接口读取失败，请检查网络连接' });
   }
-  const payload = parseMonthlyResponse(res, text);
+  const payload = parseSellerSpriteResponse(res, text);
   diag.push(`${method} ${new URL(url).pathname} => HTTP ${res.status} body=${summarizeJsonForLog(text)}`);
   return payload;
 }
@@ -477,6 +477,10 @@ function buildCoreKeywordApiCapture(
   };
 }
 
+// A transient child failure is retried by the web queue after 2 / 5 s.
+// Reuse only that request's verified parent, never a completed monthly import.
+let retryParent: { asin: string; data: unknown; expires: number } | undefined;
+
 export async function fetchSellerSpriteProductMonthly(
   rawAsin: string,
   rawMarketplace: string
@@ -499,17 +503,29 @@ export async function fetchSellerSpriteProductMonthly(
   }
 
   const diag: string[] = [];
-  const chartJson = await fetchMonthlyJson(
+  const retry = retryParent;
+  retryParent = undefined;
+  const reused = retry?.asin === asin && retry.expires > Date.now();
+  if (reused) diag.push('子体网络重试，复用已校验的父体响应');
+  const chartJson = reused ? retry.data : await fetchMonthlyJson(
     `${SELLERSPRITE_BASE}/v2/competitor-lookup/chart-monthly.json`, diag,
     new URLSearchParams({ asin, marketId: '1' })
   );
-  const unitJson = await fetchMonthlyJson(
-    `${SELLERSPRITE_BASE}/v3/api/trends/amz-unit-trend/1/${encodeURIComponent(asin)}`, diag
-  );
+  let unitJson: unknown;
   let rows: ProductMonthlyRow[];
   try {
-    rows = parseMonthlyApiResponses(asin, chartJson, unitJson);
+    const parent = parseParentMonths(asin, chartJson);
+    unitJson = await fetchMonthlyJson(
+      `${SELLERSPRITE_BASE}/v3/api/trends/amz-unit-trend/1/${encodeURIComponent(asin)}`, diag
+    );
+    rows = mergeChildMonths(asin, parent, unitJson);
   } catch (err) {
+    if (err instanceof AdapterError) {
+      if (err.payload.code === 'NETWORK_ERROR') {
+        retryParent = { asin, data: chartJson, expires: reused ? retry.expires : Date.now() + 45_000 };
+      }
+      throw err;
+    }
     const itemError = err instanceof MonthlyItemError;
     if (!itemError && (await checkSellerSpriteLoginStatus()).state === 'unauthenticated') {
       throw new AdapterError({

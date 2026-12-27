@@ -21,6 +21,7 @@ import {
   monthlyFailureKind,
   skipPausedMonthly
 } from '../monthly-queue';
+import { canSkipAmazon, dateTargets, fillLaunchDates } from '../launch-dates';
 import { cn } from '@/lib/utils';
 import {
   BATCH_FETCH_LOCK_HEARTBEAT_MS,
@@ -183,6 +184,7 @@ export function ResearchBatchFetchPanel({
   );
 
   const [fetchAmazon, setFetchAmazon] = useState(preset !== 'monthly');
+  const [fillDates, setFillDates] = useState(true);
   const [fetchMonthly, setFetchMonthly] = useState(true);
   const [missingOnly, setMissingOnly] = useState(preset === 'missing');
 
@@ -533,6 +535,64 @@ export function ResearchBatchFetchPanel({
       try {
         // Real requests already validate the session. Only legacy parse errors need a Web probe.
         const recordMonthly = createMonthlyStreak();
+        const active = () => mountedRef.current && !cancelledRef.current && !pausedRef.current &&
+          lockHandleRef.current === lockRes.handle && taskRef.current?.taskId === initial.taskId;
+        const amazonDates = new Set<string>();
+        const lookupFirst = initial.config.missingOnly || !initial.config.fetchAmazon;
+        const supplement = async () => {
+          if (!initial.config.launchDatesPending || !active()) return;
+          const targets = dateTargets(subjectsRef.current, initial.items.map(i => i.asin))
+            .filter(asin => !amazonDates.has(asin));
+          let saved = new Set<string>();
+          if (!targets.length) setStatusNotice('当前范围内没有需要补齐的上架日期。');
+          if (targets.length) {
+            setCurrentStepLabel(`卖家精灵查询 ${targets.length} 款商品的上架日期`);
+            try {
+              saved = await fillLaunchDates(marketplace, targets, active);
+              if (!active()) return;
+              setStatusNotice(`卖家精灵补齐上架日期 ${saved.size} / ${targets.length} 款。未匹配的日期保留原值。`);
+            } catch (error) {
+              if (!active()) return;
+              if (error instanceof ExtensionBridgeError && taskRef.current &&
+                  ['RATE_LIMITED', 'LOGIN_REQUIRED', 'CAPTCHA_REQUIRED', 'PERMISSION_REQUIRED'].includes(error.code)) {
+                pausedRef.current = true;
+                commitTask({
+                  ...taskRef.current,
+                  status: 'paused',
+                  pauseReason: `查竞品暂停。${error.message}`,
+                  pauseActionUrl: error.actionUrl,
+                  updatedAt: Date.now()
+                });
+                return;
+              }
+              setStatusNotice(`上架日期补齐未完成，其他采集继续。${error instanceof Error ? error.message : ''}`);
+            }
+          }
+          const current = taskRef.current;
+          if (!active() || !current) return;
+          const byAsin = new Map(subjectsRef.current.map(s => [s.asin, s]));
+          commitTask({
+            ...current,
+            config: { ...current.config, launchDatesPending: false },
+            items: current.items.map(item => {
+              if (!saved.has(item.asin)) return item;
+              const skip = item.amazon.status === 'pending' &&
+                canSkipAmazon(byAsin.get(item.asin), saved, current.config.missingOnly);
+              return {
+                ...item,
+                launchDateSaved: true,
+                amazon: skip ? { ...item.amazon, status: 'skipped', updatedAt: Date.now() } : item.amazon
+              };
+            })
+          });
+          if (saved.size) await onRefreshDetail?.().catch(() => undefined);
+        };
+        // Missing-only can eliminate Amazon requests. Full refresh gives Amazon
+        // the first chance to supply dates while collecting prices and ratings.
+        if (lookupFirst) {
+          await supplement();
+          if (taskRef.current?.status === 'paused' || cancelledRef.current) return;
+        }
         let idx = 0;
         while (taskRef.current && idx < taskRef.current.items.length) {
           if (cancelledRef.current) {
@@ -602,6 +662,9 @@ export function ResearchBatchFetchPanel({
               });
               if (cancelledRef.current) return;
 
+              if (res.product?.launchDate || res.filledFields?.some(f => f.field === 'launch_date')) {
+                amazonDates.add(item.asin);
+              }
               const filled = (res.filledFields || []).length;
               const unchanged = (res.unchangedFields || []).length;
               const pending = (res.pendingDiffs || []).length;
@@ -819,7 +882,12 @@ export function ResearchBatchFetchPanel({
           }
         }
 
-        if (taskRef.current && !cancelledRef.current && !pausedRef.current) {
+        if (!lookupFirst) await supplement();
+        if (taskRef.current?.taskId === initial.taskId && taskRef.current.status === 'running' &&
+            pausedRef.current && !cancelledRef.current) {
+          commitTask({ ...taskRef.current, status: 'paused', updatedAt: Date.now() });
+        }
+        if (taskRef.current && active()) {
           commitTask({
             ...taskRef.current,
             status: 'done',
@@ -842,6 +910,7 @@ export function ResearchBatchFetchPanel({
       marketplace,
       mutateTaskItem,
       onFetchAmazonToBackend,
+      onRefreshDetail,
       releaseLock,
       researchId,
       scope,
@@ -863,8 +932,9 @@ export function ResearchBatchFetchPanel({
     [onCheckImportBatchStatus]
   );
 
+  const datesEnabled = fillDates && marketplace === 'US';
   const startBatch = async (targetSubjects: BatchSubjectItem[]) => {
-    if ((!fetchAmazon && !fetchMonthly) || targetSubjects.length === 0) return;
+    if ((!fetchAmazon && !fetchMonthly && !datesEnabled) || targetSubjects.length === 0) return;
     const expectedScopeKey = scopeKeyRef.current;
     const otherLocked = await isBatchFetchLockedByOtherTab(scope, tabIdRef.current, {
       ownLockActive: Boolean(lockHandleRef.current)
@@ -883,6 +953,7 @@ export function ResearchBatchFetchPanel({
       {
         fetchAmazon,
         fetchMonthly,
+        launchDatesPending: datesEnabled,
         missingOnly,
         preset,
         scopeLabel,
@@ -1596,7 +1667,7 @@ export function ResearchBatchFetchPanel({
   });
 
   const skippedAsins = (task?.items || [])
-    .filter((item) => item.amazon.status === 'skipped' && item.monthly.status === 'skipped')
+    .filter((item) => !item.launchDateSaved && item.amazon.status === 'skipped' && item.monthly.status === 'skipped')
     .map((item) => item.asin);
 
   const failureItems = (task?.items || []).flatMap((item) => {
@@ -1828,6 +1899,17 @@ export function ResearchBatchFetchPanel({
               />
               <span>卖家精灵月度趋势（逐个预览并导入）</span>
             </label>
+            {marketplace === 'US' ? (
+              <label className='inline-flex cursor-pointer items-center gap-1.5'>
+                <input
+                  type='checkbox'
+                  aria-label='卖家精灵补齐空缺上架日期并自动保存'
+                  checked={fillDates}
+                  onChange={(e) => setFillDates(e.target.checked)}
+                />
+                卖家精灵补齐上架日期（仅空值，自动保存）
+              </label>
+            ) : null}
             <label
               htmlFor={`${baseId}-missing`}
               className='inline-flex cursor-pointer items-center gap-1.5 text-muted-foreground'
@@ -1846,11 +1928,13 @@ export function ResearchBatchFetchPanel({
             type='button'
             size='sm'
             disabled={
-              (!fetchAmazon && !fetchMonthly) || scopedSubjects.length === 0 || lockedByOtherTab
+              (!fetchAmazon && !fetchMonthly && !datesEnabled) || scopedSubjects.length === 0 || lockedByOtherTab
             }
             onClick={() => startBatch(scopedSubjects)}
           >
-            {scopeLabel ? `开始补齐 (${scopedSubjects.length})` : '开始批量获取'}
+            {!fetchAmazon && !fetchMonthly && datesEnabled
+              ? '仅补齐上架日期'
+              : scopeLabel ? `开始补齐 (${scopedSubjects.length})` : '开始批量获取'}
           </Button>
         </div>
       ) : stats ? (

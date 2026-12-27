@@ -151,6 +151,13 @@ export function fetchAmazonProductViaExtension(asin: string, marketplace = 'US')
   });
 }
 
+export function fetchLaunchDatesViaExtension(asins: string[], marketplace: string) {
+  return sendBridgeRequest<{ dates: Record<string, string> }>({
+    action: 'FETCH_SELLERSPRITE_LAUNCH_DATES',
+    payload: { asins, marketplace }
+  });
+}
+
 export function fetchSellerSpriteProductMonthlyViaExtension(asin: string, marketplace = 'US') {
   return sendBridgeRequest<ExtensionSellerSpriteCsv>({
     action: 'FETCH_SELLERSPRITE_PRODUCT_MONTHLY',

@@ -8,6 +8,7 @@ import {
   fetchSellerSpriteKeywordMonthly,
   fetchSellerSpriteProductMonthly
 } from '../adapters/sellersprite/client.js';
+import { fetchLaunchDates } from '../adapters/sellersprite/launch-dates.js';
 import { fetchSellerSpriteReviews } from '../adapters/sellersprite/reviews.js';
 import type {
   AuthStatusResult,
@@ -129,6 +130,7 @@ async function handleExtensionRequest(request: ExtensionRequest): Promise<Extens
             amazonProduct: true,
             amazonReviews: false,
             sellerSpriteProductMonthly: true,
+            sellerSpriteLaunchDates: true,
             sellerSpriteKeywordMonthly: true,
             sellerSpriteReviews: true
           }
@@ -157,6 +159,11 @@ async function handleExtensionRequest(request: ExtensionRequest): Promise<Extens
         return { ok: true, data };
       }
 
+      case 'FETCH_SELLERSPRITE_LAUNCH_DATES': {
+        const { asins, marketplace } = request.payload;
+        const data = await sellerSpriteQueue.enqueue(() => fetchLaunchDates(asins, marketplace));
+        return { ok: true, data };
+      }
       case 'FETCH_SELLERSPRITE_PRODUCT_MONTHLY': {
         const data = await sellerSpriteQueue.enqueue(() =>
           fetchSellerSpriteProductMonthly(request.payload.asin, request.payload.marketplace)

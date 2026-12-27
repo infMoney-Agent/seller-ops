@@ -131,6 +131,7 @@ import {
   mergeKeywordMonthlyCsvs,
   parseBatchCompetitorAsins
 } from '../detail-helpers';
+import { dateTargets, fillLaunchDates } from '../launch-dates';
 import { getImportPreview, type BatchCompetitorItemInput } from '../service';
 import {
   COMMAND_LABELS,
@@ -1554,7 +1555,18 @@ export default function ResearchDetailDrawer({
         const generatedFile = new File([csvRes.csvText], csvRes.fileName, {
           type: 'text/csv;charset=utf-8'
         });
-        onImportCsvFile?.(targetKind, generatedFile, undefined, undefined, csvRes.apiResponses);
+        const targets = dateTargets(batchSubjects, [trimmed.toUpperCase()]);
+        const afterCommit = targets.length && marketplace === 'US' ? () => {
+          void fillLaunchDates(marketplace, targets, () => true).then(async (saved) => {
+            if (saved.size) await detailQuery.refetch();
+            setActionNotice(saved.size
+              ? `${trimmed} 月度数据已导入，上架日期已补齐。`
+              : `${trimmed} 月度数据已导入，未补到新的上架日期。`);
+          }).catch((err) => {
+            setActionNotice(`月度数据已导入，上架日期未补齐。${err instanceof Error ? err.message : ''}`);
+          });
+        } : undefined;
+        onImportCsvFile?.(targetKind, generatedFile, afterCommit, undefined, csvRes.apiResponses);
       }
     } catch (err) {
       if (err instanceof ExtensionBridgeError) {

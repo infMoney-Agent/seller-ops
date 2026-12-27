@@ -50,6 +50,7 @@ export interface ExtensionCapabilities {
   amazonProduct: boolean;
   amazonReviews: boolean;
   sellerSpriteProductMonthly: boolean;
+  sellerSpriteLaunchDates?: boolean;
   sellerSpriteKeywordMonthly: boolean;
   sellerSpriteReviews: boolean;
 }
@@ -194,6 +195,7 @@ export type ExtensionRequest =
   | { action: 'PING' }
   | { action: 'GET_AUTH_STATUS'; payload?: { force?: boolean } }
   | { action: 'FETCH_AMAZON_PRODUCT'; payload: FetchAmazonProductPayload }
+  | { action: 'FETCH_SELLERSPRITE_LAUNCH_DATES'; payload: { asins: string[]; marketplace: string } }
   | { action: 'FETCH_SELLERSPRITE_PRODUCT_MONTHLY'; payload: FetchSellerSpriteProductMonthlyPayload }
   | { action: 'FETCH_SELLERSPRITE_KEYWORD_MONTHLY'; payload: FetchSellerSpriteKeywordMonthlyPayload }
   | { action: 'FETCH_SELLERSPRITE_REVIEWS'; payload: FetchSellerSpriteReviewsPayload }

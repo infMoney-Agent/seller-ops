@@ -236,8 +236,8 @@ test('monthly errors stop early and only uncertain payloads trigger one extra pr
       [401, {}, 'LOGIN_REQUIRED', 1], [403, {}, 'PERMISSION_REQUIRED', 1],
       [429, {}, 'RATE_LIMITED', 1], [502, {}, 'NETWORK_ERROR', 1],
       [200, { code: 'CAPTCHA_REQUIRED' }, 'CAPTCHA_REQUIRED', 1],
-      [200, {}, 'MONTHLY_RESPONSE_INVALID', 3],
-      [200, { data: { ...parent.data, asin: 'B000000001' } }, 'MONTHLY_ITEM_INVALID', 2]
+      [200, {}, 'MONTHLY_RESPONSE_INVALID', 2],
+      [200, { data: { ...parent.data, asin: 'B000000001' } }, 'MONTHLY_ITEM_INVALID', 1]
     ] as const) {
       let calls = 0;
       globalThis.fetch = async () => {
@@ -248,6 +248,25 @@ test('monthly errors stop early and only uncertain payloads trigger one extra pr
       assert.equal(calls, count);
     }
   } finally { globalThis.fetch = original; }
+});
+
+test('network retry reuses valid parent once and releases it on success', async t => {
+  let parentCalls = 0;
+  let childCalls = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.includes('chart-monthly')) {
+      parentCalls++;
+      return Response.json(parent);
+    }
+    if (++childCalls === 1) throw new TypeError('offline');
+    return Response.json(child);
+  });
+  await assert.rejects(fetchSellerSpriteProductMonthly(asin, 'US'), /网络/);
+  await fetchSellerSpriteProductMonthly(asin, 'US');
+  assert.equal(parentCalls, 1);
+  assert.equal(childCalls, 2);
+  await fetchSellerSpriteProductMonthly(asin, 'US');
+  assert.equal(parentCalls, 2);
 });
 
 test('only two verified empty series are no data', () => {

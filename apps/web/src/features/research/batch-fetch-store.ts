@@ -97,6 +97,7 @@ export interface BatchFetchTaskItem {
   asin: string;
   roleLabel: string;
   isPrimary: boolean;
+  launchDateSaved?: boolean;
   amazon: BatchFetchAmazonState;
   monthly: BatchFetchMonthlyState;
 }
@@ -104,6 +105,7 @@ export interface BatchFetchTaskItem {
 export interface BatchFetchTaskConfig {
   fetchAmazon: boolean;
   fetchMonthly: boolean;
+  launchDatesPending?: boolean;
   missingOnly: boolean;
   preset: 'all' | 'monthly' | 'missing';
   scopeLabel?: string;
@@ -432,6 +434,7 @@ export function createBatchFetchTask(
     config: {
       fetchAmazon: config.fetchAmazon,
       fetchMonthly: config.fetchMonthly,
+      ...(config.launchDatesPending ? { launchDatesPending: true } : {}),
       missingOnly: config.missingOnly,
       preset: config.preset,
       ...(config.scopeLabel ? { scopeLabel: config.scopeLabel } : {}),
@@ -464,11 +467,12 @@ export function isItemAcquisitionComplete(item: BatchFetchTaskItem): boolean {
 
 export function hasPendingAcquisition(task: BatchFetchTaskRecord): boolean {
   if (task.status === 'cancelled') return false;
-  return task.items.some((item) => !isItemAcquisitionComplete(item));
+  return Boolean(task.config.launchDatesPending) || task.items.some((item) => !isItemAcquisitionComplete(item));
 }
 
 export function hasResumableWork(task: BatchFetchTaskRecord): boolean {
   if (task.status === 'cancelled') return false;
+  if (task.config.launchDatesPending) return true;
   return task.items.some((item) => {
     if (!isItemAcquisitionComplete(item)) return true;
     if (item.amazon.status === 'pending_confirm' || item.amazon.status === 'confirming') {
@@ -503,17 +507,17 @@ export function computeTaskStats(task: BatchFetchTaskRecord) {
     if (isItemAcquisitionComplete(item)) {
       completedCount += 1;
     }
-    if (item.amazon.status === 'skipped' && item.monthly.status === 'skipped') {
+    if (!item.launchDateSaved && item.amazon.status === 'skipped' && item.monthly.status === 'skipped') {
       skippedCount += 1;
     }
-    filledTotal += item.amazon.filledCount || 0;
+    filledTotal += (item.amazon.filledCount || 0) + Number(Boolean(item.launchDateSaved));
     if (item.amazon.status === 'pending_confirm') pendingConfirmCount += 1;
     if (item.amazon.status === 'confirming' || item.amazon.status === 'submitting') {
       submittingCount += 1;
     }
     if (item.monthly.status === 'collected') collectedMonthlyCount += 1;
     if (item.monthly.status === 'submitting') submittingCount += 1;
-    if (item.amazon.status === 'persisted' || item.monthly.status === 'persisted') {
+    if (item.launchDateSaved || item.amazon.status === 'persisted' || item.monthly.status === 'persisted') {
       persistedCount += 1;
     }
     if (item.amazon.status === 'failed' && !item.amazon.resolution) unresolvedFailureCount += 1;
@@ -528,7 +532,7 @@ export function computeTaskStats(task: BatchFetchTaskRecord) {
       item.monthly.status === 'submitting' ||
       item.monthly.status === 'persisted';
     const hasFailure = item.amazon.status === 'failed' || item.monthly.status === 'failed';
-    if (!hasFailure && (amazonHasData || monthlyHasData)) {
+    if (!hasFailure && (item.launchDateSaved || amazonHasData || monthlyHasData)) {
       successCount += 1;
     }
   }
@@ -896,6 +900,7 @@ export function sanitizeTaskForStorage(
       asin: item.asin,
       roleLabel: item.roleLabel,
       isPrimary: item.isPrimary,
+      ...(item.launchDateSaved ? { launchDateSaved: true } : {}),
       amazon,
       monthly
     };
@@ -908,6 +913,7 @@ export function sanitizeTaskForStorage(
     config: {
       fetchAmazon: task.config.fetchAmazon,
       fetchMonthly: task.config.fetchMonthly,
+      ...(task.config.launchDatesPending ? { launchDatesPending: true } : {}),
       missingOnly: task.config.missingOnly,
       preset: task.config.preset,
       ...(task.config.scopeLabel ? { scopeLabel: task.config.scopeLabel } : {}),
@@ -1064,6 +1070,7 @@ function isValidConfig(val: unknown): val is BatchFetchTaskConfig {
   const c = val as Record<string, unknown>;
   if (typeof c.fetchAmazon !== 'boolean') return false;
   if (typeof c.fetchMonthly !== 'boolean') return false;
+  if (c.launchDatesPending !== undefined && typeof c.launchDatesPending !== 'boolean') return false;
   if (typeof c.missingOnly !== 'boolean') return false;
   if (typeof c.preset !== 'string' || !VALID_PRESETS.has(c.preset)) return false;
   if (!isOptionalString(c.scopeLabel)) return false;
@@ -1115,6 +1122,7 @@ function parseAndValidateTask(
       if (typeof item.asin !== 'string' || !item.asin.trim()) return null;
       if (typeof item.roleLabel !== 'string') return null;
       if (typeof item.isPrimary !== 'boolean') return null;
+      if (item.launchDateSaved !== undefined && typeof item.launchDateSaved !== 'boolean') return null;
       if (!isValidAmazonState(item.amazon)) return null;
       if (!isValidMonthlyState(item.monthly)) return null;
     }
