@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 )
 
 type APIError struct {
@@ -41,7 +42,8 @@ func (s *Service) AuthenticateToken(ctx context.Context, token string) (Principa
 	if token == "" {
 		return a, APIError{Status: 401, Message: "sign in required"}
 	}
-	err := s.db.QueryRowContext(ctx, `SELECT s.user_id,COALESCE(m.tenant_id,0),COALESCE(m.role,'') FROM sessions s LEFT JOIN memberships m ON m.user_id=s.user_id WHERE s.token_hash=? AND s.expires_at>UTC_TIMESTAMP(6)`, HashToken(token)).Scan(&a.UserID, &a.TenantID, &a.Role)
+	var userOrg, tenantOrg string
+	err := s.db.QueryRowContext(ctx, `SELECT s.user_id,COALESCE(m.tenant_id,0),COALESCE(m.role,''),COALESCE(u.casdoor_org,''),COALESCE(t.casdoor_org,'') FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN memberships m ON m.user_id=s.user_id LEFT JOIN tenants t ON t.id=m.tenant_id WHERE s.token_hash=? AND s.expires_at>UTC_TIMESTAMP(6)`, HashToken(token)).Scan(&a.UserID, &a.TenantID, &a.Role, &userOrg, &tenantOrg)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, APIError{Status: 401, Message: "session expired"}
 	}
@@ -49,17 +51,28 @@ func (s *Service) AuthenticateToken(ctx context.Context, token string) (Principa
 		return a, err
 	}
 	if s.sharedVerifier != nil && a.TenantID != 0 {
-		var matches bool
-		err = s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM users u JOIN tenants t ON t.id=? WHERE u.id=? AND u.casdoor_org<>'' AND u.casdoor_org=t.casdoor_org)`, a.TenantID, a.UserID).Scan(&matches)
-		if err != nil {
-			return a, err
-		}
-		if !matches {
+		if userOrg == "" || userOrg != tenantOrg {
 			_, _ = s.db.ExecContext(ctx, "DELETE FROM sessions WHERE token_hash=?", HashToken(token))
 			return a, APIError{Status: 401, Message: "company identity changed; please sign in again", ClearSession: true}
 		}
 	}
 	return a, nil
+}
+
+// SessionMaintenance periodically prunes expired sessions in bounded batches.
+func (s *Service) SessionMaintenance(ctx context.Context) {
+	const pruneSQL = "DELETE FROM sessions WHERE expires_at <= UTC_TIMESTAMP(6) LIMIT 1000"
+	_, _ = s.db.ExecContext(ctx, pruneSQL)
+	ticker := time.NewTicker(15 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			_, _ = s.db.ExecContext(ctx, pruneSQL)
+		}
+	}
 }
 func (s *Service) RegistrationEnabled() bool { return s.registration != nil }
 

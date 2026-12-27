@@ -10,7 +10,7 @@ const baseConfig: NextConfig = {
     ...(process.env.NEXT_BUILD_CPUS
       ? { cpus: Math.max(1, Math.min(4, Number(process.env.NEXT_BUILD_CPUS) || 1)) }
       : {}),
-    optimizePackageImports: ['@tabler/icons-react', 'recharts', 'date-fns']
+    optimizePackageImports: ['@tabler/icons-react', '@base-ui/react', 'recharts', 'date-fns']
   },
   // Monorepo: explicitly declare the workspace root so turbopack/webpack do not
   // mis-infer it from the multiple lockfiles (root + apps/web).

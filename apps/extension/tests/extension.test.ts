@@ -476,6 +476,7 @@ test('CSV builders omit blank/NA empty-metric rows while preserving explicit zer
 });
 
 import './monthly-api.test.js';
+import './launch-dates.test.js';
 
 import './production-settings.test.js';
 let workerMessageListener: ((...args: any[]) => unknown) | null = null;

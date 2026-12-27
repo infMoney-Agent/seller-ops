@@ -21,7 +21,7 @@ func (s *service) gormAttachFamilies(ctx context.Context, ws uint64, items []Obj
 	byParent := map[string][]model.ScreeningItem{}
 	if len(parents) > 0 {
 		var members []model.ScreeningItem
-		if err := s.gormStore.DB().WithContext(ctx).Scopes(gormrepo.ScreeningJoined(ws)).Where("products.parent_asin IN ?", parents).Order("products.latest_sales DESC").Order("products.id").Find(&members).Error; err != nil {
+		if err := s.gormStore.DB().WithContext(ctx).Scopes(gormrepo.ScreeningJoinedSlim(ws)).Where("products.parent_asin IN ?", parents).Order("products.latest_sales DESC").Order("products.id").Find(&members).Error; err != nil {
 			return err
 		}
 		for _, m := range members {

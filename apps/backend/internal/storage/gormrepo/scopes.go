@@ -39,10 +39,29 @@ func ScreeningJoinedFrom(workspaceID uint64) func(*gorm.DB) *gorm.DB {
 	}
 }
 
+// ScreeningSlimSelectColumns 返回列表/父子体卡片投影所需列（省略 products.profit_source_data 大 JSON 以减少溢出页 IO）。
+const ScreeningSlimSelectColumns = "products.id, products.created_at, products.updated_at, products.deleted_at, " +
+	"products.workspace_id, products.asin, products.parent_asin, products.is_parent, products.child_count, " +
+	"products.title_zh, products.title_en, products.brand, products.brand_category, products.category_path, " +
+	"products.category_zh, products.image_url, products.listing_period, products.latest_price, products.currency, " +
+	"products.latest_sales, products.child_sales, products.rating, products.review_count, " +
+	"products.item_dimensions, products.package_dimensions, products.net_weight_grams, products.gross_weight_grams, " +
+	"products.last_import_task_id, products.source_data, products.source_family_rank, " +
+	"product_evaluations.machine_result, product_evaluations.machine_rule_version, product_evaluations.machine_reasons, " +
+	"product_evaluations.manual_status, product_evaluations.manual_reason, product_evaluations.manual_note, product_evaluations.reviewed_by, product_evaluations.reviewed_at, " +
+	"product_evaluations.has_research, product_evaluations.research_status, product_evaluations.note_summary, product_evaluations.profit_calc_status, product_evaluations.latest_calc_id, product_evaluations.profit_margin, product_evaluations.estimated_profit"
+
 // ScreeningJoined 构建初筛商品默认全列投影联合查询（仅用于读取完整 ScreeningItem）。
 func ScreeningJoined(workspaceID uint64) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		return db.Scopes(ScreeningJoinedFrom(workspaceID)).Select(ScreeningSelectColumns)
+	}
+}
+
+// ScreeningJoinedSlim 构建省略 profit_source_data 大 JSON 列的初筛商品联合查询。
+func ScreeningJoinedSlim(workspaceID uint64) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		return db.Scopes(ScreeningJoinedFrom(workspaceID)).Select(ScreeningSlimSelectColumns)
 	}
 }
 

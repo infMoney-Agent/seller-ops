@@ -1,5 +1,6 @@
 'use client';
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   flexRender,
   getCoreRowModel,
@@ -34,7 +35,16 @@ import ProductIdentity, {
 } from '@/components/product/ProductIdentity';
 import BilingualProductTitle from './BilingualProductTitle';
 import DataDialogContent from './DataDialogContent';
-import ProfitScenarioEditor from './ProfitScenarioEditor';
+
+const ProfitScenarioEditor = dynamic(() => import('./ProfitScenarioEditor'), {
+  loading: () => (
+    <div className='text-muted-foreground flex items-center justify-center py-10 text-sm'>
+      正在加载测算参数编辑器…
+    </div>
+  )
+});
+
+const EMPTY_REFERRAL_CATEGORIES: Array<{ id: string; label: string }> = [];
 
 const weight = (value: string | undefined) => (value ? profitNumber(value, 3) + ' kg' : '—');
 
@@ -442,7 +452,7 @@ export default function ProfitPanel({
               params={params.toString()}
               drafts={drafts}
               autosave={autosave}
-              referralCategories={rows.data?.referral_categories || []}
+              referralCategories={rows.data?.referral_categories || EMPTY_REFERRAL_CATEGORIES}
               key={p.id}
               product={p}
               update={updateRow}
@@ -635,7 +645,7 @@ function ProfitFamilyRows({
   const count = product.family_count ?? 1;
   const embeddedChildren = Array.isArray(product.family_items) ? product.family_items : null;
   const query = new URLSearchParams(params);
-  query.delete('group_by_parent');
+  query.set('group_by_parent', 'false');
   query.set('family_product_id', product.id);
   query.set('page', String(page));
   query.set('page_size', '100');
@@ -650,18 +660,12 @@ function ProfitFamilyRows({
       ? embeddedChildren
       : (members.data?.items || []).filter((p) => p.id !== product.id);
   const totalChildren =
-    page === 1 && embeddedChildren !== null ? count - 1 : (members.data?.total ?? 0);
-  const renderRow = (p: ProfitTableProduct, familyControl?: ReactNode) => (
-    <ProfitTableRow
-      key={p.id}
-      {...rowProps}
-      product={p}
-      draft={drafts[p.id]}
-      retry={() => autosave.retry(p.id)}
-      flush={() => autosave.flush(p.id)}
-      familyControl={familyControl}
-    />
-  );
+    page === 1 && embeddedChildren !== null
+      ? Math.max(0, count - 1)
+      : (members.data?.total ?? Math.max(0, count - 1));
+  const toggleOpen = useCallback(() => setOpen((prev) => !prev), []);
+  const onRetry = autosave.retry;
+  const onFlush = autosave.flush;
   return (
     <tbody
       data-profit-family={product.id}
@@ -671,18 +675,28 @@ function ProfitFamilyRows({
         shaded ? '[&>tr>td]:bg-muted' : '[&>tr>td]:bg-card'
       )}
     >
-      {renderRow(
-        product,
-        count > 1 ? (
-          <FamilyToggleButton
-            expanded={open}
-            count={count}
-            parentAsin={product.parent_asin}
-            onClick={() => setOpen(!open)}
+      <ProfitTableRow
+        key={product.id}
+        {...rowProps}
+        product={product}
+        draft={drafts[product.id]}
+        onRetry={onRetry}
+        onFlush={onFlush}
+        familyCount={count > 1 ? count : 0}
+        familyExpanded={open}
+        onToggleFamily={count > 1 ? toggleOpen : undefined}
+      />
+      {open &&
+        childRows.map((p) => (
+          <ProfitTableRow
+            key={p.id}
+            {...rowProps}
+            product={p}
+            draft={drafts[p.id]}
+            onRetry={onRetry}
+            onFlush={onFlush}
           />
-        ) : undefined
-      )}
-      {open && childRows.map((p) => renderRow(p))}
+        ))}
       {open && count > 1 && (members.isLoading || members.isError || totalChildren > 100) && (
         <tr>
           <td colSpan={columns.length} className='border-b p-2 text-left'>
@@ -697,7 +711,7 @@ function ProfitFamilyRows({
                 </Button>
               </>
             )}
-            {(members.data?.total ?? 0) > 100 && (
+            {totalChildren > 100 && (
               <div className='flex items-center gap-2'>
                 <Button
                   type='button'
@@ -709,13 +723,13 @@ function ProfitFamilyRows({
                   上一页子体
                 </Button>
                 <span>
-                  {page} / {Math.ceil((members.data?.total ?? 0) / 100)}
+                  {page} / {Math.ceil(totalChildren / 100)}
                 </span>
                 <Button
                   type='button'
                   size='sm'
                   variant='outline'
-                  disabled={page * 100 >= (members.data?.total ?? 0) || members.isFetching}
+                  disabled={page * 100 >= totalChildren || members.isFetching}
                   onClick={() => setPage(page + 1)}
                 >
                   下一页子体
@@ -734,21 +748,25 @@ const ProfitTableRow = memo(function ProfitTableRow({
   referralCategories,
   draft: cached,
   update,
-  retry,
-  flush,
+  onRetry,
+  onFlush,
   openEditor,
   openExclude,
   onOpenResearch,
   busy,
-  familyControl
+  familyCount = 0,
+  familyExpanded = false,
+  onToggleFamily
 }: {
-  familyControl?: ReactNode;
+  familyCount?: number;
+  familyExpanded?: boolean;
+  onToggleFamily?: () => void;
   product: ProfitTableProduct;
   referralCategories: Array<{ id: string; label: string }>;
   draft?: ProfitRowDraft;
   update: UpdateRow;
-  retry: () => void;
-  flush: () => void;
+  onRetry: (id: string) => void;
+  onFlush: (id: string) => void;
   openEditor: (p: ProfitTableProduct) => void;
   openExclude: (p: ProfitTableProduct) => void;
   onOpenResearch?: (asin: string) => void;
@@ -756,6 +774,7 @@ const ProfitTableRow = memo(function ProfitTableRow({
 }) {
   const draft = cached || initialProfitDraft(p),
     input = draft.inputs;
+  const flush = () => onFlush(p.id);
   const set = (key: keyof ProfitInputs, value: string | null) => {
     update(
       p.id,
@@ -807,7 +826,7 @@ const ProfitTableRow = memo(function ProfitTableRow({
       data-profit-row={p.id}
       className='last:[&_td]:border-b-0'
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) flush();
+        if (!event.currentTarget.contains(event.relatedTarget)) onFlush(p.id);
       }}
     >
       <td aria-label={`商品 ${p.asin}`} className={cn(td, 'bg-card text-left')}>
@@ -822,7 +841,14 @@ const ProfitTableRow = memo(function ProfitTableRow({
               triggerClassName='rounded'
               placeholderClassName='size-14 rounded'
             />
-            {familyControl}
+            {familyCount > 1 && onToggleFamily ? (
+              <FamilyToggleButton
+                expanded={familyExpanded}
+                count={familyCount}
+                parentAsin={p.parent_asin}
+                onClick={onToggleFamily}
+              />
+            ) : null}
           </div>
           <div className='min-w-0 flex-1 space-y-1'>
             <div className='flex flex-wrap items-center gap-1'>
@@ -1109,7 +1135,7 @@ const ProfitTableRow = memo(function ProfitTableRow({
                     : '未修改'}
           </span>
           {draft.saveState === 'failed' && (
-            <Button size='sm' variant='outline' disabled={disabled} onClick={retry}>
+            <Button size='sm' variant='outline' disabled={disabled} onClick={() => onRetry(p.id)}>
               重试保存
             </Button>
           )}

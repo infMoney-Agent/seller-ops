@@ -38,13 +38,23 @@ const routes = [
   ]
 ] as const;
 
+const compiledRoutes = routes.map(
+  ([method, pattern]) => [method, new RegExp(`^(?:${pattern})$`)] as const
+);
+const importReadPattern = new RegExp(`^(?:imports/${resourceId}(?:/preview)?|jobs/${resourceId})$`);
+const importDeletePattern = new RegExp(`^imports/${resourceId}$`);
+const importCommandPattern = new RegExp(
+  `^(?:imports/${resourceId}/(?:commit|mapping|removal-preview)|jobs/${resourceId}/retry)$`
+);
+const downloadPattern = new RegExp(
+  `^(?:imports/${resourceId}/(?:source|errors)|exports/${resourceId}/download)$`
+);
+
 async function proxy(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const started = performance.now();
   const path = (await params).path.join('/');
   if (
-    !routes.some(
-      ([method, pattern]) => method === request.method && new RegExp(`^(?:${pattern})$`).test(path)
-    )
+    !compiledRoutes.some(([method, pattern]) => method === request.method && pattern.test(path))
   ) {
     return Response.json({ message: '初筛接口不存在。' }, { status: 404 });
   }
@@ -107,9 +117,7 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
         });
       }
     }
-    const importRead = new RegExp(
-      `^(?:imports/${resourceId}(?:/preview)?|jobs/${resourceId})$`
-    ).test(path);
+    const importRead = importReadPattern.test(path);
     if (request.method === 'GET' && (path === 'imports' || importRead)) {
       const apiStarted = performance.now();
       const responseHeaders = () => ({
@@ -138,10 +146,8 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
       }
     }
     const importCommand =
-      (request.method === 'DELETE' && new RegExp(`^imports/${resourceId}$`).test(path)) ||
-      new RegExp(
-        `^(?:imports/${resourceId}/(?:commit|mapping|removal-preview)|jobs/${resourceId}/retry)$`
-      ).test(path);
+      (request.method === 'DELETE' && importDeletePattern.test(path)) ||
+      importCommandPattern.test(path);
     if (importCommand) {
       const apiStarted = performance.now();
       const responseHeaders = () => ({
@@ -173,11 +179,7 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
       }
     }
     const upload = request.method === 'POST' && path === 'imports';
-    const download =
-      request.method === 'GET' &&
-      new RegExp(
-        `^(?:imports/${resourceId}/(?:source|errors)|exports/${resourceId}/download)$`
-      ).test(path);
+    const download = request.method === 'GET' && downloadPattern.test(path);
     if (!upload && !download) {
       return Response.json({ message: '初筛接口不存在。' }, { status: 404 });
     }

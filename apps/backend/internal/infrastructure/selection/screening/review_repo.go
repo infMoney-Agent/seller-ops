@@ -477,20 +477,42 @@ func (s *service) gormReviewWorkspaceUsecase(ctx context.Context, a identity, pa
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.gormReviewMembers(ctx, ws, params, false)
-	if err != nil {
-		return nil, err
-	}
-	var anchor *model.ScreeningItem
+	catalogMode := params.Get("browse_mode") == "catalog"
+	var (
+		all        []gormReviewMember
+		sampleRows []gormReviewMember
+		anchor     *model.ScreeningItem
+	)
+	var anchorID uint64
 	if family := params.Get("family_product_id"); family != "" {
 		id, e := parseUintID(family)
 		if e != nil {
 			return nil, e
 		}
-		anchor, e = s.gormStore.Screening().GetByID(ctx, ws, id)
-		if e != nil {
-			return nil, e
-		}
+		anchorID = id
+	}
+	eg, egCtx := errgroup.WithContext(ctx)
+	eg.Go(func() error {
+		var err error
+		all, err = s.gormReviewMembers(egCtx, ws, params, false)
+		return err
+	})
+	if !catalogMode {
+		eg.Go(func() error {
+			var err error
+			sampleRows, err = s.gormReviewMembers(egCtx, ws, url.Values{}, true)
+			return err
+		})
+	}
+	if anchorID > 0 {
+		eg.Go(func() error {
+			var err error
+			anchor, err = s.gormStore.Screening().GetByID(egCtx, ws, anchorID)
+			return err
+		})
+	}
+	if err := eg.Wait(); err != nil {
+		return nil, err
 	}
 	candidates := []gormReviewMember{}
 	pendingProducts := 0
@@ -519,7 +541,6 @@ func (s *service) gormReviewWorkspaceUsecase(ctx context.Context, a identity, pa
 	for key := range families {
 		sort.SliceStable(families[key], func(i, j int) bool { return reviewMemberLess(families[key][i], families[key][j]) })
 	}
-	catalogMode := params.Get("browse_mode") == "catalog"
 	display := []gormReviewMember{}
 	if anchor != nil {
 		display = append(display, candidates...)
@@ -552,10 +573,6 @@ func (s *service) gormReviewWorkspaceUsecase(ctx context.Context, a identity, pa
 	}
 	samples := []gormReviewMember{}
 	if !catalogMode {
-		sampleRows, err := s.gormReviewMembers(ctx, ws, url.Values{}, true)
-		if err != nil {
-			return nil, err
-		}
 		for _, r := range sampleRows {
 			if reviewPathMatches(r.path(), path) {
 				samples = append(samples, r)

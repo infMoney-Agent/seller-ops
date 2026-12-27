@@ -275,6 +275,9 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 			if err != nil {
 				return err
 			}
+			// Re-read the effective date after locking. Library imports can change
+			// listing_period independently of fact_revision.
+			var displayed map[string]ProductFact
 			for _, r := range rows {
 				if isNoWriteRow(r.Action) {
 					unchanged++
@@ -283,6 +286,18 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 				var p parsedRowPayload
 				_ = json.Unmarshal(r.NormalizedJSON, &p)
 				cur, exists := locked[p.ASIN]
+				if p.Source == sellerSpriteLaunchSource {
+					if displayed == nil {
+						displayed, err = st.Facts.GetProductsByASINs(ctx, actor.WorkspaceID, spec.Code, asins)
+						if err != nil {
+							return err
+						}
+					}
+					if !exists || cur.LaunchDate != nil || displayed[p.ASIN].LaunchDate != nil {
+						unchanged++
+						continue
+					}
+				}
 				if r.BaseRevision == nil && exists {
 					return domain.Aborted(domain.ReasonPreviewStale, "数据在预览后被新增，请重新预览", nil)
 				}

@@ -212,7 +212,7 @@ type Product struct {
 	RecommendedKeywords *int32   `gorm:""`
 
 	// 调研商品事实独立列（与初筛列隔离，不互相静默覆盖）
-	ResearchParentASIN  *string        `gorm:"type:char(10)"`
+	ResearchParentASIN  *string        `gorm:"type:char(10);index:idx_products_research_parent"`
 	ResearchTitle       *string        `gorm:"type:varchar(1024)"`
 	ResearchCurrency    *string        `gorm:"type:char(3)"`
 	PriceMinor          *int64         `gorm:""`
@@ -236,12 +236,12 @@ func (Product) TableName() string { return "products" }
 // ProductMonthlyMetric 商品多月份售价与销量事实表（初筛与调研共用，唯一键含 marketplace）。
 type ProductMonthlyMetric struct {
 	BaseModel
-	WorkspaceID              uint64         `gorm:"not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:1;index:idx_pm_ws_mkt_month,priority:1"`
-	ItemID                   uint64         `gorm:"not null;index:idx_pm_item"`
-	Marketplace              string         `gorm:"type:varchar(16);not null;default:'US';uniqueIndex:uk_pm_ws_mkt_asin_month,priority:2;index:idx_pm_ws_mkt_month,priority:2"`
+	WorkspaceID              uint64         `gorm:"not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:1;index:idx_pm_ws_mkt_month,priority:1;index:idx_pm_ws_mkt_item_month,priority:1"`
+	ItemID                   uint64         `gorm:"not null;index:idx_pm_item;index:idx_pm_ws_mkt_item_month,priority:3"`
+	Marketplace              string         `gorm:"type:varchar(16);not null;default:'US';uniqueIndex:uk_pm_ws_mkt_asin_month,priority:2;index:idx_pm_ws_mkt_month,priority:2;index:idx_pm_ws_mkt_item_month,priority:2"`
 	ASIN                     string         `gorm:"type:varchar(32);not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:3"`
 	ParentASIN               string         `gorm:"type:varchar(32);not null;default:'';index:idx_pm_parent_asin"`
-	StatMonth                string         `gorm:"type:char(7);not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:4;index:idx_pm_ws_mkt_month,priority:3"`
+	StatMonth                string         `gorm:"type:char(7);not null;uniqueIndex:uk_pm_ws_mkt_asin_month,priority:4;index:idx_pm_ws_mkt_month,priority:3;index:idx_pm_ws_mkt_item_month,priority:4"`
 	SellingPrice             float64        `gorm:"type:decimal(12,2);not null;default:0"`
 	Currency                 string         `gorm:"type:varchar(16);not null;default:'USD'"`
 	MonthlySales             int            `gorm:"not null;default:0"`
@@ -405,16 +405,16 @@ type ProfitCalculation struct {
 	LegacyID         *uint64 `gorm:"uniqueIndex:uk_profit_legacy,priority:2"`
 	CostPlanPublicID *uint64 `gorm:"uniqueIndex:uk_profit_cost_plan_public_id"`
 
-	CalcKind     string `gorm:"type:varchar(32);not null;default:'screening';index:idx_profit_ws_kind_item,priority:2"`
-	WorkspaceID  uint64 `gorm:"not null;index:idx_profit_ws_kind_item,priority:1;index:idx_profit_ws_mkt_eval,priority:1"`
+	CalcKind     string `gorm:"type:varchar(32);not null;default:'screening';index:idx_profit_ws_kind_item,priority:2;index:idx_profit_ws_kind_active_item_ver,priority:2"`
+	WorkspaceID  uint64 `gorm:"not null;index:idx_profit_ws_kind_item,priority:1;index:idx_profit_ws_mkt_eval,priority:1;index:idx_profit_ws_kind_active_item_ver,priority:1"`
 	Marketplace  string `gorm:"type:varchar(16);not null;default:'US';index:idx_profit_ws_mkt_eval,priority:2"`
-	ItemID       uint64 `gorm:"not null;default:0;index:idx_profit_ws_kind_item,priority:3"`
+	ItemID       uint64 `gorm:"not null;default:0;index:idx_profit_ws_kind_item,priority:3;index:idx_profit_ws_kind_active_item_ver,priority:4"`
 	EvaluationID uint64 `gorm:"not null;default:0;index:idx_profit_ws_mkt_eval,priority:3"`
 	ASIN         string `gorm:"type:varchar(32);not null;default:'';index"`
 
 	// 初筛版本化利润测算字段（profit_margin 为比例，如 0.2530）
-	Version         int            `gorm:"not null;default:1"`
-	IsActive        bool           `gorm:"not null"`
+	Version         int            `gorm:"not null;default:1;index:idx_profit_ws_kind_active_item_ver,priority:5"`
+	IsActive        bool           `gorm:"not null;index:idx_profit_ws_kind_active_item_ver,priority:3"`
 	RefStatMonth    string         `gorm:"type:char(7);not null;default:''"`
 	SellingPrice    float64        `gorm:"type:decimal(12,2);not null;default:0"`
 	PurchaseCost    float64        `gorm:"type:decimal(12,2);not null;default:0"`
@@ -467,8 +467,8 @@ func (ScreeningConfig) TableName() string { return "screening_configs" }
 type ScreeningJob struct {
 	BaseModel
 	WorkspaceID    uint64         `gorm:"not null;index:idx_sjob_ws_kind_state"`
-	Kind           string         `gorm:"type:varchar(32);not null;index:idx_sjob_ws_kind_state"`
-	State          string         `gorm:"type:varchar(32);not null;default:'queued';index:idx_sjob_ws_kind_state"`
+	Kind           string         `gorm:"type:varchar(32);not null;index:idx_sjob_ws_kind_state;index:idx_sjob_state_kind,priority:2"`
+	State          string         `gorm:"type:varchar(32);not null;default:'queued';index:idx_sjob_ws_kind_state;index:idx_sjob_state_kind,priority:1"`
 	IdempotencyKey string         `gorm:"type:varchar(200);not null;default:'';index"`
 	Payload        datatypes.JSON `gorm:"type:json;not null"`
 	Result         datatypes.JSON `gorm:"type:json"`

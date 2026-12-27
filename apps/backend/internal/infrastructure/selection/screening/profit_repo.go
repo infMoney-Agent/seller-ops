@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"golang.org/x/sync/errgroup"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -89,6 +90,7 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 	if focus != "" || selected != "" {
 		f.ManualStatus = ""
 	}
+	var excludeAnchorID uint64
 	if family := params.Get("family_product_id"); family != "" {
 		id, e := parseUintID(family)
 		if e != nil {
@@ -98,7 +100,21 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 		if e != nil {
 			return nil, e
 		}
+		if params.Get("group_by_parent") == "false" {
+			excludeAnchorID = id
+		}
 		if anchor.ParentASIN == "" {
+			if excludeAnchorID == id {
+				f.ItemIDs = nil
+				return Object{
+					"items":               []Object{},
+					"page":                1,
+					"page_size":           100,
+					"total":               0,
+					"product_total":       0,
+					"referral_categories": referralOptions(),
+				}, nil
+			}
 			f.ItemIDs = []uint64{id}
 		} else {
 			f.ParentASIN = anchor.ParentASIN
@@ -121,6 +137,60 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 
 	page, size := queryPage(params)
 	gdb := s.gormStore.DB().WithContext(ctx)
+	if p := strings.TrimSpace(f.ParentASIN); p != "" {
+		// 拆分为两次单列索引查询（idx_prod_ws_parent + uk_prod_ws_mkt_asin）再按主键 ID IN 过滤，
+		// 避免 (parent_asin = ? OR asin = ?) ORDER BY products.id 触发全工作区扫表与大 JSON 回表。
+		var byParentIDs, byASINIDs []uint64
+		if err := gdb.Model(&model.Product{}).
+			Scopes(gormrepo.ScreeningProductScope(ws)).
+			Where("parent_asin = ?", p).
+			Pluck("id", &byParentIDs).Error; err != nil {
+			return nil, err
+		}
+		if err := gdb.Model(&model.Product{}).
+			Scopes(gormrepo.ScreeningProductScope(ws)).
+			Where("asin = ?", p).
+			Pluck("id", &byASINIDs).Error; err != nil {
+			return nil, err
+		}
+		matchedSet := make(map[uint64]bool, len(byParentIDs)+len(byASINIDs))
+		for _, id := range byParentIDs {
+			if id != excludeAnchorID {
+				matchedSet[id] = true
+			}
+		}
+		for _, id := range byASINIDs {
+			if id != excludeAnchorID {
+				matchedSet[id] = true
+			}
+		}
+		if len(f.ItemIDs) > 0 {
+			intersect := make([]uint64, 0, len(f.ItemIDs))
+			for _, id := range f.ItemIDs {
+				if matchedSet[id] {
+					intersect = append(intersect, id)
+				}
+			}
+			f.ItemIDs = intersect
+		} else {
+			merged := make([]uint64, 0, len(matchedSet))
+			for id := range matchedSet {
+				merged = append(merged, id)
+			}
+			f.ItemIDs = merged
+		}
+		f.ParentASIN = ""
+		if len(f.ItemIDs) == 0 {
+			return Object{
+				"items":               []Object{},
+				"page":                page,
+				"page_size":           size,
+				"total":               0,
+				"product_total":       0,
+				"referral_categories": referralOptions(),
+			}, nil
+		}
+	}
 	filterScopes := []func(*gorm.DB) *gorm.DB{
 		gormrepo.ScreeningJoinedFrom(ws),
 		func(db *gorm.DB) *gorm.DB {
@@ -141,12 +211,12 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 		gormrepo.WithMonthlyMetricFilter(ws, f.StatMonth, f.MinMonthlySales, f.MaxMonthlySales, f.MinMonthlyPrice, f.MaxMonthlyPrice),
 	}
 
-	// 快速路径：未按填写完成度过滤且排序字段为 updated_at / asin 时，仅拉轻量字段完成分组、排序与分页，再仅为当前页（≤50条）加载大 JSON 与利润计算。
+	// 快速路径：未按填写完成度过滤且排序字段为 updated_at / asin 时，仅拉轻量字段完成分组、排序与分页，再仅为当前页（≤50条）及每个父体前100个子体加载大 JSON 与利润计算。
 	if completion == "" && (field == "updated_at" || field == "asin") {
 		var light []model.ScreeningItem
 		if err := gdb.
 			Scopes(filterScopes...).
-			Select("products.id", "products.asin", "products.parent_asin", "products.source_family_rank", "products.updated_at").
+			Select("products.id", "products.asin", "products.parent_asin", "products.source_family_rank", "products.updated_at", "products.child_sales").
 			Find(&light).Error; err != nil {
 			return nil, err
 		}
@@ -161,11 +231,17 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 		}
 		productTotal := len(light)
 
+		type lightMember struct {
+			id         uint64
+			childSales *int
+		}
 		type lightEntry struct {
 			item        model.ScreeningItem
+			familyKey   string
 			familyCount int
 		}
 		entries := make([]lightEntry, 0, len(light))
+		membersByKey := map[string][]lightMember{}
 		if grouped {
 			repByKey := make(map[string]int, len(light))
 			for _, it := range light {
@@ -173,6 +249,7 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 				if it.ParentASIN == "" {
 					key = "item:" + strconv.FormatUint(it.ID, 10)
 				}
+				membersByKey[key] = append(membersByKey[key], lightMember{id: it.ID, childSales: it.ChildSales})
 				if idx, ok := repByKey[key]; ok {
 					entries[idx].familyCount++
 					if it.SourceFamilyRank < entries[idx].item.SourceFamilyRank {
@@ -180,7 +257,7 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 					}
 				} else {
 					repByKey[key] = len(entries)
-					entries = append(entries, lightEntry{item: it, familyCount: 1})
+					entries = append(entries, lightEntry{item: it, familyKey: key, familyCount: 1})
 				}
 			}
 		} else {
@@ -221,38 +298,87 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 		}
 		pageEntries := entries[start:end]
 
-		pageIDs := make([]uint64, len(pageEntries))
-		idVals := make([]any, len(pageEntries))
-		for i, e := range pageEntries {
-			pageIDs[i] = e.item.ID
-			idVals[i] = e.item.ID
-		}
-		fullByID := make(map[uint64]model.ScreeningItem, len(pageIDs))
-		if len(pageIDs) > 0 {
-			var fullItems []model.ScreeningItem
-			if err := gdb.Scopes(gormrepo.ScreeningJoined(ws)).
-				Where("products.id IN ?", pageIDs).
-				Find(&fullItems).Error; err != nil {
-				return nil, err
+		// 提前按销量排序并截断每个父体最多前 100 个子体，避免加载并测算不展示的子体
+		topChildIDsByKey := make(map[string][]uint64, len(pageEntries))
+		fetchIDSet := make(map[uint64]bool, len(pageEntries)*2)
+		fetchIDs := make([]uint64, 0, len(pageEntries)*2)
+		for _, e := range pageEntries {
+			if !fetchIDSet[e.item.ID] {
+				fetchIDSet[e.item.ID] = true
+				fetchIDs = append(fetchIDs, e.item.ID)
 			}
-			for _, it := range fullItems {
-				fullByID[it.ID] = it
+			if grouped && e.familyCount > 1 {
+				rawMembers := membersByKey[e.familyKey]
+				candidates := make([]lightMember, 0, len(rawMembers))
+				for _, m := range rawMembers {
+					if m.id != e.item.ID {
+						candidates = append(candidates, m)
+					}
+				}
+				sort.SliceStable(candidates, func(i, j int) bool {
+					a, b := candidates[i].childSales, candidates[j].childSales
+					if a == nil || b == nil {
+						if a == nil && b != nil {
+							return false
+						}
+						if a != nil && b == nil {
+							return true
+						}
+					} else if *a != *b {
+						return *a > *b
+					}
+					return strconv.FormatUint(candidates[i].id, 10) < strconv.FormatUint(candidates[j].id, 10)
+				})
+				if len(candidates) > 100 {
+					candidates = candidates[:100]
+				}
+				childIDs := make([]uint64, 0, len(candidates))
+				for _, m := range candidates {
+					childIDs = append(childIDs, m.id)
+					if !fetchIDSet[m.id] {
+						fetchIDSet[m.id] = true
+						fetchIDs = append(fetchIDs, m.id)
+					}
+				}
+				topChildIDsByKey[e.familyKey] = childIDs
 			}
 		}
-		metricsByItem, err := s.gormStore.MonthlyMetrics().ListByItemIDs(ctx, ws, pageIDs)
-		if err != nil {
+		fullByID := make(map[uint64]model.ScreeningItem, len(fetchIDs))
+		var (
+			fullItems     []model.ScreeningItem
+			metricsByItem map[uint64][]model.ProductMonthlyMetric
+			profitsByItem map[uint64]model.ProfitCalculation
+		)
+		eg, egCtx := errgroup.WithContext(ctx)
+		if len(fetchIDs) > 0 {
+			eg.Go(func() error {
+				return s.gormStore.DB().WithContext(egCtx).
+					Scopes(gormrepo.ScreeningJoined(ws)).
+					Where("products.id IN ?", fetchIDs).
+					Find(&fullItems).Error
+			})
+		}
+		eg.Go(func() error {
+			var err error
+			metricsByItem, err = s.gormStore.MonthlyMetrics().ListByItemIDs(egCtx, ws, fetchIDs)
+			return err
+		})
+		eg.Go(func() error {
+			var err error
+			profitsByItem, err = s.gormStore.ProfitCalcs().GetActiveByItemIDs(egCtx, ws, fetchIDs)
+			return err
+		})
+		if err := eg.Wait(); err != nil {
 			return nil, err
 		}
-		profitsByItem, err := s.gormStore.ProfitCalcs().GetActiveByItemIDs(ctx, ws, pageIDs)
-		if err != nil {
-			return nil, err
+		for _, it := range fullItems {
+			fullByID[it.ID] = it
 		}
 
-		pageItems := make([]Object, 0, len(pageEntries))
-		for _, e := range pageEntries {
-			full, ok := fullByID[e.item.ID]
+		buildProfitObj := func(id uint64) (Object, bool) {
+			full, ok := fullByID[id]
 			if !ok {
-				continue
+				return nil, false
 			}
 			var activeCalc *model.ProfitCalculation
 			if c, ok := profitsByItem[full.ID]; ok {
@@ -264,12 +390,37 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 				MonthlyMetrics:   metricsByItem[full.ID],
 				ActiveProfitCalc: activeCalc,
 			})
-			obj["family_count"] = e.familyCount
 			delete(obj, "family_key")
 			delete(obj, "family_rank")
+			return obj, true
+		}
+
+		pageItems := make([]Object, 0, len(pageEntries))
+		allObjects := make([]Object, 0, len(fetchIDs))
+		for _, e := range pageEntries {
+			obj, ok := buildProfitObj(e.item.ID)
+			if !ok {
+				continue
+			}
+			obj["family_count"] = e.familyCount
+			allObjects = append(allObjects, obj)
+			if grouped && e.familyCount > 1 {
+				childIDs := topChildIDsByKey[e.familyKey]
+				children := make([]Object, 0, len(childIDs))
+				for _, mid := range childIDs {
+					child, ok := buildProfitObj(mid)
+					if !ok {
+						continue
+					}
+					child["family_count"] = 1
+					children = append(children, child)
+					allObjects = append(allObjects, child)
+				}
+				obj["family_items"] = children
+			}
 			pageItems = append(pageItems, obj)
 		}
-		populateProfitRows(pageItems)
+		populateProfitRows(allObjects)
 		return Object{
 			"items":               pageItems,
 			"page":                page,

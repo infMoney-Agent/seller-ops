@@ -534,25 +534,27 @@ func (s *service) gormListMonthsUsecase(ctx context.Context, a identity) (any, e
 	if err != nil {
 		return nil, err
 	}
-	months, err := s.gormStore.MonthlyMetrics().ListDistinctMonths(ctx, wsID)
-	if err != nil {
+	var rows []struct {
+		StatMonth string `gorm:"column:stat_month"`
+		Products  int64  `gorm:"column:products"`
+	}
+	if err := s.gormStore.DB().WithContext(ctx).
+		Model(&model.ProductMonthlyMetric{}).
+		Scopes(gormrepo.WithWorkspace(wsID)).
+		Where("marketplace = ?", "US").
+		Select("stat_month, COUNT(*) AS products").
+		Group("stat_month").
+		Order("stat_month DESC").
+		Scan(&rows).Error; err != nil {
 		return nil, err
 	}
-	gdb := s.gormStore.DB().WithContext(ctx)
-	items := make([]Object, 0, len(months))
-	for _, month := range months {
-		var count int64
-		if err := gdb.Model(&model.ProductMonthlyMetric{}).
-			Scopes(gormrepo.WithWorkspace(wsID)).
-			Where("marketplace = ? AND stat_month = ?", "US", month).
-			Count(&count).Error; err != nil {
-			return nil, err
-		}
+	items := make([]Object, 0, len(rows))
+	for _, row := range rows {
 		items = append(items, Object{
-			"stat_month":  month,
+			"stat_month":  row.StatMonth,
 			"period_type": "calendar_month",
 			"source_type": "mysql_gorm",
-			"products":    count,
+			"products":    row.Products,
 		})
 	}
 	return Object{"items": items}, nil

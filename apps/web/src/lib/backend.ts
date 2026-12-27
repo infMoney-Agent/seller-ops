@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { authBackendResponse } from '@/lib/auth-backend';
 import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
@@ -32,9 +33,9 @@ export async function backendFetchOptional<T>(path: string): Promise<T | null> {
   return response.json();
 }
 
-export function requireSession() {
+export const requireSession = cache(function requireSession() {
   return backendFetch<SellerSession>('/api/auth/session');
-}
+});
 
 export function isAllowedAppOrigin(request: Request) {
   const origins = (process.env.SELLER_APP_ORIGIN || new URL(request.url).origin)
