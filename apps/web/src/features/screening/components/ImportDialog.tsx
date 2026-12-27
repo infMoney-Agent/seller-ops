@@ -75,7 +75,9 @@ export default function ImportDialog({
             {job.error.message}
           </p>
         )}
-        {started && <ImportPanel act={act} watch={watch} busy={busy} onRemoved={onRemoved} />}
+        {started && (
+          <ImportPanel open={open} act={act} watch={watch} busy={busy} onRemoved={onRemoved} />
+        )}
       </div>
     </dialog>
   );

@@ -81,6 +81,7 @@ func main() {
 	}
 	runCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	go s.auth.SessionMaintenance(runCtx)
 	if os.Getenv("PUBLIC_REGISTRATION_ENABLED") == "true" {
 		if err := s.auth.EnableRegistration(required("CASDOOR_INTERNAL_URL"), required("CASDOOR_APPLICATION_NAME"), clientID, required("OIDC_CLIENT_SECRET"), required("OIDC_ISSUER")); err != nil {
 			log.Fatal(err)

@@ -605,9 +605,13 @@ function ReviewFamilyCard({
 }
 
 function ReviewHistory({ act, busy }: { act: Action; busy: boolean }) {
-  const history = useScreeningQuery<PageResult<BatchRecord>>('/review-batches');
+  const [open, setOpen] = useState(false);
+  const history = useScreeningQuery<PageResult<BatchRecord>>(open ? '/review-batches' : null);
   return (
-    <details className='rounded-xl border p-4'>
+    <details
+      className='rounded-xl border p-4'
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
       <summary className='cursor-pointer text-sm font-semibold'>批量操作历史</summary>
       <div className='mt-3 space-y-2'>
         {history.isError && <p role='alert'>{history.error.message}</p>}

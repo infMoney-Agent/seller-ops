@@ -76,6 +76,7 @@ func openDB(ctx context.Context, rawDSN string) (*sql.DB, error) {
 	db.SetMaxOpenConns(25)
 	db.SetMaxIdleConns(10)
 	db.SetConnMaxLifetime(5 * time.Minute)
+	db.SetConnMaxIdleTime(2 * time.Minute)
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -90,6 +91,23 @@ func execSchema(ctx context.Context, db *sql.DB, ddl string) error {
 			continue
 		}
 		if _, err := db.ExecContext(ctx, trimmed); err != nil {
+			return err
+		}
+	}
+	return ensureSchemaIndexes(ctx, db)
+}
+
+func ensureSchemaIndexes(ctx context.Context, db *sql.DB) error {
+	var exists int
+	err := db.QueryRowContext(
+		ctx,
+		`SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sessions' AND INDEX_NAME = 'sessions_expires_idx'`,
+	).Scan(&exists)
+	if err != nil {
+		return err
+	}
+	if exists == 0 {
+		if _, err := db.ExecContext(ctx, `ALTER TABLE sessions ADD INDEX sessions_expires_idx (expires_at)`); err != nil {
 			return err
 		}
 	}

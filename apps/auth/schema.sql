@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     tenant_id BIGINT NULL,
     expires_at DATETIME(6) NOT NULL,
     KEY sessions_user_idx (user_id),
+    KEY sessions_expires_idx (expires_at),
     CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users(id),
     CONSTRAINT fk_sessions_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

@@ -11,6 +11,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -36,13 +37,19 @@ func NewService(store MonitorStore, adapter Adapter, model Model) *Service {
 	}
 }
 
+var (
+	promptsOnce  sync.Once
+	promptsCache map[string]map[string]string
+)
+
 // renderPrompt 渲染指定模块的提示词模板。
 func renderPrompt(module, key string, values map[string]string) string {
-	var prompts map[string]map[string]string
-	if err := json.Unmarshal(promptData, &prompts); err != nil {
-		panic(err)
-	}
-	out := prompts[module][key]
+	promptsOnce.Do(func() {
+		if err := json.Unmarshal(promptData, &promptsCache); err != nil {
+			panic(err)
+		}
+	})
+	out := promptsCache[module][key]
 	for k, v := range values {
 		out = strings.ReplaceAll(out, "{"+k+"}", v)
 	}
@@ -402,14 +409,28 @@ func (s *Service) Worker(ctx context.Context) error {
 		if err != nil && ctx.Err() == nil {
 			log.Printf("monitor scan failed: %T", err)
 		}
+		const maxConcurrency = 5
+		sem := make(chan struct{}, maxConcurrency)
+		var wg sync.WaitGroup
 		for _, target := range targets {
-			jobCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
-			_, snapErr := s.CaptureSnapshot(jobCtx, target.Prefix, target.ASIN, true)
-			cancel()
-			if snapErr != nil {
-				log.Printf("monitor snapshot failed user=%d asin=%s type=%T", target.UserID, target.ASIN, snapErr)
+			if ctx.Err() != nil {
+				break
 			}
+			t := target
+			sem <- struct{}{}
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				defer func() { <-sem }()
+				jobCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+				_, snapErr := s.CaptureSnapshot(jobCtx, t.Prefix, t.ASIN, true)
+				cancel()
+				if snapErr != nil {
+					log.Printf("monitor snapshot failed user=%d asin=%s type=%T", t.UserID, t.ASIN, snapErr)
+				}
+			}()
 		}
+		wg.Wait()
 		select {
 		case <-ctx.Done():
 			return nil

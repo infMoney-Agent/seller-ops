@@ -24,12 +24,13 @@ function data(payload: unknown, asin: string): Record<string, unknown> {
   return result;
 }
 
-export function parseMonthlyApiResponses(asin: string, parentPayload: unknown, childPayload: unknown): ProductMonthlyRow[] {
+const validMonth = (month: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+
+export function parseParentMonths(asin: string, parentPayload: unknown) {
   const parent = data(parentPayload, asin);
   if (parent.marketId !== 1) throw new MonthlyItemError('父体响应站点不是美国站');
   const chart = object(parent.chartData);
   const rows = new Map<string, ProductMonthlyRow>();
-  const validMonth = (month: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
   for (const [month, raw] of Object.entries(chart)) {
     if (!validMonth(month)) throw new MonthlyItemError('父体月份无效');
     const item = object(raw);
@@ -39,6 +40,14 @@ export function parseMonthlyApiResponses(asin: string, parentPayload: unknown, c
       avgPrice: normalizePositivePrice(metric(item.averagePrice)), bsrRank: metric(item.bsrRank, true),
       bsrCategory: typeof item.bsrLabel === 'string' ? item.bsrLabel : '' });
   }
+  return rows;
+}
+
+export function parseMonthlyApiResponses(asin: string, parentPayload: unknown, childPayload: unknown): ProductMonthlyRow[] {
+  return mergeChildMonths(asin, parseParentMonths(asin, parentPayload), childPayload);
+}
+
+export function mergeChildMonths(asin: string, rows: Map<string, ProductMonthlyRow>, childPayload: unknown) {
   const child = data(childPayload, asin);
   if (!Array.isArray(child.trend)) throw new Error('子体趋势结构无效');
   if (!rows.size && !child.trend.length) return [];

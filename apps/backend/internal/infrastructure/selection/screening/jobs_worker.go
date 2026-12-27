@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -413,6 +414,7 @@ func (s *service) gormRemoveImportHistory(ctx context.Context, a identity, id st
 				Find(&items).Error; err != nil {
 				return err
 			}
+			emptyHistoryItems := make([]model.Product, 0)
 			for _, it := range items {
 				if len(it.SourceData) == 0 {
 					continue
@@ -427,41 +429,90 @@ func (s *service) gormRemoveImportHistory(ctx context.Context, a identity, id st
 					}
 					history, _ := src["source_monthly_history"].([]any)
 					if len(history) == 0 {
-						var sources, months int64
-						if err := tx.Model(&model.ImportRecord{}).Scopes(gormrepo.WithWorkspace(wsID)).Where("record_kind = ? AND asin = ? AND status = ?", model.RecordKindScreening, it.ASIN, "success").Count(&sources).Error; err != nil {
+						emptyHistoryItems = append(emptyHistoryItems, it)
+					}
+				}
+			}
+			if len(emptyHistoryItems) > 0 {
+				candIDs := make([]uint64, 0, len(emptyHistoryItems))
+				candASINs := make([]string, 0, len(emptyHistoryItems))
+				for _, it := range emptyHistoryItems {
+					candIDs = append(candIDs, it.ID)
+					candASINs = append(candASINs, it.ASIN)
+				}
+				var activeSourceASINs []string
+				if err := tx.Model(&model.ImportRecord{}).
+					Scopes(gormrepo.WithWorkspace(wsID)).
+					Where("record_kind = ? AND status = ? AND asin IN ?", model.RecordKindScreening, "success", candASINs).
+					Distinct("asin").
+					Pluck("asin", &activeSourceASINs).Error; err != nil {
+					return err
+				}
+				hasSource := make(map[string]bool, len(activeSourceASINs))
+				for _, a := range activeSourceASINs {
+					hasSource[a] = true
+				}
+				var activeMonthIDs []uint64
+				if err := tx.Model(&model.ProductMonthlyMetric{}).
+					Scopes(gormrepo.WithWorkspace(wsID)).
+					Where("marketplace = ? AND item_id IN ?", "US", candIDs).
+					Distinct("item_id").
+					Pluck("item_id", &activeMonthIDs).Error; err != nil {
+					return err
+				}
+				hasMonth := make(map[uint64]bool, len(activeMonthIDs))
+				for _, mid := range activeMonthIDs {
+					hasMonth[mid] = true
+				}
+				orphanIDs := make([]uint64, 0)
+				orphanItems := make([]model.Product, 0)
+				for _, it := range emptyHistoryItems {
+					if !hasSource[it.ASIN] && !hasMonth[it.ID] {
+						orphanIDs = append(orphanIDs, it.ID)
+						orphanItems = append(orphanItems, it)
+					}
+				}
+				if len(orphanIDs) > 0 {
+					var researchIDs []uint64
+					if err := tx.Model(&model.ProductEvaluation{}).
+						Where("workspace_id = ? AND marketplace = ? AND product_id IN ? AND has_research = ?", wsID, "US", orphanIDs, true).
+						Distinct("product_id").
+						Pluck("product_id", &researchIDs).Error; err != nil {
+						return err
+					}
+					hasResearchEval := make(map[uint64]bool, len(researchIDs))
+					for _, rid := range researchIDs {
+						hasResearchEval[rid] = true
+					}
+					keepResearchIDs := make([]uint64, 0)
+					deleteIDs := make([]uint64, 0)
+					for _, it := range orphanItems {
+						if it.HasResearchFact || hasResearchEval[it.ID] {
+							keepResearchIDs = append(keepResearchIDs, it.ID)
+						} else {
+							deleteIDs = append(deleteIDs, it.ID)
+						}
+					}
+					if len(keepResearchIDs) > 0 {
+						// 保留独立调研事实或调研主档，仅移出初筛范围
+						res := tx.Model(&model.Product{}).Scopes(gormrepo.ScreeningProductScope(wsID)).Where("id IN ?", keepResearchIDs).Update("in_screening", false)
+						if res.Error != nil {
+							return res.Error
+						}
+						if err := tx.Model(&model.ProductEvaluation{}).Scopes(gormrepo.ScreeningEvalScope(wsID)).Where("product_id IN ?", keepResearchIDs).Update("in_screening", false).Error; err != nil {
 							return err
 						}
-						if err := tx.Model(&model.ProductMonthlyMetric{}).Scopes(gormrepo.WithWorkspace(wsID)).Where("marketplace = ? AND item_id = ?", "US", it.ID).Count(&months).Error; err != nil {
+						removedProducts += res.RowsAffected
+					}
+					if len(deleteIDs) > 0 {
+						if err := tx.Scopes(gormrepo.ScreeningEvalScope(wsID)).Where("product_id IN ?", deleteIDs).Delete(&model.ProductEvaluation{}).Error; err != nil {
 							return err
 						}
-						if sources == 0 && months == 0 {
-							var researchEvalCount int64
-							if err := tx.Model(&model.ProductEvaluation{}).
-								Where("workspace_id = ? AND marketplace = ? AND product_id = ? AND has_research = ?", wsID, "US", it.ID, true).
-								Count(&researchEvalCount).Error; err != nil {
-								return err
-							}
-							if it.HasResearchFact || researchEvalCount > 0 {
-								// 保留独立调研事实或调研主档，仅移出初筛范围
-								res := tx.Model(&model.Product{}).Scopes(gormrepo.ScreeningProductScope(wsID)).Where("id = ?", it.ID).Update("in_screening", false)
-								if res.Error != nil {
-									return res.Error
-								}
-								if err := tx.Model(&model.ProductEvaluation{}).Scopes(gormrepo.ScreeningEvalScope(wsID)).Where("product_id = ?", it.ID).Update("in_screening", false).Error; err != nil {
-									return err
-								}
-								removedProducts += res.RowsAffected
-							} else {
-								if err := tx.Scopes(gormrepo.ScreeningEvalScope(wsID)).Where("product_id = ?", it.ID).Delete(&model.ProductEvaluation{}).Error; err != nil {
-									return err
-								}
-								result := tx.Scopes(gormrepo.ScreeningProductScope(wsID)).Where("id = ?", it.ID).Delete(&model.Product{})
-								if result.Error != nil {
-									return result.Error
-								}
-								removedProducts += result.RowsAffected
-							}
+						result := tx.Scopes(gormrepo.ScreeningProductScope(wsID)).Where("id IN ?", deleteIDs).Delete(&model.Product{})
+						if result.Error != nil {
+							return result.Error
 						}
+						removedProducts += result.RowsAffected
 					}
 				}
 			}
@@ -613,50 +664,69 @@ func (s *service) gormExecuteExportJob(ctx context.Context, job model.ScreeningJ
 	exportTaskID := uint64(integer(payload["export_task_id"]))
 
 	ids := make([]uint64, 0, len(rawIDs))
-	vals := make([]any, 0, len(rawIDs))
 	for _, r := range rawIDs {
 		if uid, err := parseUintID(str(r)); err == nil {
 			ids = append(ids, uid)
-			vals = append(vals, uid)
 		}
 	}
-
-	var items []model.ScreeningItem
-	if len(ids) > 0 {
-		if err := s.gormStore.DB().WithContext(ctx).
-			Scopes(gormrepo.ScreeningJoined(job.WorkspaceID)).
-			Where("products.id IN ?", ids).
-			Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{{Column: clause.Column{Table: "products", Name: "id"}}}}).
-			Find(&items).Error; err != nil {
-			return nil, err
-		}
-	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
 
 	f := excelize.NewFile()
+	defer func() { _ = f.Close() }()
 	sheet := f.GetSheetName(0)
-	headers := []string{"ASIN", "父ASIN", "中文标题", "英文标题", "品牌", "类目", "最新售价(USD)", "最新月销量", "评分", "评论数", "机器结论", "人工结论", "利润率", "预计利润(USD)"}
-	for col, h := range headers {
-		cell, _ := excelize.CoordinatesToCellName(col+1, 1)
-		_ = f.SetCellValue(sheet, cell, h)
+	sw, err := f.NewStreamWriter(sheet)
+	if err != nil {
+		return nil, err
 	}
-	for rowIdx, it := range items {
-		r := rowIdx + 2
-		marginStr, profitStr := "", ""
-		if it.ProfitMargin != nil {
-			marginStr = fmt.Sprintf("%.4f", *it.ProfitMargin)
+	headers := []any{"ASIN", "父ASIN", "中文标题", "英文标题", "品牌", "类目", "最新售价(USD)", "最新月销量", "评分", "评论数", "机器结论", "人工结论", "利润率", "预计利润(USD)"}
+	if err := sw.SetRow("A1", headers); err != nil {
+		return nil, err
+	}
+
+	const exportSelectColumns = "products.id, products.asin, products.parent_asin, products.title_zh, products.title_en, " +
+		"products.brand, products.category_zh, products.latest_price, products.latest_sales, products.rating, products.review_count, " +
+		"product_evaluations.machine_result, product_evaluations.manual_status, product_evaluations.profit_margin, product_evaluations.estimated_profit"
+	const exportChunkSize = 1000
+	exportedCount := 0
+	rowIdx := 2
+	for start := 0; start < len(ids); start += exportChunkSize {
+		end := start + exportChunkSize
+		if end > len(ids) {
+			end = len(ids)
 		}
-		if it.EstimatedProfit != nil {
-			profitStr = fmt.Sprintf("%.2f", *it.EstimatedProfit)
+		var chunk []model.ScreeningItem
+		if err := s.gormStore.DB().WithContext(ctx).
+			Scopes(gormrepo.ScreeningJoinedFrom(job.WorkspaceID)).
+			Select(exportSelectColumns).
+			Where("products.id IN ?", ids[start:end]).
+			Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{{Column: clause.Column{Table: "products", Name: "id"}}}}).
+			Find(&chunk).Error; err != nil {
+			return nil, err
 		}
-		row := []any{
-			it.ASIN, it.ParentASIN, it.TitleZh, it.TitleEn, it.Brand, it.CategoryZh,
-			it.LatestPrice, it.LatestSales, it.Rating, it.ReviewCount,
-			it.MachineResult, it.ManualStatus, marginStr, profitStr,
+		for _, it := range chunk {
+			marginStr, profitStr := "", ""
+			if it.ProfitMargin != nil {
+				marginStr = fmt.Sprintf("%.4f", *it.ProfitMargin)
+			}
+			if it.EstimatedProfit != nil {
+				profitStr = fmt.Sprintf("%.2f", *it.EstimatedProfit)
+			}
+			row := []any{
+				it.ASIN, it.ParentASIN, it.TitleZh, it.TitleEn, it.Brand, it.CategoryZh,
+				it.LatestPrice, it.LatestSales, it.Rating, it.ReviewCount,
+				it.MachineResult, it.ManualStatus, marginStr, profitStr,
+			}
+			cell, _ := excelize.CoordinatesToCellName(1, rowIdx)
+			if err := sw.SetRow(cell, row); err != nil {
+				return nil, err
+			}
+			rowIdx++
+			exportedCount++
 		}
-		for col, v := range row {
-			cell, _ := excelize.CoordinatesToCellName(col+1, r)
-			_ = f.SetCellValue(sheet, cell, v)
-		}
+	}
+	if err := sw.Flush(); err != nil {
+		return nil, err
 	}
 
 	storageDir := s.cfg.Storage
@@ -671,14 +741,13 @@ func (s *service) gormExecuteExportJob(ctx context.Context, job model.ScreeningJ
 	if err := f.SaveAs(outPath); err != nil {
 		return nil, err
 	}
-	_ = f.Close()
 
 	now := time.Now()
 	if exportTaskID > 0 {
-		_ = s.gormStore.Exports().UpdateTaskStatus(ctx, job.WorkspaceID, exportTaskID, "completed", len(items), outPath, "", &now)
+		_ = s.gormStore.Exports().UpdateTaskStatus(ctx, job.WorkspaceID, exportTaskID, "completed", exportedCount, outPath, "", &now)
 	}
 	return Object{
-		"exported_rows": len(items),
+		"exported_rows": exportedCount,
 		"file_path":     outPath,
 		"download_url":  fmt.Sprintf("/api/v1/screening/exports/%d/download", job.ID),
 	}, nil
@@ -694,63 +763,99 @@ func (s *service) gormExecuteProfitBatchJob(ctx context.Context, job model.Scree
 	}
 
 	var succeeded, failed int
+	validIDs := make([]uint64, 0, len(rawIDs))
 	for _, r := range rawIDs {
 		uid, err := parseUintID(str(r))
 		if err != nil {
 			failed++
 			continue
 		}
-		item, err := s.gormStore.Screening().GetByID(ctx, job.WorkspaceID, uid)
-		if err != nil {
-			failed++
-			continue
+		validIDs = append(validIDs, uid)
+	}
+	const profitChunkSize = 200
+	for start := 0; start < len(validIDs); start += profitChunkSize {
+		end := start + profitChunkSize
+		if end > len(validIDs) {
+			end = len(validIDs)
 		}
-		inCopy := Object{}
-		for k, v := range inputs {
-			inCopy[k] = v
+		chunkIDs := validIDs[start:end]
+		var chunkItems []model.ScreeningItem
+		batchErr := s.gormStore.DB().WithContext(ctx).
+			Scopes(gormrepo.ScreeningJoined(job.WorkspaceID)).
+			Where("products.id IN ?", chunkIDs).
+			Find(&chunkItems).Error
+		byID := make(map[uint64]model.ScreeningItem, len(chunkItems))
+		if batchErr == nil {
+			for _, it := range chunkItems {
+				byID[it.ID] = it
+			}
 		}
-		if parseFloatAny(inCopy["sale_price_usd"]) <= 0 && item.LatestPrice > 0 {
-			inCopy["sale_price_usd"] = fmt.Sprintf("%.2f", item.LatestPrice)
+		for _, uid := range chunkIDs {
+			var (
+				item model.ScreeningItem
+				ok   bool
+			)
+			if batchErr != nil {
+				fetched, err := s.gormStore.Screening().GetByID(ctx, job.WorkspaceID, uid)
+				if err != nil {
+					failed++
+					continue
+				}
+				item, ok = *fetched, true
+			} else {
+				item, ok = byID[uid]
+			}
+			if !ok {
+				failed++
+				continue
+			}
+			inCopy := Object{}
+			for k, v := range inputs {
+				inCopy[k] = v
+			}
+			if parseFloatAny(inCopy["sale_price_usd"]) <= 0 && item.LatestPrice > 0 {
+				inCopy["sale_price_usd"] = fmt.Sprintf("%.2f", item.LatestPrice)
+			}
+			itemObj := gormItemToObject(gormrepo.ScreeningItemWithDetails{Item: item})
+			out, err := calculateProductProfitStructured(inCopy, itemObj)
+			if err != nil {
+				failed++
+				continue
+			}
+			fx := parseFloatAny(inCopy["fx_cny_per_usd"])
+			if fx <= 0 {
+				fx = 7.2
+			}
+			sellingPrice := parseFloatAny(inCopy["sale_price_usd"])
+			var referralFee, storageUSD float64
+			if out.CommissionUSD != nil {
+				referralFee = parseFloatAny(*out.CommissionUSD)
+			}
+			if out.StorageUSD != nil {
+				storageUSD = parseFloatAny(*out.StorageUSD)
+			}
+			calc := &model.ProfitCalculation{
+				WorkspaceID:     job.WorkspaceID,
+				ItemID:          item.ID,
+				ASIN:            item.ASIN,
+				RefStatMonth:    normalizeQueryMonth(str(inCopy["storage_month"])),
+				SellingPrice:    sellingPrice,
+				PurchaseCost:    parseFloatAny(inCopy["purchase_cny"]) / fx,
+				FirstLegFreight: parseFloatAny(inCopy["freight_cny"]) / fx,
+				ReferralFee:     referralFee,
+				FulfillmentFee:  parseFloatAny(inCopy["fba_fee_usd"]),
+				AdsAndOtherCost: sellingPrice*parseFloatAny(inCopy["ad_rate"]) + storageUSD + parseFloatAny(inCopy["other_usd"]),
+				ProfitMargin:    parseFloatAny(out.Margin),
+				EstimatedProfit: parseFloatAny(out.ProfitUSD),
+				Currency:        item.Currency,
+				CalculatedBy:    job.CreatedBy,
+			}
+			if err := s.gormStore.ProfitCalcs().SaveActiveCalculation(ctx, job.WorkspaceID, calc); err != nil {
+				failed++
+				continue
+			}
+			succeeded++
 		}
-		itemObj := gormItemToObject(gormrepo.ScreeningItemWithDetails{Item: *item})
-		out, err := calculateProductProfitStructured(inCopy, itemObj)
-		if err != nil {
-			failed++
-			continue
-		}
-		fx := parseFloatAny(inCopy["fx_cny_per_usd"])
-		if fx <= 0 {
-			fx = 7.2
-		}
-		sellingPrice := parseFloatAny(inCopy["sale_price_usd"])
-		var referralFee, storageUSD float64
-		if out.CommissionUSD != nil {
-			referralFee = parseFloatAny(*out.CommissionUSD)
-		}
-		if out.StorageUSD != nil {
-			storageUSD = parseFloatAny(*out.StorageUSD)
-		}
-		calc := &model.ProfitCalculation{
-			WorkspaceID:     job.WorkspaceID,
-			ItemID:          item.ID,
-			ASIN:            item.ASIN,
-			RefStatMonth:    normalizeQueryMonth(str(inCopy["storage_month"])),
-			SellingPrice:    sellingPrice,
-			PurchaseCost:    parseFloatAny(inCopy["purchase_cny"]) / fx,
-			FirstLegFreight: parseFloatAny(inCopy["freight_cny"]) / fx,
-			ReferralFee:     referralFee,
-			FulfillmentFee:  parseFloatAny(inCopy["fba_fee_usd"]),
-			AdsAndOtherCost: sellingPrice*parseFloatAny(inCopy["ad_rate"]) + storageUSD + parseFloatAny(inCopy["other_usd"]),
-			ProfitMargin:    parseFloatAny(out.Margin),
-			EstimatedProfit: parseFloatAny(out.ProfitUSD),
-			Currency:        item.Currency,
-			CalculatedBy:    job.CreatedBy,
-		}
-		if err := s.gormStore.ProfitCalcs().SaveActiveCalculation(ctx, job.WorkspaceID, calc); err != nil {
-			failed++
-			continue
-		}
-		succeeded++
 	}
 	return Object{"succeeded": succeeded, "failed": failed}, nil
 }
@@ -783,6 +888,12 @@ func (s *service) gormExecuteScreenJob(ctx context.Context, job model.ScreeningJ
 		return nil, err
 	}
 
+	type screenEvalUpdate struct {
+		id       uint64
+		decision string
+		reasons  datatypes.JSON
+	}
+	updates := make([]screenEvalUpdate, 0, len(items))
 	var passed, rejected int
 	for _, it := range items {
 		itemObj := gormItemToObject(gormrepo.ScreeningItemWithDetails{Item: it})
@@ -797,21 +908,40 @@ func (s *service) gormExecuteScreenJob(ctx context.Context, job model.ScreeningJ
 		if !json.Valid(reasonsJSON) {
 			reasonsJSON = datatypes.JSON("[]")
 		}
-		nowScreen := time.Now()
+		updates = append(updates, screenEvalUpdate{
+			id:       it.ID,
+			decision: mappedDecision,
+			reasons:  reasonsJSON,
+		})
+	}
+	const screenBatchSize = 200
+	nowScreen := time.Now()
+	for start := 0; start < len(updates); start += screenBatchSize {
+		end := start + screenBatchSize
+		if end > len(updates) {
+			end = len(updates)
+		}
+		chunk := updates[start:end]
+		batchIDs := make([]uint64, 0, len(chunk))
+		for _, u := range chunk {
+			batchIDs = append(batchIDs, u.id)
+		}
 		if err := s.gormStore.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			if err := tx.Model(&model.ProductEvaluation{}).
-				Scopes(gormrepo.ScreeningEvalScope(job.WorkspaceID)).
-				Where("product_id = ?", it.ID).
-				Updates(map[string]any{
-					"machine_result":       mappedDecision,
-					"machine_rule_version": policyID,
-					"machine_reasons":      reasonsJSON,
-				}).Error; err != nil {
-				return err
+			for _, u := range chunk {
+				if err := tx.Model(&model.ProductEvaluation{}).
+					Scopes(gormrepo.ScreeningEvalScope(job.WorkspaceID)).
+					Where("product_id = ?", u.id).
+					Updates(map[string]any{
+						"machine_result":       u.decision,
+						"machine_rule_version": policyID,
+						"machine_reasons":      u.reasons,
+					}).Error; err != nil {
+					return err
+				}
 			}
 			return tx.Model(&model.Product{}).
 				Scopes(gormrepo.ScreeningProductScope(job.WorkspaceID)).
-				Where("id = ?", it.ID).
+				Where("id IN ?", batchIDs).
 				Update("updated_at", nowScreen).Error
 		}); err != nil {
 			return nil, err

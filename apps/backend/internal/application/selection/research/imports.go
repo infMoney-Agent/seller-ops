@@ -13,6 +13,8 @@ import (
 	"seller-ops/backend/internal/domain/selection/research"
 )
 
+const sellerSpriteLaunchSource = "sellersprite_lookup"
+
 const (
 	ImportKindProductProfile = "product_profile"
 	ImportKindProductMonthly = "product_monthly"
@@ -149,7 +151,7 @@ func knownHeadersForKind(kind string) (keyFields []string, metricFields []string
 	switch kind {
 	case ImportKindProductProfile:
 		return []string{"asin", "currency", "source_as_of"},
-			[]string{"title", "parent_asin", "image_url", "seller_region", "seller_name", "price", "price_as_of", "fulfillment", "launch_date", "rating", "review_count"}
+			[]string{"title", "parent_asin", "image_url", "seller_region", "seller_name", "price", "price_as_of", "fulfillment", "launch_date", "sellersprite_available_date", "rating", "review_count"}
 	case ImportKindProductMonthly:
 		return []string{"asin", "stat_month", "currency", "source_as_of"},
 			[]string{"monthly_sales", "monthly_revenue", "avg_price", "child_sales", "child_sales_is_lower_bound", "child_revenue", "child_revenue_is_lower_bound", "bsr_rank", "bsr_category"}
@@ -249,6 +251,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 		issues     []string
 		canonical  string
 		isError    bool
+		fillLaunch bool
 	}
 
 	candidates := make([]candidateRow, 0, len(in.Table.Rows))
@@ -376,6 +379,17 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 			})
 			parseOptionalField("rating", func(s string) (any, error) { return domain.ParseRatingHundredths(s) })
 			parseOptionalField("review_count", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
+			// Keep this extension-only, fill-only column separate from manual launch_date corrections.
+			if raw, ok := cellValue(r, in.Table.ColumnMap, "sellersprite_available_date"); ok {
+				date, parseErr := time.Parse("2006-01-02", raw)
+				if parseErr != nil || date.Year() < 1995 || date.After(now.Add(8*time.Hour)) || len(c.fields) != 0 || spec.Code != "US" {
+					c.issues = append(c.issues, "INVALID_SELLERSPRITE_AVAILABLE_DATE")
+					c.isError = true
+				} else {
+					c.fillLaunch = true
+					c.fields["launch_date"] = raw
+				}
+			}
 			if !c.isError && len(c.fields) == 0 && !zeroProfilePriceIgnored {
 				c.issues = append(c.issues, "EMPTY_PROFILE_ROW")
 				c.isError = true
@@ -542,7 +556,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 			}
 		}
 
-		c.canonical = string(marshalJSON(map[string]any{"fields": c.fields, "source_as_of": c.sourceAsOf}))
+		c.canonical = string(marshalJSON(map[string]any{"fill_launch": c.fillLaunch, "fields": c.fields, "source_as_of": c.sourceAsOf}))
 		candidates = append(candidates, c)
 	}
 
@@ -642,6 +656,15 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 			var existingFields map[string]any
 			issues := append([]string{}, c.issues...)
 
+			if c.fillLaunch {
+				// GetProductsByASINs includes listing_period from the product library.
+				if current, exists := existingProds[c.asin]; !exists || current.LaunchDate != nil {
+					delete(c.fields, "launch_date")
+					if !exists {
+						issues = append(issues, "MISSING_PRODUCT")
+					}
+				}
+			}
 			if c.isError {
 				action = "error"
 				errorCount++
@@ -717,6 +740,9 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 				"source_as_of": c.sourceAsOf,
 				"fields":       c.fields,
 				"cleared":      c.cleared,
+			}
+			if c.fillLaunch {
+				normPayload["source"] = sellerSpriteLaunchSource
 			}
 			if len(existingFields) > 0 {
 				normPayload["existing"] = existingFields

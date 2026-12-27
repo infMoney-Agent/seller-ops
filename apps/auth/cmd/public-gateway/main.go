@@ -28,7 +28,27 @@ var (
 			return w
 		},
 	}
+	proxyBufferPool = &reverseProxyBufferPool{
+		pool: sync.Pool{
+			New: func() any {
+				buf := make([]byte, 32*1024)
+				return &buf
+			},
+		},
+	}
 )
+
+type reverseProxyBufferPool struct {
+	pool sync.Pool
+}
+
+func (p *reverseProxyBufferPool) Get() []byte {
+	return *(p.pool.Get().(*[]byte))
+}
+
+func (p *reverseProxyBufferPool) Put(b []byte) {
+	p.pool.Put(&b)
+}
 
 func acceptsGzip(value string) bool {
 	wildcard := false
@@ -59,8 +79,9 @@ func acceptsGzip(value string) bool {
 func optimizeAsset(r *http.Response) {
 	path := r.Request.URL.Path
 	static := strings.HasPrefix(path, "/assets/") || strings.HasPrefix(path, "/static/") || strings.HasPrefix(path, "/_next/static/") || strings.HasPrefix(path, "/branding/")
-	businessAPI := strings.HasPrefix(path, "/api/ecom/")
-	if (!static && !businessAPI) || r.StatusCode != http.StatusOK || r.Request.Method != http.MethodGet {
+	businessAPI := strings.HasPrefix(path, "/api/ecom/") || strings.HasPrefix(path, "/api/products") || strings.HasPrefix(path, "/api/users") || strings.HasPrefix(path, "/api/invitations")
+	dashboardPage := path == "/dashboard" || strings.HasPrefix(path, "/dashboard/")
+	if (!static && !businessAPI && !dashboardPage) || r.StatusCode != http.StatusOK || r.Request.Method != http.MethodGet {
 		return
 	}
 	if static && hashedAsset.MatchString(path) && r.Header.Get("Cache-Control") == "" {
@@ -131,7 +152,8 @@ func gateway(origin string, web, identity *url.URL, authTargets ...*url.URL) htt
 	}
 	proxy := func(target *url.URL) *httputil.ReverseProxy {
 		return &httputil.ReverseProxy{
-			Transport: transport,
+			Transport:  transport,
+			BufferPool: proxyBufferPool,
 			Rewrite: func(r *httputil.ProxyRequest) {
 				r.SetURL(target)
 				r.Out.Host = public.Host

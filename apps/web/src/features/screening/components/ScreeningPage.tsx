@@ -41,7 +41,7 @@ import ProductIdentity, {
   ProductImagePreview
 } from '@/components/product/ProductIdentity';
 import BilingualProductTitle from './BilingualProductTitle';
-import MonthlyHistory, { periodLabels } from './MonthlyHistory';
+import { periodLabels } from '../monthly-labels';
 import { ensureResearch } from '@/features/research/service';
 
 const tabLoadingFallback = () => (
@@ -51,6 +51,7 @@ const tabLoadingFallback = () => (
 );
 
 const ExtensionInstallDialog = dynamic(() => import('@/components/ExtensionInstallDialog'));
+const MonthlyHistory = dynamic(() => import('./MonthlyHistory'), { loading: tabLoadingFallback });
 const ImportDialog = dynamic(() => import('./ImportDialog'));
 const ReviewDrawer = dynamic(() => import('./ReviewDrawer'));
 const ReviewPanel = dynamic(() => import('./ReviewPanel'), { loading: tabLoadingFallback });
@@ -82,6 +83,8 @@ import {
   labels,
   type Action
 } from './shared';
+
+const EMPTY_PRODUCTS: Product[] = [];
 
 const ChildRowContext = createContext<{ isChild: boolean; index: number }>({
   isChild: false,
@@ -384,9 +387,14 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
     page: String(page),
     page_size: String(pageSize)
   }).toString();
-  const products = useScreeningQuery<PageResult<Product>>('/products?' + query, false, true);
+  const products = useScreeningQuery<PageResult<Product>>(
+    tab === 0 ? '/products?' + query : null,
+    false,
+    true
+  );
   useEffect(() => {
     if (
+      tab !== 0 ||
       !products.data ||
       products.isPlaceholderData ||
       products.isFetching ||
@@ -419,23 +427,26 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
     products.data,
     products.isPlaceholderData,
     products.isFetching,
-    session.workspaceId
+    session.workspaceId,
+    tab
   ]);
   const counts = useScreeningQuery<Record<string, number>>(
-    '/summary?' +
-      new URLSearchParams(
-        Object.fromEntries(Object.entries(filters).filter(([key]) => key !== 'sort'))
-      )
+    tab === 0
+      ? '/summary?' +
+          new URLSearchParams(
+            Object.fromEntries(Object.entries(filters).filter(([key]) => key !== 'sort'))
+          )
+      : null
   );
   const imports = useScreeningQuery<PageResult<ImportRecord>>(
-    showAdvanced || Boolean(filters.import_id) ? '/imports' : null
+    tab === 0 && (showAdvanced || Boolean(filters.import_id)) ? '/imports' : null
   );
   const policies = useScreeningQuery<{ items: Policy[] }>('/policies', false, false, 5 * 60_000);
   const activePolicy = policies.data?.items.find((item) => item.active);
   const trademarks = useScreeningQuery<{
     items: { value: string; label: string; count: number }[];
   }>(
-    showAdvanced || Boolean(filters.trademark)
+    tab === 0 && (showAdvanced || Boolean(filters.trademark))
       ? '/trademark-options?' +
           new URLSearchParams(
             Object.fromEntries(
@@ -851,11 +862,16 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
       })),
     [columns]
   );
+  const mergedColumnSizing = useMemo(
+    () => ({ ...defaultColumnWidths, ...columnSizing }),
+    [columnSizing, defaultColumnWidths]
+  );
+  const tableData = products.data?.items ?? EMPTY_PRODUCTS;
   // oxlint-disable-next-line react/incompatible-library -- TanStack Table is intentionally kept outside React Compiler memoization.
   const table = useReactTable({
-    data: products.data?.items || [],
+    data: tableData,
     columns: sizedColumns,
-    state: { rowSelection: selected, columnSizing: { ...defaultColumnWidths, ...columnSizing } },
+    state: { rowSelection: selected, columnSizing: mergedColumnSizing },
     onColumnSizingChange: (updater) =>
       setColumnSizing((old) => {
         const current = { ...defaultColumnWidths, ...old };
@@ -1989,13 +2005,19 @@ function FamilyChildren({
     getCoreRowModel: getCoreRowModel(),
     enableRowSelection: true
   });
+  const rows = table.getRowModel().rows;
+  const childRowContexts = useMemo(
+    () =>
+      rows.map((_, rowIndex) => ({
+        isChild: true as const,
+        index: (page - 1) * 50 + rowIndex + 1
+      })),
+    [page, rows]
+  );
   return (
     <>
-      {table.getRowModel().rows.map((row, rowIndex) => (
-        <ChildRowContext.Provider
-          key={row.id}
-          value={{ isChild: true, index: (page - 1) * 50 + rowIndex + 1 }}
-        >
+      {rows.map((row, rowIndex) => (
+        <ChildRowContext.Provider key={row.id} value={childRowContexts[rowIndex]}>
           <tr data-family={product.id} className='group/row'>
             {row.getVisibleCells().map((cell) => (
               <td
