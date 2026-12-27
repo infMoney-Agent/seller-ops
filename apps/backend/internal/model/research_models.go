@@ -19,14 +19,14 @@ type ProductEvaluation struct {
 	UpdatedAt time.Time      `gorm:"type:datetime(3);not null;autoUpdateTime"`
 	DeletedAt gorm.DeletedAt `gorm:"type:datetime(3);index:idx_eval_deleted_at"`
 
-	WorkspaceID uint64 `gorm:"not null;uniqueIndex:uk_eval_ws_mkt_prod,priority:1;uniqueIndex:uk_eval_ws_mkt_asin,priority:1;index:idx_eval_ws_status,priority:1;index:idx_eval_ws_mkt_res_status,priority:1"`
-	Marketplace string `gorm:"type:varchar(16);not null;default:'US';uniqueIndex:uk_eval_ws_mkt_prod,priority:2;uniqueIndex:uk_eval_ws_mkt_asin,priority:2;index:idx_eval_ws_mkt_res_status,priority:2"`
+	WorkspaceID uint64 `gorm:"not null;uniqueIndex:uk_eval_ws_mkt_prod,priority:1;uniqueIndex:uk_eval_ws_mkt_asin,priority:1;index:idx_eval_ws_status,priority:1;index:idx_eval_ws_mkt_res_status,priority:1;index:idx_eval_ws_mkt_res_upd,priority:1"`
+	Marketplace string `gorm:"type:varchar(16);not null;default:'US';uniqueIndex:uk_eval_ws_mkt_prod,priority:2;uniqueIndex:uk_eval_ws_mkt_asin,priority:2;index:idx_eval_ws_mkt_res_status,priority:2;index:idx_eval_ws_mkt_res_upd,priority:2"`
 	ProductID   uint64 `gorm:"not null;uniqueIndex:uk_eval_ws_mkt_prod,priority:3"`
 	ASIN        string `gorm:"type:varchar(32);not null;uniqueIndex:uk_eval_ws_mkt_asin,priority:3"`
 
 	InScreening      bool    `gorm:"not null"`
-	HasResearch      bool    `gorm:"not null;index:idx_eval_ws_mkt_res_status,priority:3"`
-	ResearchPublicID *uint64 `gorm:"uniqueIndex:uk_eval_research_public_id"`
+	HasResearch      bool    `gorm:"not null;index:idx_eval_ws_mkt_res_status,priority:3;index:idx_eval_ws_mkt_res_upd,priority:3"`
+	ResearchPublicID *uint64 `gorm:"uniqueIndex:uk_eval_research_public_id;index:idx_eval_ws_mkt_res_upd,priority:5"`
 
 	// 轴 1：机筛权威状态
 	MachineResult      string         `gorm:"type:varchar(32);not null;default:'pending';index:idx_eval_ws_status,priority:2"`
@@ -55,7 +55,7 @@ type ProductEvaluation struct {
 	ResearchUpdatedBy string     `gorm:"type:varchar(64);not null;default:''"`
 	LastConcludedAt   *time.Time `gorm:"type:datetime(6)"`
 	ResearchCreatedAt *time.Time `gorm:"type:datetime(6)"`
-	ResearchUpdatedAt *time.Time `gorm:"type:datetime(6)"`
+	ResearchUpdatedAt *time.Time `gorm:"type:datetime(6);index:idx_eval_ws_mkt_res_upd,priority:4"`
 }
 
 // TableName 返回物理表名 product_evaluations。

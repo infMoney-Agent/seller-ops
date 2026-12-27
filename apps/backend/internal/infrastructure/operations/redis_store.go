@@ -30,24 +30,44 @@ func (r *RedisMonitorStore) Ping(ctx context.Context) error {
 
 // ListMonitors 扫描并读取指定前缀下的全部商品监控配置。
 func (r *RedisMonitorStore) ListMonitors(ctx context.Context, prefix string) ([]domain.Obj, error) {
-	out := []domain.Obj{}
+	keys := make([]string, 0)
 	iter := r.client.Scan(ctx, 0, prefix+":monitor:*", 100).Iterator()
 	for iter.Next(ctx) {
-		raw, err := r.client.Get(ctx, iter.Val()).Bytes()
-		if err == redis.Nil {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		var v domain.Obj
-		if err = json.Unmarshal(raw, &v); err != nil {
-			return nil, err
-		}
-		out = append(out, v)
+		keys = append(keys, iter.Val())
 	}
 	if err := iter.Err(); err != nil {
 		return nil, err
+	}
+	out := make([]domain.Obj, 0, len(keys))
+	const batchSize = 200
+	for start := 0; start < len(keys); start += batchSize {
+		end := start + batchSize
+		if end > len(keys) {
+			end = len(keys)
+		}
+		vals, err := r.client.MGet(ctx, keys[start:end]...).Result()
+		if err != nil {
+			return nil, err
+		}
+		for _, raw := range vals {
+			if raw == nil {
+				continue
+			}
+			var rawBytes []byte
+			switch val := raw.(type) {
+			case string:
+				rawBytes = []byte(val)
+			case []byte:
+				rawBytes = val
+			default:
+				continue
+			}
+			var v domain.Obj
+			if err = json.Unmarshal(rawBytes, &v); err != nil {
+				return nil, err
+			}
+			out = append(out, v)
+		}
 	}
 	return out, nil
 }

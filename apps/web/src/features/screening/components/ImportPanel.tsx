@@ -9,11 +9,13 @@ import type { ImportRecord, ImportRow, JobCreated, PageResult } from '../types';
 import { Badge, Button, DataBlock, Field, Input, TableScroll, type Action } from './shared';
 
 export default function ImportPanel({
+  open = true,
   act,
   watch,
   busy,
   onRemoved
 }: {
+  open?: boolean;
   act: Action;
   watch: (id: string) => void;
   busy: boolean;
@@ -47,16 +49,18 @@ export default function ImportPanel({
   const [page, setPage] = useState(1);
   const [historyPage, setHistoryPage] = useState(1);
   const imports = useScreeningQuery<PageResult<ImportRecord>>(
-    '/imports?page=' + historyPage,
+    open ? '/imports?page=' + historyPage : null,
     (data) =>
+      open &&
       Boolean(data?.items.some((item) => ['uploaded', 'parsing', 'importing'].includes(item.state)))
   );
   const preview = useScreeningQuery<PageResult<ImportRow>>(
-    selected ? `/imports/${selected}/preview?page=${page}` : null,
+    open && selected ? `/imports/${selected}/preview?page=${page}` : null,
     false
   );
-  const detail = useScreeningQuery<ImportRecord>(selected ? '/imports/' + selected : null, (data) =>
-    Boolean(data && ['uploaded', 'parsing', 'importing'].includes(data.state))
+  const detail = useScreeningQuery<ImportRecord>(
+    open && selected ? '/imports/' + selected : null,
+    (data) => open && Boolean(data && ['uploaded', 'parsing', 'importing'].includes(data.state))
   );
   const active = detail.data || imports.data?.items.find((item) => item.id === selected);
   const { refetch: refreshPreview } = preview;

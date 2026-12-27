@@ -28,6 +28,7 @@ import {
   openLoginTabViaExtension
 } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
+import { useDebounce } from '@/hooks/use-debounce';
 import {
   listLogs,
   registerOpenResearchDrawer,
@@ -778,10 +779,11 @@ export default function ResearchDetailDrawer({
 
   // Keyword search & batch bind form
   const [kwQuery, setKwQuery] = useState('');
+  const debouncedKwQuery = useDebounce(kwQuery, 250);
   const [kwBatchOpen, setKwBatchOpen] = useState(false);
   const [kwBatchText, setKwBatchText] = useState('');
   const [kwBatchBusy, setKwBatchBusy] = useState(false);
-  const kwSearch = useKeywordSearch(marketplace, kwQuery, open && Boolean(researchId));
+  const kwSearch = useKeywordSearch(marketplace, debouncedKwQuery, open && Boolean(researchId));
 
   // Extra logs pagination
   const [extraLogs, setExtraLogs] = useState<AuditLogItem[]>([]);

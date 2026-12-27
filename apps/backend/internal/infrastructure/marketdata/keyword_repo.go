@@ -157,28 +157,55 @@ func escapeLikeLiteral(s string) string {
 
 // UpdateKeywordTranslations 批量补齐关键词中文译文（仅填充空译文，不覆盖已有中文）。
 func (r *gormKeywordRepo) UpdateKeywordTranslations(ctx context.Context, wsID uint64, marketplace string, updates map[uint64]string, now time.Time) (int32, error) {
-	var updated int32
+	type kwUpdate struct {
+		id uint64
+		zh string
+	}
+	clean := make([]kwUpdate, 0, len(updates))
 	for id, zh := range updates {
 		zh = strings.TrimSpace(zh)
 		if id == 0 || zh == "" {
 			continue
 		}
-		res := r.db.WithContext(ctx).
-			Model(&model.Keyword{}).
-			Where("workspace_id = ? AND marketplace = ? AND id = ? AND (keyword_zh IS NULL OR keyword_zh = '')", wsID, marketplace, id).
-			Updates(map[string]any{
-				"keyword_zh": zh,
-				"revision":   gorm.Expr("revision + 1"),
-				"updated_at": now,
-			})
-		if res.Error != nil {
-			return updated, translateErr(res.Error)
-		}
-		if res.RowsAffected > 0 {
+		clean = append(clean, kwUpdate{id: id, zh: zh})
+	}
+	if len(clean) == 0 {
+		return 0, nil
+	}
+	var updated int32
+	const chunkSize = 500
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for start := 0; start < len(clean); start += chunkSize {
+			end := start + chunkSize
+			if end > len(clean) {
+				end = len(clean)
+			}
+			chunk := clean[start:end]
+			var caseExpr strings.Builder
+			args := make([]any, 0, len(chunk)*2)
+			ids := make([]uint64, 0, len(chunk))
+			caseExpr.WriteString("CASE id")
+			for _, u := range chunk {
+				caseExpr.WriteString(" WHEN ? THEN ?")
+				args = append(args, u.id, u.zh)
+				ids = append(ids, u.id)
+			}
+			caseExpr.WriteString(" END")
+			res := tx.Model(&model.Keyword{}).
+				Where("workspace_id = ? AND marketplace = ? AND id IN ? AND (keyword_zh IS NULL OR keyword_zh = '')", wsID, marketplace, ids).
+				Updates(map[string]any{
+					"keyword_zh": gorm.Expr(caseExpr.String(), args...),
+					"revision":   gorm.Expr("revision + 1"),
+					"updated_at": now,
+				})
+			if res.Error != nil {
+				return translateErr(res.Error)
+			}
 			updated += int32(res.RowsAffected)
 		}
-	}
-	return updated, nil
+		return nil
+	})
+	return updated, err
 }
 
 // Search 搜索相关数据。
@@ -245,18 +272,21 @@ func (r *gormKeywordRepo) ListKeywordMonthlyByIDs(ctx context.Context, wsID uint
 // GetLatestKeywordMonthlyByIDs 获取最新关键词月度时序按ids。
 func (r *gormKeywordRepo) GetLatestKeywordMonthlyByIDs(ctx context.Context, wsID uint64, marketplace string, keywordIDs []uint64, endMonth time.Time) (map[uint64]md.KeywordMonthlyFact, error) {
 	out := make(map[uint64]md.KeywordMonthlyFact, len(keywordIDs))
+	table := (model.KeywordMonthlyMetric{}).TableName()
 	for _, chunk := range chunkUint64s(keywordIDs, batchChunkSize) {
 		var rows []model.KeywordMonthlyMetric
+		sub := r.db.WithContext(ctx).
+			Table(table).
+			Select("*, ROW_NUMBER() OVER (PARTITION BY keyword_id ORDER BY stat_month DESC, id DESC) AS rn").
+			Where("workspace_id = ? AND marketplace = ? AND keyword_id IN ? AND stat_month <= ? AND search_volume IS NOT NULL", wsID, marketplace, chunk, endMonth)
 		if err := r.db.WithContext(ctx).
-			Where("workspace_id = ? AND marketplace = ? AND keyword_id IN ? AND stat_month <= ? AND search_volume IS NOT NULL", wsID, marketplace, chunk, endMonth).
-			Order("stat_month DESC").
+			Table("(?) AS ranked", sub).
+			Where("rn = 1").
 			Find(&rows).Error; err != nil {
 			return nil, translateErr(err)
 		}
 		for _, m := range rows {
-			if _, exists := out[m.KeywordID]; !exists {
-				out[m.KeywordID] = toKeywordMonthlyFact(m)
-			}
+			out[m.KeywordID] = toKeywordMonthlyFact(m)
 		}
 	}
 	return out, nil

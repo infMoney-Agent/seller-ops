@@ -83,6 +83,8 @@ import {
   type Action
 } from './shared';
 
+const EMPTY_PRODUCTS: Product[] = [];
+
 const ChildRowContext = createContext<{ isChild: boolean; index: number }>({
   isChild: false,
   index: 0
@@ -864,11 +866,16 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
       })),
     [columns]
   );
+  const mergedColumnSizing = useMemo(
+    () => ({ ...defaultColumnWidths, ...columnSizing }),
+    [columnSizing, defaultColumnWidths]
+  );
+  const tableData = products.data?.items ?? EMPTY_PRODUCTS;
   // oxlint-disable-next-line react/incompatible-library -- TanStack Table is intentionally kept outside React Compiler memoization.
   const table = useReactTable({
-    data: products.data?.items || [],
+    data: tableData,
     columns: sizedColumns,
-    state: { rowSelection: selected, columnSizing: { ...defaultColumnWidths, ...columnSizing } },
+    state: { rowSelection: selected, columnSizing: mergedColumnSizing },
     onColumnSizingChange: (updater) =>
       setColumnSizing((old) => {
         const current = { ...defaultColumnWidths, ...old };
@@ -2002,13 +2009,19 @@ function FamilyChildren({
     getCoreRowModel: getCoreRowModel(),
     enableRowSelection: true
   });
+  const rows = table.getRowModel().rows;
+  const childRowContexts = useMemo(
+    () =>
+      rows.map((_, rowIndex) => ({
+        isChild: true as const,
+        index: (page - 1) * 50 + rowIndex + 1
+      })),
+    [page, rows]
+  );
   return (
     <>
-      {table.getRowModel().rows.map((row, rowIndex) => (
-        <ChildRowContext.Provider
-          key={row.id}
-          value={{ isChild: true, index: (page - 1) * 50 + rowIndex + 1 }}
-        >
+      {rows.map((row, rowIndex) => (
+        <ChildRowContext.Provider key={row.id} value={childRowContexts[rowIndex]}>
           <tr data-family={product.id} className='group/row'>
             {row.getVisibleCells().map((cell) => (
               <td

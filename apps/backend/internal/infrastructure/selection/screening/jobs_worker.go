@@ -671,42 +671,61 @@ func (s *service) gormExecuteExportJob(ctx context.Context, job model.ScreeningJ
 		}
 	}
 
-	var items []model.ScreeningItem
-	if len(ids) > 0 {
-		if err := s.gormStore.DB().WithContext(ctx).
-			Scopes(gormrepo.ScreeningJoined(job.WorkspaceID)).
-			Where("products.id IN ?", ids).
-			Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{{Column: clause.Column{Table: "products", Name: "id"}}}}).
-			Find(&items).Error; err != nil {
-			return nil, err
-		}
+	f := excelize.NewFile()
+	defer func() { _ = f.Close() }()
+	sheet := f.GetSheetName(0)
+	sw, err := f.NewStreamWriter(sheet)
+	if err != nil {
+		return nil, err
+	}
+	headers := []any{"ASIN", "父ASIN", "中文标题", "英文标题", "品牌", "类目", "最新售价(USD)", "最新月销量", "评分", "评论数", "机器结论", "人工结论", "利润率", "预计利润(USD)"}
+	if err := sw.SetRow("A1", headers); err != nil {
+		return nil, err
 	}
 
-	f := excelize.NewFile()
-	sheet := f.GetSheetName(0)
-	headers := []string{"ASIN", "父ASIN", "中文标题", "英文标题", "品牌", "类目", "最新售价(USD)", "最新月销量", "评分", "评论数", "机器结论", "人工结论", "利润率", "预计利润(USD)"}
-	for col, h := range headers {
-		cell, _ := excelize.CoordinatesToCellName(col+1, 1)
-		_ = f.SetCellValue(sheet, cell, h)
+	const exportSelectColumns = "products.id, products.asin, products.parent_asin, products.title_zh, products.title_en, " +
+		"products.brand, products.category_zh, products.latest_price, products.latest_sales, products.rating, products.review_count, " +
+		"product_evaluations.machine_result, product_evaluations.manual_status, product_evaluations.profit_margin, product_evaluations.estimated_profit"
+	const exportChunkSize = 1000
+	exportedCount := 0
+	rowIdx := 2
+	for start := 0; start < len(ids); start += exportChunkSize {
+		end := start + exportChunkSize
+		if end > len(ids) {
+			end = len(ids)
+		}
+		var chunk []model.ScreeningItem
+		if err := s.gormStore.DB().WithContext(ctx).
+			Scopes(gormrepo.ScreeningJoinedFrom(job.WorkspaceID)).
+			Select(exportSelectColumns).
+			Where("products.id IN ?", ids[start:end]).
+			Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{{Column: clause.Column{Table: "products", Name: "id"}}}}).
+			Find(&chunk).Error; err != nil {
+			return nil, err
+		}
+		for _, it := range chunk {
+			marginStr, profitStr := "", ""
+			if it.ProfitMargin != nil {
+				marginStr = fmt.Sprintf("%.4f", *it.ProfitMargin)
+			}
+			if it.EstimatedProfit != nil {
+				profitStr = fmt.Sprintf("%.2f", *it.EstimatedProfit)
+			}
+			row := []any{
+				it.ASIN, it.ParentASIN, it.TitleZh, it.TitleEn, it.Brand, it.CategoryZh,
+				it.LatestPrice, it.LatestSales, it.Rating, it.ReviewCount,
+				it.MachineResult, it.ManualStatus, marginStr, profitStr,
+			}
+			cell, _ := excelize.CoordinatesToCellName(1, rowIdx)
+			if err := sw.SetRow(cell, row); err != nil {
+				return nil, err
+			}
+			rowIdx++
+			exportedCount++
+		}
 	}
-	for rowIdx, it := range items {
-		r := rowIdx + 2
-		marginStr, profitStr := "", ""
-		if it.ProfitMargin != nil {
-			marginStr = fmt.Sprintf("%.4f", *it.ProfitMargin)
-		}
-		if it.EstimatedProfit != nil {
-			profitStr = fmt.Sprintf("%.2f", *it.EstimatedProfit)
-		}
-		row := []any{
-			it.ASIN, it.ParentASIN, it.TitleZh, it.TitleEn, it.Brand, it.CategoryZh,
-			it.LatestPrice, it.LatestSales, it.Rating, it.ReviewCount,
-			it.MachineResult, it.ManualStatus, marginStr, profitStr,
-		}
-		for col, v := range row {
-			cell, _ := excelize.CoordinatesToCellName(col+1, r)
-			_ = f.SetCellValue(sheet, cell, v)
-		}
+	if err := sw.Flush(); err != nil {
+		return nil, err
 	}
 
 	storageDir := s.cfg.Storage
@@ -721,14 +740,13 @@ func (s *service) gormExecuteExportJob(ctx context.Context, job model.ScreeningJ
 	if err := f.SaveAs(outPath); err != nil {
 		return nil, err
 	}
-	_ = f.Close()
 
 	now := time.Now()
 	if exportTaskID > 0 {
-		_ = s.gormStore.Exports().UpdateTaskStatus(ctx, job.WorkspaceID, exportTaskID, "completed", len(items), outPath, "", &now)
+		_ = s.gormStore.Exports().UpdateTaskStatus(ctx, job.WorkspaceID, exportTaskID, "completed", exportedCount, outPath, "", &now)
 	}
 	return Object{
-		"exported_rows": len(items),
+		"exported_rows": exportedCount,
 		"file_path":     outPath,
 		"download_url":  fmt.Sprintf("/api/v1/screening/exports/%d/download", job.ID),
 	}, nil

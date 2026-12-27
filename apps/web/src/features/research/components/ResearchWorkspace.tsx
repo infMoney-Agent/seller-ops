@@ -19,6 +19,7 @@ import {
   type ExtensionPendingPush
 } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
+import { useDebounce } from '@/hooks/use-debounce';
 import { researchKeys, useEnsureResearch, useResearchList } from '../queries';
 import { fetchResearchProductFromAmazon } from '../service';
 import {
@@ -552,12 +553,14 @@ export default function ResearchWorkspace({
     }
   }, [initialRecordId, onInitialRecordConsumed]);
 
+  const debouncedKeyword = useDebounce(keyword, 300);
+
   const filters = useMemo<ListResearchFilters>(
     () => ({
       marketplace,
       months,
       endMonth: endMonth || undefined,
-      keyword: keyword.trim() || undefined,
+      keyword: debouncedKeyword.trim() || undefined,
       statuses,
       manualStatus: manualStatus || undefined,
       highMarginOnly,
@@ -572,7 +575,7 @@ export default function ResearchWorkspace({
       marketplace,
       months,
       endMonth,
-      keyword,
+      debouncedKeyword,
       statuses,
       manualStatus,
       highMarginOnly,
