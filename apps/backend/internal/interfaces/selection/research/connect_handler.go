@@ -605,6 +605,7 @@ func (h *ConnectHandler) SearchKeywords(ctx context.Context, req *connect.Reques
 	}), nil
 }
 
+// toProtoCompetitor 将竞品数据转换为协议消息。
 func toProtoCompetitor(c application.CompetitorDetailDTO) *researchv1.Competitor {
 	cPts := make([]*researchv1.MonthlyPoint, len(c.Points))
 	for j, pt := range c.Points {
@@ -688,6 +689,7 @@ func (h *ConnectHandler) BatchSetCompetitors(ctx context.Context, req *connect.R
 	}), nil
 }
 
+// toProtoCompetitorValueMetrics 将竞品性价比指标转换为协议消息。
 func toProtoCompetitorValueMetrics(m *domain.CompetitorValueMetrics) *researchv1.CompetitorValueMetrics {
 	if m == nil || m.IsEmpty() {
 		return nil

@@ -910,10 +910,12 @@ func extractSearchASINs(raw string) map[string]struct{} {
 	return asins
 }
 
+// isASCIIAlnum 判断字节是否为 ASCII 字母或数字。
 func isASCIIAlnum(b byte) bool {
 	return (b >= '0' && b <= '9') || (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z')
 }
 
+// matchesResearchKeyword 判断调研记录是否匹配搜索关键词。
 func matchesResearchKeyword(
 	rec domain.ResearchAggregate,
 	prod ProductFact,

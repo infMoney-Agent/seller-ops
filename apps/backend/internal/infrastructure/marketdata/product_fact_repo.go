@@ -269,6 +269,7 @@ const productFactSelectCols = `id, updated_at, workspace_id, marketplace, asin, 
 	NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data, '$.seller_region')), 'null') AS seller_region_raw,
 	NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data, '$.seller_name')), 'null') AS seller_name_raw`
 
+// trimOptionalString 去除可选字符串的首尾空白。
 func trimOptionalString(v *string) *string {
 	if v == nil {
 		return nil
