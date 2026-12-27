@@ -494,12 +494,21 @@ export function ResearchBatchFetchPanel({
         }
         return;
       }
-      if (taskRef.current !== initial) {
+      if (!mountedRef.current || taskRef.current !== initial) {
         runningRef.current = false;
         await lockRes.handle.release();
         return;
       }
-      lockHandleRef.current = lockRes.handle;
+      const runTaskId = initial.taskId;
+      const runLock = lockRes.handle;
+      const isRunOwned = () =>
+        mountedRef.current &&
+        !cancelledRef.current &&
+        taskRef.current?.taskId === runTaskId &&
+        lockHandleRef.current === runLock;
+      const isRunActive = () => isRunOwned() && !pausedRef.current;
+
+      lockHandleRef.current = runLock;
       setLockedByOtherTab(false);
       setLockUnavailableError('');
       broadcastSync('lock');
@@ -535,7 +544,7 @@ export function ResearchBatchFetchPanel({
         const recordMonthly = createMonthlyStreak();
         let idx = 0;
         while (taskRef.current && idx < taskRef.current.items.length) {
-          if (cancelledRef.current) {
+          if (!isRunOwned()) {
             return;
           }
           if (pausedRef.current) {
@@ -571,14 +580,14 @@ export function ResearchBatchFetchPanel({
             );
             try {
               const captured = await fetchAmazonProductViaExtension(item.asin, marketplace);
-              if (cancelledRef.current) return;
-              if (lockHandleRef.current) {
-                const stillOwned = await lockHandleRef.current.renew();
-                if (!stillOwned) {
+              if (!isRunActive()) return;
+              const stillOwned = await runLock.renew();
+              if (!stillOwned || !isRunActive()) {
+                if (!stillOwned && isRunOwned()) {
                   pausedRef.current = true;
                   setLockedByOtherTab(true);
-                  return;
                 }
+                return;
               }
 
               // Mark submitting before backend call (never persist pageHtml!)
@@ -600,7 +609,7 @@ export function ResearchBatchFetchPanel({
                 pageUrl: captured.pageUrl,
                 clientSource: captured.clientSource
               });
-              if (cancelledRef.current) return;
+              if (!isRunOwned()) return;
 
               const filled = (res.filledFields || []).length;
               const unchanged = (res.unchangedFields || []).length;
@@ -641,7 +650,7 @@ export function ResearchBatchFetchPanel({
                 };
               });
             } catch (err) {
-              if (cancelledRef.current) return;
+              if (!isRunOwned()) return;
               if (
                 err instanceof ExtensionBridgeError &&
                 (err.code === 'LOGIN_REQUIRED' ||
@@ -705,10 +714,10 @@ export function ResearchBatchFetchPanel({
             }
           }
 
-          if (needMonthly && !cancelledRef.current && !pausedRef.current) {
+          if (needMonthly && isRunActive()) {
             setCurrentStepLabel('采集卖家精灵月度趋势');
             try {
-              const stopped = () => cancelledRef.current || pausedRef.current;
+              const stopped = () => !isRunActive();
               const csvRes = await fetchWithMonthlyRetry(
                 () => fetchSellerSpriteProductMonthlyViaExtension(item.asin, marketplace),
                 async (ms) => {
@@ -719,8 +728,16 @@ export function ResearchBatchFetchPanel({
                 },
                 stopped
               );
-              if (cancelledRef.current) return;
+              if (!isRunActive()) return;
               if (!csvRes) continue;
+              const stillOwned = await runLock.renew();
+              if (!stillOwned || !isRunActive()) {
+                if (!stillOwned && isRunOwned()) {
+                  pausedRef.current = true;
+                  setLockedByOtherTab(true);
+                }
+                return;
+              }
               recordMonthly(item.asin, 'success');
               const dataRows = countCsvDataRows(csvRes.csvText || '');
               if (dataRows > 0) {
@@ -746,7 +763,7 @@ export function ResearchBatchFetchPanel({
                 }));
               }
             } catch (err) {
-              if (cancelledRef.current) return;
+              if (!isRunOwned()) return;
               const kind = monthlyFailureKind(err);
               const bridge = err instanceof ExtensionBridgeError ? err : undefined;
               const message = err instanceof Error ? err.message : '月度趋势采集失败';
@@ -762,7 +779,7 @@ export function ResearchBatchFetchPanel({
                 reason = '卖家精灵拒绝访问，请检查账号权限或访问限制后继续队列。';
               } else if (kind === 'legacy') {
                 const status = (await getExtensionAuthStatus(true))?.sellersprite;
-                if (cancelledRef.current) return;
+                if (!isRunOwned()) return;
                 if (
                   status &&
                   (status.state === 'unauthenticated' || (!status.state && !status.loggedIn))
@@ -803,6 +820,7 @@ export function ResearchBatchFetchPanel({
             }
           }
 
+          if (!isRunOwned()) return;
           if (pausedRef.current) continue;
           idx += 1;
 
@@ -819,7 +837,7 @@ export function ResearchBatchFetchPanel({
           }
         }
 
-        if (taskRef.current && !cancelledRef.current && !pausedRef.current) {
+        if (taskRef.current && isRunActive()) {
           commitTask({
             ...taskRef.current,
             status: 'done',
@@ -830,10 +848,14 @@ export function ResearchBatchFetchPanel({
           });
         }
       } finally {
-        setCurrentAsin('');
-        setCurrentStepLabel('');
-        runningRef.current = false;
-        releaseLock();
+        if (lockHandleRef.current === runLock) {
+          setCurrentAsin('');
+          setCurrentStepLabel('');
+          runningRef.current = false;
+          releaseLock();
+        } else {
+          void runLock.release();
+        }
       }
     },
     [

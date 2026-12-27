@@ -645,7 +645,7 @@ function ProfitFamilyRows({
   const count = product.family_count ?? 1;
   const embeddedChildren = Array.isArray(product.family_items) ? product.family_items : null;
   const query = new URLSearchParams(params);
-  query.delete('group_by_parent');
+  query.set('group_by_parent', 'false');
   query.set('family_product_id', product.id);
   query.set('page', String(page));
   query.set('page_size', '100');
@@ -660,7 +660,9 @@ function ProfitFamilyRows({
       ? embeddedChildren
       : (members.data?.items || []).filter((p) => p.id !== product.id);
   const totalChildren =
-    page === 1 && embeddedChildren !== null ? count - 1 : (members.data?.total ?? 0);
+    page === 1 && embeddedChildren !== null
+      ? Math.max(0, count - 1)
+      : (members.data?.total ?? Math.max(0, count - 1));
   const toggleOpen = useCallback(() => setOpen((prev) => !prev), []);
   const onRetry = autosave.retry;
   const onFlush = autosave.flush;
@@ -709,7 +711,7 @@ function ProfitFamilyRows({
                 </Button>
               </>
             )}
-            {(members.data?.total ?? 0) > 100 && (
+            {totalChildren > 100 && (
               <div className='flex items-center gap-2'>
                 <Button
                   type='button'
@@ -721,13 +723,13 @@ function ProfitFamilyRows({
                   上一页子体
                 </Button>
                 <span>
-                  {page} / {Math.ceil((members.data?.total ?? 0) / 100)}
+                  {page} / {Math.ceil(totalChildren / 100)}
                 </span>
                 <Button
                   type='button'
                   size='sm'
                   variant='outline'
-                  disabled={page * 100 >= (members.data?.total ?? 0) || members.isFetching}
+                  disabled={page * 100 >= totalChildren || members.isFetching}
                   onClick={() => setPage(page + 1)}
                 >
                   下一页子体
