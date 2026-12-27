@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -663,13 +664,13 @@ func (s *service) gormExecuteExportJob(ctx context.Context, job model.ScreeningJ
 	exportTaskID := uint64(integer(payload["export_task_id"]))
 
 	ids := make([]uint64, 0, len(rawIDs))
-	vals := make([]any, 0, len(rawIDs))
 	for _, r := range rawIDs {
 		if uid, err := parseUintID(str(r)); err == nil {
 			ids = append(ids, uid)
-			vals = append(vals, uid)
 		}
 	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
 
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
