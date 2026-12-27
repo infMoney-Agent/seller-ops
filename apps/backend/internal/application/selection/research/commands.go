@@ -437,7 +437,7 @@ func (s *Service) SetCompetitor(ctx context.Context, actor Actor, in SetCompetit
 			ResearchStatus: cState.ResearchStatus,
 			InScreening:    cState.InScreening,
 			ManualStatus:   cState.ManualStatus,
-			ValueMetrics:   targetRel.ValueMetrics,
+			ValueMetrics:   assembleCompetitorValueMetrics(cp, targetRel.PriceOverrideMinor),
 		}
 
 		targetProd := products[rec.TargetASIN]
@@ -662,7 +662,33 @@ func (s *Service) RemoveCompetitor(ctx context.Context, actor Actor, in RemoveCo
 		})
 }
 
+// assembleCompetitorValueMetrics 将跨调研共享的商品客观属性（ProductFact）与调研上下文覆盖售价组合为视图 DTO。
+func assembleCompetitorValueMetrics(p ProductFact, priceOverrideMinor *int64) *domain.CompetitorValueMetrics {
+	m := &domain.CompetitorValueMetrics{
+		PackQty:             p.PackQty,
+		PriceOverrideMinor:  priceOverrideMinor,
+		TotalSales:          p.TotalSales,
+		FBAFeeMinor:         p.FBAFeeMinor,
+		VariationCount:      p.VariationCount,
+		AllTrafficKeywords:  p.AllTrafficKeywords,
+		OrganicKeywords:     p.OrganicKeywords,
+		AdKeywords:          p.AdKeywords,
+		RecommendedKeywords: p.RecommendedKeywords,
+	}
+	if p.SizeSpec != nil {
+		m.Spec = *p.SizeSpec
+	}
+	if p.Material != nil {
+		m.Material = *p.Material
+	}
+	if m.IsEmpty() {
+		return nil
+	}
+	return m
+}
+
 // BatchUpdateCompetitorValueMetrics 批量更新竞品性价比分析扩展字段（支持单行行内编辑、标题智能提取与 CSV 批量回填）。
+// 客观商品属性写入 marketdata.products 跨调研共享，仅 price_override_minor 保留在竞品关系表。
 func (s *Service) BatchUpdateCompetitorValueMetrics(ctx context.Context, actor Actor, in BatchUpdateCompetitorValueMetricsInput) (*BatchUpdateCompetitorValueMetricsResultDTO, error) {
 	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
 	if err != nil {
@@ -726,6 +752,7 @@ func (s *Service) BatchUpdateCompetitorValueMetrics(ctx context.Context, actor A
 		}
 
 		updatedSet := make(map[string]bool)
+		productPatchMap := make(map[string]ProductValueFactsPatch)
 		for _, rid := range targetIDs {
 			existing, lerr := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rid)
 			if lerr != nil {
@@ -736,61 +763,45 @@ func (s *Service) BatchUpdateCompetitorValueMetrics(ctx context.Context, actor A
 				if !ok {
 					continue
 				}
-				vm := domain.CompetitorValueMetrics{}
-				if rel.ValueMetrics != nil {
-					vm = *rel.ValueMetrics
-				}
-				if patch.Spec != nil {
-					vm.Spec = *patch.Spec
-				}
-				if patch.Material != nil {
-					vm.Material = *patch.Material
-				}
-				if patch.ClearPackQty {
-					vm.PackQty = nil
-				} else if patch.PackQty != nil {
-					v := *patch.PackQty
-					vm.PackQty = &v
-				}
 				if patch.ClearPriceOverride {
-					vm.PriceOverrideMinor = nil
+					rel.PriceOverrideMinor = nil
+					if uerr := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rid, rel); uerr != nil {
+						return nil, nil, uerr
+					}
 				} else if patch.PriceOverrideMinor != nil {
 					v := *patch.PriceOverrideMinor
-					vm.PriceOverrideMinor = &v
+					rel.PriceOverrideMinor = &v
+					if uerr := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rid, rel); uerr != nil {
+						return nil, nil, uerr
+					}
 				}
-				if patch.TotalSales != nil {
-					v := *patch.TotalSales
-					vm.TotalSales = &v
-				}
-				if patch.FBAFeeMinor != nil {
-					v := *patch.FBAFeeMinor
-					vm.FBAFeeMinor = &v
-				}
-				if patch.VariationCount != nil {
-					v := *patch.VariationCount
-					vm.VariationCount = &v
-				}
-				if patch.AllTrafficKeywords != nil {
-					v := *patch.AllTrafficKeywords
-					vm.AllTrafficKeywords = &v
-				}
-				if patch.OrganicKeywords != nil {
-					v := *patch.OrganicKeywords
-					vm.OrganicKeywords = &v
-				}
-				if patch.AdKeywords != nil {
-					v := *patch.AdKeywords
-					vm.AdKeywords = &v
-				}
-				if patch.RecommendedKeywords != nil {
-					v := *patch.RecommendedKeywords
-					vm.RecommendedKeywords = &v
-				}
-				rel.ValueMetrics = &vm
-				if uerr := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rid, rel); uerr != nil {
-					return nil, nil, uerr
+				productPatchMap[rel.CompetitorASIN] = ProductValueFactsPatch{
+					ASIN:                rel.CompetitorASIN,
+					Spec:                patch.Spec,
+					Material:            patch.Material,
+					PackQty:             patch.PackQty,
+					ClearPackQty:        patch.ClearPackQty,
+					TotalSales:          patch.TotalSales,
+					FBAFeeMinor:         patch.FBAFeeMinor,
+					VariationCount:      patch.VariationCount,
+					AllTrafficKeywords:  patch.AllTrafficKeywords,
+					OrganicKeywords:     patch.OrganicKeywords,
+					AdKeywords:          patch.AdKeywords,
+					RecommendedKeywords: patch.RecommendedKeywords,
 				}
 				updatedSet[rel.CompetitorASIN] = true
+			}
+		}
+
+		if len(productPatchMap) > 0 {
+			patches := make([]ProductValueFactsPatch, 0, len(productPatchMap))
+			for _, asin := range orderASINs {
+				if p, ok := productPatchMap[asin]; ok {
+					patches = append(patches, p)
+				}
+			}
+			if perr := st.Facts.PatchProductValueFacts(ctx, actor.WorkspaceID, spec.Code, spec.Currency, patches, now); perr != nil {
+				return nil, nil, perr
 			}
 		}
 

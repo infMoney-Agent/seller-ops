@@ -200,31 +200,56 @@ func toProductFact(m model.Product) md.ProductFact {
 		imageURLPtr = &img
 	}
 	sellerRegionPtr, sellerNamePtr := extractSellerMeta(m.SourceData)
+	var packQtyPtr *int32
+	if m.PackQty != nil && *m.PackQty > 0 {
+		v := int32(*m.PackQty)
+		packQtyPtr = &v
+	}
+	var totalSalesPtr *int64
+	if m.LatestSales > 0 {
+		v := int64(m.LatestSales)
+		totalSalesPtr = &v
+	}
+	var variationCountPtr *int32
+	if m.ChildCount > 0 {
+		v := int32(m.ChildCount)
+		variationCountPtr = &v
+	}
 	return md.ProductFact{
-		ID:               m.ID,
-		WorkspaceID:      m.WorkspaceID,
-		Marketplace:      m.Marketplace,
-		ASIN:             m.ASIN,
-		ParentASIN:       m.ResearchParentASIN,
-		Title:            m.ResearchTitle,
-		TitleZh:          titleZhPtr,
-		TitleEn:          titleEnPtr,
-		ImageURL:         imageURLPtr,
-		SellerRegion:     sellerRegionPtr,
-		SellerName:       sellerNamePtr,
-		Currency:         currency,
-		PriceMinor:       m.PriceMinor,
-		PriceAsOf:        m.PriceAsOf,
-		Fulfillment:      m.Fulfillment,
-		LaunchDate:       m.LaunchDate,
-		RatingHundredths: m.RatingHundredths,
-		ReviewCount:      m.ResearchReviewCount,
-		Source:           src,
-		SourceAsOf:       m.FactSourceAsOf,
-		ImportBatchID:    m.FactImportBatchID,
-		Revision:         rev,
-		FieldProvenance:  decodeProvenance(m.FieldProvenance),
-		UpdatedAt:        updatedAt,
+		ID:                  m.ID,
+		WorkspaceID:         m.WorkspaceID,
+		Marketplace:         m.Marketplace,
+		ASIN:                m.ASIN,
+		ParentASIN:          m.ResearchParentASIN,
+		Title:               m.ResearchTitle,
+		TitleZh:             titleZhPtr,
+		TitleEn:             titleEnPtr,
+		ImageURL:            imageURLPtr,
+		SellerRegion:        sellerRegionPtr,
+		SellerName:          sellerNamePtr,
+		Currency:            currency,
+		PriceMinor:          m.PriceMinor,
+		PriceAsOf:           m.PriceAsOf,
+		Fulfillment:         m.Fulfillment,
+		LaunchDate:          m.LaunchDate,
+		RatingHundredths:    m.RatingHundredths,
+		ReviewCount:         m.ResearchReviewCount,
+		SizeSpec:            trimOptionalString(m.SizeSpec),
+		Material:            trimOptionalString(m.Material),
+		PackQty:             packQtyPtr,
+		TotalSales:          totalSalesPtr,
+		FBAFeeMinor:         m.FBAFeeMinor,
+		VariationCount:      variationCountPtr,
+		AllTrafficKeywords:  m.AllTrafficKeywords,
+		OrganicKeywords:     m.OrganicKeywords,
+		AdKeywords:          m.AdKeywords,
+		RecommendedKeywords: m.RecommendedKeywords,
+		Source:              src,
+		SourceAsOf:          m.FactSourceAsOf,
+		ImportBatchID:       m.FactImportBatchID,
+		Revision:            rev,
+		FieldProvenance:     decodeProvenance(m.FieldProvenance),
+		UpdatedAt:           updatedAt,
 	}
 }
 
@@ -235,7 +260,9 @@ type productFactSelectRow struct {
 }
 
 const productFactSelectCols = `id, updated_at, workspace_id, marketplace, asin, in_screening, has_research_fact,
-	parent_asin, title_zh, title_en, image_url, listing_period, latest_price, currency, rating, review_count,
+	parent_asin, child_count, title_zh, title_en, image_url, listing_period, latest_price, currency, latest_sales,
+	rating, review_count, size_spec, material, pack_qty, fba_fee_minor,
+	all_traffic_keywords, organic_keywords, ad_keywords, recommended_keywords,
 	research_parent_asin, research_title, research_currency, price_minor, price_as_of, fulfillment, launch_date,
 	rating_hundredths, research_review_count, fact_source, fact_source_as_of, fact_import_batch_id, fact_revision,
 	field_provenance, research_updated_at,
@@ -251,6 +278,72 @@ func trimOptionalString(v *string) *string {
 		return nil
 	}
 	return &s
+}
+
+// PatchProductValueFacts 批量更新商品客观性价比属性（复用于 products 共享事实表，不污染 products.updated_at）。
+func (r *gormFactRepo) PatchProductValueFacts(ctx context.Context, wsID uint64, marketplace, currency string, patches []md.ProductValueFactsPatch, now time.Time) error {
+	for _, p := range patches {
+		if p.ASIN == "" {
+			continue
+		}
+		cols := map[string]any{}
+		if p.Spec != nil {
+			s := strings.TrimSpace(*p.Spec)
+			if s == "" {
+				cols["size_spec"] = nil
+			} else {
+				cols["size_spec"] = s
+			}
+		}
+		if p.Material != nil {
+			s := strings.TrimSpace(*p.Material)
+			if s == "" {
+				cols["material"] = nil
+			} else {
+				cols["material"] = s
+			}
+		}
+		if p.ClearPackQty {
+			cols["pack_qty"] = nil
+		} else if p.PackQty != nil {
+			cols["pack_qty"] = int(*p.PackQty)
+		}
+		if p.TotalSales != nil && *p.TotalSales >= 0 {
+			cols["latest_sales"] = int(*p.TotalSales)
+		}
+		if p.FBAFeeMinor != nil {
+			cols["fba_fee_minor"] = *p.FBAFeeMinor
+		}
+		if p.VariationCount != nil && *p.VariationCount >= 0 {
+			cols["child_count"] = int(*p.VariationCount)
+		}
+		if p.AllTrafficKeywords != nil {
+			cols["all_traffic_keywords"] = *p.AllTrafficKeywords
+		}
+		if p.OrganicKeywords != nil {
+			cols["organic_keywords"] = *p.OrganicKeywords
+		}
+		if p.AdKeywords != nil {
+			cols["ad_keywords"] = *p.AdKeywords
+		}
+		if p.RecommendedKeywords != nil {
+			cols["recommended_keywords"] = *p.RecommendedKeywords
+		}
+		if len(cols) == 0 {
+			continue
+		}
+		if err := r.EnsureProductPlaceholder(ctx, wsID, marketplace, currency, p.ASIN, now); err != nil {
+			return err
+		}
+		cols["research_updated_at"] = now
+		if err := r.db.WithContext(ctx).
+			Model(&model.Product{}).
+			Where("workspace_id = ? AND marketplace = ? AND asin = ? AND deleted_at IS NULL", wsID, marketplace, p.ASIN).
+			UpdateColumns(cols).Error; err != nil {
+			return translateErr(err)
+		}
+	}
+	return nil
 }
 
 // GetProductsByASINs 获取商品事实数据（保留调研列优先、仅 US 初筛列只读补缺语义，不互相覆盖）。
@@ -284,15 +377,40 @@ func (r *gormFactRepo) GetProductsByASINs(ctx context.Context, wsID uint64, mark
 					pf.SellerName = sellerName
 				}
 			} else {
+				var packQtyPtr *int32
+				if m.PackQty != nil && *m.PackQty > 0 {
+					v := int32(*m.PackQty)
+					packQtyPtr = &v
+				}
+				var totalSalesPtr *int64
+				if m.LatestSales > 0 {
+					v := int64(m.LatestSales)
+					totalSalesPtr = &v
+				}
+				var variationCountPtr *int32
+				if m.ChildCount > 0 {
+					v := int32(m.ChildCount)
+					variationCountPtr = &v
+				}
 				pf = md.ProductFact{
-					WorkspaceID:  wsID,
-					Marketplace:  marketplace,
-					ASIN:         m.ASIN,
-					Currency:     "USD",
-					Source:       "screening",
-					SellerRegion: sellerRegion,
-					SellerName:   sellerName,
-					UpdatedAt:    m.UpdatedAt,
+					WorkspaceID:         wsID,
+					Marketplace:         marketplace,
+					ASIN:                m.ASIN,
+					Currency:            "USD",
+					Source:              "screening",
+					SellerRegion:        sellerRegion,
+					SellerName:          sellerName,
+					SizeSpec:            trimOptionalString(m.SizeSpec),
+					Material:            trimOptionalString(m.Material),
+					PackQty:             packQtyPtr,
+					TotalSales:          totalSalesPtr,
+					FBAFeeMinor:         m.FBAFeeMinor,
+					VariationCount:      variationCountPtr,
+					AllTrafficKeywords:  m.AllTrafficKeywords,
+					OrganicKeywords:     m.OrganicKeywords,
+					AdKeywords:          m.AdKeywords,
+					RecommendedKeywords: m.RecommendedKeywords,
+					UpdatedAt:           m.UpdatedAt,
 				}
 			}
 			// 只读复用 US 初筛基础信息（仅补齐调研事实中未填写的字段，绝不覆盖已导入的调研数据）

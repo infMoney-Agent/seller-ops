@@ -199,11 +199,17 @@ type Product struct {
 	SourceFamilyRank  int            `gorm:"not null;default:0"`
 	ProfitSourceData  datatypes.JSON `gorm:"type:json"`
 
-	// 可选结构化变体扩展列（可空）
-	ColorName   *string  `gorm:"type:varchar(64)"`
-	SizeSpec    *string  `gorm:"type:varchar(64)"`
-	PackQty     *int     `gorm:""`
-	NetPriceUSD *float64 `gorm:"type:decimal(10,2)"`
+	// 可选结构化变体与客观性价比扩展列（跨调研共享，可空）
+	ColorName           *string  `gorm:"type:varchar(64)"`
+	SizeSpec            *string  `gorm:"type:varchar(128)"`
+	Material            *string  `gorm:"type:varchar(128)"`
+	PackQty             *int     `gorm:""`
+	NetPriceUSD         *float64 `gorm:"type:decimal(10,2)"`
+	FBAFeeMinor         *int64   `gorm:""`
+	AllTrafficKeywords  *int32   `gorm:""`
+	OrganicKeywords     *int32   `gorm:""`
+	AdKeywords          *int32   `gorm:""`
+	RecommendedKeywords *int32   `gorm:""`
 
 	// 调研商品事实独立列（与初筛列隔离，不互相静默覆盖）
 	ResearchParentASIN  *string        `gorm:"type:char(10)"`

@@ -110,21 +110,11 @@ type ProductEvaluationCompetitor struct {
 	CompetitorASIN string    `gorm:"type:char(10);not null;uniqueIndex:uk_eval_comp_ws_mkt_eval_asin,priority:4"`
 	Role           string    `gorm:"type:varchar(32);not null"`
 	IsSelected     bool      `gorm:"not null"`
-	SortOrder      int32     `gorm:"not null;index:idx_eval_comp_ws_mkt_eval_sort,priority:4"`
-	// 性价比分析扩展属性
-	ValueSpec                string    `gorm:"type:varchar(128);not null;default:''"`
-	ValueMaterial            string    `gorm:"type:varchar(128);not null;default:''"`
-	ValuePackQty             *int32    `gorm:""`
-	ValuePriceOverrideMinor  *int64    `gorm:""`
-	ValueTotalSales          *int64    `gorm:""`
-	ValueFBAFeeMinor         *int64    `gorm:""`
-	ValueVariationCount      *int32    `gorm:""`
-	ValueAllTrafficKeywords  *int32    `gorm:""`
-	ValueOrganicKeywords     *int32    `gorm:""`
-	ValueAdKeywords          *int32    `gorm:""`
-	ValueRecommendedKeywords *int32    `gorm:""`
-	CreatedAt                time.Time `gorm:"type:datetime(6);not null;autoCreateTime"`
-	UpdatedAt                time.Time `gorm:"type:datetime(6);not null;autoUpdateTime"`
+	SortOrder int32 `gorm:"not null;index:idx_eval_comp_ws_mkt_eval_sort,priority:4"`
+	// 仅保留调研上下文主观覆盖售价；商品客观性价比属性（规格/材质/包装数/销量/FBA费/变体数/流量词数）统一归属 products 事实表。
+	ValuePriceOverrideMinor *int64    `gorm:""`
+	CreatedAt               time.Time `gorm:"type:datetime(6);not null;autoCreateTime"`
+	UpdatedAt               time.Time `gorm:"type:datetime(6);not null;autoUpdateTime"`
 }
 
 // TableName 返回物理表名 product_evaluation_competitors。

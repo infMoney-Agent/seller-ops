@@ -494,26 +494,6 @@ func (r *gormResearchRepo) RejectCompetitorsFromConclusion(ctx context.Context, 
 	return updatedASINs, nil
 }
 
-func competitorValueMetricsFromModel(c model.ProductEvaluationCompetitor) *domain.CompetitorValueMetrics {
-	m := &domain.CompetitorValueMetrics{
-		Spec:                c.ValueSpec,
-		Material:            c.ValueMaterial,
-		PackQty:             c.ValuePackQty,
-		PriceOverrideMinor:  c.ValuePriceOverrideMinor,
-		TotalSales:          c.ValueTotalSales,
-		FBAFeeMinor:         c.ValueFBAFeeMinor,
-		VariationCount:      c.ValueVariationCount,
-		AllTrafficKeywords:  c.ValueAllTrafficKeywords,
-		OrganicKeywords:     c.ValueOrganicKeywords,
-		AdKeywords:          c.ValueAdKeywords,
-		RecommendedKeywords: c.ValueRecommendedKeywords,
-	}
-	if m.IsEmpty() {
-		return nil
-	}
-	return m
-}
-
 // ListCompetitors 查询列表：竞品列表。
 func (r *gormResearchRepo) ListCompetitors(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]domain.CompetitorRel, error) {
 	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
@@ -533,12 +513,12 @@ func (r *gormResearchRepo) ListCompetitors(ctx context.Context, wsID uint64, mar
 	out := make([]domain.CompetitorRel, len(rows))
 	for i, c := range rows {
 		out[i] = domain.CompetitorRel{
-			ID:             c.ID,
-			CompetitorASIN: c.CompetitorASIN,
-			Role:           domain.Role(c.Role),
-			IsSelected:     c.IsSelected,
-			SortOrder:      c.SortOrder,
-			ValueMetrics:   competitorValueMetricsFromModel(c),
+			ID:                 c.ID,
+			CompetitorASIN:     c.CompetitorASIN,
+			Role:               domain.Role(c.Role),
+			IsSelected:         c.IsSelected,
+			SortOrder:          c.SortOrder,
+			PriceOverrideMinor: c.ValuePriceOverrideMinor,
 		}
 	}
 	return out, nil
@@ -565,12 +545,12 @@ func (r *gormResearchRepo) ListCompetitorsByResearchIDs(ctx context.Context, wsI
 				continue
 			}
 			out[pubID] = append(out[pubID], domain.CompetitorRel{
-				ID:             c.ID,
-				CompetitorASIN: c.CompetitorASIN,
-				Role:           domain.Role(c.Role),
-				IsSelected:     c.IsSelected,
-				SortOrder:      c.SortOrder,
-				ValueMetrics:   competitorValueMetricsFromModel(c),
+				ID:                 c.ID,
+				CompetitorASIN:     c.CompetitorASIN,
+				Role:               domain.Role(c.Role),
+				IsSelected:         c.IsSelected,
+				SortOrder:          c.SortOrder,
+				PriceOverrideMinor: c.ValuePriceOverrideMinor,
 			})
 		}
 	}
@@ -584,44 +564,20 @@ func (r *gormResearchRepo) UpsertCompetitor(ctx context.Context, wsID uint64, ma
 		return translateErr(err)
 	}
 	row := model.ProductEvaluationCompetitor{
-		WorkspaceID:    wsID,
-		Marketplace:    marketplace,
-		EvaluationID:   eval.ID,
-		CompetitorASIN: rel.CompetitorASIN,
-		Role:           string(rel.Role),
-		IsSelected:     rel.IsSelected,
-		SortOrder:      rel.SortOrder,
+		WorkspaceID:             wsID,
+		Marketplace:             marketplace,
+		EvaluationID:            eval.ID,
+		CompetitorASIN:          rel.CompetitorASIN,
+		Role:                    string(rel.Role),
+		IsSelected:              rel.IsSelected,
+		SortOrder:               rel.SortOrder,
+		ValuePriceOverrideMinor: rel.PriceOverrideMinor,
 	}
 	updates := map[string]any{
-		"role":        string(rel.Role),
-		"is_selected": rel.IsSelected,
-		"sort_order":  rel.SortOrder,
-	}
-	if rel.ValueMetrics != nil {
-		vm := rel.ValueMetrics
-		row.ValueSpec = vm.Spec
-		row.ValueMaterial = vm.Material
-		row.ValuePackQty = vm.PackQty
-		row.ValuePriceOverrideMinor = vm.PriceOverrideMinor
-		row.ValueTotalSales = vm.TotalSales
-		row.ValueFBAFeeMinor = vm.FBAFeeMinor
-		row.ValueVariationCount = vm.VariationCount
-		row.ValueAllTrafficKeywords = vm.AllTrafficKeywords
-		row.ValueOrganicKeywords = vm.OrganicKeywords
-		row.ValueAdKeywords = vm.AdKeywords
-		row.ValueRecommendedKeywords = vm.RecommendedKeywords
-
-		updates["value_spec"] = vm.Spec
-		updates["value_material"] = vm.Material
-		updates["value_pack_qty"] = vm.PackQty
-		updates["value_price_override_minor"] = vm.PriceOverrideMinor
-		updates["value_total_sales"] = vm.TotalSales
-		updates["value_fba_fee_minor"] = vm.FBAFeeMinor
-		updates["value_variation_count"] = vm.VariationCount
-		updates["value_all_traffic_keywords"] = vm.AllTrafficKeywords
-		updates["value_organic_keywords"] = vm.OrganicKeywords
-		updates["value_ad_keywords"] = vm.AdKeywords
-		updates["value_recommended_keywords"] = vm.RecommendedKeywords
+		"role":                       string(rel.Role),
+		"is_selected":                rel.IsSelected,
+		"sort_order":                 rel.SortOrder,
+		"value_price_override_minor": rel.PriceOverrideMinor,
 	}
 	err = r.db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns: []clause.Column{

@@ -615,7 +615,7 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 				ResearchStatus: cState.ResearchStatus,
 				InScreening:    cState.InScreening,
 				ManualStatus:   cState.ManualStatus,
-				ValueMetrics:   c.ValueMetrics,
+				ValueMetrics:   assembleCompetitorValueMetrics(cp, c.PriceOverrideMinor),
 			})
 			compSnaps = append(compSnaps, domain.ProductPriceSnapshot{
 				ASIN:       cp.ASIN,

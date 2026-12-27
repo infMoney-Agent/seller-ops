@@ -11,8 +11,9 @@ import (
 type (
 	FieldProvenanceEntry = marketdata.FieldProvenanceEntry
 	FieldProvenanceMap   = marketdata.FieldProvenanceMap
-	ProductFact          = marketdata.ProductFact
-	ProductMonthlyKey    = marketdata.ProductMonthlyKey
+	ProductFact            = marketdata.ProductFact
+	ProductValueFactsPatch = marketdata.ProductValueFactsPatch
+	ProductMonthlyKey      = marketdata.ProductMonthlyKey
 	ProductMonthlyFact   = marketdata.ProductMonthlyFact
 	KeywordFact          = marketdata.KeywordFact
 	KeywordMonthlyKey    = marketdata.KeywordMonthlyKey

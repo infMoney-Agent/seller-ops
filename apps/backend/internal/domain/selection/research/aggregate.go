@@ -111,14 +111,14 @@ func (m *CompetitorValueMetrics) IsEmpty() bool {
 		m.RecommendedKeywords == nil
 }
 
-// CompetitorRel 表达聚合内的对标竞品关系。
+// CompetitorRel 表达聚合内的对标竞品关系（仅承载关系属性与当前调研上下文覆盖售价）。
 type CompetitorRel struct {
-	ID             uint64
-	CompetitorASIN string
-	Role           Role
-	IsSelected     bool
-	SortOrder      int32
-	ValueMetrics   *CompetitorValueMetrics
+	ID                 uint64
+	CompetitorASIN     string
+	Role               Role
+	IsSelected         bool
+	SortOrder          int32
+	PriceOverrideMinor *int64
 }
 
 // KeywordLinkRel 表达聚合内的核心词关联。
