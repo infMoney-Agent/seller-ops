@@ -37,13 +37,19 @@ func NewService(store MonitorStore, adapter Adapter, model Model) *Service {
 	}
 }
 
+var (
+	promptsOnce  sync.Once
+	promptsCache map[string]map[string]string
+)
+
 // renderPrompt 渲染指定模块的提示词模板。
 func renderPrompt(module, key string, values map[string]string) string {
-	var prompts map[string]map[string]string
-	if err := json.Unmarshal(promptData, &prompts); err != nil {
-		panic(err)
-	}
-	out := prompts[module][key]
+	promptsOnce.Do(func() {
+		if err := json.Unmarshal(promptData, &promptsCache); err != nil {
+			panic(err)
+		}
+	})
+	out := promptsCache[module][key]
 	for k, v := range values {
 		out = strings.ReplaceAll(out, "{"+k+"}", v)
 	}

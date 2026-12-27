@@ -41,7 +41,7 @@ import ProductIdentity, {
   ProductImagePreview
 } from '@/components/product/ProductIdentity';
 import BilingualProductTitle from './BilingualProductTitle';
-import MonthlyHistory, { periodLabels } from './MonthlyHistory';
+import { periodLabels } from '../monthly-labels';
 import { ensureResearch } from '@/features/research/service';
 
 const tabLoadingFallback = () => (
@@ -51,6 +51,7 @@ const tabLoadingFallback = () => (
 );
 
 const ExtensionInstallDialog = dynamic(() => import('@/components/ExtensionInstallDialog'));
+const MonthlyHistory = dynamic(() => import('./MonthlyHistory'), { loading: tabLoadingFallback });
 const ImportDialog = dynamic(() => import('./ImportDialog'));
 const ReviewDrawer = dynamic(() => import('./ReviewDrawer'));
 const ReviewPanel = dynamic(() => import('./ReviewPanel'), { loading: tabLoadingFallback });

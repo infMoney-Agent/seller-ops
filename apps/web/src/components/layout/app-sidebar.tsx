@@ -36,7 +36,10 @@ import { Icons } from '../icons';
 function ScreeningPendingIndicator() {
   const session = useSellerSession();
   const counts = useScreeningQuery<Record<string, number>>(
-    session.workspaceId > 0 ? '/summary?' : null
+    session.workspaceId > 0 ? '/summary?' : null,
+    false,
+    false,
+    5 * 60_000
   );
   const pending = counts.data?.pending_displayed ?? 0;
   if (pending <= 0) return null;
