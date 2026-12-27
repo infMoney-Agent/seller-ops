@@ -1,27 +1,10 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { Icons } from '@/components/icons';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { Button } from './shared';
 
 let lastCopyFeedback = '';
-
-function legacyCopy(text: string): boolean {
-  if (typeof document === 'undefined') return false;
-  const previousFocus = document.activeElement;
-  const field = Object.assign(document.createElement('textarea'), { value: text });
-  field.setAttribute('readonly', '');
-  field.style.cssText = 'position:fixed;inset-block-start:0;opacity:0;pointer-events:none';
-  document.body.append(field);
-  field.select();
-  try {
-    return document.execCommand('copy');
-  } catch {
-    return false;
-  } finally {
-    field.remove();
-    if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true });
-  }
-}
 
 const AMAZON_DOMAINS: Record<string, string> = {
   US: 'amazon.com',
@@ -94,17 +77,8 @@ export function ParentAsinBadge({
         className='min-h-6 min-w-6 h-6 w-6 shrink-0 p-0'
         aria-label={`复制父体 ASIN ${value}`}
         title={status === 'copied' ? '已复制父体 ASIN' : '复制父体 ASIN'}
-        onClick={async () => {
-          try {
-            if (navigator.clipboard?.writeText) {
-              await navigator.clipboard.writeText(value);
-              report(true);
-              return;
-            }
-          } catch {
-            // Fall through to synchronous execCommand fallback for non-HTTPS HTTP origins.
-          }
-          report(legacyCopy(value));
+        onClick={async (event) => {
+          report(await copyTextToClipboard(value, event.currentTarget));
         }}
       >
         {status === 'copied' ? (
@@ -169,17 +143,8 @@ export default function AsinTools({
         className='min-h-6 min-w-6 h-6 w-6 p-0'
         aria-label={`复制 ASIN ${asin}`}
         title={status === 'copied' ? '已复制 ASIN' : '复制 ASIN'}
-        onClick={async () => {
-          try {
-            if (navigator.clipboard?.writeText) {
-              await navigator.clipboard.writeText(asin);
-              report(true);
-              return;
-            }
-          } catch {
-            // Fall through to synchronous execCommand fallback for non-HTTPS HTTP origins.
-          }
-          report(legacyCopy(asin));
+        onClick={async (event) => {
+          report(await copyTextToClipboard(asin, event.currentTarget));
         }}
       >
         {status === 'copied' ? (

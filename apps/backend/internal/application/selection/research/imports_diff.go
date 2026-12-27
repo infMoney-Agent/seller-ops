@@ -52,6 +52,26 @@ func classifyProductDiff(cur ProductFact, fields map[string]any, source string, 
 			changed = true
 		}
 	}
+	if newRegion, provided := fields["seller_region"]; provided {
+		hasCurRegion := cur.SellerRegion != nil && strings.TrimSpace(*cur.SellerRegion) != ""
+		if newRegion == nil {
+			if hasCurRegion {
+				changed = true
+			}
+		} else if !hasCurRegion && strings.TrimSpace(fmt.Sprint(newRegion)) != "" {
+			changed = true
+		}
+	}
+	if newSellerName, provided := fields["seller_name"]; provided {
+		hasCurName := cur.SellerName != nil && strings.TrimSpace(*cur.SellerName) != ""
+		if newSellerName == nil {
+			if hasCurName {
+				changed = true
+			}
+		} else if !hasCurName && strings.TrimSpace(fmt.Sprint(newSellerName)) != "" {
+			changed = true
+		}
+	}
 	checkField("price", derefInt64Ptr(cur.PriceMinor), cur.PriceMinor != nil)
 	checkField("fulfillment", derefStrPtr(cur.Fulfillment), cur.Fulfillment != nil)
 	checkField("rating", derefInt16Ptr(cur.RatingHundredths), cur.RatingHundredths != nil)
@@ -82,6 +102,12 @@ func snapshotProductExistingFields(cur ProductFact) map[string]any {
 	}
 	if cur.ImageURL != nil && strings.TrimSpace(*cur.ImageURL) != "" {
 		out["image_url"] = strings.TrimSpace(*cur.ImageURL)
+	}
+	if cur.SellerRegion != nil && strings.TrimSpace(*cur.SellerRegion) != "" {
+		out["seller_region"] = strings.TrimSpace(*cur.SellerRegion)
+	}
+	if cur.SellerName != nil && strings.TrimSpace(*cur.SellerName) != "" {
+		out["seller_name"] = strings.TrimSpace(*cur.SellerName)
 	}
 	if cur.PriceMinor != nil {
 		out["price"] = *cur.PriceMinor

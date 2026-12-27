@@ -301,8 +301,9 @@ func (s *Service) runRootMutation(
 	return &out, nil
 }
 
-// SetCompetitor 设置竞品。
-func (s *Service) SetCompetitor(ctx context.Context, actor Actor, in SetCompetitorInput) (*MutationResultDTO, error) {
+// SetCompetitor 设置竞品，并轻量返回该竞品详情、重算后的均价对比以及是否存在已关联关键词，
+// 使前端可直接局部合并详情缓存，避免每次添加/修改竞品触发全量 GetResearch 重查。
+func (s *Service) SetCompetitor(ctx context.Context, actor Actor, in SetCompetitorInput) (*SetCompetitorResultDTO, error) {
 	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
 	if err != nil {
 		return nil, err
@@ -311,7 +312,18 @@ func (s *Service) SetCompetitor(ctx context.Context, actor Actor, in SetCompetit
 	if err != nil {
 		return nil, err
 	}
-	return s.runRootMutation(ctx, actor, in.Meta, "SetCompetitor", map[string]any{
+	windowMonths, err := domain.ValidateWindowMonths(in.WindowMonths)
+	if err != nil {
+		return nil, err
+	}
+	now := s.clock.Now().UTC()
+	endMonth, _, incomplete, err := domain.ResolveEndMonth(in.EndMonth, now, spec.Location)
+	if err != nil {
+		return nil, err
+	}
+	curMonth, _ := domain.CurrentMarketplaceMonth(now, spec.Location)
+
+	mutRes, err := s.runRootMutation(ctx, actor, in.Meta, "SetCompetitor", map[string]any{
 		"asin": normASIN, "role": in.Role, "selected": in.Selected, "sort_order": in.SortOrder,
 	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
 		existing, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
@@ -339,6 +351,126 @@ func (s *Service) SetCompetitor(ctx context.Context, actor Actor, in SetCompetit
 		}
 		return before, rel, nil
 	})
+	if err != nil {
+		return nil, err
+	}
+
+	out := &SetCompetitorResultDTO{MutationResultDTO: *mutRes}
+	// 轻量只读补齐：仅查当前新增/更新的 1 个竞品时序与评估状态 + 参与均价计算的商品价格，不查全池关键词时序与大附件。
+	_ = s.uow.WithinReadOnly(ctx, func(rs ReadStores) error {
+		rec, err := rs.Research.GetByID(ctx, actor.WorkspaceID, spec.Code, in.Meta.ResearchID)
+		if err != nil {
+			return err
+		}
+		var comps []domain.CompetitorRel
+		if rec.Group == nil {
+			comps, err = rs.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+		} else {
+			ids := make([]uint64, 0, len(rec.Group.Members))
+			for _, m := range rec.Group.Members {
+				ids = append(ids, m.ID)
+			}
+			byID, e := rs.Research.ListCompetitorsByResearchIDs(ctx, actor.WorkspaceID, spec.Code, ids)
+			if e != nil {
+				return e
+			}
+			comps = groupCompetitors(rec.ID, rec.TargetASIN, rec.Group, byID)
+		}
+		if err != nil {
+			return err
+		}
+
+		var targetRel *domain.CompetitorRel
+		priceASINs := make([]string, 0, len(comps)+2)
+		seenASIN := map[string]struct{}{rec.TargetASIN: {}}
+		priceASINs = append(priceASINs, rec.TargetASIN)
+		for i := range comps {
+			c := comps[i]
+			if c.CompetitorASIN == normASIN {
+				cCopy := c
+				targetRel = &cCopy
+			}
+			if c.IsSelected || c.CompetitorASIN == normASIN {
+				if _, ok := seenASIN[c.CompetitorASIN]; !ok {
+					seenASIN[c.CompetitorASIN] = struct{}{}
+					priceASINs = append(priceASINs, c.CompetitorASIN)
+				}
+			}
+		}
+		if targetRel == nil {
+			return nil
+		}
+
+		products, err := rs.Facts.GetProductsByASINs(ctx, actor.WorkspaceID, spec.Code, priceASINs)
+		if err != nil {
+			return err
+		}
+		since60 := endMonth.AddDate(0, -(domain.MaxSeriesMonths - 1), 0)
+		monthlyByASIN, err := rs.Facts.ListProductMonthlyByASINs(ctx, actor.WorkspaceID, spec.Code, []string{normASIN}, since60, endMonth)
+		if err != nil {
+			return err
+		}
+		compStates, err := rs.Research.ListEvaluationStatesByASINs(ctx, actor.WorkspaceID, spec.Code, []string{normASIN})
+		if err != nil {
+			return err
+		}
+		kwLinksByASIN, err := rs.Research.ListKeywordLinksByASINs(ctx, actor.WorkspaceID, spec.Code, []string{normASIN})
+		if err != nil {
+			return err
+		}
+
+		cp := products[normASIN]
+		if cp.ASIN == "" {
+			cp = ProductFact{ASIN: normASIN, Currency: spec.Currency}
+		}
+		cStats := domain.ComputeWindowStats(monthlyByASIN[normASIN], endMonth, windowMonths, incomplete)
+		cPoints := domain.BuildMonthlySeries(monthlyByASIN[normASIN], endMonth, domain.MaxSeriesMonths, curMonth)
+		cState := compStates[normASIN]
+		compDetail := CompetitorDetailDTO{
+			Product:        cp,
+			Role:           targetRel.Role,
+			Selected:       targetRel.IsSelected,
+			SortOrder:      targetRel.SortOrder,
+			Stats:          cStats,
+			Points:         cPoints,
+			HasResearch:    cState.HasResearch,
+			ResearchStatus: cState.ResearchStatus,
+			InScreening:    cState.InScreening,
+			ManualStatus:   cState.ManualStatus,
+			ValueMetrics:   assembleCompetitorValueMetrics(cp, targetRel.PriceOverrideMinor),
+		}
+
+		targetProd := products[rec.TargetASIN]
+		if targetProd.ASIN == "" {
+			targetProd = ProductFact{ASIN: rec.TargetASIN, Currency: spec.Currency}
+		}
+		compSnaps := make([]domain.ProductPriceSnapshot, 0, len(comps))
+		for _, c := range comps {
+			p := products[c.CompetitorASIN]
+			if p.ASIN == "" {
+				p = ProductFact{ASIN: c.CompetitorASIN, Currency: spec.Currency}
+			}
+			compSnaps = append(compSnaps, domain.ProductPriceSnapshot{
+				ASIN:       p.ASIN,
+				Currency:   p.Currency,
+				PriceMinor: p.PriceMinor,
+				PriceAsOf:  p.PriceAsOf,
+				Selected:   c.IsSelected,
+			})
+		}
+		comparison := domain.ComputeComparison(domain.ProductPriceSnapshot{
+			ASIN:       targetProd.ASIN,
+			Currency:   targetProd.Currency,
+			PriceMinor: targetProd.PriceMinor,
+			PriceAsOf:  targetProd.PriceAsOf,
+		}, compSnaps, now)
+
+		out.Competitor = &compDetail
+		out.Comparison = &comparison
+		out.HasKeywords = len(kwLinksByASIN[normASIN]) > 0
+		return nil
+	})
+	return out, nil
 }
 
 // BatchSetCompetitors 在单次事务与乐观锁保护下批量关联或更新竞品。
@@ -528,6 +660,168 @@ func (s *Service) RemoveCompetitor(ctx context.Context, actor Actor, in RemoveCo
 			}
 			return map[string]any{"asin": normASIN, "existed": deleted}, map[string]any{"removed": deleted, "delisted_from_library": in.DelistFromLibrary}, nil
 		})
+}
+
+// assembleCompetitorValueMetrics 将跨调研共享的商品客观属性（ProductFact）与调研上下文覆盖售价组合为视图 DTO。
+func assembleCompetitorValueMetrics(p ProductFact, priceOverrideMinor *int64) *domain.CompetitorValueMetrics {
+	m := &domain.CompetitorValueMetrics{
+		PackQty:             p.PackQty,
+		PriceOverrideMinor:  priceOverrideMinor,
+		TotalSales:          p.TotalSales,
+		FBAFeeMinor:         p.FBAFeeMinor,
+		VariationCount:      p.VariationCount,
+		AllTrafficKeywords:  p.AllTrafficKeywords,
+		OrganicKeywords:     p.OrganicKeywords,
+		AdKeywords:          p.AdKeywords,
+		RecommendedKeywords: p.RecommendedKeywords,
+	}
+	if p.SizeSpec != nil {
+		m.Spec = *p.SizeSpec
+	}
+	if p.Material != nil {
+		m.Material = *p.Material
+	}
+	if m.IsEmpty() {
+		return nil
+	}
+	return m
+}
+
+// BatchUpdateCompetitorValueMetrics 批量更新竞品性价比分析扩展字段（支持单行行内编辑、标题智能提取与 CSV 批量回填）。
+// 客观商品属性写入 marketdata.products 跨调研共享，仅 price_override_minor 保留在竞品关系表。
+func (s *Service) BatchUpdateCompetitorValueMetrics(ctx context.Context, actor Actor, in BatchUpdateCompetitorValueMetricsInput) (*BatchUpdateCompetitorValueMetricsResultDTO, error) {
+	spec, err := domain.NormalizeMarketplace(in.Meta.Marketplace)
+	if err != nil {
+		return nil, err
+	}
+	if len(in.Items) == 0 || len(in.Items) > 100 {
+		return nil, domain.InvalidArgument("每次需提交 1 至 100 条竞品性价比数据", domain.FieldViolation{Field: "items", Description: "长度须在 1..100"})
+	}
+
+	normalized := make([]CompetitorValueMetricsPatchItem, 0, len(in.Items))
+	for i, it := range in.Items {
+		a, nerr := domain.NormalizeASIN(it.ASIN)
+		if nerr != nil {
+			return nil, nerr
+		}
+		cp := it
+		cp.ASIN = a
+		if cp.Spec != nil {
+			v := strings.TrimSpace(*cp.Spec)
+			if len([]rune(v)) > 120 {
+				return nil, domain.InvalidArgument("规格长度不能超过 120 字符", domain.FieldViolation{Field: fmt.Sprintf("items[%d].spec", i), Description: "最多 120 字符"})
+			}
+			cp.Spec = &v
+		}
+		if cp.Material != nil {
+			v := strings.TrimSpace(*cp.Material)
+			if len([]rune(v)) > 120 {
+				return nil, domain.InvalidArgument("材质长度不能超过 120 字符", domain.FieldViolation{Field: fmt.Sprintf("items[%d].material", i), Description: "最多 120 字符"})
+			}
+			cp.Material = &v
+		}
+		if cp.PackQty != nil && *cp.PackQty <= 0 {
+			return nil, domain.InvalidArgument("销售数量必须为正整数", domain.FieldViolation{Field: fmt.Sprintf("items[%d].pack_qty", i), Description: "必须 > 0"})
+		}
+		if cp.PriceOverrideMinor != nil && *cp.PriceOverrideMinor < 0 {
+			return nil, domain.InvalidArgument("覆盖售价不能为负数", domain.FieldViolation{Field: fmt.Sprintf("items[%d].price_override_minor", i), Description: "必须 >= 0"})
+		}
+		normalized = append(normalized, cp)
+	}
+
+	var updatedCount int32
+	skipped := make([]string, 0)
+	res, err := s.runRootMutation(ctx, actor, in.Meta, "BatchUpdateCompetitorValueMetrics", map[string]any{
+		"items": normalized,
+	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+		targetIDs := []uint64{rec.ID}
+		if rec.Group != nil && len(rec.Group.Members) > 0 {
+			targetIDs = make([]uint64, 0, len(rec.Group.Members))
+			for _, m := range rec.Group.Members {
+				targetIDs = append(targetIDs, m.ID)
+			}
+		}
+
+		patchByASIN := make(map[string]CompetitorValueMetricsPatchItem, len(normalized))
+		orderASINs := make([]string, 0, len(normalized))
+		for _, it := range normalized {
+			if _, ok := patchByASIN[it.ASIN]; !ok {
+				orderASINs = append(orderASINs, it.ASIN)
+			}
+			patchByASIN[it.ASIN] = it
+		}
+
+		updatedSet := make(map[string]bool)
+		productPatchMap := make(map[string]ProductValueFactsPatch)
+		for _, rid := range targetIDs {
+			existing, lerr := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rid)
+			if lerr != nil {
+				return nil, nil, lerr
+			}
+			for _, rel := range existing {
+				patch, ok := patchByASIN[rel.CompetitorASIN]
+				if !ok {
+					continue
+				}
+				if patch.ClearPriceOverride {
+					rel.PriceOverrideMinor = nil
+					if uerr := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rid, rel); uerr != nil {
+						return nil, nil, uerr
+					}
+				} else if patch.PriceOverrideMinor != nil {
+					v := *patch.PriceOverrideMinor
+					rel.PriceOverrideMinor = &v
+					if uerr := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rid, rel); uerr != nil {
+						return nil, nil, uerr
+					}
+				}
+				productPatchMap[rel.CompetitorASIN] = ProductValueFactsPatch{
+					ASIN:                rel.CompetitorASIN,
+					Spec:                patch.Spec,
+					Material:            patch.Material,
+					PackQty:             patch.PackQty,
+					ClearPackQty:        patch.ClearPackQty,
+					TotalSales:          patch.TotalSales,
+					FBAFeeMinor:         patch.FBAFeeMinor,
+					VariationCount:      patch.VariationCount,
+					AllTrafficKeywords:  patch.AllTrafficKeywords,
+					OrganicKeywords:     patch.OrganicKeywords,
+					AdKeywords:          patch.AdKeywords,
+					RecommendedKeywords: patch.RecommendedKeywords,
+				}
+				updatedSet[rel.CompetitorASIN] = true
+			}
+		}
+
+		if len(productPatchMap) > 0 {
+			patches := make([]ProductValueFactsPatch, 0, len(productPatchMap))
+			for _, asin := range orderASINs {
+				if p, ok := productPatchMap[asin]; ok {
+					patches = append(patches, p)
+				}
+			}
+			if perr := st.Facts.PatchProductValueFacts(ctx, actor.WorkspaceID, spec.Code, spec.Currency, patches, now); perr != nil {
+				return nil, nil, perr
+			}
+		}
+
+		for _, asin := range orderASINs {
+			if updatedSet[asin] {
+				updatedCount++
+			} else {
+				skipped = append(skipped, asin)
+			}
+		}
+		return map[string]any{"requested": len(orderASINs)}, map[string]any{"updated_count": updatedCount, "skipped_asins": skipped}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &BatchUpdateCompetitorValueMetricsResultDTO{
+		Result:       *res,
+		UpdatedCount: updatedCount,
+		SkippedASINs: skipped,
+	}, nil
 }
 
 // CleanupCompetitors 批量清理低体量竞品（支持移出竞品池/仅取消纳入均价，以及可选同步排除或删除初筛商品库）。

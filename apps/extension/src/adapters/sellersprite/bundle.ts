@@ -1,14 +1,77 @@
 import { extractHttpsImageUrl, readChartMonthly, type ChartMonthlyRow } from './chart-monthly.js';
 import { isZeroMoneyValue, moneyForCsv, priceForCsv } from './money.js';
 import { buildKeywordMonthlyCsv, escapeCsvCell, isBlankOrNAMetric, type KeywordMonthlyRow } from './csv-builder.js';
+import { normalizeSellerRegionCode } from '../amazon/seller-region.js';
 import type { ApiResponseCapture, CoreKeywordCapture, ImportCsvFile } from '../../protocol/messages.js';
 
 export interface BundleMonthlyRow extends ChartMonthlyRow { child?: ChartMonthlyRow }
 export interface CapturedBundle {
-  asin: string; title: string; parentAsin: string; imageUrl?: string; rows: BundleMonthlyRow[];
+  asin: string; title: string; parentAsin: string; imageUrl?: string;
+  sellerRegion?: string; sellerName?: string;
+  rows: BundleMonthlyRow[];
   keywords: CoreKeywordCapture[]; keywordRows: KeywordMonthlyRow[];
   childError?: string; keywordError?: string;
   keywordApiPayload?: unknown;
+}
+
+/**
+ * Extracts seller region & name from a SellerSprite competitor/product table row DOM when present.
+ */
+export function extractSellerMetaFromTableRow(row: Element | null | undefined): {
+  sellerRegion?: string;
+  sellerName?: string;
+} {
+  if (!row) return {};
+  const text = row.textContent || '';
+
+  // 1. Explicit text labels such as "卖家所属地：CN" or "卖家：XXX"
+  let sellerRegion =
+    normalizeSellerRegionCode(
+      text.match(/(?:卖家所属地|所属地|卖家国家)\s*[:：]\s*([^\s,，/|]+)/i)?.[1]
+    ) || undefined;
+  const sellerName =
+    text.match(/卖家(?:名称)?\s*[:：]\s*([^\n\r]+)/)?.[1]?.trim().slice(0, 160) || undefined;
+
+  // 2. Flag icon inside seller-specific cells (avoid marketplace icon in the first product cell)
+  if (!sellerRegion) {
+    const cells = Array.from(row.querySelectorAll('td'));
+    for (let i = 1; i < cells.length; i++) {
+      const cell = cells[i];
+      const cellClass = (cell.className || '').toLowerCase();
+      const cellText = (cell.textContent || '').trim();
+      const useEl = cell.querySelector('use');
+      const href = useEl?.getAttribute('xlink:href') || useEl?.getAttribute('href') || '';
+      const iconCode = href.match(/#icon-([a-z]{2})\b/i)?.[1];
+      if (iconCode) {
+        const norm = normalizeSellerRegionCode(iconCode);
+        if (norm) {
+          sellerRegion = norm;
+          break;
+        }
+      }
+      const flagImg = cell.querySelector<HTMLImageElement>('img[src*="flag"], img[alt*="flag"], img[class*="flag"]');
+      const imgCode =
+        flagImg?.getAttribute('src')?.match(/\/([a-z]{2})\.(?:svg|png|webp)\b/i)?.[1] ||
+        flagImg?.getAttribute('title') ||
+        flagImg?.getAttribute('alt');
+      if (imgCode) {
+        const norm = normalizeSellerRegionCode(imgCode);
+        if (norm) {
+          sellerRegion = norm;
+          break;
+        }
+      }
+      if (cellClass.includes('seller') || cellClass.includes('nation') || cellClass.includes('country')) {
+        const norm = normalizeSellerRegionCode(cellText);
+        if (norm) {
+          sellerRegion = norm;
+          break;
+        }
+      }
+    }
+  }
+
+  return { sellerRegion, sellerName };
 }
 
 export async function waitForMonthly(pane: HTMLElement, asin?: string, child = false): Promise<ReturnType<typeof readChartMonthly>> {
@@ -71,6 +134,9 @@ export async function captureBundle(activePane: HTMLElement): Promise<CapturedBu
   if (!bundle.imageUrl) {
     bundle.imageUrl = extractHttpsImageUrl(productRow);
   }
+  const sellerMeta = extractSellerMetaFromTableRow(productRow);
+  if (sellerMeta.sellerRegion) bundle.sellerRegion = sellerMeta.sellerRegion;
+  if (sellerMeta.sellerName) bundle.sellerName = sellerMeta.sellerName;
   try {
     drawer.querySelector<HTMLElement>('#tab-amzunit')?.click();
     const childPane = drawer.querySelector<HTMLElement>('#pane-amzunit');
@@ -111,8 +177,26 @@ export async function captureBundle(activePane: HTMLElement): Promise<CapturedBu
 
 export function buildBundleFiles(bundle: CapturedBundle, selectedMonths: Set<string>, includeChild: boolean, includeKeywords: boolean): ImportCsvFile[] {
   const asOf = new Date().toISOString();
-  const profileHeader = ['asin', 'title', 'parent_asin', ...(bundle.imageUrl ? ['image_url'] : []), 'currency', 'source_as_of'];
-  const profileRow = [bundle.asin, bundle.title, bundle.parentAsin, ...(bundle.imageUrl ? [bundle.imageUrl] : []), 'USD', asOf];
+  const profileHeader = [
+    'asin',
+    'title',
+    'parent_asin',
+    ...(bundle.imageUrl ? ['image_url'] : []),
+    ...(bundle.sellerRegion ? ['seller_region'] : []),
+    ...(bundle.sellerName ? ['seller_name'] : []),
+    'currency',
+    'source_as_of'
+  ];
+  const profileRow = [
+    bundle.asin,
+    bundle.title,
+    bundle.parentAsin,
+    ...(bundle.imageUrl ? [bundle.imageUrl] : []),
+    ...(bundle.sellerRegion ? [bundle.sellerRegion] : []),
+    ...(bundle.sellerName ? [bundle.sellerName] : []),
+    'USD',
+    asOf
+  ];
   const profile = [profileHeader, profileRow].map(r => r.map(escapeCsvCell).join(',')).join('\n') + '\n';
   const headers = ['asin','stat_month','currency','monthly_sales','monthly_revenue','avg_price','child_sales','child_sales_is_lower_bound','child_revenue','child_revenue_is_lower_bound','source_as_of'];
   const lines = [headers.join(',')];

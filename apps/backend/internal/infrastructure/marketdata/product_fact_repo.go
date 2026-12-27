@@ -126,6 +126,51 @@ func extractSellerMeta(raw []byte) (region, name *string) {
 	return region, name
 }
 
+// mergeSellerMetaIntoSourceData 将非空的卖家所属地/卖家名无损合并进 products.source_data JSON 对象，保留所有其他初筛字段。
+func mergeSellerMetaIntoSourceData(existing []byte, region, name *string) (datatypes.JSON, bool) {
+	newRegion := ""
+	if region != nil {
+		newRegion = strings.TrimSpace(*region)
+	}
+	newName := ""
+	if name != nil {
+		newName = strings.TrimSpace(*name)
+	}
+	if newRegion == "" && newName == "" {
+		return nil, false
+	}
+
+	obj := map[string]any{}
+	if len(existing) > 0 {
+		_ = json.Unmarshal(existing, &obj)
+	}
+	if obj == nil {
+		obj = map[string]any{}
+	}
+
+	changed := false
+	if newRegion != "" {
+		if cur, _ := obj["seller_region"].(string); strings.TrimSpace(cur) != newRegion {
+			obj["seller_region"] = newRegion
+			changed = true
+		}
+	}
+	if newName != "" {
+		if cur, _ := obj["seller_name"].(string); strings.TrimSpace(cur) != newName {
+			obj["seller_name"] = newName
+			changed = true
+		}
+	}
+	if !changed {
+		return nil, false
+	}
+	b, err := json.Marshal(obj)
+	if err != nil {
+		return nil, false
+	}
+	return datatypes.JSON(b), true
+}
+
 // toProductFact 将统一 products 表中的调研事实列转换为应用层 ProductFact。
 func toProductFact(m model.Product) md.ProductFact {
 	currency := m.Currency
@@ -155,60 +200,218 @@ func toProductFact(m model.Product) md.ProductFact {
 		imageURLPtr = &img
 	}
 	sellerRegionPtr, sellerNamePtr := extractSellerMeta(m.SourceData)
+	var packQtyPtr *int32
+	if m.PackQty != nil && *m.PackQty > 0 {
+		v := int32(*m.PackQty)
+		packQtyPtr = &v
+	}
+	var totalSalesPtr *int64
+	if m.LatestSales > 0 {
+		v := int64(m.LatestSales)
+		totalSalesPtr = &v
+	}
+	var variationCountPtr *int32
+	if m.ChildCount > 0 {
+		v := int32(m.ChildCount)
+		variationCountPtr = &v
+	}
 	return md.ProductFact{
-		ID:               m.ID,
-		WorkspaceID:      m.WorkspaceID,
-		Marketplace:      m.Marketplace,
-		ASIN:             m.ASIN,
-		ParentASIN:       m.ResearchParentASIN,
-		Title:            m.ResearchTitle,
-		TitleZh:          titleZhPtr,
-		TitleEn:          titleEnPtr,
-		ImageURL:         imageURLPtr,
-		SellerRegion:     sellerRegionPtr,
-		SellerName:       sellerNamePtr,
-		Currency:         currency,
-		PriceMinor:       m.PriceMinor,
-		PriceAsOf:        m.PriceAsOf,
-		Fulfillment:      m.Fulfillment,
-		LaunchDate:       m.LaunchDate,
-		RatingHundredths: m.RatingHundredths,
-		ReviewCount:      m.ResearchReviewCount,
-		Source:           src,
-		SourceAsOf:       m.FactSourceAsOf,
-		ImportBatchID:    m.FactImportBatchID,
-		Revision:         rev,
-		FieldProvenance:  decodeProvenance(m.FieldProvenance),
-		UpdatedAt:        updatedAt,
+		ID:                  m.ID,
+		WorkspaceID:         m.WorkspaceID,
+		Marketplace:         m.Marketplace,
+		ASIN:                m.ASIN,
+		ParentASIN:          m.ResearchParentASIN,
+		Title:               m.ResearchTitle,
+		TitleZh:             titleZhPtr,
+		TitleEn:             titleEnPtr,
+		ImageURL:            imageURLPtr,
+		SellerRegion:        sellerRegionPtr,
+		SellerName:          sellerNamePtr,
+		Currency:            currency,
+		PriceMinor:          m.PriceMinor,
+		PriceAsOf:           m.PriceAsOf,
+		Fulfillment:         m.Fulfillment,
+		LaunchDate:          m.LaunchDate,
+		RatingHundredths:    m.RatingHundredths,
+		ReviewCount:         m.ResearchReviewCount,
+		SizeSpec:            trimOptionalString(m.SizeSpec),
+		Material:            trimOptionalString(m.Material),
+		PackQty:             packQtyPtr,
+		TotalSales:          totalSalesPtr,
+		FBAFeeMinor:         m.FBAFeeMinor,
+		VariationCount:      variationCountPtr,
+		AllTrafficKeywords:  m.AllTrafficKeywords,
+		OrganicKeywords:     m.OrganicKeywords,
+		AdKeywords:          m.AdKeywords,
+		RecommendedKeywords: m.RecommendedKeywords,
+		Source:              src,
+		SourceAsOf:          m.FactSourceAsOf,
+		ImportBatchID:       m.FactImportBatchID,
+		Revision:            rev,
+		FieldProvenance:     decodeProvenance(m.FieldProvenance),
+		UpdatedAt:           updatedAt,
 	}
 }
 
+type productFactSelectRow struct {
+	model.Product
+	SellerRegionRaw *string `gorm:"column:seller_region_raw"`
+	SellerNameRaw   *string `gorm:"column:seller_name_raw"`
+}
+
+const productFactSelectCols = `id, updated_at, workspace_id, marketplace, asin, in_screening, has_research_fact,
+	parent_asin, child_count, title_zh, title_en, image_url, listing_period, latest_price, currency, latest_sales,
+	rating, review_count, size_spec, material, pack_qty, fba_fee_minor,
+	all_traffic_keywords, organic_keywords, ad_keywords, recommended_keywords,
+	research_parent_asin, research_title, research_currency, price_minor, price_as_of, fulfillment, launch_date,
+	rating_hundredths, research_review_count, fact_source, fact_source_as_of, fact_import_batch_id, fact_revision,
+	field_provenance, research_updated_at,
+	NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data, '$.seller_region')), 'null') AS seller_region_raw,
+	NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data, '$.seller_name')), 'null') AS seller_name_raw`
+
+// trimOptionalString 去除可选字符串的首尾空白。
+func trimOptionalString(v *string) *string {
+	if v == nil {
+		return nil
+	}
+	s := strings.TrimSpace(*v)
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// PatchProductValueFacts 批量更新商品客观性价比属性（复用于 products 共享事实表，不污染 products.updated_at）。
+func (r *gormFactRepo) PatchProductValueFacts(ctx context.Context, wsID uint64, marketplace, currency string, patches []md.ProductValueFactsPatch, now time.Time) error {
+	for _, p := range patches {
+		if p.ASIN == "" {
+			continue
+		}
+		cols := map[string]any{}
+		if p.Spec != nil {
+			s := strings.TrimSpace(*p.Spec)
+			if s == "" {
+				cols["size_spec"] = nil
+			} else {
+				cols["size_spec"] = s
+			}
+		}
+		if p.Material != nil {
+			s := strings.TrimSpace(*p.Material)
+			if s == "" {
+				cols["material"] = nil
+			} else {
+				cols["material"] = s
+			}
+		}
+		if p.ClearPackQty {
+			cols["pack_qty"] = nil
+		} else if p.PackQty != nil {
+			cols["pack_qty"] = int(*p.PackQty)
+		}
+		if p.TotalSales != nil && *p.TotalSales >= 0 {
+			cols["latest_sales"] = int(*p.TotalSales)
+		}
+		if p.FBAFeeMinor != nil {
+			cols["fba_fee_minor"] = *p.FBAFeeMinor
+		}
+		if p.VariationCount != nil && *p.VariationCount >= 0 {
+			cols["child_count"] = int(*p.VariationCount)
+		}
+		if p.AllTrafficKeywords != nil {
+			cols["all_traffic_keywords"] = *p.AllTrafficKeywords
+		}
+		if p.OrganicKeywords != nil {
+			cols["organic_keywords"] = *p.OrganicKeywords
+		}
+		if p.AdKeywords != nil {
+			cols["ad_keywords"] = *p.AdKeywords
+		}
+		if p.RecommendedKeywords != nil {
+			cols["recommended_keywords"] = *p.RecommendedKeywords
+		}
+		if len(cols) == 0 {
+			continue
+		}
+		if err := r.EnsureProductPlaceholder(ctx, wsID, marketplace, currency, p.ASIN, now); err != nil {
+			return err
+		}
+		cols["research_updated_at"] = now
+		if err := r.db.WithContext(ctx).
+			Model(&model.Product{}).
+			Where("workspace_id = ? AND marketplace = ? AND asin = ? AND deleted_at IS NULL", wsID, marketplace, p.ASIN).
+			UpdateColumns(cols).Error; err != nil {
+			return translateErr(err)
+		}
+	}
+	return nil
+}
+
 // GetProductsByASINs 获取商品事实数据（保留调研列优先、仅 US 初筛列只读补缺语义，不互相覆盖）。
+// 显式排除 source_data / profit_source_data 大 JSON 列，仅提取 seller_region / seller_name 两个标量字段。
 func (r *gormFactRepo) GetProductsByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (map[string]md.ProductFact, error) {
 	out := make(map[string]md.ProductFact, len(asins))
 	for _, chunk := range chunkStrings(asins, batchChunkSize) {
-		var rows []model.Product
+		var rows []productFactSelectRow
 		if err := r.db.WithContext(ctx).
+			Model(&model.Product{}).
+			Select(productFactSelectCols).
 			Where("workspace_id = ? AND marketplace = ? AND asin IN ? AND deleted_at IS NULL", wsID, marketplace, chunk).
 			Find(&rows).Error; err != nil {
 			return nil, translateErr(err)
 		}
-		for _, m := range rows {
+		for _, row := range rows {
+			m := row.Product
 			hasScreeningFallback := marketplace == "US" && m.InScreening
 			if !m.HasResearchFact && !hasScreeningFallback {
 				continue
 			}
+			sellerRegion := trimOptionalString(row.SellerRegionRaw)
+			sellerName := trimOptionalString(row.SellerNameRaw)
 			var pf md.ProductFact
 			if m.HasResearchFact {
 				pf = toProductFact(m)
+				if pf.SellerRegion == nil {
+					pf.SellerRegion = sellerRegion
+				}
+				if pf.SellerName == nil {
+					pf.SellerName = sellerName
+				}
 			} else {
+				var packQtyPtr *int32
+				if m.PackQty != nil && *m.PackQty > 0 {
+					v := int32(*m.PackQty)
+					packQtyPtr = &v
+				}
+				var totalSalesPtr *int64
+				if m.LatestSales > 0 {
+					v := int64(m.LatestSales)
+					totalSalesPtr = &v
+				}
+				var variationCountPtr *int32
+				if m.ChildCount > 0 {
+					v := int32(m.ChildCount)
+					variationCountPtr = &v
+				}
 				pf = md.ProductFact{
-					WorkspaceID: wsID,
-					Marketplace: marketplace,
-					ASIN:        m.ASIN,
-					Currency:    "USD",
-					Source:      "screening",
-					UpdatedAt:   m.UpdatedAt,
+					WorkspaceID:         wsID,
+					Marketplace:         marketplace,
+					ASIN:                m.ASIN,
+					Currency:            "USD",
+					Source:              "screening",
+					SellerRegion:        sellerRegion,
+					SellerName:          sellerName,
+					SizeSpec:            trimOptionalString(m.SizeSpec),
+					Material:            trimOptionalString(m.Material),
+					PackQty:             packQtyPtr,
+					TotalSales:          totalSalesPtr,
+					FBAFeeMinor:         m.FBAFeeMinor,
+					VariationCount:      variationCountPtr,
+					AllTrafficKeywords:  m.AllTrafficKeywords,
+					OrganicKeywords:     m.OrganicKeywords,
+					AdKeywords:          m.AdKeywords,
+					RecommendedKeywords: m.RecommendedKeywords,
+					UpdatedAt:           m.UpdatedAt,
 				}
 			}
 			// 只读复用 US 初筛基础信息（仅补齐调研事实中未填写的字段，绝不覆盖已导入的调研数据）
@@ -237,7 +440,7 @@ func (r *gormFactRepo) GetProductsByASINs(ctx context.Context, wsID uint64, mark
 					pf.ImageURL = &img
 				}
 				if pf.SellerRegion == nil && pf.SellerName == nil {
-					pf.SellerRegion, pf.SellerName = extractSellerMeta(m.SourceData)
+					pf.SellerRegion, pf.SellerName = sellerRegion, sellerName
 				}
 				if (pf.ParentASIN == nil || strings.TrimSpace(*pf.ParentASIN) == "") && strings.TrimSpace(m.ParentASIN) != "" {
 					pa := strings.TrimSpace(m.ParentASIN)
@@ -417,6 +620,9 @@ func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketp
 				CreatedAt:           ts,
 				UpdatedAt:           ts,
 			}
+			if merged, ok := mergeSellerMetaIntoSourceData(nil, fact.SellerRegion, fact.SellerName); ok {
+				row.SourceData = merged
+			}
 			return translateErr(r.db.WithContext(ctx).Create(&row).Error)
 		}
 		if findErr != nil {
@@ -455,6 +661,9 @@ func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketp
 		if strings.TrimSpace(existing.ImageURL) == "" && fact.ImageURL != nil && strings.TrimSpace(*fact.ImageURL) != "" {
 			cols["image_url"] = strings.TrimSpace(*fact.ImageURL)
 		}
+		if merged, ok := mergeSellerMetaIntoSourceData(existing.SourceData, fact.SellerRegion, fact.SellerName); ok {
+			cols["source_data"] = merged
+		}
 		return translateErr(r.db.WithContext(ctx).Unscoped().
 			Model(&model.Product{}).
 			Where("id = ?", existing.ID).
@@ -486,6 +695,21 @@ func (r *gormFactRepo) SaveProductFact(ctx context.Context, wsID uint64, marketp
 	}
 	if fact.ImageURL != nil && strings.TrimSpace(*fact.ImageURL) != "" {
 		updateCols["image_url"] = gorm.Expr("CASE WHEN TRIM(image_url) = '' THEN ? ELSE image_url END", strings.TrimSpace(*fact.ImageURL))
+	}
+	if (fact.SellerRegion != nil && strings.TrimSpace(*fact.SellerRegion) != "") ||
+		(fact.SellerName != nil && strings.TrimSpace(*fact.SellerName) != "") {
+		var curRow struct {
+			SourceData datatypes.JSON
+		}
+		if err := r.db.WithContext(ctx).
+			Model(&model.Product{}).
+			Select("source_data").
+			Where("workspace_id = ? AND marketplace = ? AND asin = ? AND has_research_fact = ? AND fact_revision = ?", wsID, marketplace, fact.ASIN, true, fact.Revision-1).
+			Take(&curRow).Error; err == nil {
+			if merged, ok := mergeSellerMetaIntoSourceData(curRow.SourceData, fact.SellerRegion, fact.SellerName); ok {
+				updateCols["source_data"] = merged
+			}
+		}
 	}
 	res := r.db.WithContext(ctx).
 		Model(&model.Product{}).

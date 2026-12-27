@@ -5,6 +5,7 @@ import {
   applyReviewAnalysisInsights,
   attachKeyword,
   batchSetCompetitors,
+  batchUpdateCompetitorValueMetrics,
   cleanupCompetitors,
   commitImport,
   confirmResearchAmazonProductDiffs,
@@ -33,7 +34,7 @@ import {
   switchPrimarySubject,
   translateResearchContent
 } from './service';
-import type { ListResearchFilters } from './types';
+import type { ListResearchFilters, ResearchDetail } from './types';
 
 export const researchKeys = {
   all: (workspaceId: number) => ['research', workspaceId] as const,
@@ -181,11 +182,66 @@ export function useResearchMutations(marketplace: string, researchId: string) {
   return {
     setCompetitor: useMutation({
       mutationFn: setCompetitor,
-      onSuccess: invalidateRecord
+      onSuccess: (res) => {
+        // 后端已轻量返回新增/更新竞品与重算均价：直接局部合并详情缓存，避免阻塞等待全量 GetResearch 重查。
+        if (res.competitor && res.comparison) {
+          const nextCompetitor = res.competitor;
+          const nextComparison = res.comparison;
+          qc.setQueriesData<ResearchDetail>(
+            { queryKey: ['research', session.workspaceId, 'detail', marketplace, researchId] },
+            (prev) => {
+              if (!prev) return prev;
+              const asin = nextCompetitor.product.asin;
+              const idx = prev.competitors.findIndex((c) => c.product.asin === asin);
+              const nextCompetitors =
+                idx >= 0
+                  ? prev.competitors.map((c, i) => (i === idx ? nextCompetitor : c))
+                  : [...prev.competitors, nextCompetitor];
+              nextCompetitors.sort((a, b) => a.sortOrder - b.sortOrder);
+
+              const hasMissingComp =
+                nextCompetitors.length === 0 || nextComparison.effectivePriceCount === 0;
+              const filteredWarnings = prev.warnings.filter((w) => w !== 'missing_competitor_data');
+              const nextWarnings = hasMissingComp
+                ? [...filteredWarnings, 'missing_competitor_data']
+                : filteredWarnings;
+
+              return {
+                ...prev,
+                record: {
+                  ...prev.record,
+                  version: res.version,
+                  updatedAt: res.updatedAt ?? prev.record.updatedAt
+                },
+                competitors: nextCompetitors,
+                comparison: nextComparison,
+                warnings: nextWarnings
+              };
+            }
+          );
+          void markListsStale();
+          void qc.invalidateQueries({
+            queryKey: researchKeys.logs(session.workspaceId, marketplace, researchId),
+            refetchType: 'none'
+          });
+          // 仅当该竞品在库中已有关键词关联时，后台非阻塞补齐关键词池。
+          if (res.hasKeywords) {
+            void qc.invalidateQueries({
+              queryKey: ['research', session.workspaceId, 'detail', marketplace, researchId]
+            });
+          }
+          return;
+        }
+        return invalidateRecord();
+      }
     }),
     batchSetCompetitors: useMutation({
       mutationFn: batchSetCompetitors,
       onSuccess: invalidateRecord
+    }),
+    batchUpdateCompetitorValueMetrics: useMutation({
+      mutationFn: batchUpdateCompetitorValueMetrics,
+      onSuccess: invalidateDetailAndLogs
     }),
     removeCompetitor: useMutation({
       mutationFn: removeCompetitor,

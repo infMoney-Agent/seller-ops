@@ -793,17 +793,32 @@ export default function ResearchWorkspace({
       {/* Filter Bar */}
       <div className='rounded-2xl border bg-card p-4 text-xs shadow-xs'>
         <div className='flex flex-wrap items-center gap-3'>
-          <div className='relative w-full sm:w-72 sm:flex-none'>
+          <div className='relative w-full sm:w-80 sm:flex-none'>
             <Icons.search className='pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground' />
             <input
-              type='text'
+              type='search'
               value={keyword}
               onChange={(e) => {
                 setKeyword(e.target.value);
                 setPage(1);
               }}
-              aria-label='搜索 ASIN、标题或结论备注'
-              placeholder='搜索 ASIN / 标题 / 结论备注...'
+              onPaste={(e) => {
+                const pasted = e.clipboardData?.getData('text');
+                if (!pasted || !/[\r\n]/.test(pasted)) return;
+                e.preventDefault();
+                const normalized = pasted.replace(/[\r\n]+/g, ' ').trim();
+                const el = e.currentTarget;
+                const start = el.selectionStart ?? keyword.length;
+                const end = el.selectionEnd ?? keyword.length;
+                const next = `${keyword.slice(0, start)}${normalized}${keyword.slice(end)}`;
+                setKeyword(next);
+                setPage(1);
+              }}
+              autoCorrect='off'
+              autoCapitalize='none'
+              spellCheck={false}
+              aria-label='搜索单个或多个 ASIN、标题或结论备注'
+              placeholder='搜索 ASIN（支持多个）/ 标题 / 结论备注...'
               className='w-full rounded-md border bg-background py-1.5 pr-3 pl-8 text-xs'
             />
           </div>

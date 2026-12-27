@@ -9,6 +9,12 @@ import {
   sanitizeAmazonHtml
 } from '../src/adapters/amazon/html-sanitizer.js';
 import {
+  extractSellerHintFromProductHtml,
+  injectSellerMetaIntoHtml,
+  normalizeSellerRegionCode,
+  parseSellerRegionFromProfileHtml
+} from '../src/adapters/amazon/seller-region.js';
+import {
   buildKeywordMonthlyCsv,
   buildProductMonthlyCsv,
   escapeCsvCell,
@@ -664,4 +670,64 @@ test('buildBundleFiles includes image_url in product_profile CSV when present', 
   assert.ok(profile, 'expected product_profile file');
   assert.ok(profile.csvText.startsWith('asin,title,parent_asin,image_url,currency,source_as_of\n'));
   assert.ok(profile.csvText.includes('B07XT288Y5,Test Product,B0DN7RTMHR,https://m.media-amazon.com/images/I/sample.jpg,USD,'));
+});
+
+test('buildBundleFiles includes seller_region and seller_name when captured', () => {
+  const files = buildBundleFiles(
+    {
+      asin: 'B07XT288Y5',
+      title: 'Test Product',
+      parentAsin: 'B0DN7RTMHR',
+      sellerRegion: 'HK',
+      sellerName: 'HK Pet Co',
+      rows: [
+        { asin: 'B07XT288Y5', statMonth: '2026-10', currency: 'USD', monthlySales: 100, warnings: [] }
+      ],
+      keywords: [],
+      keywordRows: []
+    },
+    new Set(['2026-10']),
+    false,
+    false
+  );
+  const profile = files.find((f) => f.kind === 'product_profile');
+  assert.ok(profile, 'expected product_profile file');
+  assert.ok(profile.csvText.startsWith('asin,title,parent_asin,seller_region,seller_name,currency,source_as_of\n'));
+  assert.ok(profile.csvText.includes('B07XT288Y5,Test Product,B0DN7RTMHR,HK,HK Pet Co,USD,'));
+});
+
+test('amazon seller-region extracts seller hint, parses /sp profile address, and injects meta tags', () => {
+  const dpHtml = `<html><head></head><body>
+    <div id="tabular-buybox">
+      <a id="sellerProfileTriggerId" href="/gp/help/seller/at-a-glance.html/ref=dp_merchant_link?ie=UTF8&amp;seller=A2TESTSELLER99">Shenzhen Pet Store</a>
+    </div>
+  </body></html>`;
+  const hint = extractSellerHintFromProductHtml(dpHtml);
+  assert.equal(hint.sellerId, 'A2TESTSELLER99');
+  assert.equal(hint.sellerName, 'Shenzhen Pet Store');
+  assert.equal(hint.isAmazonDirect, false);
+
+  const amzHint = extractSellerHintFromProductHtml(
+    `<div id="tabular-buybox">Ships from and sold by Amazon.com.</div>`
+  );
+  assert.equal(amzHint.isAmazonDirect, true);
+  assert.equal(amzHint.sellerName, 'Amazon.com');
+
+  const spHtml = `<div id="page-section-detail-seller-info">
+    <div class="a-row"><span>Business Name:</span><span>Shenzhen Pet Co., Ltd</span></div>
+    <div class="a-row"><span>Business Address:</span></div>
+    <div class="a-row a-spacing-none indent-left"><span>Baoan District</span></div>
+    <div class="a-row a-spacing-none indent-left"><span>Shenzhen</span></div>
+    <div class="a-row a-spacing-none indent-left"><span>518000</span></div>
+    <div class="a-row a-spacing-none indent-left"><span>CN</span></div>
+  </div>`;
+  assert.equal(parseSellerRegionFromProfileHtml(spHtml), 'CN');
+  assert.equal(normalizeSellerRegionCode('Hong Kong'), 'HK');
+
+  const injected = injectSellerMetaIntoHtml('<html><head><title>X</title></head><body></body></html>', {
+    sellerRegion: 'cn',
+    sellerName: 'Shenzhen Pet Store'
+  });
+  assert.ok(injected.includes('<meta name="sellerops-seller-region" content="CN">'));
+  assert.ok(injected.includes('<meta name="sellerops-seller-name" content="Shenzhen Pet Store">'));
 });

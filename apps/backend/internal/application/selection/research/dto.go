@@ -11,8 +11,9 @@ import (
 type (
 	FieldProvenanceEntry = marketdata.FieldProvenanceEntry
 	FieldProvenanceMap   = marketdata.FieldProvenanceMap
-	ProductFact          = marketdata.ProductFact
-	ProductMonthlyKey    = marketdata.ProductMonthlyKey
+	ProductFact            = marketdata.ProductFact
+	ProductValueFactsPatch = marketdata.ProductValueFactsPatch
+	ProductMonthlyKey      = marketdata.ProductMonthlyKey
 	ProductMonthlyFact   = marketdata.ProductMonthlyFact
 	KeywordFact          = marketdata.KeywordFact
 	KeywordMonthlyKey    = marketdata.KeywordMonthlyKey
@@ -59,11 +60,20 @@ type MutationMetaInput struct {
 }
 
 type SetCompetitorInput struct {
-	Meta      MutationMetaInput
-	ASIN      string
-	Role      domain.Role
-	Selected  *bool
-	SortOrder *int32
+	Meta         MutationMetaInput
+	ASIN         string
+	Role         domain.Role
+	Selected     *bool
+	SortOrder    *int32
+	WindowMonths int32
+	EndMonth     *string
+}
+
+type SetCompetitorResultDTO struct {
+	MutationResultDTO
+	Competitor  *CompetitorDetailDTO
+	Comparison  *domain.PriceComparison
+	HasKeywords bool
 }
 
 type CompetitorInputItem struct {
@@ -80,6 +90,34 @@ type BatchSetCompetitorsInput struct {
 type BatchSetCompetitorsResultDTO struct {
 	Result       MutationResultDTO
 	AddedCount   int32
+	UpdatedCount int32
+	SkippedASINs []string
+}
+
+type CompetitorValueMetricsPatchItem struct {
+	ASIN                string
+	Spec                *string
+	Material            *string
+	PackQty             *int32
+	ClearPackQty        bool
+	PriceOverrideMinor  *int64
+	ClearPriceOverride  bool
+	TotalSales          *int64
+	FBAFeeMinor         *int64
+	VariationCount      *int32
+	AllTrafficKeywords  *int32
+	OrganicKeywords     *int32
+	AdKeywords          *int32
+	RecommendedKeywords *int32
+}
+
+type BatchUpdateCompetitorValueMetricsInput struct {
+	Meta  MutationMetaInput
+	Items []CompetitorValueMetricsPatchItem
+}
+
+type BatchUpdateCompetitorValueMetricsResultDTO struct {
+	Result       MutationResultDTO
 	UpdatedCount int32
 	SkippedASINs []string
 }
@@ -264,6 +302,7 @@ type CompetitorDetailDTO struct {
 	ResearchStatus domain.Status
 	InScreening    bool
 	ManualStatus   *string
+	ValueMetrics   *domain.CompetitorValueMetrics
 }
 
 type ResearchDetailDTO struct {

@@ -1,6 +1,7 @@
 package marketdata
 
 import (
+	"encoding/json"
 	"testing"
 
 	"gorm.io/datatypes"
@@ -45,6 +46,35 @@ func TestExtractSellerMeta(t *testing.T) {
 		}
 		if pf.SellerName == nil || *pf.SellerName != "CleanHome LLC" {
 			t.Fatalf("expected SellerName CleanHome LLC, got %v", pf.SellerName)
+		}
+	})
+}
+
+func TestMergeSellerMetaIntoSourceData(t *testing.T) {
+	strPtr := func(s string) *string { return &s }
+
+	t.Run("preserves existing keys and merges seller fields", func(t *testing.T) {
+		existing := []byte(`{"brand":"Acme","monthly_sales":120}`)
+		merged, ok := mergeSellerMetaIntoSourceData(existing, strPtr(" CN "), strPtr(" Shenzhen Co "))
+		if !ok {
+			t.Fatalf("expected changed=true")
+		}
+		var out map[string]any
+		if err := json.Unmarshal(merged, &out); err != nil {
+			t.Fatalf("unmarshal merged: %v", err)
+		}
+		if out["brand"] != "Acme" || out["seller_region"] != "CN" || out["seller_name"] != "Shenzhen Co" {
+			t.Fatalf("unexpected merged payload: %v", out)
+		}
+	})
+
+	t.Run("returns unchanged when values match or are empty", func(t *testing.T) {
+		existing := []byte(`{"seller_region":"HK","seller_name":"HK Trading"}`)
+		if _, ok := mergeSellerMetaIntoSourceData(existing, strPtr("HK"), strPtr("HK Trading")); ok {
+			t.Fatalf("expected changed=false when unchanged")
+		}
+		if _, ok := mergeSellerMetaIntoSourceData(existing, nil, nil); ok {
+			t.Fatalf("expected changed=false when nil")
 		}
 	})
 }

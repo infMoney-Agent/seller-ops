@@ -13,6 +13,7 @@ type FactRepo interface {
 	RemoveProductFromLibrary(ctx context.Context, wsID uint64, marketplace, asin string, now time.Time) error
 	ExcludeProductInLibrary(ctx context.Context, wsID uint64, marketplace, asin, reason, actorID string, now time.Time) error
 	EnsureProductPlaceholder(ctx context.Context, wsID uint64, marketplace, currency, asin string, now time.Time) error
+	PatchProductValueFacts(ctx context.Context, wsID uint64, marketplace, currency string, patches []domain.ProductValueFactsPatch, now time.Time) error
 	GetProductsByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (map[string]domain.ProductFact, error)
 	ListSiblingASINs(ctx context.Context, wsID uint64, marketplace, targetASIN string) ([]string, error)
 	LockProductsByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (map[string]domain.ProductFact, error)
