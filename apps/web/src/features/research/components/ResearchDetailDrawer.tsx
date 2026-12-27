@@ -342,6 +342,10 @@ export default function ResearchDetailDrawer({
     }
   }, [pendingPrimarySwitchAsin]);
   const [batchFetchOpen, setBatchFetchOpen] = useState(false);
+  const [batchFetchMounted, setBatchFetchMounted] = useState(false);
+  if (batchFetchOpen && !batchFetchMounted) {
+    setBatchFetchMounted(true);
+  }
   const [batchFetchPreset, setBatchFetchPreset] = useState<'all' | 'monthly' | 'missing'>('all');
   const [batchFetchTargetAsins, setBatchFetchTargetAsins] = useState<string[]>([]);
   const [batchFetchScopeLabel, setBatchFetchScopeLabel] = useState('');
@@ -726,6 +730,10 @@ export default function ResearchDetailDrawer({
     Record<string, string>
   >({});
   const [compCleanupOpen, setCompCleanupOpen] = useState(false);
+  const [compCleanupMounted, setCompCleanupMounted] = useState(false);
+  if (compCleanupOpen && !compCleanupMounted) {
+    setCompCleanupMounted(true);
+  }
   const [compCleanupError, setCompCleanupError] = useState('');
   const [compSalesSort, setCompSalesSort] = useState<'asc' | 'desc' | null>(null);
   const [splitDialogOpen, setSplitDialogOpen] = useState(false);
@@ -2249,7 +2257,7 @@ export default function ResearchDetailDrawer({
                 </div>
               ) : null}
 
-              {batchFetchOpen ? (
+              {batchFetchMounted ? (
                 <ResearchBatchFetchPanel
                   open={batchFetchOpen}
                   preset={batchFetchPreset}
@@ -2586,7 +2594,9 @@ export default function ResearchDetailDrawer({
                               disabled={activeSubjectKeywordIds.length >= MAX_RESEARCH_KEYWORDS}
                               className='w-full rounded-md border bg-background px-2.5 py-1 text-xs'
                             />
-                            {kwQuery.trim() && kwSearch.data ? (
+                            {kwQuery.trim() &&
+                            kwQuery.trim() === debouncedKwQuery.trim() &&
+                            kwSearch.data ? (
                               <div className='absolute right-0 left-0 z-20 mt-1 max-h-52 overflow-y-auto rounded-md border bg-popover p-1 shadow-lg'>
                                 {kwSearch.data.items.map((kw) => {
                                   const already = activeSubjectAllSet.has(kw.id);
@@ -4504,7 +4514,7 @@ export default function ResearchDetailDrawer({
           </div>
         </div>
       </dialog>
-      {detail && compCleanupOpen ? (
+      {detail && compCleanupMounted ? (
         <ResearchCompetitorCleanupDialog
           open={compCleanupOpen}
           onOpenChange={setCompCleanupOpen}

@@ -223,6 +223,10 @@ export function ResearchReviewSection({
 
   const [formOpen, setFormOpen] = useState(false);
   const [analysisDrawerOpen, setAnalysisDrawerOpen] = useState(false);
+  const [analysisDrawerMounted, setAnalysisDrawerMounted] = useState(false);
+  if (analysisDrawerOpen && !analysisDrawerMounted) {
+    setAnalysisDrawerMounted(true);
+  }
   const [highlightedReviewId, setHighlightedReviewId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [form, setForm] = useState<ReviewInsightInput>(EMPTY_FORM);
@@ -1702,7 +1706,7 @@ export function ResearchReviewSection({
         </div>
       </div>
 
-      {analysisDrawerOpen && onAnalyzeReviews && onApplyReviewAnalysisInsights ? (
+      {analysisDrawerMounted && onAnalyzeReviews && onApplyReviewAnalysisInsights ? (
         <ResearchReviewAnalysisDrawer
           open={analysisDrawerOpen}
           onClose={() => setAnalysisDrawerOpen(false)}

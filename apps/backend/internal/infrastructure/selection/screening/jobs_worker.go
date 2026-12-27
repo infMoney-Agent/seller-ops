@@ -779,18 +779,31 @@ func (s *service) gormExecuteProfitBatchJob(ctx context.Context, job model.Scree
 		}
 		chunkIDs := validIDs[start:end]
 		var chunkItems []model.ScreeningItem
-		if err := s.gormStore.DB().WithContext(ctx).
+		batchErr := s.gormStore.DB().WithContext(ctx).
 			Scopes(gormrepo.ScreeningJoined(job.WorkspaceID)).
 			Where("products.id IN ?", chunkIDs).
-			Find(&chunkItems).Error; err != nil {
-			return nil, err
-		}
+			Find(&chunkItems).Error
 		byID := make(map[uint64]model.ScreeningItem, len(chunkItems))
-		for _, it := range chunkItems {
-			byID[it.ID] = it
+		if batchErr == nil {
+			for _, it := range chunkItems {
+				byID[it.ID] = it
+			}
 		}
 		for _, uid := range chunkIDs {
-			item, ok := byID[uid]
+			var (
+				item model.ScreeningItem
+				ok   bool
+			)
+			if batchErr != nil {
+				fetched, err := s.gormStore.Screening().GetByID(ctx, job.WorkspaceID, uid)
+				if err != nil {
+					failed++
+					continue
+				}
+				item, ok = *fetched, true
+			} else {
+				item, ok = byID[uid]
+			}
 			if !ok {
 				failed++
 				continue

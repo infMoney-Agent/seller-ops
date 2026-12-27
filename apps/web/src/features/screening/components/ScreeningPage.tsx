@@ -441,12 +441,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
   const imports = useScreeningQuery<PageResult<ImportRecord>>(
     tab === 0 && (showAdvanced || Boolean(filters.import_id)) ? '/imports' : null
   );
-  const policies = useScreeningQuery<{ items: Policy[] }>(
-    tab !== 6 ? '/policies' : null,
-    false,
-    false,
-    5 * 60_000
-  );
+  const policies = useScreeningQuery<{ items: Policy[] }>('/policies', false, false, 5 * 60_000);
   const activePolicy = policies.data?.items.find((item) => item.active);
   const trademarks = useScreeningQuery<{
     items: { value: string; label: string; count: number }[];

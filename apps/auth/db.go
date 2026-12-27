@@ -94,5 +94,22 @@ func execSchema(ctx context.Context, db *sql.DB, ddl string) error {
 			return err
 		}
 	}
+	return ensureSchemaIndexes(ctx, db)
+}
+
+func ensureSchemaIndexes(ctx context.Context, db *sql.DB) error {
+	var exists int
+	err := db.QueryRowContext(
+		ctx,
+		`SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sessions' AND INDEX_NAME = 'sessions_expires_idx'`,
+	).Scan(&exists)
+	if err != nil {
+		return err
+	}
+	if exists == 0 {
+		if _, err := db.ExecContext(ctx, `ALTER TABLE sessions ADD INDEX sessions_expires_idx (expires_at)`); err != nil {
+			return err
+		}
+	}
 	return nil
 }
