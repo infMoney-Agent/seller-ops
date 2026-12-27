@@ -103,6 +103,8 @@ type ProductObservation struct {
 	Title                *string
 	TitleZh              *string
 	Brand                *string
+	SellerName           *string
+	SellerRegion         *string
 	ImageURL             *string
 	Images               []string
 	Category             *string

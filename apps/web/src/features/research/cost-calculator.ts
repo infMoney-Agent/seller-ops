@@ -198,7 +198,7 @@ export function createDefaultCostPlanInput(defaultSellPriceUsd = 19.99, index = 
     isActive: index === 1,
     packQty: 1,
     components: [
-      { name: '主产品', unitWeightG: 180, quantity: 1, unitCostCny: 0 },
+      { name: '主产品', unitWeightG: 180, quantity: 1, unitCostCny: 18 },
       { name: '彩盒/包材', unitWeightG: 35, quantity: 1, unitCostCny: 0 }
     ],
     unitLengthCm: 18,

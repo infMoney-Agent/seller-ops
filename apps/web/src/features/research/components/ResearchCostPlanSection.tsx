@@ -65,6 +65,36 @@ function parseOptionalNum(raw: string): number | undefined {
   return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 
+function calcComponentsTotals(components: CostComponent[]): { weightG: number; costCny: number } {
+  let weightG = 0;
+  let costCny = 0;
+  for (const c of components) {
+    const wt = Number.isFinite(c.unitWeightG) && c.unitWeightG > 0 ? c.unitWeightG : 0;
+    const qty = Number.isFinite(c.quantity) && c.quantity > 0 ? c.quantity : 0;
+    const cost = Number.isFinite(c.unitCostCny) && c.unitCostCny > 0 ? c.unitCostCny : 0;
+    weightG += wt * qty;
+    costCny += cost * qty;
+  }
+  return {
+    weightG: Math.round(weightG * 100) / 100,
+    costCny: Math.round(costCny * 100) / 100
+  };
+}
+
+function syncPurchaseCost(prev: CostPlanInput, nextComponents: CostComponent[]): number {
+  const prevCost = calcComponentsTotals(prev.components).costCny;
+  const nextCost = calcComponentsTotals(nextComponents).costCny;
+  if (nextCost === prevCost) {
+    return prev.purchaseCostCny;
+  }
+  const wasSynced = Math.abs(prev.purchaseCostCny - prevCost) < 0.005;
+  const startedFillingCosts = prevCost === 0 && nextCost > 0;
+  if (wasSynced || startedFillingCosts) {
+    return nextCost;
+  }
+  return prev.purchaseCostCny;
+}
+
 function fmtUsd(v: number): string {
   return `$${v.toFixed(2)}`;
 }
@@ -171,7 +201,11 @@ export function ResearchCostPlanSection({
     updateDraft((prev) => {
       const next = [...prev.components];
       next[idx] = { ...next[idx], ...patch };
-      return { ...prev, components: next };
+      return {
+        ...prev,
+        components: next,
+        purchaseCostCny: syncPurchaseCost(prev, next)
+      };
     });
   };
 
@@ -183,10 +217,14 @@ export function ResearchCostPlanSection({
   };
 
   const handleRemoveComponent = (idx: number) => {
-    updateDraft((prev) => ({
-      ...prev,
-      components: prev.components.filter((_, i) => i !== idx)
-    }));
+    updateDraft((prev) => {
+      const next = prev.components.filter((_, i) => i !== idx);
+      return {
+        ...prev,
+        components: next,
+        purchaseCostCny: syncPurchaseCost(prev, next)
+      };
+    });
   };
 
   const handleChannelChange = (idx: number, patch: Partial<ShippingChannelInput>) => {
@@ -338,6 +376,13 @@ export function ResearchCostPlanSection({
   const activeSavedPlan = plans.find((p) => p.id === selectedId);
   const profitHealthy = computed.netMarginPct >= 20;
   const profitNegative = computed.netProfitUsd < 0;
+  const componentsTotals = useMemo(
+    () => calcComponentsTotals(draft.components),
+    [draft.components]
+  );
+  const purchaseCostSynced =
+    componentsTotals.costCny > 0 &&
+    Math.abs(draft.purchaseCostCny - componentsTotals.costCny) < 0.005;
 
   return (
     <section
@@ -735,61 +780,27 @@ export function ResearchCostPlanSection({
           </div>
         </div>
 
-        {/* Fieldset 1: 配件/包材重量清单 (BOM) */}
+        {/* Fieldset 1: 配件/包材清单与采购成本 (BOM) */}
         <fieldset className='space-y-2.5 rounded-xl border p-3.5'>
           <legend className='px-1 text-xs font-semibold'>
-            1. 配件与包材重量清单（单件重：{computed.unitWeightG.toFixed(2)} g）
+            1. 配件、包材清单与采购成本（单件重：{computed.unitWeightG.toFixed(2)} g · 采购成本：¥
+            {draft.purchaseCostCny.toFixed(2)}
+            {draft.packQty > 1 ? ` · ${draft.packQty} 个/件` : ''}）
           </legend>
           <div className='flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground'>
-            <span>按配件单重 × 用量自动汇总单件重量；也可在右侧手动覆盖单件重量。</span>
-            <div className='flex flex-wrap items-center gap-2'>
-              <label
-                id={`${uid}-weight-override-label`}
-                htmlFor={`${uid}-weight-override`}
-                className='text-xs text-foreground'
-              >
-                手动覆盖单件重(g)：
-              </label>
-              <input
-                aria-labelledby={`${uid}-weight-override-label`}
-                id={`${uid}-weight-override`}
-                name='unit_weight_override_g'
-                type='text'
-                inputMode='decimal'
-                value={draft.unitWeightOverrideG ?? ''}
-                onChange={(e) =>
-                  updateDraft((p) => ({
-                    ...p,
-                    unitWeightOverrideG: parseOptionalNum(e.target.value)
-                  }))
-                }
-                placeholder={`自动 ${computed.unitWeightG.toFixed(1)}`}
-                className='w-24 rounded-md border bg-background px-2 py-1 text-xs tabular-nums'
-              />
-              {computed.componentsCostCny > 0 ? (
-                <Button
-                  type='button'
-                  variant='outline'
-                  size='xs'
-                  onClick={() =>
-                    updateDraft((p) => ({ ...p, purchaseCostCny: computed.componentsCostCny }))
-                  }
-                  className='text-[11px] text-primary'
-                >
-                  配件合计 ¥{computed.componentsCostCny.toFixed(2)} → 填入采购价
-                </Button>
-              ) : null}
-              <Button
-                type='button'
-                variant='outline'
-                size='xs'
-                onClick={handleAddComponent}
-                className='text-[11px]'
-              >
-                <Icons.ecomPlus className='size-3' />
-                添加配件
-              </Button>
-            </div>
+            <span>
+              按配件单重 × 用量、单价 × 用量自动汇总单件重量与采购成本，也可在下方手动覆盖。
+            </span>
+            <Button
+              type='button'
+              variant='outline'
+              size='xs'
+              onClick={handleAddComponent}
+              className='text-[11px]'
+            >
+              <Icons.ecomPlus className='size-3' />
+              添加配件
+            </Button>
           </div>
 
           <div className='space-y-1.5'>
@@ -881,9 +892,14 @@ export function ResearchCostPlanSection({
                   />
                 </div>
                 <div className='col-span-2 flex items-center justify-end gap-2'>
-                  <span className='text-[11px] font-medium tabular-nums text-muted-foreground'>
-                    {(comp.unitWeightG * comp.quantity).toFixed(1)}g
-                  </span>
+                  <div className='text-right leading-tight tabular-nums'>
+                    <div className='text-[11px] font-medium text-foreground'>
+                      ¥{(comp.unitCostCny * comp.quantity).toFixed(2)}
+                    </div>
+                    <div className='text-[10px] text-muted-foreground'>
+                      {(comp.unitWeightG * comp.quantity).toFixed(1)}g
+                    </div>
+                  </div>
                   <Button
                     type='button'
                     variant='ghost'
@@ -897,6 +913,118 @@ export function ResearchCostPlanSection({
                 </div>
               </div>
             ))}
+          </div>
+
+          <div className='grid grid-cols-1 gap-3 rounded-lg bg-muted/20 p-2.5 sm:grid-cols-3'>
+            <div className='space-y-1'>
+              <label
+                id={`${uid}-purchase-label`}
+                htmlFor={`${uid}-purchase`}
+                className='block text-[11px] font-medium'
+              >
+                采购成本 (RMB/件)
+              </label>
+              <input
+                aria-labelledby={`${uid}-purchase-label`}
+                id={`${uid}-purchase`}
+                name='purchase_cost_cny'
+                type='text'
+                inputMode='decimal'
+                aria-describedby={`${uid}-purchase-hint`}
+                value={draft.purchaseCostCny}
+                onChange={(e) =>
+                  updateDraft((p) => ({ ...p, purchaseCostCny: parseNum(e.target.value) }))
+                }
+                className='w-full rounded-md border bg-background px-2.5 py-1.5 text-xs font-semibold tabular-nums'
+              />
+              <div
+                id={`${uid}-purchase-hint`}
+                className='flex flex-wrap items-center justify-between gap-1 text-[10px] text-muted-foreground tabular-nums'
+              >
+                {purchaseCostSynced ? (
+                  <span>已按清单自动汇总 ¥{componentsTotals.costCny.toFixed(2)}</span>
+                ) : componentsTotals.costCny > 0 ? (
+                  <>
+                    <span>清单汇总 ¥{componentsTotals.costCny.toFixed(2)}（已手动覆盖）</span>
+                    <Button
+                      type='button'
+                      variant='link'
+                      size='xs'
+                      onClick={() =>
+                        updateDraft((p) => ({ ...p, purchaseCostCny: componentsTotals.costCny }))
+                      }
+                      className='h-auto px-0 text-[10px]'
+                    >
+                      按清单同步
+                    </Button>
+                  </>
+                ) : (
+                  <span>填写上方单价后自动汇总，也可直接输入</span>
+                )}
+              </div>
+            </div>
+
+            <div className='space-y-1'>
+              <label
+                id={`${uid}-pack-label`}
+                htmlFor={`${uid}-pack`}
+                className='block text-[11px] font-medium'
+              >
+                每件内含数 (Pack)
+              </label>
+              <input
+                aria-labelledby={`${uid}-pack-label`}
+                id={`${uid}-pack`}
+                name='pack_qty'
+                type='text'
+                inputMode='numeric'
+                aria-describedby={`${uid}-pack-hint`}
+                value={draft.packQty}
+                onChange={(e) =>
+                  updateDraft((p) => ({
+                    ...p,
+                    packQty: Math.max(1, Math.trunc(parseNum(e.target.value)))
+                  }))
+                }
+                className='w-full rounded-md border bg-background px-2.5 py-1.5 text-xs tabular-nums'
+              />
+              <span id={`${uid}-pack-hint`} className='block text-[10px] text-muted-foreground'>
+                多件装用于折算单个售价（如 12 件装填 12）
+              </span>
+            </div>
+
+            <div className='space-y-1'>
+              <label
+                id={`${uid}-weight-override-label`}
+                htmlFor={`${uid}-weight-override`}
+                className='block text-[11px] font-medium'
+              >
+                手动覆盖单件重 (g)
+              </label>
+              <input
+                aria-labelledby={`${uid}-weight-override-label`}
+                id={`${uid}-weight-override`}
+                name='unit_weight_override_g'
+                type='text'
+                inputMode='decimal'
+                aria-describedby={`${uid}-weight-override-hint`}
+                value={draft.unitWeightOverrideG ?? ''}
+                onChange={(e) =>
+                  updateDraft((p) => ({
+                    ...p,
+                    unitWeightOverrideG: parseOptionalNum(e.target.value)
+                  }))
+                }
+                placeholder={`自动 ${componentsTotals.weightG.toFixed(1)}`}
+                className='w-full rounded-md border bg-background px-2.5 py-1.5 text-xs tabular-nums'
+              />
+              <span
+                id={`${uid}-weight-override-hint`}
+                className='block text-[10px] text-muted-foreground tabular-nums'
+              >
+                留空则按清单自动汇总 {componentsTotals.weightG.toFixed(1)} g
+              </span>
+            </div>
           </div>
         </fieldset>
 
@@ -1573,10 +1701,10 @@ export function ResearchCostPlanSection({
           </div>
         </fieldset>
 
-        {/* Fieldset 4: 售价、采购成本与营销/退货参数 */}
+        {/* Fieldset 4: 售价、附加费用与营销/退货参数 */}
         <fieldset className='space-y-3 rounded-xl border p-3.5'>
-          <legend className='px-1 text-xs font-semibold'>4. 售价、采购成本与广告/退货参数</legend>
-          <div className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
+          <legend className='px-1 text-xs font-semibold'>4. 售价、附加费用与广告/退货参数</legend>
+          <div className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
             <div className='space-y-1'>
               <label
                 id={`${uid}-sell-label`}
@@ -1640,52 +1768,7 @@ export function ResearchCostPlanSection({
                 className='w-full rounded-md border bg-background px-2.5 py-1.5 text-xs tabular-nums'
               />
             </div>
-            <div className='space-y-1'>
-              <label
-                id={`${uid}-pack-label`}
-                htmlFor={`${uid}-pack`}
-                className='block text-[11px] font-medium'
-              >
-                每件内含数 (Pack)
-              </label>
-              <input
-                aria-labelledby={`${uid}-pack-label`}
-                id={`${uid}-pack`}
-                name='pack_qty'
-                type='text'
-                inputMode='numeric'
-                value={draft.packQty}
-                onChange={(e) =>
-                  updateDraft((p) => ({
-                    ...p,
-                    packQty: Math.max(1, Math.trunc(parseNum(e.target.value)))
-                  }))
-                }
-                className='w-full rounded-md border bg-background px-2.5 py-1.5 text-xs tabular-nums'
-              />
-            </div>
 
-            <div className='space-y-1'>
-              <label
-                id={`${uid}-purchase-label`}
-                htmlFor={`${uid}-purchase`}
-                className='block text-[11px] font-medium'
-              >
-                采购成本 (RMB/件)
-              </label>
-              <input
-                aria-labelledby={`${uid}-purchase-label`}
-                id={`${uid}-purchase`}
-                name='purchase_cost_cny'
-                type='text'
-                inputMode='decimal'
-                value={draft.purchaseCostCny}
-                onChange={(e) =>
-                  updateDraft((p) => ({ ...p, purchaseCostCny: parseNum(e.target.value) }))
-                }
-                className='w-full rounded-md border bg-background px-2.5 py-1.5 text-xs tabular-nums'
-              />
-            </div>
             <div className='space-y-1'>
               <label
                 id={`${uid}-pkg-label`}
@@ -1811,22 +1894,23 @@ export function ResearchCostPlanSection({
                 className='w-full rounded-md border bg-background px-2.5 py-1.5 text-xs tabular-nums'
               />
             </div>
-            <div className='flex items-end pb-1'>
-              <label
-                id={`${uid}-choice-3-label`}
-                htmlFor={`${uid}-choice-3`}
-                className='inline-flex cursor-pointer items-center gap-1.5 text-xs'
-              >
-                <input
-                  aria-labelledby={`${uid}-choice-3-label`}
-                  id={`${uid}-choice-3`}
-                  type='checkbox'
-                  checked={draft.isActive}
-                  onChange={(e) => updateDraft((p) => ({ ...p, isActive: e.target.checked }))}
-                />
-                <span>设为主推方案</span>
-              </label>
-            </div>
+          </div>
+
+          <div className='pt-0.5'>
+            <label
+              id={`${uid}-choice-3-label`}
+              htmlFor={`${uid}-choice-3`}
+              className='inline-flex cursor-pointer items-center gap-1.5 text-xs'
+            >
+              <input
+                aria-labelledby={`${uid}-choice-3-label`}
+                id={`${uid}-choice-3`}
+                type='checkbox'
+                checked={draft.isActive}
+                onChange={(e) => updateDraft((p) => ({ ...p, isActive: e.target.checked }))}
+              />
+              <span>设为主推方案</span>
+            </label>
           </div>
         </fieldset>
 

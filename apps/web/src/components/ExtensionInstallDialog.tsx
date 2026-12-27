@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Icons } from '@/components/icons';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import {
   detectExtension,
   fetchExtensionPackageMeta,
@@ -90,14 +91,12 @@ export default function ExtensionInstallDialog({
     };
   }, []);
 
-  async function handleCopyOrigin() {
-    if (!originText || typeof navigator === 'undefined' || !navigator.clipboard) return;
-    try {
-      await navigator.clipboard.writeText(originText);
+  async function handleCopyOrigin(sourceElement?: Element | null) {
+    if (!originText) return;
+    const ok = await copyTextToClipboard(originText, sourceElement ?? dialogRef.current);
+    if (ok) {
       setCopiedOrigin(true);
       window.setTimeout(() => setCopiedOrigin(false), 2000);
-    } catch {
-      // Clipboard API may be unavailable on non-HTTPS origins
     }
   }
 
@@ -205,7 +204,7 @@ export default function ExtensionInstallDialog({
                 </code>
                 <button
                   type='button'
-                  onClick={() => void handleCopyOrigin()}
+                  onClick={(event) => void handleCopyOrigin(event.currentTarget)}
                   className='rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted'
                 >
                   {copiedOrigin ? '已复制' : '复制地址'}

@@ -205,6 +205,14 @@ func (s *Service) FetchProductFromAmazonWithSnapshot(ctx context.Context, actor 
 		if effReviewCount == nil {
 			effReviewCount = displayFact.ReviewCount
 		}
+		effSellerRegion := fact.SellerRegion
+		if effSellerRegion == nil || strings.TrimSpace(*effSellerRegion) == "" {
+			effSellerRegion = displayFact.SellerRegion
+		}
+		effSellerName := fact.SellerName
+		if effSellerName == nil || strings.TrimSpace(*effSellerName) == "" {
+			effSellerName = displayFact.SellerName
+		}
 
 		evalField := func(field, label string, curEmpty bool, curVal, curDisp string, hasNew bool, newVal, newDisp, rawText, missReason string, apply func()) {
 			if !hasNew {
@@ -390,6 +398,33 @@ func (s *Service) FetchProductFromAmazonWithSnapshot(ctx context.Context, actor 
 			(fact.ImageURL == nil || strings.TrimSpace(*fact.ImageURL) == "") {
 			img := strings.TrimSpace(*obs.ImageURL)
 			fact.ImageURL = &img
+			changed = true
+		}
+
+		// 7. 卖家所属地（优先空值直填；已有值且不同时进入待确认差异）
+		{
+			cur := ""
+			if effSellerRegion != nil {
+				cur = strings.TrimSpace(*effSellerRegion)
+			}
+			hasNew := false
+			newVal := ""
+			if obs.SellerRegion != nil {
+				if norm, ok := amazon.NormalizeSellerRegion(*obs.SellerRegion); ok {
+					hasNew = true
+					newVal = norm
+				}
+			}
+			evalField("seller_region", "卖家所属地", cur == "", cur, cur, hasNew, newVal, newVal, "", "", func() {
+				v := newVal
+				fact.SellerRegion = &v
+			})
+		}
+		// 卖家名空值静默补齐（不弹差异确认）
+		if obs.SellerName != nil && strings.TrimSpace(*obs.SellerName) != "" &&
+			(effSellerName == nil || strings.TrimSpace(*effSellerName) == "") {
+			sn := strings.TrimSpace(*obs.SellerName)
+			fact.SellerName = &sn
 			changed = true
 		}
 
@@ -636,6 +671,12 @@ func mergeDisplayFallback(fact, display ProductFact) ProductFact {
 	if out.ReviewCount == nil {
 		out.ReviewCount = display.ReviewCount
 	}
+	if out.SellerRegion == nil || strings.TrimSpace(*out.SellerRegion) == "" {
+		out.SellerRegion = display.SellerRegion
+	}
+	if out.SellerName == nil || strings.TrimSpace(*out.SellerName) == "" {
+		out.SellerName = display.SellerName
+	}
 	return out
 }
 
@@ -682,6 +723,12 @@ func currentResearchFactField(f ProductFact, field string) (string, string) {
 		}
 		v := strconv.FormatInt(*f.ReviewCount, 10)
 		return v, v
+	case "seller_region":
+		if f.SellerRegion == nil || strings.TrimSpace(*f.SellerRegion) == "" {
+			return "", "空"
+		}
+		v := strings.TrimSpace(*f.SellerRegion)
+		return v, v
 	default:
 		return "", ""
 	}
@@ -716,6 +763,10 @@ func applyResearchFactField(f *ProductFact, diff amazon.ConfirmFieldDiff, obsTim
 	case "review_count":
 		if v, err := strconv.ParseInt(diff.IncomingValue, 10, 64); err == nil && v >= 0 {
 			f.ReviewCount = &v
+		}
+	case "seller_region":
+		if norm, ok := amazon.NormalizeSellerRegion(diff.IncomingValue); ok {
+			f.SellerRegion = &norm
 		}
 	}
 }

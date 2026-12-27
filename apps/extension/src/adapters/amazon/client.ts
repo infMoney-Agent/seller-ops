@@ -4,9 +4,21 @@ import type {
 } from '../../protocol/messages.js';
 import { normalizeASIN, normalizeMarketplace } from '../../protocol/validators.js';
 import { detectAmazonBlockReason, sanitizeAmazonHtml } from './html-sanitizer.js';
+import {
+  extractSellerHintFromProductHtml,
+  injectSellerMetaIntoHtml,
+  parseSellerRegionFromProfileHtml
+} from './seller-region.js';
 
 const AMAZON_US_BASE = 'https://www.amazon.com';
 const AMAZON_SIGNIN_URL = 'https://www.amazon.com/ap/signin';
+const SELLER_REGION_CACHE_TTL_MS = 30 * 60 * 1000;
+const SELLER_REGION_CACHE_MAX = 500;
+
+const sellerRegionCache = new Map<
+  string,
+  { sellerRegion: string | null; expiresAt: number }
+>();
 
 export class AdapterError extends Error {
   readonly payload: ExtensionErrorPayload;
@@ -19,10 +31,11 @@ export class AdapterError extends Error {
 }
 
 async function fetchHtmlViaCredentials(
-  targetUrl: string
+  targetUrl: string,
+  timeoutMs = 25_000
 ): Promise<{ html: string; finalUrl: string; status: number }> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 25_000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(targetUrl, {
       method: 'GET',
@@ -160,6 +173,36 @@ function hasProductMarker(html: string): boolean {
   return lower.includes('id="producttitle"') || lower.includes("id='producttitle'");
 }
 
+async function resolveSellerRegionBySellerId(sellerId: string): Promise<string | null> {
+  const now = Date.now();
+  const cached = sellerRegionCache.get(sellerId);
+  if (cached && cached.expiresAt > now) {
+    return cached.sellerRegion;
+  }
+  try {
+    const res = await fetchHtmlViaCredentials(
+      `${AMAZON_US_BASE}/sp?seller=${encodeURIComponent(sellerId)}`,
+      8_000
+    );
+    if (res.status !== 200 || detectAmazonBlockReason(res.html, res.finalUrl)) {
+      return null;
+    }
+    const region = parseSellerRegionFromProfileHtml(res.html);
+    if (sellerRegionCache.size >= SELLER_REGION_CACHE_MAX) {
+      const oldestKey = sellerRegionCache.keys().next().value;
+      if (oldestKey) sellerRegionCache.delete(oldestKey);
+    }
+    sellerRegionCache.set(sellerId, {
+      sellerRegion: region,
+      expiresAt: now + SELLER_REGION_CACHE_TTL_MS
+    });
+    return region;
+  } catch {
+    // Best-effort enrichment: never fail the primary product fetch.
+    return null;
+  }
+}
+
 export async function fetchAmazonProduct(
   rawAsin: string,
   rawMarketplace: string
@@ -216,7 +259,20 @@ export async function fetchAmazonProduct(
     throwIfBlocked(rawHtml, finalUrl, targetUrl);
   }
 
-  const sanitized = sanitizeAmazonHtml(rawHtml);
+  let sanitized = sanitizeAmazonHtml(rawHtml);
+  const sellerHint = extractSellerHintFromProductHtml(rawHtml);
+  let sellerRegion: string | null = null;
+  if (sellerHint.isAmazonDirect) {
+    sellerRegion = market;
+  } else if (sellerHint.sellerId) {
+    sellerRegion = await resolveSellerRegionBySellerId(sellerHint.sellerId);
+  }
+  if (sellerRegion || sellerHint.sellerName) {
+    sanitized = injectSellerMetaIntoHtml(sanitized, {
+      sellerRegion,
+      sellerName: sellerHint.sellerName
+    });
+  }
   const byteLength = new TextEncoder().encode(sanitized).byteLength;
 
   return {

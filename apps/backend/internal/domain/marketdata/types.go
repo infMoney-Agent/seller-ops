@@ -80,14 +80,40 @@ type ProductFact struct {
 	PriceAsOf        *time.Time
 	Fulfillment      *string
 	LaunchDate       *time.Time
-	RatingHundredths *int16
-	ReviewCount      *int64
-	Source           string
-	SourceAsOf       *time.Time
-	ImportBatchID    *uint64
-	Revision         uint64
-	FieldProvenance  FieldProvenanceMap
-	UpdatedAt        time.Time
+	RatingHundredths    *int16
+	ReviewCount         *int64
+	SizeSpec            *string
+	Material            *string
+	PackQty             *int32
+	TotalSales          *int64
+	FBAFeeMinor         *int64
+	VariationCount      *int32
+	AllTrafficKeywords  *int32
+	OrganicKeywords     *int32
+	AdKeywords          *int32
+	RecommendedKeywords *int32
+	Source              string
+	SourceAsOf          *time.Time
+	ImportBatchID       *uint64
+	Revision            uint64
+	FieldProvenance     FieldProvenanceMap
+	UpdatedAt           time.Time
+}
+
+// ProductValueFactsPatch 表示按 ASIN 局部更新商品客观性价比属性（跨调研共享，存于 products 表）。
+type ProductValueFactsPatch struct {
+	ASIN                string
+	Spec                *string
+	Material            *string
+	PackQty             *int32
+	ClearPackQty        bool
+	TotalSales          *int64
+	FBAFeeMinor         *int64
+	VariationCount      *int32
+	AllTrafficKeywords  *int32
+	OrganicKeywords     *int32
+	AdKeywords          *int32
+	RecommendedKeywords *int32
 }
 
 // ProductMonthlyKey 唯一标识一条商品月度事实记录。

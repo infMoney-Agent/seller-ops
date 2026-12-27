@@ -513,11 +513,12 @@ func (r *gormResearchRepo) ListCompetitors(ctx context.Context, wsID uint64, mar
 	out := make([]domain.CompetitorRel, len(rows))
 	for i, c := range rows {
 		out[i] = domain.CompetitorRel{
-			ID:             c.ID,
-			CompetitorASIN: c.CompetitorASIN,
-			Role:           domain.Role(c.Role),
-			IsSelected:     c.IsSelected,
-			SortOrder:      c.SortOrder,
+			ID:                 c.ID,
+			CompetitorASIN:     c.CompetitorASIN,
+			Role:               domain.Role(c.Role),
+			IsSelected:         c.IsSelected,
+			SortOrder:          c.SortOrder,
+			PriceOverrideMinor: c.ValuePriceOverrideMinor,
 		}
 	}
 	return out, nil
@@ -544,11 +545,12 @@ func (r *gormResearchRepo) ListCompetitorsByResearchIDs(ctx context.Context, wsI
 				continue
 			}
 			out[pubID] = append(out[pubID], domain.CompetitorRel{
-				ID:             c.ID,
-				CompetitorASIN: c.CompetitorASIN,
-				Role:           domain.Role(c.Role),
-				IsSelected:     c.IsSelected,
-				SortOrder:      c.SortOrder,
+				ID:                 c.ID,
+				CompetitorASIN:     c.CompetitorASIN,
+				Role:               domain.Role(c.Role),
+				IsSelected:         c.IsSelected,
+				SortOrder:          c.SortOrder,
+				PriceOverrideMinor: c.ValuePriceOverrideMinor,
 			})
 		}
 	}
@@ -562,23 +564,26 @@ func (r *gormResearchRepo) UpsertCompetitor(ctx context.Context, wsID uint64, ma
 		return translateErr(err)
 	}
 	row := model.ProductEvaluationCompetitor{
-		WorkspaceID:    wsID,
-		Marketplace:    marketplace,
-		EvaluationID:   eval.ID,
-		CompetitorASIN: rel.CompetitorASIN,
-		Role:           string(rel.Role),
-		IsSelected:     rel.IsSelected,
-		SortOrder:      rel.SortOrder,
+		WorkspaceID:             wsID,
+		Marketplace:             marketplace,
+		EvaluationID:            eval.ID,
+		CompetitorASIN:          rel.CompetitorASIN,
+		Role:                    string(rel.Role),
+		IsSelected:              rel.IsSelected,
+		SortOrder:               rel.SortOrder,
+		ValuePriceOverrideMinor: rel.PriceOverrideMinor,
+	}
+	updates := map[string]any{
+		"role":                       string(rel.Role),
+		"is_selected":                rel.IsSelected,
+		"sort_order":                 rel.SortOrder,
+		"value_price_override_minor": rel.PriceOverrideMinor,
 	}
 	err = r.db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns: []clause.Column{
 			{Name: "workspace_id"}, {Name: "marketplace"}, {Name: "evaluation_id"}, {Name: "competitor_asin"},
 		},
-		DoUpdates: clause.Assignments(map[string]any{
-			"role":        string(rel.Role),
-			"is_selected": rel.IsSelected,
-			"sort_order":  rel.SortOrder,
-		}),
+		DoUpdates: clause.Assignments(updates),
 	}).Create(&row).Error
 	return translateErr(err)
 }

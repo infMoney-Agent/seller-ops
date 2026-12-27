@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icons } from '@/components/icons';
 import ProductIdentity from '@/components/product/ProductIdentity';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { cn } from '@/lib/utils';
 import { useLatestReviewAnalysis } from '../queries';
 import {
@@ -371,7 +372,7 @@ export function ResearchReviewAnalysisDrawer({
     }
   }
 
-  async function handleCopySummary() {
+  async function handleCopySummary(sourceElement?: Element | null) {
     if (!activeReport?.summary) return;
     const s = activeReport.summary;
     const lines = [
@@ -382,11 +383,11 @@ export function ResearchReviewAnalysisDrawer({
       s.userProfileAndScenarios ? `\n【用户画像与使用场景】\n${s.userProfileAndScenarios}` : '',
       s.differentiationAdvice ? `\n【差异化选品与改进建议】\n${s.differentiationAdvice}` : ''
     ].filter(Boolean);
-    try {
-      await navigator.clipboard.writeText(lines.join('\n'));
+    const ok = await copyTextToClipboard(lines.join('\n'), sourceElement ?? dialogRef.current);
+    if (ok) {
       setCopiedSummary(true);
       window.setTimeout(() => setCopiedSummary(false), 1800);
-    } catch {
+    } else {
       setBanner({ type: 'err', text: '复制失败，请手动选中文本复制。' });
     }
   }
@@ -896,7 +897,7 @@ export function ResearchReviewAnalysisDrawer({
                   <h3 className='text-sm font-semibold'>口碑摘要</h3>
                   <button
                     type='button'
-                    onClick={() => void handleCopySummary()}
+                    onClick={(event) => void handleCopySummary(event.currentTarget)}
                     className='inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-muted'
                   >
                     <Icons.ecomCopy className='size-3' />

@@ -248,4 +248,40 @@ func TestSnapshotAdapterParseProductAndReviews(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("extracts seller region and name from injected meta or Amazon retail buybox", func(t *testing.T) {
+		docWithMeta := `<html><head>
+			<meta name="sellerops-seller-region" content="hk">
+			<meta name="sellerops-seller-name" content="HK Pet Supplies Ltd">
+			<link rel="canonical" href="https://www.amazon.com/dp/B0TEST1234" />
+		</head><body><span id="productTitle">Dog Toy Ball</span></body></html>`
+		obs, err := adapter.ParseProductSnapshot(ctx, amazon.ProductQuery{WorkspaceID: 1, Marketplace: "US", ASIN: "B0TEST1234"}, amazon.HTMLSnapshot{
+			HTML:    docWithMeta,
+			PageURL: "https://www.amazon.com/dp/B0TEST1234",
+		})
+		if err != nil {
+			t.Fatalf("ParseProductSnapshot with meta failed: %v", err)
+		}
+		if obs.SellerRegion == nil || *obs.SellerRegion != "HK" {
+			t.Fatalf("expected SellerRegion HK, got %v", obs.SellerRegion)
+		}
+		if obs.SellerName == nil || *obs.SellerName != "HK Pet Supplies Ltd" {
+			t.Fatalf("expected SellerName HK Pet Supplies Ltd, got %v", obs.SellerName)
+		}
+
+		docAmazonDirect := `<html><head><link rel="canonical" href="https://www.amazon.com/dp/B0TEST1234" /></head><body>
+			<span id="productTitle">Dog Toy Ball</span>
+			<div id="tabular-buybox">Ships from Amazon.com Sold by Amazon.com</div>
+		</body></html>`
+		obs2, err := adapter.ParseProductSnapshot(ctx, amazon.ProductQuery{WorkspaceID: 1, Marketplace: "US", ASIN: "B0TEST1234"}, amazon.HTMLSnapshot{
+			HTML:    docAmazonDirect,
+			PageURL: "https://www.amazon.com/dp/B0TEST1234",
+		})
+		if err != nil {
+			t.Fatalf("ParseProductSnapshot amazon direct failed: %v", err)
+		}
+		if obs2.SellerRegion == nil || *obs2.SellerRegion != "US" {
+			t.Fatalf("expected Amazon retail SellerRegion US, got %v", obs2.SellerRegion)
+		}
+	})
 }

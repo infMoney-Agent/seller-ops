@@ -135,6 +135,43 @@ export interface SubjectKeywords {
   keywordIds: string[];
 }
 
+export interface CompetitorValueMetrics {
+  spec?: string;
+  material?: string;
+  packQty?: number;
+  priceOverrideMinor?: string;
+  totalSales?: string;
+  fbaFeeMinor?: string;
+  variationCount?: number;
+  allTrafficKeywords?: number;
+  organicKeywords?: number;
+  adKeywords?: number;
+  recommendedKeywords?: number;
+}
+
+export interface CompetitorValueMetricsPatch {
+  asin: string;
+  spec?: string;
+  material?: string;
+  packQty?: number;
+  clearPackQty?: boolean;
+  priceOverrideMinor?: string;
+  clearPriceOverride?: boolean;
+  totalSales?: string;
+  fbaFeeMinor?: string;
+  variationCount?: number;
+  allTrafficKeywords?: number;
+  organicKeywords?: number;
+  adKeywords?: number;
+  recommendedKeywords?: number;
+}
+
+export interface BatchUpdateCompetitorValueMetricsResponse {
+  result: MutationResult;
+  updatedCount: number;
+  skippedAsins: string[];
+}
+
 export interface CompetitorItem {
   product: ResearchProduct;
   role: CompetitorRole;
@@ -146,6 +183,7 @@ export interface CompetitorItem {
   researchStatus?: ResearchStatus;
   inScreening?: boolean;
   manualStatus?: string;
+  valueMetrics?: CompetitorValueMetrics;
 }
 
 export type CleanupCompetitorsAction = 'remove' | 'exclude_avg';

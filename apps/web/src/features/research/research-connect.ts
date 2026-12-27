@@ -11,6 +11,8 @@ import {
   AttachKeywordResponseSchema,
   BatchSetCompetitorsRequestSchema,
   BatchSetCompetitorsResponseSchema,
+  BatchUpdateCompetitorValueMetricsRequestSchema,
+  BatchUpdateCompetitorValueMetricsResponseSchema,
   CommitImportRequestSchema,
   CommitImportResponseSchema,
   ConfirmAmazonProductDiffsRequestSchema,
@@ -311,6 +313,13 @@ export async function dispatchResearchRPC(
     if (body.sortOrder !== undefined || body.sort_order !== undefined) {
       payload.sortOrder = Number(body.sortOrder ?? body.sort_order);
     }
+    if (body.months !== undefined || body.endMonth !== undefined || body.end_month !== undefined) {
+      const win: JsonObject = {};
+      if (body.months !== undefined) win.months = Number(body.months);
+      const em = body.endMonth ?? body.end_month;
+      if (em) win.endMonth = String(em);
+      payload.window = win;
+    }
     const req = fromJson(SetCompetitorRequestSchema, payload, { ignoreUnknownFields: true });
     const res = await client.setCompetitor(
       req,
@@ -469,6 +478,31 @@ export async function dispatchResearchRPC(
       rpcCallOptions('ManageResearch', session, secret, signal)
     );
     return { status: 200, body: toJson(ManageResearchResponseSchema, res, TO_JSON_OPTS) };
+  }
+
+  // POST records/{id}/competitors/value-metrics
+  m =
+    method === 'POST'
+      ? new RegExp(`^records/${uintId}/competitors/value-metrics$`).exec(path)
+      : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const req = fromJson(
+      BatchUpdateCompetitorValueMetricsRequestSchema,
+      {
+        meta: buildMutationMeta(String(body.marketplace || mp), m[1], body),
+        items: Array.isArray(body.items) ? (body.items as JsonObject[]) : []
+      },
+      { ignoreUnknownFields: true }
+    );
+    const res = await client.batchUpdateCompetitorValueMetrics(
+      req,
+      rpcCallOptions('BatchUpdateCompetitorValueMetrics', session, secret, signal)
+    );
+    return {
+      status: 200,
+      body: toJson(BatchUpdateCompetitorValueMetricsResponseSchema, res, TO_JSON_OPTS)
+    };
   }
 
   // POST records/{id}/competitors/cleanup
