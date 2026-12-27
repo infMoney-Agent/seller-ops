@@ -5,6 +5,8 @@ import {
   type ApplyReviewAnalysisInsightsResult,
   type AuditLogItem,
   type CommitImportResult,
+  type ComparisonSummary,
+  type CompetitorItem,
   type CompetitorRole,
   type ConfirmResearchAmazonProductDiffsResult,
   type ConfirmResearchAmazonReviewDiffsResult,
@@ -139,6 +141,12 @@ export async function searchKeywords(
   );
 }
 
+export interface SetCompetitorResult extends MutationResult {
+  competitor?: CompetitorItem;
+  comparison?: ComparisonSummary;
+  hasKeywords?: boolean;
+}
+
 export async function setCompetitor(params: {
   marketplace: string;
   researchId: string;
@@ -148,23 +156,34 @@ export async function setCompetitor(params: {
   role: CompetitorRole;
   selected?: boolean;
   sortOrder?: number;
-}): Promise<MutationResult> {
-  const res = await researchFetch<{ result: MutationResult }>(
-    `records/${encodeURIComponent(params.researchId)}/competitors`,
-    {
-      method: 'POST',
-      body: JSON.stringify({
-        marketplace: params.marketplace,
-        expectedVersion: params.expectedVersion,
-        operationId: params.operationId,
-        asin: params.asin,
-        role: params.role,
-        ...(params.selected !== undefined ? { selected: params.selected } : {}),
-        ...(params.sortOrder !== undefined ? { sortOrder: params.sortOrder } : {})
-      })
-    }
-  );
-  return res.result;
+  months?: 12 | 24;
+  endMonth?: string;
+}): Promise<SetCompetitorResult> {
+  const res = await researchFetch<{
+    result: MutationResult;
+    competitor?: CompetitorItem;
+    comparison?: ComparisonSummary;
+    hasKeywords?: boolean;
+  }>(`records/${encodeURIComponent(params.researchId)}/competitors`, {
+    method: 'POST',
+    body: JSON.stringify({
+      marketplace: params.marketplace,
+      expectedVersion: params.expectedVersion,
+      operationId: params.operationId,
+      asin: params.asin,
+      role: params.role,
+      ...(params.selected !== undefined ? { selected: params.selected } : {}),
+      ...(params.sortOrder !== undefined ? { sortOrder: params.sortOrder } : {}),
+      ...(params.months !== undefined ? { months: params.months } : {}),
+      ...(params.endMonth ? { endMonth: params.endMonth } : {})
+    })
+  });
+  return {
+    ...res.result,
+    competitor: res.competitor,
+    comparison: res.comparison,
+    hasKeywords: res.hasKeywords
+  };
 }
 
 export interface BatchCompetitorItemInput {
@@ -189,6 +208,27 @@ export async function batchSetCompetitors(params: {
 }): Promise<BatchSetCompetitorsResponse> {
   return researchFetch<BatchSetCompetitorsResponse>(
     `records/${encodeURIComponent(params.researchId)}/competitors/batch`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        marketplace: params.marketplace,
+        expectedVersion: params.expectedVersion,
+        operationId: params.operationId,
+        items: params.items
+      })
+    }
+  );
+}
+
+export async function batchUpdateCompetitorValueMetrics(params: {
+  marketplace: string;
+  researchId: string;
+  expectedVersion: string;
+  operationId: string;
+  items: import('./types').CompetitorValueMetricsPatch[];
+}): Promise<import('./types').BatchUpdateCompetitorValueMetricsResponse> {
+  return researchFetch<import('./types').BatchUpdateCompetitorValueMetricsResponse>(
+    `records/${encodeURIComponent(params.researchId)}/competitors/value-metrics`,
     {
       method: 'POST',
       body: JSON.stringify({

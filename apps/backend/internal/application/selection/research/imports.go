@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"seller-ops/backend/internal/domain/amazon"
 	"seller-ops/backend/internal/domain/selection/research"
 )
 
@@ -148,7 +149,7 @@ func knownHeadersForKind(kind string) (keyFields []string, metricFields []string
 	switch kind {
 	case ImportKindProductProfile:
 		return []string{"asin", "currency", "source_as_of"},
-			[]string{"title", "parent_asin", "image_url", "price", "price_as_of", "fulfillment", "launch_date", "rating", "review_count"}
+			[]string{"title", "parent_asin", "image_url", "seller_region", "seller_name", "price", "price_as_of", "fulfillment", "launch_date", "rating", "review_count"}
 	case ImportKindProductMonthly:
 		return []string{"asin", "stat_month", "currency", "source_as_of"},
 			[]string{"monthly_sales", "monthly_revenue", "avg_price", "child_sales", "child_sales_is_lower_bound", "child_revenue", "child_revenue_is_lower_bound", "bsr_rank", "bsr_category"}
@@ -332,6 +333,20 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 					return nil, domain.InvalidArgument("invalid image_url")
 				}
 				return u, nil
+			})
+			parseOptionalField("seller_region", func(s string) (any, error) {
+				norm, ok := amazon.NormalizeSellerRegion(s)
+				if !ok {
+					return nil, domain.InvalidArgument("invalid seller_region")
+				}
+				return norm, nil
+			})
+			parseOptionalField("seller_name", func(s string) (any, error) {
+				name := strings.TrimSpace(s)
+				if len(name) > 255 {
+					return nil, domain.InvalidArgument("seller_name too long")
+				}
+				return name, nil
 			})
 			parseOptionalField("price", func(s string) (any, error) { return domain.ParseMinorAmount(s, 2) })
 			if in.Table.Source == "sellersprite" {

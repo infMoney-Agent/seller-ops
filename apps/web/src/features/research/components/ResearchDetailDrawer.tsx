@@ -91,6 +91,10 @@ const ResearchCostPlanSection = dynamic(
   () => import('./ResearchCostPlanSection').then((m) => m.ResearchCostPlanSection),
   { loading: sectionLoadingFallback }
 );
+const ResearchValueAnalysisPanel = dynamic(
+  () => import('./ResearchValueAnalysisPanel').then((m) => m.ResearchValueAnalysisPanel),
+  { loading: sectionLoadingFallback }
+);
 const ResearchCompetitorPickerDialog = dynamic(() => import('./ResearchCompetitorPickerDialog'));
 import {
   ResearchCompetitorCleanupDialog,
@@ -151,6 +155,7 @@ export type DetailTabKey =
   | 'overview'
   | 'keywords'
   | 'competitors'
+  | 'value_analysis'
   | 'reviews'
   | 'profit'
   | 'conclusion';
@@ -159,6 +164,7 @@ const DETAIL_TABS: Array<{ key: DetailTabKey; label: string }> = [
   { key: 'overview', label: '销量走势' },
   { key: 'keywords', label: '关键词趋势' },
   { key: 'competitors', label: '竞品对比' },
+  { key: 'value_analysis', label: '性价比分析' },
   { key: 'reviews', label: '评论洞察' },
   { key: 'profit', label: '利润测算' },
   { key: 'conclusion', label: '结论与日志' }
@@ -203,6 +209,9 @@ export default function ResearchDetailDrawer({
   const switchPrimaryTitleId = useId();
 
   const [activeTab, setActiveTab] = useState<DetailTabKey>(initialTab);
+  const [valueAnalysisTabMounted, setValueAnalysisTabMounted] = useState<boolean>(
+    initialTab === 'value_analysis'
+  );
   const [reviewsTabMounted, setReviewsTabMounted] = useState<boolean>(initialTab === 'reviews');
   const [competitorSubView, setCompetitorSubView] = useState<'table' | 'new_entry'>('table');
   const [newEntryMaxAgeMonths, setNewEntryMaxAgeMonths] = useState<number>(DEFAULT_MAX_AGE_MONTHS);
@@ -221,14 +230,19 @@ export default function ResearchDetailDrawer({
   useEffect(() => {
     if (open) {
       setActiveTab(initialTab);
+      setValueAnalysisTabMounted(initialTab === 'value_analysis');
       setReviewsTabMounted(initialTab === 'reviews');
       setCompetitorSubView('table');
     } else {
+      setValueAnalysisTabMounted(false);
       setReviewsTabMounted(false);
     }
   }, [open, researchId, initialTab]);
 
   useEffect(() => {
+    if (activeTab === 'value_analysis') {
+      setValueAnalysisTabMounted(true);
+    }
     if (activeTab === 'reviews') {
       setReviewsTabMounted(true);
     }
@@ -907,7 +921,9 @@ export default function ResearchDetailDrawer({
         operationId: newOperationId(),
         asin,
         role: compRole,
-        selected: compRole !== 'ROLE_SIBLING'
+        selected: compRole !== 'ROLE_SIBLING',
+        months,
+        endMonth
       });
       setCompAsin('');
       setActionNotice(`已添加竞品 ${asin}。`);
@@ -996,7 +1012,9 @@ export default function ResearchDetailDrawer({
         operationId: newOperationId(),
         asin,
         role,
-        selected: next
+        selected: next,
+        months,
+        endMonth
       });
     } catch (err) {
       handleMutationError(err);
@@ -1018,7 +1036,9 @@ export default function ResearchDetailDrawer({
         operationId: newOperationId(),
         asin,
         role: nextRole,
-        selected
+        selected,
+        months,
+        endMonth
       });
     } catch (err) {
       handleMutationError(err);
@@ -1142,7 +1162,9 @@ export default function ResearchDetailDrawer({
           operationId: newOperationId(),
           asin: newAsin,
           role,
-          selected: oldComp?.selected ?? true
+          selected: oldComp?.selected ?? true,
+          months,
+          endMonth
         });
         nextVersion = added.version;
       }
@@ -1780,6 +1802,10 @@ export default function ResearchDetailDrawer({
         return String(detail.keywords.length);
       case 'competitors':
         return String(detail.competitors.length);
+      case 'value_analysis': {
+        const filled = detail.competitors.filter((c) => (c.valueMetrics?.packQty ?? 0) > 0).length;
+        return filled > 0 ? String(filled) : null;
+      }
       case 'reviews':
         return String((detail.reviewInsights || []).length);
       case 'profit':
@@ -3868,6 +3894,57 @@ export default function ResearchDetailDrawer({
                       </div>
                     )}
                   </div>
+                ) : null}
+              </div>
+
+              {/* Tab 3.5: Value Analysis (性价比分析) */}
+              <div
+                ref={(el) => {
+                  panelRefs.current.value_analysis = el;
+                }}
+                role='tabpanel'
+                aria-labelledby={`${tabBaseId}-tab-value_analysis`}
+                hidden={hiddenAttr('value_analysis')}
+              >
+                {valueAnalysisTabMounted ? (
+                  <ResearchValueAnalysisPanel
+                    key={detail.record.id}
+                    marketplace={marketplace}
+                    researchId={detail.record.id}
+                    targetProduct={detail.product}
+                    competitors={detail.competitors}
+                    costPlans={detail.costPlans || []}
+                    isSavingMetrics={mutations.batchUpdateCompetitorValueMetrics.isPending}
+                    isSavingCostPlan={mutations.saveCostPlan.isPending}
+                    isUpdatingCompetitor={mutations.setCompetitor.isPending}
+                    onBatchUpdateValueMetrics={async (items) => {
+                      setActionError('');
+                      const res = await mutations.batchUpdateCompetitorValueMetrics.mutateAsync({
+                        marketplace,
+                        researchId: detail.record.id,
+                        expectedVersion: detail.record.version,
+                        operationId: newOperationId(),
+                        items
+                      });
+                      return {
+                        updatedCount: res.updatedCount,
+                        skippedAsins: res.skippedAsins || []
+                      };
+                    }}
+                    onToggleCompetitorSelected={handleToggleCompetitorSelected}
+                    onSaveCostPlan={async ({ planId, input }) => {
+                      setActionError('');
+                      await mutations.saveCostPlan.mutateAsync({
+                        marketplace,
+                        researchId: detail.record.id,
+                        expectedVersion: detail.record.version,
+                        operationId: newOperationId(),
+                        planId,
+                        input
+                      });
+                    }}
+                    onOpenProfitTab={() => selectTab('profit', true)}
+                  />
                 ) : null}
               </div>
 

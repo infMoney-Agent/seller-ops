@@ -216,6 +216,36 @@ func ParseProductHTML(raw, asin, marketplace, baseURL string, observedAt time.Ti
 		obs.Fulfillment = &f
 	}
 
+	// 卖家名称与所属地：优先读取扩展顺带抓取 /sp?seller= 后注入的 meta 标记，其次识别 BuyBox 卖家名与 Amazon 自营
+	if metaSeller, ok := d.Find(`meta[name="sellerops-seller-name"]`).First().Attr("content"); ok {
+		if name := strings.TrimSpace(metaSeller); name != "" {
+			obs.SellerName = &name
+		}
+	}
+	if obs.SellerName == nil {
+		if sellerLink := cleanText(d.Find("#sellerProfileTriggerId, #merchantInfoFeature_feature_div a[href*='seller='], #tabular-buybox a[href*='seller=']")); sellerLink != "" {
+			obs.SellerName = &sellerLink
+		} else if strings.Contains(shipsFrom, "sold by amazon.com") || strings.Contains(shipsFrom, "sold by amazon") {
+			amz := "Amazon.com"
+			obs.SellerName = &amz
+		}
+	}
+	if metaRegion, ok := d.Find(`meta[name="sellerops-seller-region"]`).First().Attr("content"); ok {
+		if norm, valid := amazon.NormalizeSellerRegion(metaRegion); valid {
+			obs.SellerRegion = &norm
+		}
+	}
+	if obs.SellerRegion == nil {
+		isAmazonSold := strings.Contains(shipsFrom, "sold by amazon.com") ||
+			(obs.Fulfillment != nil && *obs.Fulfillment == "AMZ") ||
+			(obs.SellerName != nil && strings.EqualFold(strings.TrimSpace(*obs.SellerName), "amazon.com"))
+		if isAmazonSold {
+			if norm, valid := amazon.NormalizeSellerRegion(marketplace); valid {
+				obs.SellerRegion = &norm
+			}
+		}
+	}
+
 	// 解析技术参数表与详情条目（严格区分商品尺寸/包装尺寸、净重/毛重）
 	specs := extractDetailKeyValues(d)
 	for k, v := range specs {

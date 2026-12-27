@@ -78,6 +78,39 @@ func NormalizeFulfillment(raw string) (Fulfillment, error) {
 	}
 }
 
+// CompetitorValueMetrics 表达竞品性价比分析扩展指标。
+type CompetitorValueMetrics struct {
+	Spec                string
+	Material            string
+	PackQty             *int32
+	PriceOverrideMinor  *int64
+	TotalSales          *int64
+	FBAFeeMinor         *int64
+	VariationCount      *int32
+	AllTrafficKeywords  *int32
+	OrganicKeywords     *int32
+	AdKeywords          *int32
+	RecommendedKeywords *int32
+}
+
+// IsEmpty 判断是否全为空值。
+func (m *CompetitorValueMetrics) IsEmpty() bool {
+	if m == nil {
+		return true
+	}
+	return m.Spec == "" &&
+		m.Material == "" &&
+		m.PackQty == nil &&
+		m.PriceOverrideMinor == nil &&
+		m.TotalSales == nil &&
+		m.FBAFeeMinor == nil &&
+		m.VariationCount == nil &&
+		m.AllTrafficKeywords == nil &&
+		m.OrganicKeywords == nil &&
+		m.AdKeywords == nil &&
+		m.RecommendedKeywords == nil
+}
+
 // CompetitorRel 表达聚合内的对标竞品关系。
 type CompetitorRel struct {
 	ID             uint64
@@ -85,6 +118,7 @@ type CompetitorRel struct {
 	Role           Role
 	IsSelected     bool
 	SortOrder      int32
+	ValueMetrics   *CompetitorValueMetrics
 }
 
 // KeywordLinkRel 表达聚合内的核心词关联。

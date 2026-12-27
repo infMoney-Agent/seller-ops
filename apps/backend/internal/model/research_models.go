@@ -111,8 +111,20 @@ type ProductEvaluationCompetitor struct {
 	Role           string    `gorm:"type:varchar(32);not null"`
 	IsSelected     bool      `gorm:"not null"`
 	SortOrder      int32     `gorm:"not null;index:idx_eval_comp_ws_mkt_eval_sort,priority:4"`
-	CreatedAt      time.Time `gorm:"type:datetime(6);not null;autoCreateTime"`
-	UpdatedAt      time.Time `gorm:"type:datetime(6);not null;autoUpdateTime"`
+	// 性价比分析扩展属性
+	ValueSpec                string    `gorm:"type:varchar(128);not null;default:''"`
+	ValueMaterial            string    `gorm:"type:varchar(128);not null;default:''"`
+	ValuePackQty             *int32    `gorm:""`
+	ValuePriceOverrideMinor  *int64    `gorm:""`
+	ValueTotalSales          *int64    `gorm:""`
+	ValueFBAFeeMinor         *int64    `gorm:""`
+	ValueVariationCount      *int32    `gorm:""`
+	ValueAllTrafficKeywords  *int32    `gorm:""`
+	ValueOrganicKeywords     *int32    `gorm:""`
+	ValueAdKeywords          *int32    `gorm:""`
+	ValueRecommendedKeywords *int32    `gorm:""`
+	CreatedAt                time.Time `gorm:"type:datetime(6);not null;autoCreateTime"`
+	UpdatedAt                time.Time `gorm:"type:datetime(6);not null;autoUpdateTime"`
 }
 
 // TableName 返回物理表名 product_evaluation_competitors。

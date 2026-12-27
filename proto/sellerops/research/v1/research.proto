@@ -12,6 +12,7 @@ service ResearchService {
   rpc SearchKeywords(SearchKeywordsRequest) returns (SearchKeywordsResponse);
   rpc SetCompetitor(SetCompetitorRequest) returns (SetCompetitorResponse);
   rpc BatchSetCompetitors(BatchSetCompetitorsRequest) returns (BatchSetCompetitorsResponse);
+  rpc BatchUpdateCompetitorValueMetrics(BatchUpdateCompetitorValueMetricsRequest) returns (BatchUpdateCompetitorValueMetricsResponse);
   rpc RemoveCompetitor(RemoveCompetitorRequest) returns (RemoveCompetitorResponse);
   rpc SwitchPrimarySubject(SwitchPrimarySubjectRequest) returns (SwitchPrimarySubjectResponse);
   rpc AttachKeyword(AttachKeywordRequest) returns (AttachKeywordResponse);
@@ -231,6 +232,20 @@ message SubjectKeywords {
   repeated uint64 keyword_ids = 2;
 }
 
+message CompetitorValueMetrics {
+  optional string spec = 1;
+  optional string material = 2;
+  optional int32 pack_qty = 3;
+  optional int64 price_override_minor = 4;
+  optional int64 total_sales = 5;
+  optional int64 fba_fee_minor = 6;
+  optional int32 variation_count = 7;
+  optional int32 all_traffic_keywords = 8;
+  optional int32 organic_keywords = 9;
+  optional int32 ad_keywords = 10;
+  optional int32 recommended_keywords = 11;
+}
+
 message Competitor {
   Product product = 1;
   Role role = 2;
@@ -242,6 +257,7 @@ message Competitor {
   Status research_status = 8;
   bool in_screening = 9;
   optional string manual_status = 10;
+  optional CompetitorValueMetrics value_metrics = 11;
 }
 
 message Comparison {
@@ -353,10 +369,14 @@ message SetCompetitorRequest {
   Role role = 3;
   optional bool selected = 4;
   optional int32 sort_order = 5;
+  optional Window window = 6;
 }
 
 message SetCompetitorResponse {
   MutationResult result = 1;
+  optional Competitor competitor = 2;
+  optional Comparison comparison = 3;
+  bool has_keywords = 4;
 }
 
 message CompetitorInput {
@@ -375,6 +395,34 @@ message BatchSetCompetitorsResponse {
   int32 added_count = 2;
   int32 updated_count = 3;
   repeated string skipped_asins = 4;
+}
+
+message CompetitorValueMetricsPatch {
+  string asin = 1;
+  optional string spec = 2;
+  optional string material = 3;
+  optional int32 pack_qty = 4;
+  bool clear_pack_qty = 5;
+  optional int64 price_override_minor = 6;
+  bool clear_price_override = 7;
+  optional int64 total_sales = 8;
+  optional int64 fba_fee_minor = 9;
+  optional int32 variation_count = 10;
+  optional int32 all_traffic_keywords = 11;
+  optional int32 organic_keywords = 12;
+  optional int32 ad_keywords = 13;
+  optional int32 recommended_keywords = 14;
+}
+
+message BatchUpdateCompetitorValueMetricsRequest {
+  MutationMeta meta = 1;
+  repeated CompetitorValueMetricsPatch items = 2;
+}
+
+message BatchUpdateCompetitorValueMetricsResponse {
+  MutationResult result = 1;
+  int32 updated_count = 2;
+  repeated string skipped_asins = 3;
 }
 
 message RemoveCompetitorRequest {

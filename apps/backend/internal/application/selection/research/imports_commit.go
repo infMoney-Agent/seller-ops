@@ -538,6 +538,24 @@ func applyProductPatch(fact *ProductFact, p parsedRowPayload, batchID uint64, no
 					fact.ImageURL = &s
 				}
 			}
+		case "seller_region":
+			if val == nil {
+				fact.SellerRegion = nil
+			} else if fact.SellerRegion == nil || strings.TrimSpace(*fact.SellerRegion) == "" {
+				s := strings.TrimSpace(fmt.Sprint(val))
+				if s != "" {
+					fact.SellerRegion = &s
+				}
+			}
+		case "seller_name":
+			if val == nil {
+				fact.SellerName = nil
+			} else if fact.SellerName == nil || strings.TrimSpace(*fact.SellerName) == "" {
+				s := strings.TrimSpace(fmt.Sprint(val))
+				if s != "" {
+					fact.SellerName = &s
+				}
+			}
 		case "price":
 			if val == nil {
 				fact.PriceMinor = nil

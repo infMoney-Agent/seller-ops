@@ -124,6 +124,7 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 		}
 
 		kwQuery := strings.ToLower(strings.TrimSpace(in.Keyword))
+		asinQuerySet := extractSearchASINs(in.Keyword)
 		filtered := make([]ListResearchItemDTO, 0, len(records))
 
 		for _, rec := range records {
@@ -136,25 +137,7 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 				prod = ProductFact{ASIN: rec.TargetASIN, Currency: spec.Currency}
 			}
 			if kwQuery != "" {
-				matched := strings.EqualFold(rec.TargetASIN, kwQuery) ||
-					(prod.Title != nil && strings.Contains(strings.ToLower(*prod.Title), kwQuery))
-				if !matched && rec.Group != nil {
-					if strings.Contains(strings.ToLower(rec.Group.Name), kwQuery) {
-						matched = true
-					} else {
-						for _, m := range rec.Group.Members {
-							if strings.EqualFold(m.ASIN, kwQuery) {
-								matched = true
-								break
-							}
-							if mp, ok := productsByASIN[m.ASIN]; ok && mp.Title != nil && strings.Contains(strings.ToLower(*mp.Title), kwQuery) {
-								matched = true
-								break
-							}
-						}
-					}
-				}
-				if !matched {
+				if !matchesResearchKeyword(rec, prod, productsByASIN, kwQuery, asinQuerySet) {
 					continue
 				}
 			}
@@ -632,6 +615,7 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 				ResearchStatus: cState.ResearchStatus,
 				InScreening:    cState.InScreening,
 				ManualStatus:   cState.ManualStatus,
+				ValueMetrics:   c.ValueMetrics,
 			})
 			compSnaps = append(compSnaps, domain.ProductPriceSnapshot{
 				ASIN:       cp.ASIN,
@@ -875,4 +859,96 @@ func (s *Service) ListLogs(ctx context.Context, actor Actor, in ListLogsInput) (
 		return nil, err
 	}
 	return out, nil
+}
+
+// extractSearchASINs 从搜索关键词中提取全部合法的 10 位 ASIN 候选集合（大写）。
+// 按非 ASCII 字母数字边界切分，要求 10 位 token 至少包含 1 位数字，避免将
+// "Waterproof"、"Compatible" 等纯字母英文标题词误判为 ASIN；同时兼容无分隔符
+// 拼接的多条 B0 开头 ASIN（如多行粘贴被剥离换行后的情形）。
+func extractSearchASINs(raw string) map[string]struct{} {
+	var asins map[string]struct{}
+	add := func(asin string) {
+		if asins == nil {
+			asins = make(map[string]struct{})
+		}
+		asins[strings.ToUpper(asin)] = struct{}{}
+	}
+	n := len(raw)
+	for i := 0; i < n; {
+		if !isASCIIAlnum(raw[i]) {
+			i++
+			continue
+		}
+		j := i + 1
+		for j < n && isASCIIAlnum(raw[j]) {
+			j++
+		}
+		segLen := j - i
+		if segLen == 10 {
+			for k := i; k < j; k++ {
+				if raw[k] >= '0' && raw[k] <= '9' {
+					add(raw[i:j])
+					break
+				}
+			}
+		} else if segLen >= 20 && segLen%10 == 0 {
+			allB0 := true
+			for p := i; p < j; p += 10 {
+				if (raw[p] != 'B' && raw[p] != 'b') || raw[p+1] != '0' {
+					allB0 = false
+					break
+				}
+			}
+			if allB0 {
+				for p := i; p < j; p += 10 {
+					add(raw[p : p+10])
+				}
+			}
+		}
+		i = j
+	}
+	return asins
+}
+
+func isASCIIAlnum(b byte) bool {
+	return (b >= '0' && b <= '9') || (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z')
+}
+
+func matchesResearchKeyword(
+	rec domain.ResearchAggregate,
+	prod ProductFact,
+	productsByASIN map[string]ProductFact,
+	kwQuery string,
+	asinQuerySet map[string]struct{},
+) bool {
+	if len(asinQuerySet) > 0 {
+		if _, ok := asinQuerySet[strings.ToUpper(rec.TargetASIN)]; ok {
+			return true
+		}
+		if rec.Group != nil {
+			for _, m := range rec.Group.Members {
+				if _, ok := asinQuerySet[strings.ToUpper(m.ASIN)]; ok {
+					return true
+				}
+			}
+		}
+	}
+	if strings.EqualFold(rec.TargetASIN, kwQuery) ||
+		(prod.Title != nil && strings.Contains(strings.ToLower(*prod.Title), kwQuery)) {
+		return true
+	}
+	if rec.Group != nil {
+		if strings.Contains(strings.ToLower(rec.Group.Name), kwQuery) {
+			return true
+		}
+		for _, m := range rec.Group.Members {
+			if strings.EqualFold(m.ASIN, kwQuery) {
+				return true
+			}
+			if mp, ok := productsByASIN[m.ASIN]; ok && mp.Title != nil && strings.Contains(strings.ToLower(*mp.Title), kwQuery) {
+				return true
+			}
+		}
+	}
+	return false
 }

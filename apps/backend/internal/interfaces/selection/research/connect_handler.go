@@ -538,22 +538,7 @@ func (h *ConnectHandler) GetResearch(ctx context.Context, req *connect.Request[r
 	}
 	comps := make([]*researchv1.Competitor, len(d.Competitors))
 	for i, c := range d.Competitors {
-		cPts := make([]*researchv1.MonthlyPoint, len(c.Points))
-		for j, pt := range c.Points {
-			cPts[j] = toProtoMonthlyPoint(pt)
-		}
-		comps[i] = &researchv1.Competitor{
-			Product:        toProtoProduct(c.Product),
-			Role:           toProtoRole(c.Role),
-			Selected:       c.Selected,
-			SortOrder:      c.SortOrder,
-			Stats:          toProtoStats(c.Stats),
-			Points:         cPts,
-			HasResearch:    c.HasResearch,
-			ResearchStatus: toProtoStatus(c.ResearchStatus),
-			InScreening:    c.InScreening,
-			ManualStatus:   c.ManualStatus,
-		}
+		comps[i] = toProtoCompetitor(c)
 	}
 	logs := make([]*researchv1.AuditLog, len(d.RecentLogs))
 	for i, l := range d.RecentLogs {
@@ -620,23 +605,58 @@ func (h *ConnectHandler) SearchKeywords(ctx context.Context, req *connect.Reques
 	}), nil
 }
 
+func toProtoCompetitor(c application.CompetitorDetailDTO) *researchv1.Competitor {
+	cPts := make([]*researchv1.MonthlyPoint, len(c.Points))
+	for j, pt := range c.Points {
+		cPts[j] = toProtoMonthlyPoint(pt)
+	}
+	return &researchv1.Competitor{
+		Product:        toProtoProduct(c.Product),
+		Role:           toProtoRole(c.Role),
+		Selected:       c.Selected,
+		SortOrder:      c.SortOrder,
+		Stats:          toProtoStats(c.Stats),
+		Points:         cPts,
+		HasResearch:    c.HasResearch,
+		ResearchStatus: toProtoStatus(c.ResearchStatus),
+		InScreening:    c.InScreening,
+		ManualStatus:   c.ManualStatus,
+		ValueMetrics:   toProtoCompetitorValueMetrics(c.ValueMetrics),
+	}
+}
+
 // SetCompetitor 设置竞品。
 func (h *ConnectHandler) SetCompetitor(ctx context.Context, req *connect.Request[researchv1.SetCompetitorRequest]) (*connect.Response[researchv1.SetCompetitorResponse], error) {
 	actor, err := h.resolveActor(ctx)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	res, err := h.svc.SetCompetitor(ctx, actor, application.SetCompetitorInput{
+	in := application.SetCompetitorInput{
 		Meta:      extractMeta(req.Msg.Meta),
 		ASIN:      req.Msg.Asin,
 		Role:      fromProtoRole(req.Msg.Role),
 		Selected:  req.Msg.Selected,
 		SortOrder: req.Msg.SortOrder,
-	})
+	}
+	if req.Msg.Window != nil {
+		in.WindowMonths = req.Msg.Window.Months
+		in.EndMonth = req.Msg.Window.EndMonth
+	}
+	res, err := h.svc.SetCompetitor(ctx, actor, in)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&researchv1.SetCompetitorResponse{Result: toProtoMutationResult(res)}), nil
+	resp := &researchv1.SetCompetitorResponse{
+		Result:      toProtoMutationResult(&res.MutationResultDTO),
+		HasKeywords: res.HasKeywords,
+	}
+	if res.Competitor != nil {
+		resp.Competitor = toProtoCompetitor(*res.Competitor)
+	}
+	if res.Comparison != nil {
+		resp.Comparison = toProtoComparison(*res.Comparison)
+	}
+	return connect.NewResponse(resp), nil
 }
 
 // BatchSetCompetitors 批量设置竞品。
@@ -663,6 +683,71 @@ func (h *ConnectHandler) BatchSetCompetitors(ctx context.Context, req *connect.R
 	return connect.NewResponse(&researchv1.BatchSetCompetitorsResponse{
 		Result:       toProtoMutationResult(&res.Result),
 		AddedCount:   res.AddedCount,
+		UpdatedCount: res.UpdatedCount,
+		SkippedAsins: res.SkippedASINs,
+	}), nil
+}
+
+func toProtoCompetitorValueMetrics(m *domain.CompetitorValueMetrics) *researchv1.CompetitorValueMetrics {
+	if m == nil || m.IsEmpty() {
+		return nil
+	}
+	out := &researchv1.CompetitorValueMetrics{
+		PackQty:             m.PackQty,
+		PriceOverrideMinor:  m.PriceOverrideMinor,
+		TotalSales:          m.TotalSales,
+		FbaFeeMinor:         m.FBAFeeMinor,
+		VariationCount:      m.VariationCount,
+		AllTrafficKeywords:  m.AllTrafficKeywords,
+		OrganicKeywords:     m.OrganicKeywords,
+		AdKeywords:          m.AdKeywords,
+		RecommendedKeywords: m.RecommendedKeywords,
+	}
+	if m.Spec != "" {
+		v := m.Spec
+		out.Spec = &v
+	}
+	if m.Material != "" {
+		v := m.Material
+		out.Material = &v
+	}
+	return out
+}
+
+// BatchUpdateCompetitorValueMetrics 批量更新竞品性价比分析扩展字段。
+func (h *ConnectHandler) BatchUpdateCompetitorValueMetrics(ctx context.Context, req *connect.Request[researchv1.BatchUpdateCompetitorValueMetricsRequest]) (*connect.Response[researchv1.BatchUpdateCompetitorValueMetricsResponse], error) {
+	actor, err := h.resolveActor(ctx)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	items := make([]application.CompetitorValueMetricsPatchItem, 0, len(req.Msg.Items))
+	for _, it := range req.Msg.Items {
+		items = append(items, application.CompetitorValueMetricsPatchItem{
+			ASIN:                it.Asin,
+			Spec:                it.Spec,
+			Material:            it.Material,
+			PackQty:             it.PackQty,
+			ClearPackQty:        it.ClearPackQty,
+			PriceOverrideMinor:  it.PriceOverrideMinor,
+			ClearPriceOverride:  it.ClearPriceOverride,
+			TotalSales:          it.TotalSales,
+			FBAFeeMinor:         it.FbaFeeMinor,
+			VariationCount:      it.VariationCount,
+			AllTrafficKeywords:  it.AllTrafficKeywords,
+			OrganicKeywords:     it.OrganicKeywords,
+			AdKeywords:          it.AdKeywords,
+			RecommendedKeywords: it.RecommendedKeywords,
+		})
+	}
+	res, err := h.svc.BatchUpdateCompetitorValueMetrics(ctx, actor, application.BatchUpdateCompetitorValueMetricsInput{
+		Meta:  extractMeta(req.Msg.Meta),
+		Items: items,
+	})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&researchv1.BatchUpdateCompetitorValueMetricsResponse{
+		Result:       toProtoMutationResult(&res.Result),
 		UpdatedCount: res.UpdatedCount,
 		SkippedAsins: res.SkippedASINs,
 	}), nil
