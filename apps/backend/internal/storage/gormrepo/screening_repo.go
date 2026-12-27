@@ -3,6 +3,7 @@ package gormrepo
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -393,21 +394,55 @@ func (r *gormScreeningRepo) RecalculateParentChildCounts(ctx context.Context, wo
 		}
 	}
 
+	type parentUpdate struct {
+		id         uint64
+		childCount int
+		isParent   bool
+	}
+	dirty := make([]parentUpdate, 0)
+	for _, item := range items {
+		count := childCounts[item.ASIN]
+		isParent := item.IsParent || count > 0 || item.ParentASIN == "" || item.ParentASIN == item.ASIN
+		if item.ChildCount != count || item.IsParent != isParent {
+			dirty = append(dirty, parentUpdate{id: item.ID, childCount: count, isParent: isParent})
+		}
+	}
+	if len(dirty) == 0 {
+		return nil
+	}
+
+	const batchSize = 500
 	return r.store.Transaction(ctx, func(txStore *Store) error {
 		tx := txStore.db
-		for _, item := range items {
-			count := childCounts[item.ASIN]
-			isParent := item.IsParent || count > 0 || item.ParentASIN == "" || item.ParentASIN == item.ASIN
-			if item.ChildCount != count || item.IsParent != isParent {
-				if err := tx.Model(&model.Product{}).
-					Scopes(ScreeningProductScope(workspaceID)).
-					Where("id = ?", item.ID).
-					Updates(map[string]any{
-						"child_count": count,
-						"is_parent":   isParent,
-					}).Error; err != nil {
-					return err
-				}
+		for start := 0; start < len(dirty); start += batchSize {
+			end := start + batchSize
+			if end > len(dirty) {
+				end = len(dirty)
+			}
+			chunk := dirty[start:end]
+			var countCases, parentCases strings.Builder
+			countArgs := make([]any, 0, len(chunk)*2)
+			parentArgs := make([]any, 0, len(chunk)*2)
+			ids := make([]uint64, 0, len(chunk))
+			countCases.WriteString("CASE id")
+			parentCases.WriteString("CASE id")
+			for _, u := range chunk {
+				countCases.WriteString(" WHEN ? THEN ?")
+				countArgs = append(countArgs, u.id, u.childCount)
+				parentCases.WriteString(" WHEN ? THEN ?")
+				parentArgs = append(parentArgs, u.id, u.isParent)
+				ids = append(ids, u.id)
+			}
+			countCases.WriteString(" END")
+			parentCases.WriteString(" END")
+			if err := tx.Model(&model.Product{}).
+				Scopes(ScreeningProductScope(workspaceID)).
+				Where("id IN ?", ids).
+				Updates(map[string]any{
+					"child_count": gorm.Expr(countCases.String(), countArgs...),
+					"is_parent":   gorm.Expr(parentCases.String(), parentArgs...),
+				}).Error; err != nil {
+				return err
 			}
 		}
 		return nil

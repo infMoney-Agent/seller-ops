@@ -52,27 +52,20 @@ import { useSellerSession } from '@/features/auth/session';
 import {
   deleteBatchFetchTask,
   hasResumableWork,
+  isMissingBatchSubject,
+  isMissingResearchProfile,
   loadBatchFetchTask,
   purgeForeignOrExpiredBatchFetchTasks
 } from '../batch-fetch-store';
-import {
-  ResearchBatchFetchPanel,
-  isMissingBatchSubject,
-  isMissingResearchProfile,
-  type BatchSubjectItem,
-  type MonthlyImportLifecycleCallbacks
-} from './ResearchBatchFetchPanel';
+import type { BatchSubjectItem, MonthlyImportLifecycleCallbacks } from './ResearchBatchFetchPanel';
 import {
   DEFAULT_MAX_AGE_MONTHS,
   DEFAULT_SALES_TARGET,
-  NewEntryFilterControls,
-  ResearchNewEntryOpportunityPanel
-} from './ResearchNewEntryOpportunityPanel';
-import {
   computeLaunchAgeMonths,
   diffMonths,
   findEarliestRecordedMonth
 } from '../new-entry-opportunity';
+import { countDefaultCleanupCandidates, getCompetitorAvgSales } from '../competitor-cleanup-rules';
 import {
   QUICK_DIFF_NOTES,
   QUICK_TREND_NOTES,
@@ -96,12 +89,24 @@ const ResearchValueAnalysisPanel = dynamic(
   { loading: sectionLoadingFallback }
 );
 const ResearchCompetitorPickerDialog = dynamic(() => import('./ResearchCompetitorPickerDialog'));
-import {
-  ResearchCompetitorCleanupDialog,
-  countDefaultCleanupCandidates,
-  getCompetitorAvgSales
-} from './ResearchCompetitorCleanupDialog';
-import { ResearchManageDialog } from './ResearchManageDialog';
+const ResearchBatchFetchPanel = dynamic(
+  () => import('./ResearchBatchFetchPanel').then((m) => m.ResearchBatchFetchPanel),
+  { loading: sectionLoadingFallback }
+);
+const ResearchNewEntryOpportunityPanel = dynamic(
+  () =>
+    import('./ResearchNewEntryOpportunityPanel').then((m) => m.ResearchNewEntryOpportunityPanel),
+  { loading: sectionLoadingFallback }
+);
+const NewEntryFilterControls = dynamic(() =>
+  import('./ResearchNewEntryOpportunityPanel').then((m) => m.NewEntryFilterControls)
+);
+const ResearchCompetitorCleanupDialog = dynamic(() =>
+  import('./ResearchCompetitorCleanupDialog').then((m) => m.ResearchCompetitorCleanupDialog)
+);
+const ResearchManageDialog = dynamic(() =>
+  import('./ResearchManageDialog').then((m) => m.ResearchManageDialog)
+);
 const ResearchReviewSection = dynamic(
   () => import('./ResearchReviewSection').then((m) => m.ResearchReviewSection),
   { loading: sectionLoadingFallback }
@@ -2242,56 +2247,58 @@ export default function ResearchDetailDrawer({
                 </div>
               ) : null}
 
-              <ResearchBatchFetchPanel
-                open={batchFetchOpen}
-                preset={batchFetchPreset}
-                scopeLabel={batchFetchScopeLabel || undefined}
-                targetAsins={batchFetchTargetAsins.length > 0 ? batchFetchTargetAsins : undefined}
-                workspaceId={session.workspaceId}
-                userId={session.id}
-                marketplace={marketplace}
-                researchId={detail.record.id}
-                subjects={batchSubjects}
-                onFetchAmazonToBackend={(params) =>
-                  mutations.fetchProductFromAmazon.mutateAsync(params)
-                }
-                onConfirmAmazonDiffs={(params) =>
-                  mutations.confirmAmazonProductDiffs.mutateAsync(params)
-                }
-                onImportMonthlyCsv={
-                  onImportCsvFile
-                    ? (file, onCommitted, lifecycle) =>
-                        onImportCsvFile('product_monthly', file, onCommitted, lifecycle)
-                    : undefined
-                }
-                onMonthlyImportCompleted={(count) => {
-                  setActionNotice(`已导入 ${count} 款商品的月度趋势数据。`);
-                  setActionNoticeFetchAsins([]);
-                }}
-                onRefreshDetail={async () => {
-                  await detailQuery.refetch();
-                }}
-                onCheckImportBatchStatus={async (batchId) => {
-                  try {
-                    const preview = await getImportPreview(marketplace, batchId, 1, 1);
-                    return preview.status || null;
-                  } catch {
-                    return null;
+              {batchFetchOpen ? (
+                <ResearchBatchFetchPanel
+                  open={batchFetchOpen}
+                  preset={batchFetchPreset}
+                  scopeLabel={batchFetchScopeLabel || undefined}
+                  targetAsins={batchFetchTargetAsins.length > 0 ? batchFetchTargetAsins : undefined}
+                  workspaceId={session.workspaceId}
+                  userId={session.id}
+                  marketplace={marketplace}
+                  researchId={detail.record.id}
+                  subjects={batchSubjects}
+                  onFetchAmazonToBackend={(params) =>
+                    mutations.fetchProductFromAmazon.mutateAsync(params)
                   }
-                }}
-                onRemoveCompetitor={handleRemoveCompetitorStrict}
-                onReplaceCompetitor={handleReplaceCompetitor}
-                onClearScope={() => {
-                  setBatchFetchTargetAsins([]);
-                  setBatchFetchScopeLabel('');
-                }}
-                onTaskStateChange={setHasSavedBatchTask}
-                onClose={() => {
-                  setBatchFetchOpen(false);
-                  setBatchFetchTargetAsins([]);
-                  setBatchFetchScopeLabel('');
-                }}
-              />
+                  onConfirmAmazonDiffs={(params) =>
+                    mutations.confirmAmazonProductDiffs.mutateAsync(params)
+                  }
+                  onImportMonthlyCsv={
+                    onImportCsvFile
+                      ? (file, onCommitted, lifecycle) =>
+                          onImportCsvFile('product_monthly', file, onCommitted, lifecycle)
+                      : undefined
+                  }
+                  onMonthlyImportCompleted={(count) => {
+                    setActionNotice(`已导入 ${count} 款商品的月度趋势数据。`);
+                    setActionNoticeFetchAsins([]);
+                  }}
+                  onRefreshDetail={async () => {
+                    await detailQuery.refetch();
+                  }}
+                  onCheckImportBatchStatus={async (batchId) => {
+                    try {
+                      const preview = await getImportPreview(marketplace, batchId, 1, 1);
+                      return preview.status || null;
+                    } catch {
+                      return null;
+                    }
+                  }}
+                  onRemoveCompetitor={handleRemoveCompetitorStrict}
+                  onReplaceCompetitor={handleReplaceCompetitor}
+                  onClearScope={() => {
+                    setBatchFetchTargetAsins([]);
+                    setBatchFetchScopeLabel('');
+                  }}
+                  onTaskStateChange={setHasSavedBatchTask}
+                  onClose={() => {
+                    setBatchFetchOpen(false);
+                    setBatchFetchTargetAsins([]);
+                    setBatchFetchScopeLabel('');
+                  }}
+                />
+              ) : null}
 
               {amazonSyncResult ? (
                 <div className='mb-5'>
@@ -4495,7 +4502,7 @@ export default function ResearchDetailDrawer({
           </div>
         </div>
       </dialog>
-      {detail ? (
+      {detail && compCleanupOpen ? (
         <ResearchCompetitorCleanupDialog
           open={compCleanupOpen}
           onOpenChange={setCompCleanupOpen}

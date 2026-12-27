@@ -467,8 +467,8 @@ func (ScreeningConfig) TableName() string { return "screening_configs" }
 type ScreeningJob struct {
 	BaseModel
 	WorkspaceID    uint64         `gorm:"not null;index:idx_sjob_ws_kind_state"`
-	Kind           string         `gorm:"type:varchar(32);not null;index:idx_sjob_ws_kind_state"`
-	State          string         `gorm:"type:varchar(32);not null;default:'queued';index:idx_sjob_ws_kind_state"`
+	Kind           string         `gorm:"type:varchar(32);not null;index:idx_sjob_ws_kind_state;index:idx_sjob_state_kind,priority:2"`
+	State          string         `gorm:"type:varchar(32);not null;default:'queued';index:idx_sjob_ws_kind_state;index:idx_sjob_state_kind,priority:1"`
 	IdempotencyKey string         `gorm:"type:varchar(200);not null;default:'';index"`
 	Payload        datatypes.JSON `gorm:"type:json;not null"`
 	Result         datatypes.JSON `gorm:"type:json"`

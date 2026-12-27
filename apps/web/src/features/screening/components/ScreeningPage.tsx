@@ -384,9 +384,14 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
     page: String(page),
     page_size: String(pageSize)
   }).toString();
-  const products = useScreeningQuery<PageResult<Product>>('/products?' + query, false, true);
+  const products = useScreeningQuery<PageResult<Product>>(
+    tab === 0 ? '/products?' + query : null,
+    false,
+    true
+  );
   useEffect(() => {
     if (
+      tab !== 0 ||
       !products.data ||
       products.isPlaceholderData ||
       products.isFetching ||
@@ -419,23 +424,31 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
     products.data,
     products.isPlaceholderData,
     products.isFetching,
-    session.workspaceId
+    session.workspaceId,
+    tab
   ]);
   const counts = useScreeningQuery<Record<string, number>>(
-    '/summary?' +
-      new URLSearchParams(
-        Object.fromEntries(Object.entries(filters).filter(([key]) => key !== 'sort'))
-      )
+    tab === 0
+      ? '/summary?' +
+          new URLSearchParams(
+            Object.fromEntries(Object.entries(filters).filter(([key]) => key !== 'sort'))
+          )
+      : null
   );
   const imports = useScreeningQuery<PageResult<ImportRecord>>(
-    showAdvanced || Boolean(filters.import_id) ? '/imports' : null
+    tab === 0 && (showAdvanced || Boolean(filters.import_id)) ? '/imports' : null
   );
-  const policies = useScreeningQuery<{ items: Policy[] }>('/policies', false, false, 5 * 60_000);
+  const policies = useScreeningQuery<{ items: Policy[] }>(
+    tab !== 6 ? '/policies' : null,
+    false,
+    false,
+    5 * 60_000
+  );
   const activePolicy = policies.data?.items.find((item) => item.active);
   const trademarks = useScreeningQuery<{
     items: { value: string; label: string; count: number }[];
   }>(
-    showAdvanced || Boolean(filters.trademark)
+    tab === 0 && (showAdvanced || Boolean(filters.trademark))
       ? '/trademark-options?' +
           new URLSearchParams(
             Object.fromEntries(

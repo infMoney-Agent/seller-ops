@@ -2,6 +2,7 @@ package gormrepo
 
 import (
 	"context"
+	"strings"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -93,28 +94,77 @@ func (r *gormMonthlyMetricRepo) SyncLatestToItems(ctx context.Context, workspace
 	if err != nil {
 		return err
 	}
+	type latestRow struct {
+		itemID uint64
+		metric model.ProductMonthlyMetric
+	}
+	rows := make([]latestRow, 0, len(grouped))
 	for itemID, list := range grouped {
 		if len(list) == 0 {
 			continue
 		}
-		latest := list[0]
-		updates := map[string]any{
-			"latest_price": latest.SellingPrice,
-			"latest_sales": latest.MonthlySales,
-			"currency":     latest.Currency,
-		}
-		if latest.ChildSales != nil {
-			updates["child_sales"] = latest.ChildSales
-		}
-		if err := r.db.WithContext(ctx).
-			Model(&model.Product{}).
-			Scopes(ScreeningProductScope(workspaceID)).
-			Where("id = ?", itemID).
-			Updates(updates).Error; err != nil {
-			return err
-		}
+		rows = append(rows, latestRow{itemID: itemID, metric: list[0]})
 	}
-	return nil
+	if len(rows) == 0 {
+		return nil
+	}
+
+	const batchSize = 500
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for start := 0; start < len(rows); start += batchSize {
+			end := start + batchSize
+			if end > len(rows) {
+				end = len(rows)
+			}
+			chunk := rows[start:end]
+			var priceCases, salesCases, currencyCases, childSalesCases strings.Builder
+			priceArgs := make([]any, 0, len(chunk)*2)
+			salesArgs := make([]any, 0, len(chunk)*2)
+			currencyArgs := make([]any, 0, len(chunk)*2)
+			childSalesArgs := make([]any, 0, len(chunk)*2)
+			ids := make([]uint64, 0, len(chunk))
+			hasChildSales := false
+
+			priceCases.WriteString("CASE id")
+			salesCases.WriteString("CASE id")
+			currencyCases.WriteString("CASE id")
+			childSalesCases.WriteString("CASE id")
+			for _, row := range chunk {
+				priceCases.WriteString(" WHEN ? THEN ?")
+				priceArgs = append(priceArgs, row.itemID, row.metric.SellingPrice)
+				salesCases.WriteString(" WHEN ? THEN ?")
+				salesArgs = append(salesArgs, row.itemID, row.metric.MonthlySales)
+				currencyCases.WriteString(" WHEN ? THEN ?")
+				currencyArgs = append(currencyArgs, row.itemID, row.metric.Currency)
+				if row.metric.ChildSales != nil {
+					hasChildSales = true
+					childSalesCases.WriteString(" WHEN ? THEN ?")
+					childSalesArgs = append(childSalesArgs, row.itemID, *row.metric.ChildSales)
+				}
+				ids = append(ids, row.itemID)
+			}
+			priceCases.WriteString(" END")
+			salesCases.WriteString(" END")
+			currencyCases.WriteString(" END")
+			childSalesCases.WriteString(" ELSE child_sales END")
+
+			updates := map[string]any{
+				"latest_price": gorm.Expr(priceCases.String(), priceArgs...),
+				"latest_sales": gorm.Expr(salesCases.String(), salesArgs...),
+				"currency":     gorm.Expr(currencyCases.String(), currencyArgs...),
+			}
+			if hasChildSales {
+				updates["child_sales"] = gorm.Expr(childSalesCases.String(), childSalesArgs...)
+			}
+			if err := tx.Model(&model.Product{}).
+				Scopes(ScreeningProductScope(workspaceID)).
+				Where("id IN ?", ids).
+				Updates(updates).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func uint64SliceToAny(ids []uint64) []any {

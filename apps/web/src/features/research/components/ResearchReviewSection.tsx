@@ -36,7 +36,7 @@ import {
   type ReviewInsightType,
   type TranslateResearchContentResult
 } from '../types';
-import { ResearchReviewAnalysisDrawer } from './ResearchReviewAnalysisDrawer';
+import dynamic from 'next/dynamic';
 import {
   ConsolidatedInsightsPanel,
   ProductFeatureMatrix,
@@ -44,6 +44,10 @@ import {
   SideBySideComparePanel,
   SingleProductDetailPanel
 } from './ResearchReviewComparisonPanels';
+
+const ResearchReviewAnalysisDrawer = dynamic(() =>
+  import('./ResearchReviewAnalysisDrawer').then((m) => m.ResearchReviewAnalysisDrawer)
+);
 
 type ReviewWorkspaceTab = 'consolidated' | 'single' | 'compare' | 'quotes';
 
@@ -1698,7 +1702,7 @@ export function ResearchReviewSection({
         </div>
       </div>
 
-      {onAnalyzeReviews && onApplyReviewAnalysisInsights ? (
+      {analysisDrawerOpen && onAnalyzeReviews && onApplyReviewAnalysisInsights ? (
         <ResearchReviewAnalysisDrawer
           open={analysisDrawerOpen}
           onClose={() => setAnalysisDrawerOpen(false)}
