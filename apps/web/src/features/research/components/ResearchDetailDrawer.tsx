@@ -1547,7 +1547,7 @@ export default function ResearchDetailDrawer({
         });
         onImportCsvFile?.(targetKind, generatedFile, undefined, undefined, csvRes.apiResponses);
       } else {
-        const combined = productCsv(asin, csvRes.csvText, profile);
+        const combined = productCsv(asin, csvRes.csvText, profile, csvRes.productData);
         if (!combined.rows) {
           setActionError(`卖家精灵未返回 ${asin} 的商品资料或月度销量。`);
           return;

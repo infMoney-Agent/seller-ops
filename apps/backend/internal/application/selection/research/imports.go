@@ -238,6 +238,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 
 	// 规范化每一行并做同文件去重/矛盾检测
 	type candidateRow struct {
+		snapshot   json.RawMessage
 		kind       string
 		rowNumber  int32
 		entityKey  string
@@ -406,7 +407,17 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 				c.issues = append(c.issues, "INVALID_SELLERSPRITE_PROFILE")
 				c.isError = true
 			}
-			if !c.isError && len(c.fields) == 0 && !zeroProfilePriceIgnored {
+			if in.Kind == ImportKindProductMonthly {
+				if raw, _ := cellValue(r, in.Table.ColumnMap, "sellersprite_snapshot"); raw != "" {
+					if validSellerSpriteSnapshot(raw, c.asin) {
+						c.snapshot = json.RawMessage(raw)
+					} else {
+						c.isError = true
+						c.issues = append(c.issues, "INVALID_SELLERSPRITE_SNAPSHOT")
+					}
+				}
+			}
+			if !c.isError && len(c.fields) == 0 && !zeroProfilePriceIgnored && c.snapshot == nil {
 				c.issues = append(c.issues, "EMPTY_PROFILE_ROW")
 				c.isError = true
 			}
@@ -572,7 +583,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 			}
 		}
 
-		c.canonical = string(marshalJSON(map[string]any{"fill_launch": c.fillLaunch, "fields": c.fields, "source_as_of": c.sourceAsOf}))
+		c.canonical = string(marshalJSON(map[string]any{"snapshot": c.snapshot, "fill_launch": c.fillLaunch, "fields": c.fields, "source_as_of": c.sourceAsOf}))
 		candidates = append(candidates, c)
 	}
 
@@ -762,6 +773,9 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 			}
 			if c.kind == ImportKindProductProfile && in.Kind == ImportKindProductMonthly {
 				normPayload["sellersprite_profile"] = true
+				if c.snapshot != nil {
+					normPayload["sellersprite_snapshot"] = c.snapshot
+				}
 			} else if c.fillLaunch {
 				normPayload["source"] = sellerSpriteLaunchSource
 			}
@@ -832,4 +846,31 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 		PreviewToken: tokenPlain,
 		Status:       "ready",
 	}, nil
+}
+
+// validSellerSpriteSnapshot 仅允许当前美国站 ASIN 的三类商品响应作为批次附件，不参与商品列更新。
+func validSellerSpriteSnapshot(raw, asin string) bool {
+	var sources map[string]json.RawMessage
+	if json.Unmarshal([]byte(raw), &sources) != nil || len(sources) == 0 {
+		return false
+	}
+	for name, src := range sources {
+		if name != "listing" && name != "parent" && name != "child" {
+			return false
+		}
+		var identity struct {
+			ASIN     string          `json:"asin"`
+			Market   string          `json:"market"`
+			MarketID json.RawMessage `json:"marketId"`
+		}
+		if json.Unmarshal(src, &identity) != nil || identity.ASIN != asin || asin == "" || (identity.Market != "" && identity.Market != "US") {
+			return false
+		}
+		switch string(identity.MarketID) {
+		case "", "null", "1", `"1"`:
+		default:
+			return false
+		}
+	}
+	return true
 }

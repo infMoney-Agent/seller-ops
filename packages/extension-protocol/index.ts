@@ -112,6 +112,7 @@ export interface ApiResponseCapture {
 }
 
 export interface SellerSpriteCsvResult {
+  productData?: { parent: Record<string, unknown>; child: Record<string, unknown> };
   kind: 'product_monthly' | 'keyword_monthly';
   marketplace: string;
   fileName: string;
@@ -236,6 +237,8 @@ export interface BridgeSlotActionEnvelope {
 
 /** Current US listing fields from an exact competing-lookup result. */
 export interface SellerSpriteProfile {
+  listing?: Record<string, unknown>;
+  seller_region?: string;
   title?: string;
   parent_asin?: string;
   image_url?: string;

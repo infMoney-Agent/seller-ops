@@ -755,7 +755,7 @@ export function ResearchBatchFetchPanel({
               const stopped = () => !isRunActive();
               const profileOnly = curTask.config.missingOnly && subject &&
                 subject.monthlyPointCount >= 6 && profile;
-              const csvRes = profileOnly ? { csvText: '' } : await fetchWithMonthlyRetry(
+              const csvRes = profileOnly ? { csvText: '', productData: undefined } : await fetchWithMonthlyRetry(
                 () => fetchSellerSpriteProductMonthlyViaExtension(item.asin, marketplace),
                 async (ms) => {
                   setCurrentStepLabel(`网络异常，${ms / 1000} 秒后重试月度趋势`);
@@ -776,7 +776,7 @@ export function ResearchBatchFetchPanel({
                 return;
               }
               recordMonthly(item.asin, 'success');
-              const combined = productCsv(item.asin, csvRes.csvText, profile);
+              const combined = productCsv(item.asin, csvRes.csvText, profile, csvRes.productData);
               if (combined.rows > 0) {
                 mutateTaskItem(item.asin, (entry) => ({
                   ...entry,

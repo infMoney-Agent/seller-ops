@@ -52,10 +52,18 @@ test('quota and login responses are not retried or turned into dates', async t =
 test('one lookup supplies the exact child profile without inventing zero prices', async t => {
   const asin='B09Q8F1XYZ';
   const calls=t.mock.method(globalThis,'fetch',async()=>Response.json({code:'OK',data:{items:[
-    {asin,marketId:1,title:'Test, item',parent:'B083SCJ8G8',price:'11.99',rating:4.7,reviews:3960,availableDate:'2022-08-10',sellerType:'FBA'},
+    {asin,marketId:1,title:'Test, item',parent:'B083SCJ8G8',price:'11.99',rating:4.7,reviews:3960,availableDate:'2022-08-10',sellerType:'FBA',sellerDto:{nation:'cn',phone:'private'},brand:'Demo',fba:3.7,variations:4,cookie:'private'},
     {asin:'B0B96BHXBM',price:0,rating:0,availableYear:4,availableMonth:4}
   ]}}));
   const result=await fetchLaunchDates([asin,'B0B96BHXBM'],'US');
   assert.equal(calls.mock.callCount(),1);
-  assert.deepEqual(result.profiles,{[asin]:{title:'Test, item',parent_asin:'B083SCJ8G8',price:11.99,rating:4.7,review_count:3960,sellersprite_available_date:'2022-08-10',fulfillment:'FBA'}});
+  const {listing,...profile}=result.profiles[asin];
+  assert.deepEqual(profile,{title:'Test, item',parent_asin:'B083SCJ8G8',price:11.99,rating:4.7,review_count:3960,sellersprite_available_date:'2022-08-10',fulfillment:'FBA',seller_region:'CN'});
+  assert.equal(listing?.brand,'Demo');
+  assert.equal(listing?.fba,3.7);
+  assert.equal(listing?.variations,4);
+  assert.deepEqual(listing?.sellerDto,{nation:'cn'});
+  assert.equal(listing?.cookie,undefined);
+  assert.equal(result.profiles.B0B96BHXBM.price,undefined);
+  assert.equal(result.profiles.B0B96BHXBM.sellersprite_available_date,undefined);
 });

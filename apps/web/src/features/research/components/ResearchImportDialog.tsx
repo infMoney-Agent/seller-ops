@@ -656,7 +656,7 @@ export default function ResearchImportDialog({
               {apiResponses && apiResponses.length > 0 ? (
                 <details className='rounded-md border border-border bg-muted/20 px-3 py-2 text-xs'>
                   <summary className='cursor-pointer select-none font-medium text-foreground'>
-                    查看本次同步的卖家精灵接口返回摘要（{apiResponses.length} 个接口）
+                    查看本次同步的卖家精灵接口返回摘要（{apiResponses.length} 组）
                   </summary>
                   <div className='mt-2 space-y-2'>
                     {apiResponses.map((cap, idx) => (
@@ -796,6 +796,9 @@ export default function ResearchImportDialog({
                                 commitMutation.isPending
                               }
                             />
+                            {kind === 'product_monthly' && /^[A-Z0-9]{10}$/.test(row.entityKey) ? (
+                              <SellerSpriteSnapshot asin={row.entityKey} json={row.normalizedJson} />
+                            ) : null}
                           </td>
                           <td className='px-3 py-2'>
                             {row.action === 'conflict' ? (
@@ -884,5 +887,46 @@ export default function ResearchImportDialog({
         </div>
       </div>
     </dialog>
+  );
+}
+
+function SellerSpriteSnapshot({ asin, json }: { asin: string; json: string }) {
+  const [expanded, setExpanded] = useState(false);
+  let snapshot: Record<string, Record<string, unknown>> | undefined;
+  try {
+    snapshot = JSON.parse(json).sellersprite_snapshot;
+  } catch {
+    return null;
+  }
+  if (!snapshot) return null;
+  const listing = snapshot.listing;
+  const extras = [
+    ['品牌', listing?.brand], ['变体数', listing?.variations], ['FBA 费用（美元）', listing?.fba],
+    ['近 30 天父体销量', listing?.totalUnits], ['近 30 天父体销售额（美元）', listing?.totalAmount]
+  ].filter(([, value]) => typeof value === 'number' || (typeof value === 'string' && value.trim()));
+  return (
+    <details className='mt-1 text-xs text-muted-foreground'
+      onToggle={event => setExpanded(event.currentTarget.open)}>
+      <summary className='cursor-pointer py-1 text-foreground'>查看卖家精灵返回数据（随批次保存）</summary>
+      {expanded ? (
+        <div className='space-y-2'>
+          {extras.length ? (
+            <dl className='grid grid-cols-[auto_1fr] gap-x-3 gap-y-1'>
+              {extras.map(([name, value]) => (
+                <div className='contents' key={String(name)}>
+                  <dt>{String(name)}</dt><dd className='break-words text-foreground'>{String(value)}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+          <p>仅预览上方列出的字段变更。其余返回值供核对，不覆盖商品库或月度指标。</p>
+          {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard scrolling for raw response details. */}
+          <pre role='region' tabIndex={0} aria-label={`${asin} 卖家精灵商品返回数据`}
+            className='max-h-56 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2 text-[11px]'>
+            {JSON.stringify(snapshot, null, 2)}
+          </pre>
+        </div>
+      ) : null}
+    </details>
   );
 }

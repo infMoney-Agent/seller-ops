@@ -60,3 +60,19 @@ test('missing listing triggers unified queue even with 12 months, resume keeps o
   expect(sanitizeTaskForStorage(task).sanitized.items[0].monthly.csvText).toBe(csvText);
   expect(createBatchFetchTask(scope,{...config,fetchMonthly:false},[subject]).items[0].monthly.status).toBe('skipped');
 });
+
+test('one snapshot per ASIN preserves unmodeled listing and trend fields across merged previews', () => {
+  const listing = {asin,brand:'Test, "Store"',fba:3.7,variations:5,totalUnits:990};
+  const parent = {asin,chartData:{'2026-10':{asin,totalUnits:300,otherValue:21}}};
+  const child = {asin,trend:[{date:'2026-10',unit:100,price:17.99}]};
+  const combined = productCsv(asin,monthly,{...profile,seller_region:'CN',listing},{parent,child});
+  const merged = mergeProductMonthlyCsvs([monthly.replace(asin,sibling),combined.csvText]);
+  const [header,other,details,month]=merged.csvText.split('\n').map(parseCsvFields);
+  const index=header.indexOf('sellersprite_snapshot');
+  expect(JSON.parse(details[index])).toEqual({listing,parent,child});
+  expect(details[header.indexOf('seller_region')]).toBe('CN');
+  expect(other[index]).toBe('');
+  expect(month[index]).toBe('');
+  expect(()=>productCsv(asin,monthly,{listing:{asin:sibling}})).toThrow();
+  expect(()=>productCsv(asin,monthly,profile,{parent,child:{asin:sibling}})).toThrow();
+});
