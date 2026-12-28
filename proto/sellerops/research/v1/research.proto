@@ -334,9 +334,31 @@ message ListResearchResponse {
   google.protobuf.Timestamp calculated_at = 7;
 }
 
+enum DetailSection {
+  DETAIL_SECTION_UNSPECIFIED = 0;
+  DETAIL_SECTION_OVERVIEW = 1;
+  DETAIL_SECTION_COMPETITORS = 2;
+  DETAIL_SECTION_COMPETITOR_POINTS = 3;
+  DETAIL_SECTION_KEYWORDS = 4;
+  DETAIL_SECTION_REVIEWS = 5;
+  DETAIL_SECTION_COST_PLANS = 6;
+  DETAIL_SECTION_LOGS = 7;
+}
+
+message DetailCounts {
+  int32 keyword_count = 1;
+  int32 competitor_count = 2;
+  int32 value_analysis_filled_count = 3;
+  int32 review_insight_count = 4;
+  int32 cost_plan_count = 5;
+  int32 log_count = 6;
+}
+
 message GetResearchRequest {
   RecordKey key = 1;
   Window window = 2;
+  repeated DetailSection sections = 3;
+  optional int32 keyword_series_months = 4;
 }
 
 message GetResearchResponse {
@@ -360,6 +382,8 @@ message Detail {
   repeated ReviewInsight review_insights = 14;
   repeated SubjectKeywords subject_keywords = 15;
   optional CompetitorValueMetrics target_value_metrics = 16;
+  optional DetailCounts counts = 17;
+  bool target_selected = 18;
 }
 
 message MutationResult {
@@ -381,6 +405,7 @@ message SetCompetitorResponse {
   optional Competitor competitor = 2;
   optional Comparison comparison = 3;
   bool has_keywords = 4;
+  optional bool target_selected = 5;
 }
 
 message CompetitorInput {

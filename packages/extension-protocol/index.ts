@@ -140,6 +140,7 @@ export interface FetchSellerSpriteReviewsResult {
   marketplace: string;
   page: number;
   pageHtml: string;
+  pageHtmlBatches?: string[];
   pageUrl: string;
   clientSource: 'sellersprite_extension';
   reviewCount: number;
@@ -182,6 +183,7 @@ export interface PendingPushItem {
   marketplace: string;
   asin?: string;
   pageHtml?: string;
+  pageHtmlBatches?: string[];
   pageUrl?: string;
   csvKind?: 'product_monthly' | 'keyword_monthly';
   fileName?: string;

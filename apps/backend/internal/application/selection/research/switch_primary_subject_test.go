@@ -151,6 +151,7 @@ func (c switchFixedClock) Now() time.Time { return c.t }
 
 func TestSwitchPrimarySubject_DirectAndSibling(t *testing.T) {
 	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	override := int64(1899)
 	repo := &fakeSwitchRepo{
 		rec: &domain.ResearchAggregate{
 			ID:          101,
@@ -161,7 +162,7 @@ func TestSwitchPrimarySubject_DirectAndSibling(t *testing.T) {
 			Version:     3,
 		},
 		comps: []domain.CompetitorRel{
-			{CompetitorASIN: "B0DIRECT01", Role: domain.RoleDirect, IsSelected: true, SortOrder: 2},
+			{CompetitorASIN: "B0DIRECT01", Role: domain.RoleDirect, IsSelected: true, PriceOverrideMinor: &override, SortOrder: 2},
 			{CompetitorASIN: "B0SIBLING1", Role: domain.RoleSibling, IsSelected: true, SortOrder: 3},
 		},
 	}
@@ -184,6 +185,9 @@ func TestSwitchPrimarySubject_DirectAndSibling(t *testing.T) {
 	}
 	if res.TargetASIN != "B0DIRECT01" || res.PreviousTargetASIN != "B0PRIMARY1" {
 		t.Fatalf("unexpected result: %+v", res)
+	}
+	if !repo.rec.TargetSelected || repo.rec.TargetValuePriceOverrideMinor == nil || *repo.rec.TargetValuePriceOverrideMinor != override {
+		t.Fatal("new primary lost its selection or price override during version update")
 	}
 	if res.Result.Version != 4 {
 		t.Fatalf("expected version 4, got %d", res.Result.Version)

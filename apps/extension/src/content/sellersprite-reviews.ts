@@ -35,13 +35,17 @@ export function mountRawReviewImport() {
         captured=await fetchSellerSpriteReviews(input.value.trim().toUpperCase(),'US',1);
         log.textContent=captured.diagnostics?.join('\n')||'';
         // Snapshot data is inert and only includes allowlisted review fields.
-        const doc=new DOMParser().parseFromString(captured.pageHtml,'text/html');
-        const reviews=Array.from(doc.querySelectorAll('[data-hook="review"]')).map(row=>{
-          const text=(s:string)=>row.querySelector(s)?.textContent||'';
-          return {id:row.id,title:text('[data-hook="review-title"]'),body:text('[data-hook="review-body"]'),rating:text('.a-icon-alt'),date:text('[data-hook="review-date"]'),author:text('.a-profile-name'),variant:text('[data-hook="format-strip"]'),variantAsin:row.querySelector('[data-hook="format-strip"]')?.getAttribute('href')?.match(/\/([A-Z0-9]{10})$/)?.[1]||'',verified:!!row.querySelector('[data-hook="avp-badge"]'),helpful:text('[data-hook="helpful-vote-statement"]')};
+        const htmlBatches=captured.pageHtmlBatches?.length?captured.pageHtmlBatches:[captured.pageHtml];
+        const reviews=htmlBatches.flatMap(html=>{
+          const doc=new DOMParser().parseFromString(html,'text/html');
+          return Array.from(doc.querySelectorAll('[data-hook="review"]')).map(row=>{
+            const text=(s:string)=>row.querySelector(s)?.textContent||'';
+            return {id:row.id,title:text('[data-hook="review-title"]'),body:text('[data-hook="review-body"]'),rating:text('.a-icon-alt'),date:text('[data-hook="review-date"]'),author:text('.a-profile-name'),variant:text('[data-hook="format-strip"]'),variantAsin:row.querySelector('[data-hook="format-strip"]')?.getAttribute('href')?.match(/\/([A-Z0-9]{10})$/)?.[1]||'',verified:!!row.querySelector('[data-hook="avp-badge"]'),helpful:text('[data-hook="helpful-vote-statement"]')};
+          });
         });
         exported=JSON.stringify({source:'sellersprite_saved_raw_reviews',asin:captured.asin,marketplace:'US',capturedAt:captured.capturedAt,total:captured.totalCount,pages:captured.collectedPages,uniqueReviews:reviews.length,reviews},null,2);
-        preview.value=exported;status.textContent=`原始评论读取完成：接口记录 ${captured.totalCount} 条，自动读取 ${captured.collectedPages} 页，去重后 ${captured.reviewCount} 条。未调用 AI 分析。`;
+        const batchNote=htmlBatches.length>1?`（已分 ${htmlBatches.length} 批导入）`:'';
+        preview.value=exported;status.textContent=`原始评论读取完成：接口记录 ${captured.totalCount} 条，自动读取 ${captured.collectedPages} 页，去重后 ${captured.reviewCount} 条${batchNote}。未调用 AI 分析。`;
         push.disabled=false;download.disabled=false;
       }catch(error){status.textContent=error instanceof Error?error.message:'原始评论读取失败';}
       finally{busy=false;read.disabled=false;input.disabled=false;close.disabled=false;progress.value=1;}
@@ -49,7 +53,8 @@ export function mountRawReviewImport() {
     download.onclick=()=>{if(!captured||!exported)return;const url=URL.createObjectURL(new Blob([exported],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=captured.asin+'-sellersprite-raw-reviews.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
     push.onclick=async()=>{
       if(!captured)return;push.disabled=true;
-      const item:PendingPushItem={id:'ss_reviews_'+crypto.randomUUID(),type:'sellersprite_reviews',marketplace:'US',asin:captured.asin,createdAt:captured.capturedAt,page:1,pageHtml:captured.pageHtml,pageUrl:captured.pageUrl,reviewCount:captured.reviewCount,warnings:captured.warnings};
+      const htmlBatches=captured.pageHtmlBatches?.length?captured.pageHtmlBatches:[captured.pageHtml];
+      const item:PendingPushItem={id:'ss_reviews_'+crypto.randomUUID(),type:'sellersprite_reviews',marketplace:'US',asin:captured.asin,createdAt:captured.capturedAt,page:1,...(htmlBatches.length>1?{pageHtmlBatches:htmlBatches}:{pageHtml:htmlBatches[0]}),pageUrl:captured.pageUrl,reviewCount:captured.reviewCount,warnings:captured.warnings};
       try{const res=await chrome.runtime.sendMessage({type:'SELLEROPS_POPUP_PUSH',payload:item});if(!res?.ok)throw Error('打开导入预览失败。');status.textContent='已打开 Seller Ops 导入预览，请核对原始评论。';}catch(e){status.textContent=e instanceof Error?e.message:'打开失败';push.disabled=false;}
     };
     dialog.showModal();

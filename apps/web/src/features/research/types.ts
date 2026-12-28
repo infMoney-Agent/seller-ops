@@ -631,10 +631,29 @@ export interface ListResearchReviewsResult {
   stats: ReviewSampleStats;
 }
 
+export type ResearchDetailSection =
+  | 'overview'
+  | 'competitors'
+  | 'competitor_points'
+  | 'keywords'
+  | 'reviews'
+  | 'cost_plans'
+  | 'logs';
+
+export interface ResearchDetailCounts {
+  keywordCount: number;
+  competitorCount: number;
+  valueAnalysisFilledCount: number;
+  reviewInsightCount: number;
+  costPlanCount: number;
+  logCount: number;
+}
+
 export interface ResearchDetail {
   record: ResearchRecord;
   product: ResearchProduct;
   targetValueMetrics?: CompetitorValueMetrics;
+  targetSelected?: boolean;
   upstream: UpstreamSummary;
   stats12m: ResearchStats;
   stats24m: ResearchStats;
@@ -648,6 +667,7 @@ export interface ResearchDetail {
   costPlans?: CostPlan[];
   reviewInsights?: ReviewInsight[];
   subjectKeywords?: SubjectKeywords[];
+  counts?: ResearchDetailCounts;
 }
 
 export interface MutationResult {

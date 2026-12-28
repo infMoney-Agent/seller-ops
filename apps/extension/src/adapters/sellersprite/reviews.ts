@@ -218,6 +218,46 @@ export function extractSellerSpriteReviewsFromJson(
   return { reviews, hasNextPage };
 }
 
+export const MAX_REVIEW_SNAPSHOT_BATCH_BYTES = 1_500_000;
+
+const SNAPSHOT_HTML_PREFIX = '<!doctype html><html><body><ul id="cm_cr-review_list">';
+const SNAPSHOT_HTML_SUFFIX = '</ul></body></html>';
+
+function buildSellerSpriteReviewNodeHtml(rev: SellerSpriteReviewItem): string {
+  const idAttr = escapeHtml(rev.id);
+  const titleText = escapeHtml(rev.title || rev.body.slice(0, 60));
+  const bodyText = escapeHtml(rev.body);
+  const authorText = escapeHtml(rev.author);
+  const dateText = escapeHtml(rev.reviewDate);
+  const ratingBlock =
+    rev.rating != null
+      ? `<i data-hook="review-star-rating"><span class="a-icon-alt">${rev.rating}.0 out of 5 stars</span></i>`
+      : '';
+  const vpBlock = rev.verified ? `<span data-hook="avp-badge">Verified Purchase</span>` : '';
+  const helpfulBlock =
+    rev.helpfulVotes != null && rev.helpfulVotes > 0
+      ? `<span data-hook="helpful-vote-statement">${rev.helpfulVotes} people found this helpful</span>`
+      : '';
+  const hrefAttr = escapeHtml(
+    rev.reviewUrl || `https://www.amazon.com/gp/customer-reviews/${encodeURIComponent(rev.id)}`
+  );
+
+  return [
+    `<li id="${idAttr}" data-hook="review">`,
+    `<a data-hook="review-title" href="${hrefAttr}"><span>${titleText}</span></a>`,
+    ratingBlock,
+    `<span class="a-profile-name">${authorText}</span>`,
+    `<span data-hook="review-date">${dateText}</span>`,
+    vpBlock,
+    `<span data-hook="review-body">${bodyText}</span>`,
+    /^[A-Z0-9]{10}$/.test(rev.asin)
+      ? `<a data-hook="format-strip" href="https://www.amazon.com/product-reviews/${rev.asin}">${escapeHtml(rev.variant || '')}</a>`
+      : '',
+    helpfulBlock,
+    `</li>`
+  ].join('');
+}
+
 /**
  * Serializes normalized SellerSprite reviews into the canonical `[data-hook="review"]`
  * HTML snapshot consumed by backend `amazonscraper.ParseReviewPageSnapshot` and
@@ -228,44 +268,56 @@ export function buildSellerSpriteReviewSnapshotHtml(
   hasNextPage = false,
   nextPage = 2
 ): string {
-  const nodes = reviews.map((rev) => {
-    const idAttr = escapeHtml(rev.id);
-    const titleText = escapeHtml(rev.title || rev.body.slice(0, 60));
-    const bodyText = escapeHtml(rev.body);
-    const authorText = escapeHtml(rev.author);
-    const dateText = escapeHtml(rev.reviewDate);
-    const ratingBlock =
-      rev.rating != null
-        ? `<i data-hook="review-star-rating"><span class="a-icon-alt">${rev.rating}.0 out of 5 stars</span></i>`
-        : '';
-    const vpBlock = rev.verified ? `<span data-hook="avp-badge">Verified Purchase</span>` : '';
-    const helpfulBlock =
-      rev.helpfulVotes != null && rev.helpfulVotes > 0
-        ? `<span data-hook="helpful-vote-statement">${rev.helpfulVotes} people found this helpful</span>`
-        : '';
-    const hrefAttr = escapeHtml(
-      rev.reviewUrl || `https://www.amazon.com/gp/customer-reviews/${encodeURIComponent(rev.id)}`
-    );
-
-    return [
-      `<li id="${idAttr}" data-hook="review">`,
-      `<a data-hook="review-title" href="${hrefAttr}"><span>${titleText}</span></a>`,
-      ratingBlock,
-      `<span class="a-profile-name">${authorText}</span>`,
-      `<span data-hook="review-date">${dateText}</span>`,
-      vpBlock,
-      `<span data-hook="review-body">${bodyText}</span>`,
-      /^[A-Z0-9]{10}$/.test(rev.asin) ? `<a data-hook="format-strip" href="https://www.amazon.com/product-reviews/${rev.asin}">${escapeHtml(rev.variant || '')}</a>` : '',
-      helpfulBlock,
-      `</li>`
-    ].join('');
-  });
+  const nodes = reviews.map(buildSellerSpriteReviewNodeHtml);
 
   const pager = hasNextPage
     ? `<div id="cm_cr-pagination_bar"><ul><li class="a-last"><a href="?pageNumber=${nextPage}">Next</a></li></ul></div>`
     : '';
 
-  return `<!doctype html><html><body><ul id="cm_cr-review_list">${nodes.join('')}</ul>${pager}</body></html>`;
+  return `${SNAPSHOT_HTML_PREFIX}${nodes.join('')}</ul>${pager}</body></html>`;
+}
+
+/**
+ * Splits normalized reviews into complete HTML snapshot batches whose UTF-8 byte
+ * size stays within `maxBatchBytes` without truncating or dropping any review.
+ */
+export function buildSellerSpriteReviewSnapshotBatches(
+  reviews: SellerSpriteReviewItem[],
+  maxBatchBytes = MAX_REVIEW_SNAPSHOT_BATCH_BYTES
+): string[] {
+  if (!reviews.length) {
+    return [buildSellerSpriteReviewSnapshotHtml([])];
+  }
+  const encoder = new TextEncoder();
+  const wrapperBytes = encoder.encode(`${SNAPSHOT_HTML_PREFIX}${SNAPSHOT_HTML_SUFFIX}`).byteLength;
+  const batches: string[] = [];
+  let currentNodes: string[] = [];
+  let currentBytes = wrapperBytes;
+
+  for (const rev of reviews) {
+    const node = buildSellerSpriteReviewNodeHtml(rev);
+    const nodeBytes = encoder.encode(node).byteLength;
+    if (wrapperBytes + nodeBytes > maxBatchBytes) {
+      throw new AdapterError({
+        code: 'PARSE_FAILED',
+        provider: 'sellersprite',
+        message: '单条原始评论正文超过单次导入容量上限，未截断。'
+      });
+    }
+    if (currentNodes.length > 0 && currentBytes + nodeBytes > maxBatchBytes) {
+      batches.push(`${SNAPSHOT_HTML_PREFIX}${currentNodes.join('')}${SNAPSHOT_HTML_SUFFIX}`);
+      currentNodes = [node];
+      currentBytes = wrapperBytes + nodeBytes;
+    } else {
+      currentNodes.push(node);
+      currentBytes += nodeBytes;
+    }
+  }
+
+  if (currentNodes.length > 0) {
+    batches.push(`${SNAPSHOT_HTML_PREFIX}${currentNodes.join('')}${SNAPSHOT_HTML_SUFFIX}`);
+  }
+  return batches;
 }
 
 export interface RawReviewCollection {
@@ -316,20 +368,27 @@ export async function collectSellerSpriteRawReviews(
   throw new AdapterError({code:'PARSE_FAILED',provider:'sellersprite',message:'达到 100 页安全上限，未验证读取完整；未提交部分数据。'});
 }
 
-/** Existing bridge callers receive one merged import batch; paging is internal. */
+/** Existing bridge callers receive complete HTML snapshot batches; paging is internal. */
 export async function fetchSellerSpriteReviews(rawAsin:string,rawMarketplace:string,_rawPage:number): Promise<FetchSellerSpriteReviewsResult> {
   const asin = normalizeASIN(rawAsin);
   const market = normalizeMarketplace(rawMarketplace);
   const collection = await collectSellerSpriteRawReviews(rawAsin,rawMarketplace);
-  const pageHtml = buildSellerSpriteReviewSnapshotHtml(collection.reviews);
-  const byteLength = new TextEncoder().encode(pageHtml).byteLength;
-  if (byteLength>1_750_000) throw new AdapterError({code:'PARSE_FAILED',provider:'sellersprite',message:'原始评论正文超过单次导入容量，未截断或提交部分评论。'});
-  return {asin:asin!,marketplace:market!,page:1,pageHtml,
+  const pageHtmlBatches = buildSellerSpriteReviewSnapshotBatches(collection.reviews);
+  const encoder = new TextEncoder();
+  const byteLength = pageHtmlBatches.reduce((sum, html) => sum + encoder.encode(html).byteLength, 0);
+  const warnings = [
+    `来源：卖家精灵已保存的原始评论；接口记录 ${collection.total} 条，读取 ${collection.pages} 页，按原始评论 ID 去重后 ${collection.reviews.length} 条。未调用 AI 分析，不代表亚马逊商品全部评论。`
+  ];
+  if (pageHtmlBatches.length > 1) {
+    warnings.push(`原始评论正文较大，已自动拆分为 ${pageHtmlBatches.length} 批完整导入（未截断）。`);
+  }
+  return {asin:asin!,marketplace:market!,page:1,pageHtml:pageHtmlBatches[0] || '',
+    pageHtmlBatches,
     pageUrl:`${SELLERSPRITE_BASE}/v3/review-analysis?asin=${asin}`,
     clientSource:'sellersprite_extension',reviewCount:collection.reviews.length,
     hasNextPage:false,strategy:'fetch',byteLength,capturedAt:new Date().toISOString(),
     totalCount:collection.total,collectedPages:collection.pages,
     diagnostics:collection.diagnostics,
-    warnings:[`来源：卖家精灵已保存的原始评论；接口记录 ${collection.total} 条，读取 ${collection.pages} 页，按原始评论 ID 去重后 ${collection.reviews.length} 条。未调用 AI 分析，不代表亚马逊商品全部评论。`]
+    warnings
   };
 }

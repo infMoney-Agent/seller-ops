@@ -50,6 +50,24 @@ func reviewInsightRowToDTO(row model.ProductEvaluationReview) application.Review
 	}
 }
 
+// CountReviewInsights 按详情列表的相同范围计数，不拉取长评论或分析结果。
+func (r *gormResearchRepo) CountReviewInsights(ctx context.Context, wsID uint64, marketplace string, researchID uint64) (int32, error) {
+	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	if err != nil {
+		return 0, translateErr(err)
+	}
+	if !found {
+		return 0, nil
+	}
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&model.ProductEvaluationReview{}).
+		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ?", wsID, marketplace, eval.ID).
+		Count(&count).Error; err != nil {
+		return 0, translateErr(err)
+	}
+	return int32(count), nil
+}
+
 // ListReviewInsights 查询当前调研下的全部统一评论与人工洞察记录。
 func (r *gormResearchRepo) ListReviewInsights(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]application.ReviewInsightDTO, error) {
 	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)

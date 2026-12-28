@@ -281,8 +281,88 @@ func trimOptionalString(v *string) *string {
 	return &s
 }
 
+const valueFactsBatchUpdateChunkSize = 50
+
+var valueFactsUpdateColumnOrder = []string{
+	"size_spec",
+	"material",
+	"pack_qty",
+	"latest_sales",
+	"fba_fee_minor",
+	"child_count",
+	"all_traffic_keywords",
+	"organic_keywords",
+	"ad_keywords",
+	"recommended_keywords",
+	"field_provenance",
+}
+
+type preparedValueFactsPatch struct {
+	asin       string
+	cols       map[string]any
+	provChange []md.ProductValueFactsPatch
+}
+
+// buildBatchValueFactsUpdateSQL 为多个 ASIN 构造单条参数化 CASE UPDATE 语句，避免循环逐行 UPDATE 产生 N 次 RTT。
+func buildBatchValueFactsUpdateSQL(wsID uint64, marketplace string, items []preparedValueFactsPatch, now time.Time) (string, []any) {
+	var sb strings.Builder
+	args := make([]any, 0, len(items)*4+4)
+
+	sb.WriteString("UPDATE `")
+	sb.WriteString((model.Product{}).TableName())
+	sb.WriteString("` SET `research_updated_at` = ?")
+	args = append(args, now)
+
+	for _, col := range valueFactsUpdateColumnOrder {
+		hasCol := false
+		for _, it := range items {
+			if _, ok := it.cols[col]; ok {
+				hasCol = true
+				break
+			}
+		}
+		if !hasCol {
+			continue
+		}
+		sb.WriteString(", `")
+		sb.WriteString(col)
+		sb.WriteString("` = CASE `asin`")
+		for _, it := range items {
+			val, ok := it.cols[col]
+			if !ok {
+				continue
+			}
+			if val == nil {
+				sb.WriteString(" WHEN ? THEN NULL")
+				args = append(args, it.asin)
+			} else {
+				sb.WriteString(" WHEN ? THEN ?")
+				args = append(args, it.asin, val)
+			}
+		}
+		sb.WriteString(" ELSE `")
+		sb.WriteString(col)
+		sb.WriteString("` END")
+	}
+
+	sb.WriteString(" WHERE `workspace_id` = ? AND `marketplace` = ? AND `asin` IN (")
+	args = append(args, wsID, marketplace)
+	for i, it := range items {
+		if i > 0 {
+			sb.WriteString(", ")
+		}
+		sb.WriteByte('?')
+		args = append(args, it.asin)
+	}
+	sb.WriteString(") AND `deleted_at` IS NULL")
+	return sb.String(), args
+}
+
 // PatchProductValueFacts 批量更新商品客观性价比属性（复用于 products 共享事实表，不污染 products.updated_at）。
 func (r *gormFactRepo) PatchProductValueFacts(ctx context.Context, wsID uint64, marketplace, currency string, patches []md.ProductValueFactsPatch, now time.Time) error {
+	// 1. 预构造每个 ASIN 的变更列，同 ASIN 多次出现按顺序合并。
+	prepared := make([]preparedValueFactsPatch, 0, len(patches))
+	idxByASIN := make(map[string]int, len(patches))
 	for _, p := range patches {
 		if p.ASIN == "" {
 			continue
@@ -333,21 +413,126 @@ func (r *gormFactRepo) PatchProductValueFacts(ctx context.Context, wsID uint64, 
 		if len(cols) == 0 {
 			continue
 		}
-		if err := r.EnsureProductPlaceholder(ctx, wsID, marketplace, currency, p.ASIN, now); err != nil {
-			return err
+		needsProv := p.Spec != nil || p.Material != nil || p.ClearPackQty || p.PackQty != nil
+		if idx, ok := idxByASIN[p.ASIN]; ok {
+			for k, v := range cols {
+				prepared[idx].cols[k] = v
+			}
+			if needsProv {
+				prepared[idx].provChange = append(prepared[idx].provChange, p)
+			}
+		} else {
+			idxByASIN[p.ASIN] = len(prepared)
+			item := preparedValueFactsPatch{asin: p.ASIN, cols: cols}
+			if needsProv {
+				item.provChange = []md.ProductValueFactsPatch{p}
+			}
+			prepared = append(prepared, item)
 		}
-		if p.Spec != nil || p.Material != nil || p.ClearPackQty || p.PackQty != nil {
-			var cur struct {
-				FieldProvenance datatypes.JSON `gorm:"column:field_provenance"`
-			}
-			if qerr := r.db.WithContext(ctx).
+	}
+	if len(prepared) == 0 {
+		return nil
+	}
+
+	// 2. 在事务中锁定商品，防止不同调研同时更新同一商品时丢失字段来源。批量查询已存在行的 has_research_fact 与 field_provenance，避免循环内 N*(Ensure+Select)。
+	asins := make([]string, len(prepared))
+	for i, it := range prepared {
+		asins[i] = it.asin
+	}
+	type existingProductState struct {
+		ASIN            string         `gorm:"column:asin"`
+		HasResearchFact bool           `gorm:"column:has_research_fact"`
+		FieldProvenance datatypes.JSON `gorm:"column:field_provenance"`
+	}
+	existingMap := make(map[string]existingProductState, len(asins))
+	for _, chunk := range chunkStrings(asins, batchChunkSize) {
+		var rows []existingProductState
+		if err := r.db.WithContext(ctx).Unscoped().
+			Model(&model.Product{}).
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Select("asin, has_research_fact, field_provenance").
+			Where("workspace_id = ? AND marketplace = ? AND asin IN ?", wsID, marketplace, chunk).
+			Find(&rows).Error; err != nil {
+			return translateErr(err)
+		}
+		for _, row := range rows {
+			existingMap[row.ASIN] = row
+		}
+	}
+
+	// 3. 仅对缺失或尚未启用调研事实的行执行批量占位/激活（绝大多数已在竞品池中的商品此处为 0 SQL）。
+	srcPlaceholder := "manual_link"
+	curr := currency
+	missingRows := make([]model.Product, 0)
+	needActivateASINs := make([]string, 0)
+	for _, asin := range asins {
+		st, exists := existingMap[asin]
+		if !exists {
+			missingRows = append(missingRows, model.Product{
+				WorkspaceID:       wsID,
+				Marketplace:       marketplace,
+				ASIN:              asin,
+				InScreening:       false,
+				HasResearchFact:   true,
+				Currency:          currency,
+				ResearchCurrency:  &curr,
+				FactSource:        &srcPlaceholder,
+				FactRevision:      1,
+				FieldProvenance:   datatypes.JSON([]byte("{}")),
+				ResearchCreatedAt: &now,
+				ResearchUpdatedAt: &now,
+				CreatedAt:         now,
+				UpdatedAt:         now,
+			})
+		} else if !st.HasResearchFact {
+			needActivateASINs = append(needActivateASINs, asin)
+		}
+	}
+	if len(missingRows) > 0 {
+		if err := r.db.WithContext(ctx).Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "workspace_id"}, {Name: "marketplace"}, {Name: "asin"}},
+			DoNothing: true,
+		}).Create(&missingRows).Error; err != nil {
+			return translateErr(err)
+		}
+	}
+	if len(needActivateASINs) > 0 {
+		for _, chunk := range chunkStrings(needActivateASINs, batchChunkSize) {
+			if err := r.db.WithContext(ctx).Unscoped().
 				Model(&model.Product{}).
-				Select("field_provenance").
-				Where("workspace_id = ? AND marketplace = ? AND asin = ? AND deleted_at IS NULL", wsID, marketplace, p.ASIN).
-				Take(&cur).Error; qerr != nil {
-				return translateErr(qerr)
+				Where("workspace_id = ? AND marketplace = ? AND asin IN ? AND has_research_fact = ?", wsID, marketplace, chunk, false).
+				UpdateColumns(map[string]any{
+					"deleted_at":          nil,
+					"has_research_fact":   true,
+					"research_currency":   curr,
+					"fact_source":         srcPlaceholder,
+					"fact_revision":       uint64(1),
+					"field_provenance":    datatypes.JSON([]byte("{}")),
+					"research_created_at": now,
+					"research_updated_at": now,
+				}).Error; err != nil {
+				return translateErr(err)
 			}
-			prov := decodeProvenance(cur.FieldProvenance)
+		}
+		for _, asin := range needActivateASINs {
+			st := existingMap[asin]
+			st.HasResearchFact = true
+			st.FieldProvenance = datatypes.JSON([]byte("{}"))
+			existingMap[asin] = st
+		}
+	}
+
+	// 4. 在内存中合并 field_provenance。
+	for i := range prepared {
+		if len(prepared[i].provChange) == 0 {
+			continue
+		}
+		var rawProv datatypes.JSON
+		if st, ok := existingMap[prepared[i].asin]; ok {
+			rawProv = st.FieldProvenance
+		}
+		prov := decodeProvenance(rawProv)
+		for _, p := range prepared[i].provChange {
 			src := strings.TrimSpace(p.Source)
 			if src == "" {
 				src = "manual"
@@ -375,13 +560,29 @@ func (r *gormFactRepo) PatchProductValueFacts(ctx context.Context, wsID uint64, 
 			} else if p.PackQty != nil {
 				prov["pack_qty"] = entry
 			}
-			cols["field_provenance"] = encodeProvenance(prov)
 		}
-		cols["research_updated_at"] = now
+		prepared[i].cols["field_provenance"] = encodeProvenance(prov)
+	}
+
+	// 5. 执行更新：单条直接 UpdateColumns；多条按块合并为单条 CASE UPDATE。
+	if len(prepared) == 1 {
+		prepared[0].cols["research_updated_at"] = now
 		if err := r.db.WithContext(ctx).
 			Model(&model.Product{}).
-			Where("workspace_id = ? AND marketplace = ? AND asin = ? AND deleted_at IS NULL", wsID, marketplace, p.ASIN).
-			UpdateColumns(cols).Error; err != nil {
+			Where("workspace_id = ? AND marketplace = ? AND asin = ? AND deleted_at IS NULL", wsID, marketplace, prepared[0].asin).
+			UpdateColumns(prepared[0].cols).Error; err != nil {
+			return translateErr(err)
+		}
+		return nil
+	}
+
+	for start := 0; start < len(prepared); start += valueFactsBatchUpdateChunkSize {
+		end := start + valueFactsBatchUpdateChunkSize
+		if end > len(prepared) {
+			end = len(prepared)
+		}
+		sqlStr, args := buildBatchValueFactsUpdateSQL(wsID, marketplace, prepared[start:end], now)
+		if err := r.db.WithContext(ctx).Exec(sqlStr, args...).Error; err != nil {
 			return translateErr(err)
 		}
 	}
