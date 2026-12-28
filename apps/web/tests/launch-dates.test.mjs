@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { lookupProducts, productCsv, coversMissingProfile } from '../src/features/research/seller-product.ts';
-import { createBatchFetchTask, mergeProductMonthlyCsvs, parseCsvFields, sanitizeTaskForStorage } from '../src/features/research/batch-fetch-store.ts';
+import { productSourceFlags, createBatchFetchTask, mergeProductMonthlyCsvs, parseCsvFields, sanitizeTaskForStorage } from '../src/features/research/batch-fetch-store.ts';
 
 const asin = 'B09Q8F1XYZ';
 const sibling = 'B0B96BHXBM';
@@ -59,4 +59,28 @@ test('missing listing triggers unified queue even with 12 months, resume keeps o
   task.items[0].monthly={status:'collected',csvText,dataRows:2,updatedAt:Date.now()};
   expect(sanitizeTaskForStorage(task).sanitized.items[0].monthly.csvText).toBe(csvText);
   expect(createBatchFetchTask(scope,{...config,fetchMonthly:false},[subject]).items[0].monthly.status).toBe('skipped');
+});
+
+test('one snapshot per ASIN preserves unmodeled listing and trend fields across merged previews', () => {
+  const listing = {asin,brand:'Test, "Store"',fba:3.7,variations:5,totalUnits:990};
+  const parent = {asin,chartData:{'2026-10':{asin,totalUnits:300,otherValue:21}}};
+  const child = {asin,trend:[{date:'2026-10',unit:100,price:17.99}]};
+  const combined = productCsv(asin,monthly,{...profile,seller_region:'CN',listing},{parent,child});
+  const merged = mergeProductMonthlyCsvs([monthly.replace(asin,sibling),combined.csvText]);
+  const [header,other,details,month]=merged.csvText.split('\n').map(parseCsvFields);
+  const index=header.indexOf('sellersprite_snapshot');
+  expect(JSON.parse(details[index])).toEqual({listing,parent,child});
+  expect(details[header.indexOf('seller_region')]).toBe('CN');
+  expect(other[index]).toBe('');
+  expect(month[index]).toBe('');
+  expect(()=>productCsv(asin,monthly,{listing:{asin:sibling}})).toThrow();
+  expect(()=>productCsv(asin,monthly,profile,{parent,child:{asin:sibling}})).toThrow();
+});
+
+test('source buttons start exactly one provider for each selected ASIN', () => {
+  for (const source of ['amazon','sellersprite']) {
+    const task=createBatchFetchTask(scope,{...config,...productSourceFlags(source)},[subject]);
+    expect(task.items[0].monthly.status).toBe(source==='sellersprite'?'pending':'skipped');
+    expect(task.items[0].amazon.status).toBe(source==='amazon'?'pending':'skipped');
+  }
 });

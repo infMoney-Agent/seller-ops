@@ -9,6 +9,10 @@ import { cn } from '@/lib/utils';
 const FIELD_LABELS: Record<string, string> = {
   parent_asin: '父 ASIN',
   title: '标题',
+  seller_name: '卖家名称',
+  seller_region: '卖家地区',
+  image_url: '商品图片',
+  price_as_of: '价格采集时间',
   price: '售价',
   fulfillment: '配送方式',
   launch_date: '上架日期',

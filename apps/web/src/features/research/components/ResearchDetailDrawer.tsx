@@ -17,6 +17,7 @@ import {
 import dynamic from 'next/dynamic';
 import { useQueryClient } from '@tanstack/react-query';
 import ExtensionSlot from '@/components/ExtensionSlot';
+import ResearchProductSources from './ResearchProductSources';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import {
@@ -323,6 +324,15 @@ export default function ResearchDetailDrawer({
   const [amazonSyncResult, setAmazonSyncResult] =
     useState<FetchResearchProductFromAmazonResult | null>(null);
   const [amazonFetchingAsin, setAmazonFetchingAsin] = useState('');
+  const sourceDialogRef = useRef<HTMLDialogElement>(null);
+  const sourceTitleId = useId();
+  const [sourceAsin, setSourceAsin] = useState('');
+  useEffect(() => {
+    const dialog = sourceDialogRef.current;
+    if (!dialog) return;
+    if (open && sourceAsin && !dialog.open) dialog.showModal();
+    if ((!open || !sourceAsin) && dialog.open) dialog.close();
+  }, [open, sourceAsin]);
   const [activeAsin, setActiveAsin] = useState('');
   const [pendingPrimarySwitchAsin, setPendingPrimarySwitchAsin] = useState<string | null>(null);
   const [switchingPrimaryAsin, setSwitchingPrimaryAsin] = useState<string | null>(null);
@@ -371,6 +381,7 @@ export default function ResearchDetailDrawer({
 
   useEffect(() => {
     setActiveAsin('');
+    setSourceAsin('');
     setBatchFetchOpen(false);
     setBatchFetchTargetAsins([]);
     setBatchFetchScopeLabel('');
@@ -1428,6 +1439,12 @@ export default function ResearchDetailDrawer({
   }, [detail]);
 
   const [monthlySyncingKey, setMonthlySyncingKey] = useState('');
+  const productBusy = Boolean(amazonFetchingAsin || monthlySyncingKey);
+  const fetchingProduct = (asin: string) =>
+    amazonFetchingAsin === asin || monthlySyncingKey === 'product_monthly:' + asin;
+  function chooseProductSource(asin: string) {
+    if (!productBusy && asin) setSourceAsin(asin);
+  }
 
   async function handleFetchAmazonProduct(asin: string) {
     if (!detail) return;
@@ -1547,7 +1564,7 @@ export default function ResearchDetailDrawer({
         });
         onImportCsvFile?.(targetKind, generatedFile, undefined, undefined, csvRes.apiResponses);
       } else {
-        const combined = productCsv(asin, csvRes.csvText, profile);
+        const combined = productCsv(asin, csvRes.csvText, profile, csvRes.productData);
         if (!combined.rows) {
           setActionError(`卖家精灵未返回 ${asin} 的商品资料或月度销量。`);
           return;
@@ -2019,10 +2036,10 @@ export default function ResearchDetailDrawer({
                   asin={activeSubject.asin}
                   marketplace={marketplace}
                   researchId={detail.record.id}
-                  label={activeSubject.isPrimary ? '获取商品资料' : '获取当前主体'}
-                  busy={amazonFetchingAsin === activeSubject.asin}
-                  disabled={amazonFetchingAsin !== ''}
-                  onAction={() => void handleFetchAmazonProduct(activeSubject.asin)}
+                  label='获取商品数据'
+                  busy={fetchingProduct(activeSubject.asin)}
+                  disabled={productBusy}
+                  onAction={() => chooseProductSource(activeSubject.asin)}
                 />
                 {subjectPool.length > 1 ? (
                   <ExtensionSlot
@@ -2032,7 +2049,7 @@ export default function ResearchDetailDrawer({
                     researchId={detail.record.id}
                     label={`批量获取全池 (${subjectPool.length})`}
                     busy={false}
-                    disabled={amazonFetchingAsin !== ''}
+                    disabled={productBusy}
                     onAction={() => openBatchFetch('all')}
                   />
                 ) : null}
@@ -2436,40 +2453,6 @@ export default function ResearchDetailDrawer({
                         ) : null}
                       </div>
                       <div className='flex flex-wrap items-center gap-2'>
-                        <ExtensionSlot
-                          slot='research-product-monthly'
-                          asin={(activeSubject?.product || detail.product).asin}
-                          marketplace={marketplace}
-                          researchId={detail.record.id}
-                          label={
-                            !activeSubject || activeSubject.isPrimary
-                              ? '同步商品资料和销量'
-                              : '同步当前商品资料和销量'
-                          }
-                          busy={
-                            monthlySyncingKey ===
-                            `product_monthly:${(activeSubject?.product || detail.product).asin}`
-                          }
-                          disabled={monthlySyncingKey !== ''}
-                          onAction={() =>
-                            void handleSyncSellerSpriteMonthly(
-                              'product_monthly',
-                              (activeSubject?.product || detail.product).asin
-                            )
-                          }
-                        />
-                        {subjectPool.length > 1 ? (
-                          <ExtensionSlot
-                            slot='research-product-monthly'
-                            asin={detail.product.asin}
-                            marketplace={marketplace}
-                            researchId={detail.record.id}
-                            label={`批量同步商品资料和销量 (${subjectPool.length})`}
-                            busy={false}
-                            disabled={monthlySyncingKey !== ''}
-                            onAction={() => openBatchFetch('monthly')}
-                          />
-                        ) : null}
                         <div className='inline-flex shrink-0 rounded-xl border border-border/60 bg-muted/60 p-1 text-xs'>
                           {([12, 24, 60] as const).map((r) => (
                             // ui-guard-ignore: segmented chart range toggle
@@ -3860,10 +3843,11 @@ export default function ResearchDetailDrawer({
                                                 asin={comp.product.asin}
                                                 marketplace={marketplace}
                                                 researchId={detail.record.id}
-                                                busy={amazonFetchingAsin === comp.product.asin}
-                                                disabled={amazonFetchingAsin !== ''}
+                                                label='获取商品数据'
+                                                busy={fetchingProduct(comp.product.asin)}
+                                                disabled={productBusy}
                                                 onAction={() =>
-                                                  void handleFetchAmazonProduct(comp.product.asin)
+                                                  chooseProductSource(comp.product.asin)
                                                 }
                                               />
                                               {groupMemberAsinSet.has(comp.product.asin) ? (
@@ -4453,6 +4437,29 @@ export default function ResearchDetailDrawer({
           onConfirm={handleBatchAddCompetitors}
         />
       ) : null}
+      <dialog
+        ref={sourceDialogRef}
+        aria-labelledby={sourceTitleId}
+        onClose={() => setSourceAsin('')}
+        className='m-auto w-[min(94vw,540px)] rounded-xl border bg-card p-5 text-card-foreground shadow-xl backdrop:bg-black/45'
+      >
+        <div className='mb-3 flex items-center justify-between gap-2'>
+          <h3 id={sourceTitleId} className='text-base font-semibold'>
+            获取商品数据 <span className='font-mono text-sm text-muted-foreground'>{sourceAsin}</span>
+          </h3>
+          <Button type='button' size='icon-sm' variant='ghost' aria-label='取消获取'
+            onClick={() => sourceDialogRef.current?.close()}>
+            <Icons.close className='size-4' />
+          </Button>
+        </div>
+        <ResearchProductSources disabled={productBusy} onChoose={source => {
+          const asin = sourceAsin;
+          if (!asin || productBusy || !sourceDialogRef.current?.open) return;
+          sourceDialogRef.current.close();
+          if (source === 'amazon') void handleFetchAmazonProduct(asin);
+          else void handleSyncSellerSpriteMonthly('product_monthly', asin);
+        }} />
+      </dialog>
       <dialog
         ref={switchPrimaryDialogRef}
         aria-labelledby={switchPrimaryTitleId}

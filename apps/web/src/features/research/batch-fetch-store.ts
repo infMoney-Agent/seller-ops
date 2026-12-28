@@ -102,6 +102,13 @@ export interface BatchFetchTaskItem {
   monthly: BatchFetchMonthlyState;
 }
 
+export type ProductSource = 'amazon' | 'sellersprite';
+
+// Keep the persisted flags readable by older queues. New runs have one source.
+export function productSourceFlags(source: ProductSource) {
+  return { fetchAmazon: source === 'amazon', fetchMonthly: source === 'sellersprite' };
+}
+
 export interface BatchFetchTaskConfig {
   fetchAmazon: boolean;
   fetchMonthly: boolean;

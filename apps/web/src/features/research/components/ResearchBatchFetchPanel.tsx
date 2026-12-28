@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import ResearchProductSources from './ResearchProductSources';
 import { Icons } from '@/components/icons';
 import ProductIdentity from '@/components/product/ProductIdentity';
 import { Button } from '@/components/ui/button';
@@ -29,6 +30,8 @@ import {
   buildBatchFetchScopeKey,
   computeTaskStats,
   createBatchFetchTask,
+  productSourceFlags,
+  type ProductSource,
   deleteBatchFetchTask,
   fetchImportBatchStatuses,
   generateBatchTaskId,
@@ -182,8 +185,7 @@ export function ResearchBatchFetchPanel({
     [workspaceId, userId, marketplace, researchId]
   );
 
-  const [fetchAmazon, setFetchAmazon] = useState(preset !== 'monthly');
-  const [fetchMonthly, setFetchMonthly] = useState(true);
+  const startingRef = useRef(false);
   const [missingOnly, setMissingOnly] = useState(preset === 'missing');
 
   const [task, setTask] = useState<BatchFetchTaskRecord | null>(null);
@@ -318,19 +320,7 @@ export function ResearchBatchFetchPanel({
   // Sync preset when idle
   useEffect(() => {
     if (!open || task !== null) return;
-    if (preset === 'monthly') {
-      setFetchAmazon(false);
-      setFetchMonthly(true);
-      setMissingOnly(false);
-    } else if (preset === 'missing') {
-      setFetchAmazon(true);
-      setFetchMonthly(true);
-      setMissingOnly(true);
-    } else {
-      setFetchAmazon(true);
-      setFetchMonthly(true);
-      setMissingOnly(false);
-    }
+    setMissingOnly(preset === 'missing');
   }, [open, preset, task]);
 
   // Load persisted task & purge foreign/expired tasks when scope changes or panel opens
@@ -753,12 +743,10 @@ export function ResearchBatchFetchPanel({
             setCurrentStepLabel('采集卖家精灵商品数据');
             try {
               const stopped = () => !isRunActive();
-              const profileOnly = curTask.config.missingOnly && subject &&
-                subject.monthlyPointCount >= 6 && profile;
-              const csvRes = profileOnly ? { csvText: '' } : await fetchWithMonthlyRetry(
+              const csvRes = await fetchWithMonthlyRetry(
                 () => fetchSellerSpriteProductMonthlyViaExtension(item.asin, marketplace),
                 async (ms) => {
-                  setCurrentStepLabel(`网络异常，${ms / 1000} 秒后重试月度趋势`);
+                  setCurrentStepLabel(`网络异常，${ms / 1000} 秒后重试卖家精灵数据`);
                   for (let elapsed = 0; elapsed < ms && !stopped(); elapsed += 250)
                     await sleep(250);
                   if (!stopped()) setCurrentStepLabel('重试卖家精灵商品数据');
@@ -776,7 +764,7 @@ export function ResearchBatchFetchPanel({
                 return;
               }
               recordMonthly(item.asin, 'success');
-              const combined = productCsv(item.asin, csvRes.csvText, profile);
+              const combined = productCsv(item.asin, csvRes.csvText, profile, csvRes.productData);
               if (combined.rows > 0) {
                 mutateTaskItem(item.asin, (entry) => ({
                   ...entry,
@@ -803,7 +791,7 @@ export function ResearchBatchFetchPanel({
               if (!isRunOwned()) return;
               const kind = monthlyFailureKind(err);
               const bridge = err instanceof ExtensionBridgeError ? err : undefined;
-              const message = err instanceof Error ? err.message : '月度趋势采集失败';
+              const message = err instanceof Error ? err.message : '卖家精灵采集失败';
               let reason = '';
               let actionUrl: string | undefined;
               let skippable = false;
@@ -850,7 +838,7 @@ export function ResearchBatchFetchPanel({
                 monthly: {
                   status: 'failed',
                   dataRows: 0,
-                  error: err instanceof Error ? err.message : '月度趋势采集失败',
+                  error: err instanceof Error ? err.message : '卖家精灵采集失败',
                   updatedAt: Date.now()
                 }
               }));
@@ -926,35 +914,39 @@ export function ResearchBatchFetchPanel({
     [onCheckImportBatchStatus]
   );
 
-  const startBatch = async (targetSubjects: BatchSubjectItem[]) => {
-    if ((!fetchAmazon && !fetchMonthly) || targetSubjects.length === 0) return;
-    const expectedScopeKey = scopeKeyRef.current;
-    const otherLocked = await isBatchFetchLockedByOtherTab(scope, tabIdRef.current, {
-      ownLockActive: Boolean(lockHandleRef.current)
-    });
-    if (!mountedRef.current || scopeKeyRef.current !== expectedScopeKey) return;
-    if (otherLocked) {
-      setLockedByOtherTab(true);
+  const startBatch = async (source: ProductSource) => {
+    if (startingRef.current || taskRef.current || runningRef.current) return;
+    const flags = productSourceFlags(source);
+    const targets = missingOnly
+      ? scopedSubjects.filter(s => flags.fetchAmazon ? isMissingResearchProfile(s.product) : isMissingBatchSubject(s))
+      : scopedSubjects;
+    if (!targets.length) {
+      setStatusNotice('该来源没有需要补齐的商品。取消「仅获取缺失商品」可刷新全部商品。');
       return;
     }
-    cancelledRef.current = false;
-    setSavedTaskPrompt(null);
-    setStorageWarning('');
-    setStatusNotice('');
-    const newTask = createBatchFetchTask(
-      scope,
-      {
-        fetchAmazon,
-        fetchMonthly,
-        missingOnly,
-        preset,
-        scopeLabel,
-        targetAsins
-      },
-      targetSubjects
-    );
-    commitTask(newTask);
-    void runLoop();
+    startingRef.current = true;
+    const expectedScopeKey = scopeKeyRef.current;
+    try {
+      const otherLocked = await isBatchFetchLockedByOtherTab(scope, tabIdRef.current, {
+        ownLockActive: Boolean(lockHandleRef.current)
+      });
+      if (!mountedRef.current || scopeKeyRef.current !== expectedScopeKey || taskRef.current) return;
+      if (otherLocked) {
+        setLockedByOtherTab(true);
+        return;
+      }
+      cancelledRef.current = false;
+      setSavedTaskPrompt(null);
+      setStorageWarning('');
+      setStatusNotice('');
+      const newTask = createBatchFetchTask(
+        scope, { ...flags, missingOnly, preset, scopeLabel, targetAsins }, targets
+      );
+      commitTask(newTask);
+      void runLoop();
+    } finally {
+      startingRef.current = false;
+    }
   };
 
   const handleResumeSavedTask = async (autoContinueQueue: boolean) => {
@@ -1017,8 +1009,6 @@ export function ResearchBatchFetchPanel({
     };
 
     setSavedTaskPrompt(null);
-    setFetchAmazon(restoredTask.config.fetchAmazon);
-    setFetchMonthly(restoredTask.config.fetchMonthly);
     setMissingOnly(restoredTask.config.missingOnly);
     commitTask(restoredTask);
 
@@ -1691,7 +1681,7 @@ export function ResearchBatchFetchPanel({
         roleLabel: item.roleLabel,
         isPrimary: item.isPrimary,
         step: 'monthly',
-        message: item.monthly.error || '月度趋势采集失败',
+        message: item.monthly.error || '卖家精灵采集失败',
         resolution: item.monthly.resolution,
         actionError: item.monthly.actionError
       });
@@ -1728,7 +1718,8 @@ export function ResearchBatchFetchPanel({
               : `全池批量获取（共 ${scopedSubjects.length} 款商品）`}
           </span>
           <span className='rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground'>
-            串行节流防风控 · 刷新可续跑 · 空字段自动入库 · 冲突人工确认
+            {!task ? '选择一个数据来源' : task.config.fetchAmazon && task.config.fetchMonthly
+              ? '恢复原有双来源任务' : task.config.fetchAmazon ? '亚马逊 · 空字段自动补齐，冲突需确认' : '卖家精灵 · 统一预览后导入'}
           </span>
           {targetAsins && targetAsins.length > 0 && onClearScope && !task ? (
             <Button
@@ -1863,58 +1854,19 @@ export function ResearchBatchFetchPanel({
       ) : null}
 
       {!task ? (
-        <div className='flex flex-wrap items-center justify-between gap-3'>
-          <div className='flex flex-wrap items-center gap-4'>
-            <label
-              htmlFor={`${baseId}-amazon`}
-              className='inline-flex cursor-pointer items-center gap-1.5'
-            >
-              <input
-                id={`${baseId}-amazon`}
-                type='checkbox'
-                aria-label='批量获取 Amazon 基础资料'
-                checked={fetchAmazon}
-                onChange={(e) => setFetchAmazon(e.target.checked)}
-              />
-              <span>Amazon 基础资料</span>
-            </label>
-            <label
-              htmlFor={`${baseId}-monthly`}
-              className='inline-flex cursor-pointer items-center gap-1.5'
-            >
-              <input
-                id={`${baseId}-monthly`}
-                type='checkbox'
-                aria-labelledby={`${baseId}-monthly-label`}
-                checked={fetchMonthly}
-                onChange={(e) => setFetchMonthly(e.target.checked)}
-              />
-              <span id={`${baseId}-monthly-label`}>卖家精灵商品资料和销量（含上架日期，统一预览导入）</span>
-            </label>
-            <label
-              htmlFor={`${baseId}-missing`}
-              className='inline-flex cursor-pointer items-center gap-1.5 text-muted-foreground'
-            >
-              <input
-                id={`${baseId}-missing`}
-                type='checkbox'
-                aria-label='仅获取缺失资料的商品'
-                checked={missingOnly}
-                onChange={(e) => setMissingOnly(e.target.checked)}
-              />
-              <span>仅获取缺失商品（月度不足 6 期或基础资料不全）</span>
-            </label>
-          </div>
-          <Button
-            type='button'
-            size='sm'
-            disabled={
-              (!fetchAmazon && !fetchMonthly) || scopedSubjects.length === 0 || lockedByOtherTab
-            }
-            onClick={() => startBatch(scopedSubjects)}
-          >
-            {scopeLabel ? `开始补齐 (${scopedSubjects.length})` : '开始批量获取'}
-          </Button>
+        <div className='space-y-3'>
+          <label htmlFor={`${baseId}-missing`} className='inline-flex cursor-pointer items-center gap-1.5'>
+            <input id={`${baseId}-missing`} type='checkbox'
+              aria-label='仅获取缺失商品'
+              checked={missingOnly}
+              onChange={e => setMissingOnly(e.target.checked)}
+            />
+            <span>仅获取缺失商品</span>
+          </label>
+          <ResearchProductSources
+            disabled={!scopedSubjects.length || lockedByOtherTab || verifyingResume}
+            onChoose={source => void startBatch(source)}
+          />
         </div>
       ) : stats ? (
         <div className='space-y-2.5'>
@@ -2359,7 +2311,7 @@ export function ResearchBatchFetchPanel({
             <div className='space-y-2 rounded-lg border border-destructive/35 bg-destructive/[0.04] p-3'>
               <div className='flex flex-wrap items-center justify-between gap-2'>
                 <span className='font-medium text-destructive'>
-                  月度趋势获取失败（待处理 {unresolvedMonthlyFailures.length} / 共{' '}
+                  卖家精灵获取失败（待处理 {unresolvedMonthlyFailures.length} / 共{' '}
                   {monthlyFailures.length} 条）
                 </span>
                 <div className='flex flex-wrap items-center gap-2'>
@@ -2402,7 +2354,7 @@ export function ResearchBatchFetchPanel({
                                 {f.roleLabel}
                               </span>
                               <span className='rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground'>
-                                月度趋势
+                                卖家精灵数据
                               </span>
                             </>
                           }
@@ -2425,7 +2377,7 @@ export function ResearchBatchFetchPanel({
                               size='xs'
                               disabled={busyRow}
                               onClick={() => handleMarkKept(f.asin, f.step)}
-                              aria-label={`忽略 ${f.asin} 月度失败`}
+                              aria-label={`忽略 ${f.asin} 卖家精灵采集失败`}
                               className='text-muted-foreground hover:text-foreground'
                             >
                               暂不处理
@@ -2487,7 +2439,7 @@ export function ResearchBatchFetchPanel({
                                 {f.roleLabel}
                               </span>
                               <span className='rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground'>
-                                {f.step === 'amazon' ? 'Amazon资料' : '月度趋势'}
+                                {f.step === 'amazon' ? 'Amazon资料' : '卖家精灵数据'}
                               </span>
                             </>
                           }

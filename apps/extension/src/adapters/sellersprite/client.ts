@@ -1,3 +1,4 @@
+import { productData } from './product-data.js';
 import { MonthlyItemError, parseParentMonths, mergeChildMonths } from './monthly-api.js';
 import { normalizePositivePrice } from './money.js';
 import type {
@@ -551,6 +552,10 @@ export async function fetchSellerSpriteProductMonthly(
     source: 'sellersprite',
     strategy: 'fetch',
     capturedAt,
+    productData: {
+      parent: productData((chartJson as {data: Record<string,unknown>}).data),
+      child: productData((unitJson as {data: Record<string,unknown>}).data)
+    },
     apiResponses: buildProductMonthlyApiCapture(asin, chartJson, unitJson, diag, capturedAt)
   };
 }
