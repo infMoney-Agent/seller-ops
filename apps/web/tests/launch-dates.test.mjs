@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { lookupProducts, productCsv, coversMissingProfile } from '../src/features/research/seller-product.ts';
-import { createBatchFetchTask, mergeProductMonthlyCsvs, parseCsvFields, sanitizeTaskForStorage } from '../src/features/research/batch-fetch-store.ts';
+import { productSourceFlags, createBatchFetchTask, mergeProductMonthlyCsvs, parseCsvFields, sanitizeTaskForStorage } from '../src/features/research/batch-fetch-store.ts';
 
 const asin = 'B09Q8F1XYZ';
 const sibling = 'B0B96BHXBM';
@@ -75,4 +75,12 @@ test('one snapshot per ASIN preserves unmodeled listing and trend fields across 
   expect(month[index]).toBe('');
   expect(()=>productCsv(asin,monthly,{listing:{asin:sibling}})).toThrow();
   expect(()=>productCsv(asin,monthly,profile,{parent,child:{asin:sibling}})).toThrow();
+});
+
+test('source buttons start exactly one provider for each selected ASIN', () => {
+  for (const source of ['amazon','sellersprite']) {
+    const task=createBatchFetchTask(scope,{...config,...productSourceFlags(source)},[subject]);
+    expect(task.items[0].monthly.status).toBe(source==='sellersprite'?'pending':'skipped');
+    expect(task.items[0].amazon.status).toBe(source==='amazon'?'pending':'skipped');
+  }
 });
