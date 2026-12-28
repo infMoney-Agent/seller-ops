@@ -704,6 +704,7 @@ func assembleCompetitorValueMetrics(p ProductFact, priceOverrideMinor *int64) *d
 	return m
 }
 
+// normalizeValueMetricsSource 规范化性价比指标的数据来源标识，未知值统一回退为 manual。
 func normalizeValueMetricsSource(raw *string) string {
 	if raw == nil {
 		return "manual"
@@ -783,22 +784,17 @@ func (s *Service) BatchUpdateCompetitorValueMetrics(ctx context.Context, actor A
 		updatedSet := make(map[string]bool)
 		productPatchMap := make(map[string]ProductValueFactsPatch)
 		if patch, ok := patchByASIN[rec.TargetASIN]; ok {
-			productPatchMap[rec.TargetASIN] = ProductValueFactsPatch{
-				ASIN:                rec.TargetASIN,
-				Spec:                patch.Spec,
-				Material:            patch.Material,
-				PackQty:             patch.PackQty,
-				ClearPackQty:        patch.ClearPackQty,
-				TotalSales:          patch.TotalSales,
-				FBAFeeMinor:         patch.FBAFeeMinor,
-				VariationCount:      patch.VariationCount,
-				AllTrafficKeywords:  patch.AllTrafficKeywords,
-				OrganicKeywords:     patch.OrganicKeywords,
-				AdKeywords:          patch.AdKeywords,
-				RecommendedKeywords: patch.RecommendedKeywords,
-				Source:              normalizeValueMetricsSource(patch.Source),
+			if patch.Spec != nil || patch.Material != nil || patch.PackQty != nil || patch.ClearPackQty {
+				productPatchMap[rec.TargetASIN] = ProductValueFactsPatch{
+					ASIN:         rec.TargetASIN,
+					Spec:         patch.Spec,
+					Material:     patch.Material,
+					PackQty:      patch.PackQty,
+					ClearPackQty: patch.ClearPackQty,
+					Source:       normalizeValueMetricsSource(patch.Source),
+				}
+				updatedSet[rec.TargetASIN] = true
 			}
-			updatedSet[rec.TargetASIN] = true
 		}
 		for _, rid := range targetIDs {
 			existing, lerr := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rid)

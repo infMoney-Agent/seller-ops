@@ -288,7 +288,11 @@ export function ResearchBatchFetchPanel({
       }
 
       const saveRes = saveBatchFetchTask(next);
-      if (!saveRes.saved && saveRes.error) {
+      if (saveRes.truncated) {
+        setStorageWarning(
+          '部分月度暂存数据超出浏览器本地存储上限，已保留任务进度与其余数据，超限商品可在恢复后重新采集。'
+        );
+      } else if (!saveRes.saved && saveRes.error) {
         setStorageWarning(`任务进度持久化受限：${saveRes.error}`);
       } else {
         setStorageWarning('');

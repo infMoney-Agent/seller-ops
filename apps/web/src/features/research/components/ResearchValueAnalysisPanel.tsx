@@ -695,9 +695,13 @@ export function ResearchValueAnalysisPanel({
       const res = await onBatchUpdateValueMetrics(patches.slice(0, 100));
       const skipHint =
         res.skippedAsins.length > 0
-          ? `（另有 ${res.skippedAsins.length} 个 ASIN 不在当前竞品池中已跳过）`
+          ? `（另有 ${res.skippedAsins.length} 个 ASIN 无可更新字段或不在当前商品池中已跳过）`
           : '';
-      setTableNotice(`已从 CSV 回填 ${res.updatedCount} 款竞品的性价比与流量字段${skipHint}。`);
+      if (res.updatedCount === 0) {
+        setTableError(`CSV 未更新任何商品字段${skipHint}。`);
+      } else {
+        setTableNotice(`已从 CSV 回填 ${res.updatedCount} 款商品的性价比与流量字段${skipHint}。`);
+      }
     } catch (err) {
       setTableError(err instanceof Error ? err.message : '导入 CSV 失败');
     }

@@ -4146,7 +4146,7 @@ export default function ResearchDetailDrawer({
                     marketplace={marketplace}
                     researchId={detail.record.id}
                     targetProduct={detail.product}
-                    targetStats={chartRange === 24 ? detail.stats24m : detail.stats12m}
+                    targetStats={months === 24 ? detail.stats24m : detail.stats12m}
                     targetPoints={detail.points}
                     targetValueMetrics={detail.targetValueMetrics}
                     activeAsin={activeSubject?.asin || detail.record.targetAsin}
