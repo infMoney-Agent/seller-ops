@@ -1,3 +1,4 @@
+import type { SellerSpriteProfile } from '../../protocol/messages.js';
 import { AdapterError } from '../amazon/client.js';
 import { normalizeASIN, normalizeMarketplace } from '../../protocol/validators.js';
 import { parseSellerSpriteResponse } from './client.js';
@@ -30,13 +31,38 @@ export function availableDate(value: unknown, now = Date.now()): string | undefi
   if (day >= '1995-01-01' && day <= calendar.format(now)) return day;
 }
 
+function listingProfile(item: Record<string, unknown>, asin: string): SellerSpriteProfile {
+  const profile: SellerSpriteProfile = {};
+  const text = (v: unknown) => typeof v === 'string' ? v.replace(/[\r\n]+/g,' ').trim() : '';
+  const title = text(item.title);
+  const parent = normalizeASIN(text(item.parent));
+  const image = text(item.imageUrl);
+  const seller = text(item.sellerName);
+  const delivery = text(item.sellerType).toUpperCase();
+  if (title && title !== '--' && new TextEncoder().encode(title).length <= 1024) profile.title = title;
+  if (parent && parent !== asin) profile.parent_asin = parent;
+  if (/^https:\/\//.test(image) && image.length <= 2048) profile.image_url = image;
+  if (seller && seller !== '--' && new TextEncoder().encode(seller).length <= 255) profile.seller_name = seller;
+  if (delivery === 'FBA' || delivery === 'FBM') profile.fulfillment = delivery;
+  const numeric = (v: unknown) => typeof v === 'number' || (typeof v === 'string' && /^\d+(?:\.\d+)?$/.test(v)) ? Number(v) : NaN;
+  const price = numeric(item.price);
+  const rating = numeric(item.rating);
+  const reviews = numeric(item.reviews);
+  if (Number.isFinite(price) && price > 0 && Number(price.toFixed(2)) === price) profile.price = price;
+  if (rating > 0 && rating <= 5 && Number(rating.toFixed(2)) === rating) profile.rating = rating;
+  if (Number.isSafeInteger(reviews) && reviews >= 0) profile.review_count = reviews;
+  const day = availableDate(item.availableDate);
+  if (day) profile.sellersprite_available_date = day;
+  return profile;
+}
+
 export async function fetchLaunchDates(asins: string[], marketplace: string) {
   if (!normalizeMarketplace(marketplace) || !Array.isArray(asins) || !asins.length ||
       asins.length > 60 || asins.some(a => typeof a !== 'string' || !normalizeASIN(a))) {
     throw new AdapterError({ code: 'INVALID_ARGUMENT', provider: 'sellersprite', message: '仅支持美国站 1 至 60 个 ASIN' });
   }
   const wanted = new Set(asins.map(a => normalizeASIN(a)!));
-  const dates = new Map<string, string>();
+  const profiles = new Map<string, SellerSpriteProfile>();
   const conflicts = new Set<string>();
   const seen = new Set<string>();
   const signal = AbortSignal.timeout(28_000);
@@ -62,21 +88,26 @@ export async function fetchLaunchDates(asins: string[], marketplace: string) {
       if (typeof item?.asin !== 'string') continue;
       const asin = normalizeASIN(item.asin);
       if (!asin) continue;
-      seen.add(asin);
-      if (!wanted.has(asin) || conflicts.has(asin)) continue;
       if (item.marketId != null && Number(item.marketId) !== 1) continue;
       if (item.market != null && item.market !== 'US') continue;
-      const day = availableDate(item.availableDate);
-      if (!day) continue;
-      if (dates.has(asin) && dates.get(asin) !== day) {
+      seen.add(asin);
+      if (!wanted.has(asin) || conflicts.has(asin)) continue;
+      const profile = listingProfile(item, asin);
+      if (!Object.keys(profile).length) continue;
+      if (profiles.has(asin) && JSON.stringify(profiles.get(asin)) !== JSON.stringify(profile)) {
         conflicts.add(asin);
-        dates.delete(asin);
-      } else dates.set(asin, day);
+        profiles.delete(asin);
+      } else profiles.set(asin, profile);
     }
     // Expanded variants can fill a page. Never query a variant individually.
     if ([...wanted].every(a => seen.has(a)) || seen.size === previous ||
         !items.length || !(Number(json.data?.total) > page * 60)) break;
     if (page < 5) await new Promise(resolve => setTimeout(resolve, 1500));
   }
-  return { dates: Object.fromEntries(dates) };
+  // Older pages still read the dates map from this bridge action.
+  const dates: Record<string, string> = {};
+  for (const [asin, profile] of profiles) {
+    if (profile.sellersprite_available_date) dates[asin] = profile.sellersprite_available_date;
+  }
+  return { dates, profiles: Object.fromEntries(profiles) };
 }

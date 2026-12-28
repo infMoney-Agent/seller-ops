@@ -233,3 +233,16 @@ export interface BridgeSlotActionEnvelope {
   event: 'UI_SLOT_ACTION';
   payload: ExtensionUiActionDetail;
 }
+
+/** Current US listing fields from an exact competing-lookup result. */
+export interface SellerSpriteProfile {
+  title?: string;
+  parent_asin?: string;
+  image_url?: string;
+  seller_name?: string;
+  fulfillment?: string;
+  price?: number;
+  rating?: number;
+  review_count?: number;
+  sellersprite_available_date?: string;
+}

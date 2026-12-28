@@ -43,7 +43,7 @@ const KIND_OPTIONS: Array<{
   },
   {
     value: 'product_monthly',
-    label: '商品月度数据',
+    label: '商品资料和月度销量',
     desc: 'ASIN、月份、月销量、月销售额、月均价、BSR 排名',
     sourceUrl: 'https://www.sellersprite.com/v3/competitor-lookup',
     sourceLabel: '前往卖家精灵「查竞品」',
@@ -148,7 +148,10 @@ export default function ResearchImportDialog({
       setUploading(true);
       setCommitResult(null);
       try {
-        const res = await previewImportFile({ marketplace, kind: targetKind, file: targetFile });
+        const res = await previewImportFile({
+          marketplace, kind: targetKind, file: targetFile,
+          source: targetFile === initialFile && targetKind === 'product_monthly' ? 'sellersprite' : undefined
+        });
         setPreview(res);
         setPreviewToken(res.previewToken || '');
         const initialChoices: Record<number, ConflictChoice> = {};
@@ -168,7 +171,7 @@ export default function ResearchImportDialog({
         setUploading(false);
       }
     },
-    [marketplace]
+    [marketplace, initialFile]
   );
 
   useEffect(() => {
@@ -757,6 +760,9 @@ export default function ResearchImportDialog({
                           <td className='px-3 py-2 font-mono'>{row.rowNumber}</td>
                           <td className='px-3 py-2 font-mono whitespace-nowrap'>
                             {row.entityKey || '-'}
+                            {kind === 'product_monthly' && /^[A-Z0-9]{10}$/.test(row.entityKey) ? (
+                              <span className='ml-2 text-muted-foreground'>商品资料</span>
+                            ) : null}
                           </td>
                           <td className='px-3 py-2 whitespace-nowrap'>
                             <span
