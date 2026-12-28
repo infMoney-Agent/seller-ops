@@ -70,6 +70,7 @@ test('monthly sync uses exactly two APIs and opens no tab, including on failure'
     };
     const result = await fetchSellerSpriteProductMonthly(asin, 'US');
     assert.equal(result.strategy, 'fetch');
+    assert.deepEqual(result.productData,{parent:parent.data,child:child.data});
     assert.equal(calls.length, 2);
     assert.equal(calls[0].init?.body, `asin=${asin}&marketId=1`);
     assert.equal(calls[0].init?.credentials, 'include');

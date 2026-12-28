@@ -1,3 +1,4 @@
+import { productData } from './product-data.js';
 import type { SellerSpriteProfile } from '../../protocol/messages.js';
 import { AdapterError } from '../amazon/client.js';
 import { normalizeASIN, normalizeMarketplace } from '../../protocol/validators.js';
@@ -43,7 +44,10 @@ function listingProfile(item: Record<string, unknown>, asin: string): SellerSpri
   if (parent && parent !== asin) profile.parent_asin = parent;
   if (/^https:\/\//.test(image) && image.length <= 2048) profile.image_url = image;
   if (seller && seller !== '--' && new TextEncoder().encode(seller).length <= 255) profile.seller_name = seller;
-  if (delivery === 'FBA' || delivery === 'FBM') profile.fulfillment = delivery;
+  if (delivery === 'FBA' || delivery === 'FBM' || delivery === 'AMZ') profile.fulfillment = delivery;
+  if (delivery === 'AMAZON') profile.fulfillment = 'AMZ';
+  const region = text((item.sellerDto as {nation?:unknown} | null)?.nation).toUpperCase();
+  if (/^[A-Z]{2}$/.test(region)) profile.seller_region = region;
   const numeric = (v: unknown) => typeof v === 'number' || (typeof v === 'string' && /^\d+(?:\.\d+)?$/.test(v)) ? Number(v) : NaN;
   const price = numeric(item.price);
   const rating = numeric(item.rating);
@@ -93,7 +97,7 @@ export async function fetchLaunchDates(asins: string[], marketplace: string) {
       seen.add(asin);
       if (!wanted.has(asin) || conflicts.has(asin)) continue;
       const profile = listingProfile(item, asin);
-      if (!Object.keys(profile).length) continue;
+      profile.listing = productData({ ...item, asin });
       if (profiles.has(asin) && JSON.stringify(profiles.get(asin)) !== JSON.stringify(profile)) {
         conflicts.add(asin);
         profiles.delete(asin);
