@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -505,6 +506,77 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 		}
 		if after.HasResearch || after.ResearchPublicID != nil || after.ManualStatus != before.ManualStatus || after.InScreening != before.InScreening || after.ProductID != before.ProductID || after.ResearchStatus == "rejected" {
 			t.Fatal("withdrawal damaged screening or retained research")
+		}
+	})
+	t.Run("初筛写入与调研预览共享版本", func(t *testing.T) {
+		const asin = "B0REV00001"
+		const month = "2026-08"
+		csv := "asin,stat_month,currency,monthly_sales,avg_price,source_as_of,child_sales\n" + asin + "," + month + ",USD,800,12.99," + nowStr + ",60"
+		importCSV(actor1, application.ImportKindProductMonthly, "seed.csv", csv)
+		read := func() model.ProductMonthlyMetric {
+			t.Helper()
+			var m model.ProductMonthlyMetric
+			if err := gdb.Where("workspace_id = ? AND marketplace = ? AND asin = ? AND stat_month = ?", ws1.ID, "US", asin, month).First(&m).Error; err != nil {
+				t.Fatal(err)
+			}
+			return m
+		}
+		original := read()
+		incoming := strings.Replace(csv, ",60", ",65", 1)
+		table, err := sellerspriteacl.ParseImportTable("refresh.csv", []byte(incoming), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256([]byte(incoming))
+		preview, err := svc.PreviewImport(ctx, actor1, application.PreviewImportInput{
+			Marketplace: "US", Kind: application.ImportKindProductMonthly, FileName: "refresh.csv", FileSHA256: hex.EncodeToString(sum[:]), Table: table,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		write := func(n int, bound bool) {
+			t.Helper()
+			taskID := uint64(999)
+			err := store.MonthlyMetrics().BatchUpsert(ctx, ws1.ID, []model.ProductMonthlyMetric{{
+				ItemID: original.ItemID, ASIN: asin, StatMonth: month, ChildSales: &n, ChildSalesIsLowerBound: bound, SourceTaskID: &taskID,
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(0, true)
+		write(60, false)
+		if m := read(); m.Revision != original.Revision || m.SellingPrice != 12.99 || string(m.FieldProvenance) != string(original.FieldProvenance) {
+			t.Fatalf("无效写入改变了已有数据: %+v", m)
+		}
+		write(60, true)
+		changed := read()
+		if changed.Revision != original.Revision+1 || !changed.ChildSalesIsLowerBound {
+			t.Fatalf("仅标记变化未更新版本: %+v", changed)
+		}
+		var prov map[string]struct {
+			Source     string    `json:"source"`
+			ImportedAt time.Time `json:"imported_at"`
+			BatchID    uint64    `json:"batch_id"`
+		}
+		if err := json.Unmarshal(changed.FieldProvenance, &prov); err != nil {
+			t.Fatal(err)
+		}
+		child := prov["child_sales"]
+		if child.Source != "screening" || child.ImportedAt.IsZero() || child.BatchID != 999 || prov["monthly_sales"].Source == "screening" || prov["monthly_sales"].Source == "" {
+			t.Fatalf("月度来源错误: %s", changed.FieldProvenance)
+		}
+		write(70, false)
+		write(70, false)
+		if m := read(); m.Revision != original.Revision+2 || m.ChildSalesIsLowerBound || m.MonthlySales != 800 {
+			t.Fatalf("重复导入版本错误: %+v", m)
+		}
+		var stale *domain.Error
+		if _, err := svc.CommitImport(ctx, actor1, "US", preview.BatchID, preview.PreviewToken); !errors.As(err, &stale) || stale.Reason != domain.ReasonPreviewStale {
+			t.Fatalf("旧预览应拒绝写入: %v", err)
+		}
+		if m := read(); m.ChildSales == nil || *m.ChildSales != 70 {
+			t.Fatalf("旧预览覆盖了新数据: %+v", m)
 		}
 	})
 }

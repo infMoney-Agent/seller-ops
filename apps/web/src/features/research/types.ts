@@ -135,6 +135,8 @@ export interface SubjectKeywords {
   keywordIds: string[];
 }
 
+export type ValueMetricFieldSource = 'manual' | 'auto_extract' | 'csv_import';
+
 export interface CompetitorValueMetrics {
   spec?: string;
   material?: string;
@@ -147,6 +149,9 @@ export interface CompetitorValueMetrics {
   organicKeywords?: number;
   adKeywords?: number;
   recommendedKeywords?: number;
+  specSource?: string;
+  materialSource?: string;
+  packQtySource?: string;
 }
 
 export interface CompetitorValueMetricsPatch {
@@ -164,6 +169,7 @@ export interface CompetitorValueMetricsPatch {
   organicKeywords?: number;
   adKeywords?: number;
   recommendedKeywords?: number;
+  source?: ValueMetricFieldSource;
 }
 
 export interface BatchUpdateCompetitorValueMetricsResponse {
@@ -628,6 +634,7 @@ export interface ListResearchReviewsResult {
 export interface ResearchDetail {
   record: ResearchRecord;
   product: ResearchProduct;
+  targetValueMetrics?: CompetitorValueMetrics;
   upstream: UpstreamSummary;
   stats12m: ResearchStats;
   stats24m: ResearchStats;

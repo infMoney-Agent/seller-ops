@@ -64,3 +64,20 @@ func TestClearingChildSalesResetsLowerBoundFlag(t *testing.T) {
 		t.Fatal("clearing child_sales must reset lower-bound flag")
 	}
 }
+
+func TestMonthlyPatchKeepsUnchangedProvenance(t *testing.T) {
+	qty, price := int64(200), int64(100)
+	fact := ProductMonthlyFact{ChildSales: &qty, AvgPriceMinor: &price, FieldProvenance: FieldProvenanceMap{
+		"child_sales": {Source: "screening"}, "avg_price": {Source: "screening"},
+	}}
+	patch := parsedRowPayload{Source: "manual_csv", Fields: map[string]any{"child_sales": int64(200), "avg_price": int64(125)}}
+	applyProductMonthlyPatch(&fact, patch, 20, time.Now())
+	if fact.FieldProvenance["child_sales"].Source != "screening" || fact.FieldProvenance["avg_price"].Source != "manual_csv" {
+		t.Fatal(fact.FieldProvenance)
+	}
+	patch.Fields["child_sales_is_lower_bound"] = true
+	applyProductMonthlyPatch(&fact, patch, 21, time.Now())
+	if !fact.ChildSalesIsLowerBound || fact.FieldProvenance["child_sales"].Source != "manual_csv" {
+		t.Fatal(fact.FieldProvenance)
+	}
+}

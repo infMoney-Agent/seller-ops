@@ -63,6 +63,7 @@ func NormalizeRow(raw domain.Object, mapping domain.Object) (domain.Object, []st
 	cfg := normalConfig
 	out := domain.Object{}
 	errs := []string{}
+	var salesBound, revenueBound bool
 	for field, aliases := range cfg.Aliases {
 		var value any
 		if mapped := domain.Str(mapping[field]); mapped != "" {
@@ -83,10 +84,25 @@ func NormalizeRow(raw domain.Object, mapping domain.Object) (domain.Object, []st
 			continue
 		}
 		text := strings.TrimSpace(domain.Str(value))
-		if field == "child_monthly_sales" || field == "parent_monthly_sales" {
+		if (field == "monthly_sales" || field == "monthly_revenue") && strings.HasSuffix(text, "+") {
+			if field == "monthly_sales" {
+				salesBound = true
+			} else {
+				revenueBound = true
+			}
+			text = strings.TrimSpace(strings.TrimSuffix(text, "+"))
+		}
+		if field == "child_monthly_sales" || field == "parent_monthly_sales" || field == "child_monthly_revenue" {
 			if text == "-" || text == "—" || strings.EqualFold(text, "N/A") {
 				out[field] = nil
 				continue
+			}
+			if strings.HasSuffix(text, "+") {
+				if field == "child_monthly_revenue" {
+					out["child_revenue_is_lower_bound"] = true
+				} else if field == "child_monthly_sales" {
+					out["child_sales_is_lower_bound"] = true
+				}
 			}
 			text = strings.TrimSpace(strings.TrimSuffix(text, "+"))
 		}
@@ -140,6 +156,11 @@ func NormalizeRow(raw domain.Object, mapping domain.Object) (domain.Object, []st
 	default:
 		errs = append(errs, "未知销量口径")
 	}
+	if scope != "child" && (salesBound || revenueBound) {
+		errs = append(errs, "通用销量或销售额带 + 时，请明确指定子体口径")
+	}
+	// 保留通用列的原始口径。后续有子体专用列时，展示口径会切到子体。
+	out["source_sales_scope"] = scope
 	out["sales_scope"] = scope
 	if !domain.ASINPattern.MatchString(domain.Str(out["asin"])) {
 		errs = append(errs, "ASIN必须为10位字母数字")
@@ -164,24 +185,21 @@ func NormalizeRow(raw domain.Object, mapping domain.Object) (domain.Object, []st
 	if role != "parent" && domain.Str(out["title"]) == "" {
 		errs = append(errs, "缺少商品标题")
 	}
-	// 仅当单变体自父体（variant_count == 1）时，父子体对应同一销量单元。
-	if role != "parent" && parent == domain.Str(out["asin"]) && domain.Integer(out["variant_count"]) == 1 {
-		sales := out["child_monthly_sales"]
-		if sales == nil {
-			sales = out["monthly_sales"]
+	// 明确声明为子体的通用列只补子体缺项，不反推父体数据。
+	if scope == "child" {
+		if !hasChildSource {
+			out["child_monthly_sales"] = out["source_monthly_sales"]
+			out["child_sales_is_lower_bound"] = salesBound
 		}
-		if sales == nil {
-			sales = out["parent_monthly_sales"]
+		if out["child_monthly_revenue"] == nil {
+			out["child_monthly_revenue"] = out["source_monthly_revenue"]
+			out["child_revenue_is_lower_bound"] = revenueBound
 		}
-		if sales != nil {
-			out["child_monthly_sales"] = sales
-			out["parent_monthly_sales"] = sales
-			out["sales_basis"] = "single_variant_self_parent"
-			scope = "child"
-			if out["child_monthly_revenue"] == nil {
-				out["child_monthly_revenue"] = out["monthly_revenue"]
-			}
-		}
+	}
+	// 单变体估算只标识展示依据，保留独立上报的子体销售额。
+	if role != "parent" && scope != "child" && !hasChildSource && parent == domain.Str(out["asin"]) &&
+		domain.Integer(out["variant_count"]) == 1 && (out["monthly_sales"] != nil || out["parent_monthly_sales"] != nil) {
+		out["sales_basis"] = "single_variant_self_parent"
 	}
 	if out["child_monthly_sales"] != nil || out["child_monthly_revenue"] != nil {
 		if scope == "parent" {
@@ -201,18 +219,14 @@ func NormalizeRow(raw domain.Object, mapping domain.Object) (domain.Object, []st
 	if domain.Str(out["image_url"]) != "" && !strings.HasPrefix(domain.Str(out["image_url"]), "https://") {
 		out["image_url"] = nil
 	}
-	if out["child_monthly_sales"] != nil && domain.Str(out["parent_asin"]) != "" && out["sales_basis"] != "single_variant_self_parent" && out["parent_monthly_sales"] == nil {
-		out["parent_monthly_sales"] = out["source_monthly_sales"]
-		out["parent_monthly_revenue"] = out["source_monthly_revenue"]
-	}
 	out["sales_quantity_kind"] = "missing"
-	if out["sales_scope"] == "child" && out["monthly_sales"] != nil {
+	if out["sales_basis"] == "single_variant_self_parent" {
+		out["sales_quantity_kind"] = "single_variant_estimate"
+	} else if out["sales_scope"] == "child" && out["monthly_sales"] != nil {
 		out["sales_quantity_kind"] = "reported"
-		if (hasChildSource && domain.Str(raw["子体销量"]) != "") || strings.Contains(domain.Str(raw["子体月销量"]), "+") || strings.Contains(domain.Str(raw["Child Monthly Sales"]), "+") {
+		// 卖家精灵的 子体销量列本身表示购买量下限，其余列按自身的 + 判断。
+		if (hasChildSource && domain.Str(raw["子体销量"]) != "") || out["child_sales_is_lower_bound"] == true {
 			out["sales_quantity_kind"] = "lower_bound"
-		}
-		if out["sales_basis"] == "single_variant_self_parent" && !hasChildSource {
-			out["sales_quantity_kind"] = "single_variant_estimate"
 		}
 	}
 	out["child_sales_raw"] = raw["子体销量"]

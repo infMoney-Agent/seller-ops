@@ -114,6 +114,7 @@ type ProductValueFactsPatch struct {
 	OrganicKeywords     *int32
 	AdKeywords          *int32
 	RecommendedKeywords *int32
+	Source              string
 }
 
 // ProductMonthlyKey 唯一标识一条商品月度事实记录。

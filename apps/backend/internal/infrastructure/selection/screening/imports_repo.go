@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"os"
 	"path/filepath"
 	"sort"
@@ -485,6 +486,23 @@ func (s *service) gormEditImport(ctx context.Context, a identity, id string, b O
 	return &JobSubmission{JobID: strconv.FormatUint(jobID, 10), ImportID: id, State: "queued"}, nil
 }
 
+// preserveMonthlySalesSnapshot 保护同月快照中的有效值，通用列只在销量口径相同时沿用。
+func preserveMonthlySalesSnapshot(prev, incoming Object) {
+	if integer(incoming["display_child_sales"]) == 0 && integer(prev["display_child_sales"]) > 0 {
+		incoming["display_child_sales"] = prev["display_child_sales"]
+		incoming["sales_quantity_kind"] = prev["sales_quantity_kind"]
+	}
+	if str(prev["sales_scope"]) != str(incoming["sales_scope"]) {
+		return
+	}
+	if integer(incoming["monthly_sales"]) == 0 && integer(prev["monthly_sales"]) > 0 {
+		incoming["monthly_sales"] = prev["monthly_sales"]
+	}
+	if parseFloatAny(incoming["monthly_revenue"]) == 0 && parseFloatAny(prev["monthly_revenue"]) > 0 {
+		incoming["monthly_revenue"] = prev["monthly_revenue"]
+	}
+}
+
 // mergeSourceMonthlyHistory 将增量月份观测无损合并进 SourceData["source_monthly_history"]，按 stat_month 降序排列。
 func mergeSourceMonthlyHistory(source Object, incoming []Object) {
 	byMonth := map[string]Object{}
@@ -506,6 +524,7 @@ func mergeSourceMonthlyHistory(source Object, incoming []Object) {
 			continue
 		}
 		if prev, ok := byMonth[mKey]; ok {
+			preserveMonthlySalesSnapshot(prev, row)
 			merged := Object{}
 			for k, v := range prev {
 				merged[k] = v
@@ -625,13 +644,12 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 		parentASIN := strings.ToUpper(strings.TrimSpace(str(normalized["parent_asin"])))
 		price := parseFloatAny(normalized["price_usd"])
 		monthlySales := int(integer(normalized["monthly_sales"]))
-		var childSalesPtr *int
-		if scope == "child" && normalized["monthly_sales"] != nil {
-			v := monthlySales
-			childSalesPtr = &v
-		} else if normalized["display_child_sales"] != nil {
-			v := int(integer(normalized["display_child_sales"]))
-			childSalesPtr = &v
+		salesFields := extractScreeningMonthlySalesFields(normalized, scope)
+		childSalesPtr := salesFields.ChildSales
+		latestSales := salesFields.ParentMonthlySales
+		if normalized["sales_quantity_kind"] == "single_variant_estimate" {
+			scope = "parent"
+			monthlySales = latestSales
 		}
 		var bsrPtr *int
 		if normalized["bsr_rank"] != nil {
@@ -676,10 +694,14 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 				"source_type":         meta.SourceType,
 				"sales_scope":         scope,
 				"monthly_sales":       monthlySales,
-				"display_child_sales": childSalesPtr,
+				"sales_quantity_kind": normalized["sales_quantity_kind"],
+				"display_child_sales": nil,
 				"review_count":        reviewCount,
 				"bsr_rank":            bsrPtr,
 				"revision":            1,
+			}
+			if childSalesPtr != nil {
+				primaryHist["display_child_sales"] = *childSalesPtr
 			}
 			if normalized["price_usd"] != nil {
 				primaryHist["price_usd"] = fmt.Sprintf("%.2f", price)
@@ -704,11 +726,8 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 					}
 					mPrice := parseFloatAny(mObj["price_usd"])
 					mSales := int(integer(mObj["monthly_sales"]))
-					var mChild *int
-					if mObj["sales_scope"] == "child" && mObj["monthly_sales"] != nil {
-						v := mSales
-						mChild = &v
-					}
+					mFields := extractScreeningMonthlySalesFields(mObj, str(mObj["sales_scope"]))
+					mChild := mFields.ChildSales
 					var mBSR *int
 					if mObj["bsr_rank"] != nil {
 						v := int(integer(mObj["bsr_rank"]))
@@ -723,30 +742,40 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 						"source_type":         meta.SourceType,
 						"sales_scope":         str(mObj["sales_scope"]),
 						"monthly_sales":       mSales,
-						"display_child_sales": mChild,
+						"display_child_sales": nil,
 						"bsr_rank":            mBSR,
 						"revision":            1,
+					}
+					if mChild != nil {
+						hRow["display_child_sales"] = *mChild
 					}
 					if mObj["price_usd"] != nil {
 						hRow["price_usd"] = fmt.Sprintf("%.2f", mPrice)
 					}
 					incomingMonthly = append(incomingMonthly, hRow)
 					metricsToUpsert = append(metricsToUpsert, model.ProductMonthlyMetric{
-						WorkspaceID:  job.WorkspaceID,
-						Marketplace:  "US",
-						ASIN:         asin,
-						ParentASIN:   parentASIN,
-						StatMonth:    ym,
-						SellingPrice: mPrice,
-						Currency:     "USD",
-						MonthlySales: mSales,
-						ChildSales:   mChild,
-						BSRRank:      mBSR,
-						SourceTaskID: &taskID,
+						WorkspaceID:              job.WorkspaceID,
+						Marketplace:              "US",
+						ASIN:                     asin,
+						ParentASIN:               parentASIN,
+						StatMonth:                ym,
+						SellingPrice:             mPrice,
+						Currency:                 "USD",
+						MonthlySales:             mFields.ParentMonthlySales,
+						MonthlyRevenueMinor:      mFields.ParentMonthlyRevenue,
+						ChildSales:               mFields.ChildSales,
+						ChildSalesIsLowerBound:   mFields.ChildSalesIsLowerBound,
+						ChildRevenueMinor:        mFields.ChildRevenueMinor,
+						ChildRevenueIsLowerBound: mFields.ChildRevenueIsLowerBound,
+						BSRRank:                  mBSR,
+						SourceTaskID:             &taskID,
 					})
 				}
 			}
 
+			if normalizeQueryMonth(str(source["stat_month"])) == statMonthYM {
+				preserveMonthlySalesSnapshot(source, primaryHist)
+			}
 			mergeSourceMonthlyHistory(source, incomingMonthly)
 			isLatestOrNew := isNew || (normalized["restore_monthly_only"] != true && (prevLatestMonth == "" || statMonthYM >= prevLatestMonth))
 
@@ -767,11 +796,13 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 				if normalized["price_usd"] != nil {
 					source["price_usd"] = fmt.Sprintf("%.2f", price)
 				}
-				if normalized["monthly_sales"] != nil {
-					source["monthly_sales"] = monthlySales
+				source["sales_scope"] = scope
+				source["sales_quantity_kind"] = primaryHist["sales_quantity_kind"]
+				if normalized["monthly_sales"] != nil || normalized["sales_quantity_kind"] == "single_variant_estimate" {
+					source["monthly_sales"] = primaryHist["monthly_sales"]
 				}
 				if childSalesPtr != nil {
-					source["display_child_sales"] = *childSalesPtr
+					source["display_child_sales"] = primaryHist["display_child_sales"]
 				}
 				if normalized["rating"] != nil {
 					source["rating"] = fmt.Sprintf("%.2f", rating)
@@ -798,7 +829,7 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 					ListingPeriod:     str(normalized["listing_date"]),
 					LatestPrice:       price,
 					Currency:          "USD",
-					LatestSales:       monthlySales,
+					LatestSales:       latestSales,
 					ChildSales:        childSalesPtr,
 					Rating:            rating,
 					ReviewCount:       reviewCount,
@@ -870,10 +901,13 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 					if normalized["price_usd"] != nil {
 						updates["latest_price"] = price
 					}
-					if normalized["monthly_sales"] != nil {
-						updates["latest_sales"] = monthlySales
+					// 事务提交后才批量同步最新月；同步前也不能把同月旧销量临时清零。
+					sameMonth := prevLatestMonth == statMonthYM
+					hasSales := normalized["monthly_sales"] != nil || normalized["parent_monthly_sales"] != nil || normalized["source_monthly_sales"] != nil
+					if latestSales > 0 || (!sameMonth && hasSales) {
+						updates["latest_sales"] = latestSales
 					}
-					if childSalesPtr != nil {
+					if childSalesPtr != nil && (!sameMonth || *childSalesPtr > 0) {
 						updates["child_sales"] = childSalesPtr
 					}
 					if normalized["rating"] != nil {
@@ -927,18 +961,22 @@ func (s *service) gormExecuteImportJob(ctx context.Context, job model.ScreeningJ
 			}
 
 			primaryMetric := model.ProductMonthlyMetric{
-				WorkspaceID:  job.WorkspaceID,
-				Marketplace:  "US",
-				ItemID:       itemID,
-				ASIN:         asin,
-				ParentASIN:   parentASIN,
-				StatMonth:    statMonthYM,
-				SellingPrice: price,
-				Currency:     "USD",
-				MonthlySales: monthlySales,
-				ChildSales:   childSalesPtr,
-				BSRRank:      bsrPtr,
-				SourceTaskID: &taskID,
+				WorkspaceID:              job.WorkspaceID,
+				Marketplace:              "US",
+				ItemID:                   itemID,
+				ASIN:                     asin,
+				ParentASIN:               parentASIN,
+				StatMonth:                statMonthYM,
+				SellingPrice:             price,
+				Currency:                 "USD",
+				MonthlySales:             salesFields.ParentMonthlySales,
+				MonthlyRevenueMinor:      salesFields.ParentMonthlyRevenue,
+				ChildSales:               salesFields.ChildSales,
+				ChildSalesIsLowerBound:   salesFields.ChildSalesIsLowerBound,
+				ChildRevenueMinor:        salesFields.ChildRevenueMinor,
+				ChildRevenueIsLowerBound: salesFields.ChildRevenueIsLowerBound,
+				BSRRank:                  bsrPtr,
+				SourceTaskID:             &taskID,
 			}
 			for i := range metricsToUpsert {
 				metricsToUpsert[i].ItemID = itemID
@@ -1224,6 +1262,94 @@ func removeImportFromSourceMonthlyHistory(source Object, importID string) bool {
 		}
 	}
 	return changed
+}
+
+type screeningMonthlySalesFields struct {
+	ParentMonthlySales       int
+	ParentMonthlyRevenue     *int64
+	ChildSales               *int
+	ChildSalesIsLowerBound   bool
+	ChildRevenueMinor        *int64
+	ChildRevenueIsLowerBound bool
+}
+
+// extractScreeningMonthlySalesFields 从初筛归一化行中严格拆分父体与子体月度销量/销售额及下限标记，
+// 防止父体预估销量污染子体列，也防止子体销量反写覆盖父体列。
+func extractScreeningMonthlySalesFields(normalized Object, scope string) screeningMonthlySalesFields {
+	var out screeningMonthlySalesFields
+	if normalized == nil {
+		return out
+	}
+
+	// 同时存在通用列和子体专用列时，只有通用列本身声明了子体口径才归入子体。
+	// 兼容旧批次以及未带原始列的历史月份行。
+	genericChild := normalized["source_sales_scope"] == "child" ||
+		(scope == "child" && normalized["child_monthly_sales"] == nil && normalized["child_monthly_revenue"] == nil)
+	estimate := str(normalized["sales_quantity_kind"]) == "single_variant_estimate"
+	parentSales, parentRevenue := normalized["parent_monthly_sales"], normalized["parent_monthly_revenue"]
+	childSales, childRevenue := normalized["child_monthly_sales"], normalized["child_monthly_revenue"]
+	sales, revenue := normalized["source_monthly_sales"], normalized["source_monthly_revenue"]
+	if sales == nil && childSales == nil {
+		sales = normalized["monthly_sales"]
+	}
+	if revenue == nil && childRevenue == nil {
+		revenue = normalized["monthly_revenue"]
+	}
+	if genericChild && !estimate {
+		if childSales == nil {
+			childSales = sales
+		}
+		if childRevenue == nil {
+			childRevenue = revenue
+		}
+	} else {
+		if parentSales == nil {
+			parentSales = sales
+		}
+		if parentRevenue == nil {
+			parentRevenue = revenue
+		}
+	}
+	out.ParentMonthlySales = int(integer(parentSales))
+	out.ParentMonthlyRevenue = parseMinorMoneyAny(parentRevenue)
+	if childSales == nil {
+		childSales = normalized["display_child_sales"]
+	}
+	if childSales != nil && !estimate {
+		v := int(integer(childSales))
+		out.ChildSales = &v
+		out.ChildSalesIsLowerBound = normalized["sales_quantity_kind"] == "lower_bound"
+	}
+	out.ChildRevenueMinor = parseMinorMoneyAny(childRevenue)
+	out.ChildRevenueIsLowerBound = out.ChildRevenueMinor != nil && normalized["child_revenue_is_lower_bound"] == true
+	return out
+}
+
+// parseMinorMoneyAny 将表格中的金额文本解析为以分为单位的非负整数指针。
+func parseMinorMoneyAny(v any) *int64 {
+	if v == nil {
+		return nil
+	}
+	raw := strings.TrimSpace(str(v))
+	if raw == "" || raw == "-" || raw == "—" || strings.EqualFold(raw, "N/A") {
+		return nil
+	}
+	raw = strings.TrimSpace(strings.TrimSuffix(raw, "+"))
+	raw = strings.ReplaceAll(strings.ReplaceAll(raw, ",", ""), "$", "")
+	r, ok := new(big.Rat).SetString(raw)
+	if !ok || r.Sign() < 0 {
+		return nil
+	}
+	r.Mul(r, big.NewRat(100, 1))
+	// 四舍五入到分
+	half := big.NewRat(1, 2)
+	r.Add(r, half)
+	q := new(big.Int).Quo(r.Num(), r.Denom())
+	if !q.IsInt64() {
+		return nil
+	}
+	minor := q.Int64()
+	return &minor
 }
 
 // Ensure json import is always referenced.
