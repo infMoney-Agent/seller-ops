@@ -83,10 +83,13 @@ func NormalizeRow(raw domain.Object, mapping domain.Object) (domain.Object, []st
 			continue
 		}
 		text := strings.TrimSpace(domain.Str(value))
-		if field == "child_monthly_sales" || field == "parent_monthly_sales" {
+		if field == "child_monthly_sales" || field == "parent_monthly_sales" || field == "child_monthly_revenue" {
 			if text == "-" || text == "—" || strings.EqualFold(text, "N/A") {
 				out[field] = nil
 				continue
+			}
+			if field == "child_monthly_revenue" && strings.HasSuffix(text, "+") {
+				out["child_revenue_is_lower_bound"] = true
 			}
 			text = strings.TrimSpace(strings.TrimSuffix(text, "+"))
 		}

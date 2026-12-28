@@ -42,9 +42,21 @@ func (r *gormMonthlyMetricRepo) BatchUpsert(ctx context.Context, workspaceID uin
 			{Name: "asin"},
 			{Name: "stat_month"},
 		},
-		DoUpdates: clause.AssignmentColumns([]string{
-			"item_id", "parent_asin", "selling_price", "currency",
-			"monthly_sales", "child_sales", "bsr_rank", "source_task_id", "deleted_at", "updated_at",
+		DoUpdates: clause.Assignments(map[string]any{
+			"item_id":                      gorm.Expr("VALUES(item_id)"),
+			"parent_asin":                  gorm.Expr("VALUES(parent_asin)"),
+			"selling_price":                gorm.Expr("VALUES(selling_price)"),
+			"currency":                     gorm.Expr("VALUES(currency)"),
+			"monthly_sales":                gorm.Expr("CASE WHEN VALUES(monthly_sales) > 0 THEN VALUES(monthly_sales) ELSE monthly_sales END"),
+			"monthly_revenue_minor":        gorm.Expr("COALESCE(VALUES(monthly_revenue_minor), monthly_revenue_minor)"),
+			"child_sales":                  gorm.Expr("COALESCE(VALUES(child_sales), child_sales)"),
+			"child_sales_is_lower_bound":   gorm.Expr("CASE WHEN VALUES(child_sales) IS NOT NULL THEN VALUES(child_sales_is_lower_bound) ELSE child_sales_is_lower_bound END"),
+			"child_revenue_minor":          gorm.Expr("COALESCE(VALUES(child_revenue_minor), child_revenue_minor)"),
+			"child_revenue_is_lower_bound": gorm.Expr("CASE WHEN VALUES(child_revenue_minor) IS NOT NULL THEN VALUES(child_revenue_is_lower_bound) ELSE child_revenue_is_lower_bound END"),
+			"bsr_rank":                     gorm.Expr("COALESCE(VALUES(bsr_rank), bsr_rank)"),
+			"source_task_id":               gorm.Expr("VALUES(source_task_id)"),
+			"deleted_at":                   gorm.Expr("VALUES(deleted_at)"),
+			"updated_at":                   gorm.Expr("VALUES(updated_at)"),
 		}),
 	}).CreateInBatches(metrics, DefaultBatchSize).Error
 }
