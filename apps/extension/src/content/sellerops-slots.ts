@@ -34,9 +34,9 @@ const SLOT_COPY: Record<ExtensionUiSlotKind, SlotCopy> = {
     ariaPrefix: '获取评论'
   },
   'research-product-monthly': {
-    idle: '同步销量走势',
+    idle: '同步商品资料和销量',
     busy: '同步中…',
-    ariaPrefix: '同步销量走势'
+    ariaPrefix: '同步商品资料和销量'
   },
   'research-keyword-monthly': {
     idle: '同步关键词趋势',

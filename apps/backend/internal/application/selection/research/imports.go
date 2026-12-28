@@ -238,6 +238,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 
 	// 规范化每一行并做同文件去重/矛盾检测
 	type candidateRow struct {
+		kind       string
 		rowNumber  int32
 		entityKey  string
 		asin       string
@@ -258,6 +259,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 	minMonth, maxMonth := "", ""
 	for _, r := range in.Table.Rows {
 		c := candidateRow{
+			kind:      in.Kind,
 			rowNumber: r.RowNumber,
 			fields:    map[string]any{},
 			cleared:   map[string]bool{},
@@ -283,7 +285,17 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 			}
 		}
 
-		switch in.Kind {
+		// A SellerSprite product file has a profile row per ASIN alongside its monthly rows.
+		// Only the explicit marker selects the profile parser. A blank month alone is invalid.
+		if marker, _ := cellValue(r, in.Table.ColumnMap, "sellersprite_profile"); in.Kind == ImportKindProductMonthly && marker != "" {
+			month, _ := cellValue(r, in.Table.ColumnMap, "stat_month")
+			if marker != "1" || month != "" || in.Table.Source != "sellersprite" || spec.Code != "US" {
+				c.issues = append(c.issues, "INVALID_SELLERSPRITE_PROFILE")
+				c.isError = true
+			}
+			c.kind = ImportKindProductProfile
+		}
+		switch c.kind {
 		case ImportKindProductProfile:
 			rawASIN, _ := cellValue(r, in.Table.ColumnMap, "asin")
 			asin, err := domain.NormalizeASIN(rawASIN)
@@ -380,15 +392,19 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 			parseOptionalField("rating", func(s string) (any, error) { return domain.ParseRatingHundredths(s) })
 			parseOptionalField("review_count", func(s string) (any, error) { return domain.ParseNonNegativeInt(s) })
 			// Keep this extension-only, fill-only column separate from manual launch_date corrections.
-			if raw, ok := cellValue(r, in.Table.ColumnMap, "sellersprite_available_date"); ok {
+			if raw, ok := cellValue(r, in.Table.ColumnMap, "sellersprite_available_date"); ok && (raw != "" || in.Kind == ImportKindProductProfile) {
 				date, parseErr := time.Parse("2006-01-02", raw)
-				if parseErr != nil || date.Year() < 1995 || date.After(now.Add(8*time.Hour)) || len(c.fields) != 0 || spec.Code != "US" {
+				if parseErr != nil || date.Year() < 1995 || date.After(now.Add(8*time.Hour)) || (in.Kind == ImportKindProductProfile && len(c.fields) != 0) || spec.Code != "US" {
 					c.issues = append(c.issues, "INVALID_SELLERSPRITE_AVAILABLE_DATE")
 					c.isError = true
 				} else {
 					c.fillLaunch = true
 					c.fields["launch_date"] = raw
 				}
+			}
+			if in.Kind == ImportKindProductMonthly && (!c.fillLaunch && c.fields["launch_date"] != nil || len(c.cleared) > 0) {
+				c.issues = append(c.issues, "INVALID_SELLERSPRITE_PROFILE")
+				c.isError = true
 			}
 			if !c.isError && len(c.fields) == 0 && !zeroProfilePriceIgnored {
 				c.issues = append(c.issues, "EMPTY_PROFILE_ROW")
@@ -601,18 +617,21 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 		var existingKW map[string]KeywordFact
 		var existingKM map[KeywordMonthlyKey]KeywordMonthlyFact
 
-		switch in.Kind {
-		case ImportKindProductProfile:
+		if in.Kind == ImportKindProductProfile || in.Kind == ImportKindProductMonthly {
 			asins := []string{}
 			for _, c := range deduped {
-				if c.asin != "" {
+				if c.kind == ImportKindProductProfile && c.asin != "" {
 					asins = append(asins, c.asin)
 				}
 			}
-			existingProds, err = st.Facts.GetProductsByASINs(ctx, actor.WorkspaceID, spec.Code, asins)
-			if err != nil {
-				return err
+			if len(asins) > 0 {
+				existingProds, err = st.Facts.GetProductsByASINs(ctx, actor.WorkspaceID, spec.Code, asins)
+				if err != nil {
+					return err
+				}
 			}
+		}
+		switch in.Kind {
 		case ImportKindProductMonthly:
 			keys := []ProductMonthlyKey{}
 			for _, c := range deduped {
@@ -658,7 +677,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 
 			if c.fillLaunch {
 				// GetProductsByASINs includes listing_period from the product library.
-				if current, exists := existingProds[c.asin]; !exists || current.LaunchDate != nil {
+				if current, exists := existingProds[c.asin]; (!exists && in.Kind == ImportKindProductProfile) || current.LaunchDate != nil {
 					delete(c.fields, "launch_date")
 					if !exists {
 						issues = append(issues, "MISSING_PRODUCT")
@@ -670,7 +689,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 				errorCount++
 			} else if len(c.fields) == 0 {
 				action = "noop"
-				switch in.Kind {
+				switch c.kind {
 				case ImportKindProductProfile:
 					if cur, ok := existingProds[c.asin]; ok {
 						rev := cur.Revision
@@ -686,7 +705,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 				}
 				noopCount++
 			} else {
-				switch in.Kind {
+				switch c.kind {
 				case ImportKindProductProfile:
 					if cur, ok := existingProds[c.asin]; ok {
 						rev := cur.Revision
@@ -741,14 +760,16 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 				"fields":       c.fields,
 				"cleared":      c.cleared,
 			}
-			if c.fillLaunch {
+			if c.kind == ImportKindProductProfile && in.Kind == ImportKindProductMonthly {
+				normPayload["sellersprite_profile"] = true
+			} else if c.fillLaunch {
 				normPayload["source"] = sellerSpriteLaunchSource
 			}
 			if len(existingFields) > 0 {
 				normPayload["existing"] = existingFields
 			}
 			if c.isError && len(c.rawCells) > 0 {
-				rawSnap, diag := buildErrorRowDiagnostic(in.Kind, c.rawCells, in.Table.ColumnMap)
+				rawSnap, diag := buildErrorRowDiagnostic(c.kind, c.rawCells, in.Table.ColumnMap)
 				normPayload["raw_cells"] = rawSnap
 				normPayload["empty_diagnostic"] = diag
 			}

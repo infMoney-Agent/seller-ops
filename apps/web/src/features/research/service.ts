@@ -577,7 +577,11 @@ export async function previewImportFile(params: {
   const form = new FormData();
   form.set('marketplace', marketplace);
   form.set('kind', params.kind);
-  form.set('source', params.source || 'sellersprite');
+  // The Go CSV parser reads source from mapping_json. Leave manual uploads
+  // on their existing default mapping.
+  if (params.source) {
+    form.set('mapping_json', JSON.stringify({ version: 1, source: params.source }));
+  }
   form.set('file', params.file);
   const raw = await researchFetch<RawPreviewHTTP>('imports/preview', {
     method: 'POST',

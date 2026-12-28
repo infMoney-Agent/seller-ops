@@ -105,7 +105,6 @@ export interface BatchFetchTaskItem {
 export interface BatchFetchTaskConfig {
   fetchAmazon: boolean;
   fetchMonthly: boolean;
-  launchDatesPending?: boolean;
   missingOnly: boolean;
   preset: 'all' | 'monthly' | 'missing';
   scopeLabel?: string;
@@ -292,6 +291,16 @@ export function parseCsvFields(line: string): string[] {
 }
 
 export function mergeProductMonthlyCsvs(csvTexts: string[]): { csvText: string; keptRows: number } {
+  // Restored tasks can contain older monthly-only headers. Align each
+  // input by name so a profile never shifts into a monthly metric.
+  const columns: string[] = [];
+  for (const raw of csvTexts) {
+    const header = raw.replace(/^\uFEFF/, '').split(/\r?\n/,1)[0];
+    if (!header.trim()) continue;
+    for (const name of parseCsvFields(header).map(h => h.trim().toLowerCase())) {
+      if (!columns.includes(name)) columns.push(name);
+    }
+  }
   let headerLine = '';
   let asinIdx = 0;
   let monthIdx = 1;
@@ -312,7 +321,7 @@ export function mergeProductMonthlyCsvs(csvTexts: string[]): { csvText: string; 
     const curAsinIdx = findIdx(['asin'], 0);
     const curMonthIdx = findIdx(['stat_month', 'month', '月份'], 1);
     if (!headerLine) {
-      headerLine = lines[0];
+      headerLine = columns.join(',');
       asinIdx = curAsinIdx;
       monthIdx = curMonthIdx;
     }
@@ -323,7 +332,11 @@ export function mergeProductMonthlyCsvs(csvTexts: string[]): { csvText: string; 
       const dedupKey = asin && month ? `${asin}|${month}` : lines[i];
       if (seenKeys.has(dedupKey)) continue;
       seenKeys.add(dedupKey);
-      keptLines.push(lines[i]);
+      if (lines[0] === headerLine) keptLines.push(lines[i]);
+      else keptLines.push(columns.map(name => {
+        const value = cols[headers.indexOf(name)] ?? '';
+        return /[",]/.test(value) ? '"' + value.replaceAll('"', '""') + '"' : value;
+      }).join(','));
     }
   }
 
@@ -409,7 +422,7 @@ export function createBatchFetchTask(
     const needAmazon =
       config.fetchAmazon && (!config.missingOnly || isMissingResearchProfile(subject.product));
     const needMonthly =
-      config.fetchMonthly && (!config.missingOnly || subject.monthlyPointCount < 6);
+      config.fetchMonthly && (!config.missingOnly || isMissingBatchSubject(subject));
     return {
       asin: subject.asin.trim().toUpperCase(),
       roleLabel: subject.roleLabel,
@@ -434,7 +447,6 @@ export function createBatchFetchTask(
     config: {
       fetchAmazon: config.fetchAmazon,
       fetchMonthly: config.fetchMonthly,
-      ...(config.launchDatesPending ? { launchDatesPending: true } : {}),
       missingOnly: config.missingOnly,
       preset: config.preset,
       ...(config.scopeLabel ? { scopeLabel: config.scopeLabel } : {}),
@@ -467,12 +479,11 @@ export function isItemAcquisitionComplete(item: BatchFetchTaskItem): boolean {
 
 export function hasPendingAcquisition(task: BatchFetchTaskRecord): boolean {
   if (task.status === 'cancelled') return false;
-  return Boolean(task.config.launchDatesPending) || task.items.some((item) => !isItemAcquisitionComplete(item));
+  return task.items.some((item) => !isItemAcquisitionComplete(item));
 }
 
 export function hasResumableWork(task: BatchFetchTaskRecord): boolean {
   if (task.status === 'cancelled') return false;
-  if (task.config.launchDatesPending) return true;
   return task.items.some((item) => {
     if (!isItemAcquisitionComplete(item)) return true;
     if (item.amazon.status === 'pending_confirm' || item.amazon.status === 'confirming') {
@@ -913,7 +924,6 @@ export function sanitizeTaskForStorage(
     config: {
       fetchAmazon: task.config.fetchAmazon,
       fetchMonthly: task.config.fetchMonthly,
-      ...(task.config.launchDatesPending ? { launchDatesPending: true } : {}),
       missingOnly: task.config.missingOnly,
       preset: task.config.preset,
       ...(task.config.scopeLabel ? { scopeLabel: task.config.scopeLabel } : {}),
@@ -1070,7 +1080,6 @@ function isValidConfig(val: unknown): val is BatchFetchTaskConfig {
   const c = val as Record<string, unknown>;
   if (typeof c.fetchAmazon !== 'boolean') return false;
   if (typeof c.fetchMonthly !== 'boolean') return false;
-  if (c.launchDatesPending !== undefined && typeof c.launchDatesPending !== 'boolean') return false;
   if (typeof c.missingOnly !== 'boolean') return false;
   if (typeof c.preset !== 'string' || !VALID_PRESETS.has(c.preset)) return false;
   if (!isOptionalString(c.scopeLabel)) return false;
