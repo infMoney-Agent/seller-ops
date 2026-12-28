@@ -210,6 +210,17 @@ export function useResearchMutations(marketplace: string, researchId: string) {
       refetchType: openResearchDrawerCount > 0 ? 'none' : 'active'
     });
 
+  const markLogsStale = () => {
+    void qc.invalidateQueries({
+      queryKey: researchKeys.logs(session.workspaceId, marketplace, researchId),
+      refetchType: 'none'
+    });
+    void qc.invalidateQueries({
+      queryKey: ['research', session.workspaceId, 'detail', marketplace, researchId],
+      predicate: (query) => query.queryKey.at(-1) === 'logs'
+    });
+  };
+
   const invalidateRecord = () => Promise.all([invalidateDetailAndLogs(), markListsStale()]);
 
   return {
@@ -234,16 +245,20 @@ export function useResearchMutations(marketplace: string, researchId: string) {
             }
           );
           void markListsStale();
-          void qc.invalidateQueries({
-            queryKey: researchKeys.logs(session.workspaceId, marketplace, researchId),
-            refetchType: 'none'
-          });
+          markLogsStale();
           return;
         }
         // 后端已轻量返回新增/更新竞品与重算均价：直接局部合并详情缓存，避免阻塞等待全量 GetResearch 重查。
         if (res.competitor && res.comparison) {
           const nextCompetitor = res.competitor;
           const nextComparison = res.comparison;
+          const detailPrefix = ['research', session.workspaceId, 'detail', marketplace, researchId];
+          // 分区响应的空数组不代表池中没有此商品，依据已加载的竞品池判断是否新增。
+          const alreadyPresent = qc
+            .getQueriesData<ResearchDetail>({ queryKey: detailPrefix })
+            .some(([, data]) =>
+              data?.competitors?.some((c) => c.product.asin === nextCompetitor.product.asin)
+            );
           qc.setQueriesData<ResearchDetail>(
             { queryKey: ['research', session.workspaceId, 'detail', marketplace, researchId] },
             (prev) => {
@@ -273,26 +288,23 @@ export function useResearchMutations(marketplace: string, researchId: string) {
                   version: res.version,
                   updatedAt: res.updatedAt ?? prev.record.updatedAt
                 },
-                competitors: prev.competitors ? nextCompetitors : prev.competitors,
+                competitors:
+                  prevComps.length || !prev.counts?.competitorCount ? nextCompetitors : prevComps,
                 comparison: nextComparison,
                 warnings: nextWarnings,
                 counts: prev.counts
                   ? {
                       ...prev.counts,
-                      competitorCount:
-                        idx >= 0
-                          ? prev.counts.competitorCount
-                          : Math.max(prev.counts.competitorCount + 1, nextCompetitors.length)
+                      competitorCount: alreadyPresent
+                        ? prev.counts.competitorCount
+                        : Math.max(prev.counts.competitorCount + 1, nextCompetitors.length)
                     }
                   : prev.counts
               };
             }
           );
           void markListsStale();
-          void qc.invalidateQueries({
-            queryKey: researchKeys.logs(session.workspaceId, marketplace, researchId),
-            refetchType: 'none'
-          });
+          markLogsStale();
           // 仅当该竞品在库中已有关键词关联时，后台非阻塞补齐关键词池。
           if (res.hasKeywords) {
             void qc.invalidateQueries({
@@ -317,10 +329,8 @@ export function useResearchMutations(marketplace: string, researchId: string) {
           { queryKey: ['research', session.workspaceId, 'detail', marketplace, researchId] },
           (prev) => (prev ? applyCompetitorValueMetricsPatches(prev, variables.items, res) : prev)
         );
-        void qc.invalidateQueries({
-          queryKey: researchKeys.logs(session.workspaceId, marketplace, researchId),
-          refetchType: 'none'
-        });
+        markLogsStale();
+        void markListsStale();
       }
     }),
     removeCompetitor: useMutation({

@@ -434,7 +434,7 @@ func (r *gormFactRepo) PatchProductValueFacts(ctx context.Context, wsID uint64, 
 		return nil
 	}
 
-	// 2. 一次批量查询已存在行的 has_research_fact 与 field_provenance，避免循环内 N*(Ensure+Select)。
+	// 2. 在事务中锁定商品，防止不同调研同时更新同一商品时丢失字段来源。批量查询已存在行的 has_research_fact 与 field_provenance，避免循环内 N*(Ensure+Select)。
 	asins := make([]string, len(prepared))
 	for i, it := range prepared {
 		asins[i] = it.asin
@@ -449,6 +449,7 @@ func (r *gormFactRepo) PatchProductValueFacts(ctx context.Context, wsID uint64, 
 		var rows []existingProductState
 		if err := r.db.WithContext(ctx).Unscoped().
 			Model(&model.Product{}).
+			Clauses(clause.Locking{Strength: "UPDATE"}).
 			Select("asin, has_research_fact, field_provenance").
 			Where("workspace_id = ? AND marketplace = ? AND asin IN ?", wsID, marketplace, chunk).
 			Find(&rows).Error; err != nil {

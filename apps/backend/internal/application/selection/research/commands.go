@@ -1191,6 +1191,9 @@ func (s *Service) SwitchPrimarySubject(ctx context.Context, actor Actor, in Swit
 			}
 		}
 
+		// 版本更新会重新写入主款字段，必须使用新主款自己的纳入状态和覆盖价。
+		rec.TargetSelected = matched.IsSelected
+		rec.TargetValuePriceOverrideMinor = matched.PriceOverrideMinor
 		rec.TargetASIN = normASIN
 		return map[string]any{
 				"target_asin": prevTargetASIN,

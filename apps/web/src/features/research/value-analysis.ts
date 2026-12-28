@@ -622,8 +622,7 @@ export function buildNiceTicks(
 
 function mergeCompetitorValueMetrics(
   prev: CompetitorValueMetrics | undefined,
-  patch: CompetitorValueMetricsPatch,
-  isTarget: boolean
+  patch: CompetitorValueMetricsPatch
 ): CompetitorValueMetrics {
   const next: CompetitorValueMetrics = { ...prev };
   const source = patch.source?.trim() || 'manual';
@@ -656,23 +655,21 @@ function mergeCompetitorValueMetrics(
     next.packQtySource = source;
   }
 
-  if (!isTarget) {
-    if (patch.clearPriceOverride) {
-      delete next.priceOverrideMinor;
-    } else if (patch.priceOverrideMinor !== undefined) {
-      next.priceOverrideMinor = patch.priceOverrideMinor;
-    }
-    if (patch.totalSales !== undefined) next.totalSales = patch.totalSales;
-    if (patch.fbaFeeMinor !== undefined) next.fbaFeeMinor = patch.fbaFeeMinor;
-    if (patch.variationCount !== undefined) next.variationCount = patch.variationCount;
-    if (patch.allTrafficKeywords !== undefined) {
-      next.allTrafficKeywords = patch.allTrafficKeywords;
-    }
-    if (patch.organicKeywords !== undefined) next.organicKeywords = patch.organicKeywords;
-    if (patch.adKeywords !== undefined) next.adKeywords = patch.adKeywords;
-    if (patch.recommendedKeywords !== undefined) {
-      next.recommendedKeywords = patch.recommendedKeywords;
-    }
+  if (patch.clearPriceOverride) {
+    delete next.priceOverrideMinor;
+  } else if (patch.priceOverrideMinor !== undefined) {
+    next.priceOverrideMinor = patch.priceOverrideMinor;
+  }
+  if (patch.totalSales !== undefined) next.totalSales = patch.totalSales;
+  if (patch.fbaFeeMinor !== undefined) next.fbaFeeMinor = patch.fbaFeeMinor;
+  if (patch.variationCount !== undefined) next.variationCount = patch.variationCount;
+  if (patch.allTrafficKeywords !== undefined) {
+    next.allTrafficKeywords = patch.allTrafficKeywords;
+  }
+  if (patch.organicKeywords !== undefined) next.organicKeywords = patch.organicKeywords;
+  if (patch.adKeywords !== undefined) next.adKeywords = patch.adKeywords;
+  if (patch.recommendedKeywords !== undefined) {
+    next.recommendedKeywords = patch.recommendedKeywords;
   }
 
   return next;
@@ -698,17 +695,17 @@ export function applyCompetitorValueMetricsPatches(
   const targetAsin = prev.product.asin.trim().toUpperCase();
   const targetPatch = patchByAsin.get(targetAsin);
   const nextTargetValueMetrics = targetPatch
-    ? mergeCompetitorValueMetrics(prev.targetValueMetrics, targetPatch, true)
+    ? mergeCompetitorValueMetrics(prev.targetValueMetrics, targetPatch)
     : prev.targetValueMetrics;
 
   let competitorsChanged = false;
-  const nextCompetitors = prev.competitors.map((comp) => {
+  const nextCompetitors = (prev.competitors ?? []).map((comp) => {
     const patch = patchByAsin.get(comp.product.asin.trim().toUpperCase());
     if (!patch) return comp;
     competitorsChanged = true;
     return {
       ...comp,
-      valueMetrics: mergeCompetitorValueMetrics(comp.valueMetrics, patch, false)
+      valueMetrics: mergeCompetitorValueMetrics(comp.valueMetrics, patch)
     };
   });
 

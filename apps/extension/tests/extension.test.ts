@@ -568,6 +568,30 @@ test('active worker refuses archived commands and pushes while retaining SellerS
   } finally {globalThis.chrome=originalChrome;globalThis.fetch=originalFetch;}
 });
 
+test('storage pressure does not discard earlier SellerSprite previews', async () => {
+  const originalChrome = globalThis.chrome;
+  const key = 'sellerops_pending_push_queue_v1';
+  const prior = { id: 'prior', type: 'sellersprite_reviews' };
+  let queue = [prior];
+  globalThis.chrome = {
+    storage: { session: {
+      get: async () => ({ [key]: [...queue] }),
+      set: async (value: Record<string, typeof queue>) => {
+        if (value[key].length > 1) throw new Error('quota');
+        queue = value[key];
+      }
+    } }
+  } as unknown as typeof chrome;
+  try {
+    const { enqueuePendingPush } = await import('../src/background/service-worker.js');
+    await assert.rejects(enqueuePendingPush({
+      id: 'large', type: 'sellersprite_reviews', marketplace: 'US',
+      asin: 'B0TEST1234', createdAt: new Date().toISOString(), pageHtmlBatches: ['a','b']
+    }), /暂存失败/);
+    assert.deepEqual(queue, [prior]);
+  } finally { globalThis.chrome = originalChrome; }
+});
+
 test('pending push consume is idempotent per pushId and bundle push rejects untrusted origin or duplicate file kinds', async () => {
   assert.ok(workerMessageListener, 'service worker listener must be registered');
   const key = 'sellerops_pending_push_queue_v1';

@@ -399,7 +399,7 @@ func (r *gormResearchRepo) SwitchTargetASIN(
 		EvaluationID:            newEval.ID,
 		CompetitorASIN:          oldEval.ASIN,
 		Role:                    string(oldPrimaryRole),
-		IsSelected:              oldPrimaryRole != domain.RoleSibling,
+		IsSelected:              oldEval.TargetSelected && oldPrimaryRole != domain.RoleSibling,
 		SortOrder:               oldPrimarySortOrder,
 		ValuePriceOverrideMinor: oldEval.TargetValuePriceOverrideMinor,
 	}

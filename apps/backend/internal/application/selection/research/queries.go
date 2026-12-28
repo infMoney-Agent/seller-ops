@@ -794,12 +794,9 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 			}
 			reviewInsightCount = int32(len(reviewInsights))
 		} else if wantOverview {
-			summaries, err := rs.Research.ListReviewSummaries(ctx, actor.WorkspaceID, spec.Code, map[uint64]string{rec.ID: rec.TargetASIN})
+			reviewInsightCount, err = rs.Research.CountReviewInsights(ctx, actor.WorkspaceID, spec.Code, rec.ID)
 			if err != nil {
 				return err
-			}
-			if sum, ok := summaries[rec.ID]; ok {
-				reviewInsightCount = sum.ReviewCount
 			}
 		}
 

@@ -59,27 +59,28 @@ async function getPendingPushes(): Promise<PendingPushItem[]> {
   return Array.isArray(list) ? (list as PendingPushItem[]).filter(item => item && isEnabledPushType(item.type)) : [];
 }
 
-async function savePendingPushes(items: PendingPushItem[]): Promise<void> {
-  const trimmed = items.slice(-10);
-  try {
-    await chrome.storage.session.set({
-      [PENDING_PUSH_STORAGE_KEY]: trimmed
-    });
-  } catch (err) {
-    if (trimmed.length <= 1) throw err;
-    // Large multi-batch review snapshots can exceed session storage when old items accumulate.
-    await chrome.storage.session.set({
-      [PENDING_PUSH_STORAGE_KEY]: trimmed.slice(-1)
-    });
-  }
+// Serialize queue reads and writes so concurrent imports cannot overwrite one another.
+let pendingWrite: Promise<void> = Promise.resolve();
+
+function updatePendingPushes<T>(change: (items: PendingPushItem[]) => T): Promise<T> {
+  const operation = pendingWrite.then(async () => {
+    const items = await getPendingPushes();
+    const result = change(items);
+    try {
+      await chrome.storage.session.set({ [PENDING_PUSH_STORAGE_KEY]: items.slice(-10) });
+    } catch (cause) {
+      throw new Error('扩展暂存失败，请先完成已有导入，或在调研详情中直接采集评论。', { cause });
+    }
+    return result;
+  });
+  pendingWrite = operation.then(() => undefined, () => undefined);
+  return operation;
 }
 
 export async function enqueuePendingPush(item: PendingPushItem, openPreviewTab = false): Promise<void> {
   // Amazon review collection is disabled; reject old content scripts and queued payloads.
   if (!item || !isEnabledPushType(item.type)) throw new Error('该采集类型已停用，请重新采集。');
-  const list = await getPendingPushes();
-  list.push(item);
-  await savePendingPushes(list);
+  await updatePendingPushes((list) => { list.push(item); });
 
   const settings = await loadSettings();
   const targetOrigin = settings.primaryAppOrigin;
@@ -111,20 +112,11 @@ export async function enqueuePendingPush(item: PendingPushItem, openPreviewTab =
 }
 
 async function consumePendingPush(pushId?: string): Promise<PendingPushItem | null> {
-  const list = await getPendingPushes();
-  if (list.length === 0) return null;
-
-  let index = -1;
-  if (pushId) {
-    index = list.findIndex((i) => i.id === pushId);
-  } else {
-    index = list.length - 1;
-  }
-  if (index < 0) return null;
-
-  const [picked] = list.splice(index, 1);
-  await savePendingPushes(list);
-  return picked || null;
+  return updatePendingPushes((list) => {
+    const index = pushId ? list.findIndex((i) => i.id === pushId) : list.length - 1;
+    if (index < 0) return null;
+    return list.splice(index, 1)[0] ?? null;
+  });
 }
 
 async function handleExtensionRequest(request: ExtensionRequest): Promise<ExtensionResponse> {
