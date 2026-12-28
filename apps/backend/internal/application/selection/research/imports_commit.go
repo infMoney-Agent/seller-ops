@@ -193,14 +193,15 @@ func (s *Service) ResolveImportConflicts(ctx context.Context, actor Actor, marke
 }
 
 type parsedRowPayload struct {
-	ASIN        string          `json:"asin"`
-	Keyword     string          `json:"keyword"`
-	KeywordNorm string          `json:"keyword_norm"`
-	StatMonth   string          `json:"stat_month"`
-	Source      string          `json:"source"`
-	SourceAsOf  *time.Time      `json:"source_as_of"`
-	Fields      map[string]any  `json:"fields"`
-	Cleared     map[string]bool `json:"cleared"`
+	SellerSpriteProfile bool            `json:"sellersprite_profile"`
+	ASIN                string          `json:"asin"`
+	Keyword             string          `json:"keyword"`
+	KeywordNorm         string          `json:"keyword_norm"`
+	StatMonth           string          `json:"stat_month"`
+	Source              string          `json:"source"`
+	SourceAsOf          *time.Time      `json:"source_as_of"`
+	Fields              map[string]any  `json:"fields"`
+	Cleared             map[string]bool `json:"cleared"`
 }
 
 // CommitImport 提交导入。
@@ -263,10 +264,31 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 		var inserted, updated, unchanged int32
 		bID := batch.ID
 
-		switch batch.Kind {
-		case ImportKindProductProfile:
-			asins := make([]string, 0, len(rows))
+		// Profile and month writes share this transaction and preview token.
+		// Lock profiles first, then monthly facts, in deterministic key order.
+		var profiles []ImportRowRecord
+		if batch.Kind == ImportKindProductProfile {
+			profiles = rows
+		} else if batch.Kind == ImportKindProductMonthly {
+			monthly := make([]ImportRowRecord, 0, len(rows))
 			for _, r := range rows {
+				var marker struct {
+					Profile bool `json:"sellersprite_profile"`
+				}
+				if err := json.Unmarshal(r.NormalizedJSON, &marker); err != nil {
+					return err
+				}
+				if marker.Profile {
+					profiles = append(profiles, r)
+				} else {
+					monthly = append(monthly, r)
+				}
+			}
+			rows = monthly
+		}
+		if len(profiles) > 0 {
+			asins := make([]string, 0, len(profiles))
+			for _, r := range profiles {
 				if !isNoWriteRow(r.Action) && r.EntityKey != "" {
 					asins = append(asins, r.EntityKey)
 				}
@@ -278,7 +300,7 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 			// Re-read the effective date after locking. Library imports can change
 			// listing_period independently of fact_revision.
 			var displayed map[string]ProductFact
-			for _, r := range rows {
+			for _, r := range profiles {
 				if isNoWriteRow(r.Action) {
 					unchanged++
 					continue
@@ -286,16 +308,19 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 				var p parsedRowPayload
 				_ = json.Unmarshal(r.NormalizedJSON, &p)
 				cur, exists := locked[p.ASIN]
-				if p.Source == sellerSpriteLaunchSource {
+				if p.Source == sellerSpriteLaunchSource || (p.SellerSpriteProfile && p.Fields["launch_date"] != nil) {
 					if displayed == nil {
 						displayed, err = st.Facts.GetProductsByASINs(ctx, actor.WorkspaceID, spec.Code, asins)
 						if err != nil {
 							return err
 						}
 					}
-					if !exists || cur.LaunchDate != nil || displayed[p.ASIN].LaunchDate != nil {
-						unchanged++
-						continue
+					if (!exists && !p.SellerSpriteProfile) || cur.LaunchDate != nil || displayed[p.ASIN].LaunchDate != nil {
+						delete(p.Fields, "launch_date")
+						if len(p.Fields) == 0 {
+							unchanged++
+							continue
+						}
 					}
 				}
 				if r.BaseRevision == nil && exists {
@@ -331,6 +356,10 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 				}
 			}
 
+		}
+		switch batch.Kind {
+		case ImportKindProductProfile:
+			// Already handled above.
 		case ImportKindProductMonthly:
 			keys := make([]ProductMonthlyKey, 0, len(rows))
 			for _, r := range rows {

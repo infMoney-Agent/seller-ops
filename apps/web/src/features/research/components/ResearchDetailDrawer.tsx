@@ -131,7 +131,7 @@ import {
   mergeKeywordMonthlyCsvs,
   parseBatchCompetitorAsins
 } from '../detail-helpers';
-import { dateTargets, fillLaunchDates } from '../launch-dates';
+import { lookupProducts, productCsv } from '../seller-product';
 import { getImportPreview, type BatchCompetitorItemInput } from '../service';
 import {
   COMMAND_LABELS,
@@ -1513,9 +1513,12 @@ export default function ResearchDetailDrawer({
     setActionNotice('');
     setMonthlySyncingKey(syncKey);
     try {
+      const asin = trimmed.toUpperCase();
+      const profile = targetKind === 'product_monthly'
+        ? (await lookupProducts([asin], marketplace)).get(asin) : undefined;
       const csvRes =
         targetKind === 'product_monthly'
-          ? await fetchSellerSpriteProductMonthlyViaExtension(trimmed, marketplace)
+          ? await fetchSellerSpriteProductMonthlyViaExtension(asin, marketplace)
           : await fetchSellerSpriteKeywordMonthlyViaExtension(
               trimmed,
               marketplace,
@@ -1544,29 +1547,17 @@ export default function ResearchDetailDrawer({
         });
         onImportCsvFile?.(targetKind, generatedFile, undefined, undefined, csvRes.apiResponses);
       } else {
-        const dataRows = (csvRes.csvText || '')
-          .replace(/^\uFEFF/, '')
-          .split(/\r?\n/)
-          .filter((line) => line.trim().length > 0);
-        if (dataRows.length <= 1) {
-          setActionError(`单子体「${trimmed}」在卖家精灵暂无任何月度销量数据。`);
+        const combined = productCsv(asin, csvRes.csvText, profile);
+        if (!combined.rows) {
+          setActionError(`卖家精灵未返回 ${asin} 的商品资料或月度销量。`);
           return;
         }
-        const generatedFile = new File([csvRes.csvText], csvRes.fileName, {
+        if (!profile) setActionNotice('查竞品未返回该 ASIN 的资料，本次仅预览月度销量。');
+        else if (!combined.months) setActionNotice('暂无月度销量，本次仅预览商品资料。');
+        const generatedFile = new File([combined.csvText], csvRes.fileName, {
           type: 'text/csv;charset=utf-8'
         });
-        const targets = dateTargets(batchSubjects, [trimmed.toUpperCase()]);
-        const afterCommit = targets.length && marketplace === 'US' ? () => {
-          void fillLaunchDates(marketplace, targets, () => true).then(async (saved) => {
-            if (saved.size) await detailQuery.refetch();
-            setActionNotice(saved.size
-              ? `${trimmed} 月度数据已导入，上架日期已补齐。`
-              : `${trimmed} 月度数据已导入，未补到新的上架日期。`);
-          }).catch((err) => {
-            setActionNotice(`月度数据已导入，上架日期未补齐。${err instanceof Error ? err.message : ''}`);
-          });
-        } : undefined;
-        onImportCsvFile?.(targetKind, generatedFile, afterCommit, undefined, csvRes.apiResponses);
+        onImportCsvFile?.(targetKind, generatedFile, undefined, undefined, csvRes.apiResponses);
       }
     } catch (err) {
       if (err instanceof ExtensionBridgeError) {
@@ -2293,7 +2284,7 @@ export default function ResearchDetailDrawer({
                       : undefined
                   }
                   onMonthlyImportCompleted={(count) => {
-                    setActionNotice(`已导入 ${count} 款商品的月度趋势数据。`);
+                    setActionNotice(`已导入 ${count} 款商品的卖家精灵数据。`);
                     setActionNoticeFetchAsins([]);
                   }}
                   onRefreshDetail={async () => {
@@ -2452,8 +2443,8 @@ export default function ResearchDetailDrawer({
                           researchId={detail.record.id}
                           label={
                             !activeSubject || activeSubject.isPrimary
-                              ? '同步销量走势'
-                              : '同步当前主体销量'
+                              ? '同步商品资料和销量'
+                              : '同步当前商品资料和销量'
                           }
                           busy={
                             monthlySyncingKey ===
@@ -2473,7 +2464,7 @@ export default function ResearchDetailDrawer({
                             asin={detail.product.asin}
                             marketplace={marketplace}
                             researchId={detail.record.id}
-                            label={`批量同步全部销量 (${subjectPool.length})`}
+                            label={`批量同步商品资料和销量 (${subjectPool.length})`}
                             busy={false}
                             disabled={monthlySyncingKey !== ''}
                             onAction={() => openBatchFetch('monthly')}
