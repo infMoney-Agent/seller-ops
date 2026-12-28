@@ -41,6 +41,7 @@ import {
 } from '../value-analysis';
 
 export interface ResearchValueAnalysisPanelProps {
+  viewerKey: string;
   marketplace: string;
   researchId: string;
   targetProduct: ResearchProduct;
@@ -182,6 +183,7 @@ function saveTrialPlans(marketplace: string, researchId: string, plans: TrialPla
 }
 
 export function ResearchValueAnalysisPanel({
+  viewerKey,
   marketplace,
   researchId,
   targetProduct,
@@ -202,7 +204,27 @@ export function ResearchValueAnalysisPanel({
   const [trialPlans, setTrialPlans] = useState<TrialPlanDraft[]>(() =>
     loadTrialPlans(marketplace, researchId)
   );
-  const [includeTarget, setIncludeTarget] = useState<boolean>(true);
+  const preferenceKey = `seller-ops:research-market-target:${viewerKey}:${marketplace}:${researchId}`;
+  const targetToggleId = useId();
+  const [includeTarget, setIncludeTarget] = useState(() => {
+    try {
+      return (
+        typeof window === 'undefined' || window.localStorage.getItem(preferenceKey) !== 'false'
+      );
+    } catch {
+      return true;
+    }
+  });
+  const [preferenceWarning, setPreferenceWarning] = useState('');
+  function changeTargetInclusion(next: boolean) {
+    setIncludeTarget(next);
+    try {
+      window.localStorage.setItem(preferenceKey, String(next));
+      setPreferenceWarning('');
+    } catch {
+      setPreferenceWarning('浏览器未能保存选择，本次查看仍然生效。');
+    }
+  }
   const [costPlanDrafts, setCostPlanDrafts] = useState<
     Record<string, { name: string; qty: number; price: number }>
   >({});
@@ -238,7 +260,6 @@ export function ResearchValueAnalysisPanel({
   // Reset local state when switching research record
   useEffect(() => {
     setTrialPlans(loadTrialPlans(marketplace, researchId));
-    setIncludeTarget(true);
     setCostPlanDrafts({});
     setActivePlanId('');
     setSpecFilter('');
@@ -733,9 +754,9 @@ export function ResearchValueAnalysisPanel({
   // Scatter chart geometry calculation
   const scatterData = useMemo(() => {
     const active = cohortRows.filter(
-      (r) => r.comp.selected && r.hasQty && r.price != null && r.unitPrice != null
+      (r) => (r.isPrimary || r.comp.selected) && r.hasQty && r.price != null && r.unitPrice != null
     );
-    if (active.length === 0 || !market) return null;
+    if (active.length === 0) return null;
 
     const validPlans = plans.filter((p) => p.qty > 0 && p.price > 0);
     const allPrices = [...active.map((r) => r.price!), ...validPlans.map((p) => p.price)];
@@ -770,18 +791,20 @@ export function ResearchValueAnalysisPanel({
       pad.top + plotH - ((v - yScale.min) / (yScale.max - yScale.min || 1)) * plotH;
     const rSize = (sales: number | null) => 9 + Math.sqrt((sales || 100) / maxSales) * 15;
 
-    const sweetX1 = xPos(market.sweetMin);
-    const sweetX2 = xPos(market.sweetMax);
-    const avgUnitY = yPos(market.weightedUnit);
+    const sweetX1 = market ? xPos(market.sweetMin) : 0;
+    const sweetX2 = market ? xPos(market.sweetMax) : 0;
+    const avgUnitY = market ? yPos(market.weightedUnit) : 0;
 
-    const placedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = [
-      {
-        x1: (sweetX1 + sweetX2) / 2 - 95,
-        y1: pad.top + 2,
-        x2: (sweetX1 + sweetX2) / 2 + 95,
-        y2: pad.top + 24
-      }
-    ];
+    const placedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = market
+      ? [
+          {
+            x1: (sweetX1 + sweetX2) / 2 - 95,
+            y1: pad.top + 2,
+            x2: (sweetX1 + sweetX2) / 2 + 95,
+            y2: pad.top + 24
+          }
+        ]
+      : [];
     const occupiedCircles = [
       ...active.map((r) => ({
         cx: xPos(r.price!),
@@ -1120,7 +1143,9 @@ export function ResearchValueAnalysisPanel({
                         <span className='text-[10px] font-normal text-muted-foreground'>/件</span>
                       </div>
                       <div className='text-[10px] text-muted-foreground tabular-nums'>
-                        胜 {Math.round(ev.winRate)}% ({ev.winCount}/{ev.totalCount})
+                        {ev.totalCount
+                          ? `胜 ${Math.round(ev.winRate)}% (${ev.winCount}/${ev.totalCount})`
+                          : '暂无样本'}
                       </div>
                     </div>
                     <div className='border-l pl-1.5'>
@@ -1155,6 +1180,23 @@ export function ResearchValueAnalysisPanel({
       <section className='space-y-2 rounded-lg border bg-card px-3.5 py-2.5'>
         <div className='flex flex-wrap items-center justify-between gap-2.5'>
           <div className='flex flex-wrap items-center gap-2 text-xs'>
+            <div className='flex items-center gap-1.5'>
+              <input
+                id={targetToggleId}
+                aria-labelledby={`${targetToggleId}-label`}
+                type='checkbox'
+                checked={includeTarget}
+                onChange={(e) => changeTargetInclusion(e.target.checked)}
+              />
+              <label
+                id={`${targetToggleId}-label`}
+                className='inline-flex min-h-11 cursor-pointer items-center font-medium'
+                htmlFor={targetToggleId}
+              >
+                将调研主款纳入市场统计
+              </label>
+            </div>
+            {preferenceWarning && <span role='status'>{preferenceWarning}</span>}
             <span className='font-semibold whitespace-nowrap text-foreground'>同规格 + 材质</span>
             <select
               aria-label='按规格筛选'
@@ -1258,7 +1300,7 @@ export function ResearchValueAnalysisPanel({
               </>
             ) : (
               <span className='text-muted-foreground'>
-                当前口径暂无已补全数量的有效竞品，请先在下方补充「销售数量」或点击智能识别
+                暂无有效市场样本，请检查纳入状态、售价和销售数量。
               </span>
             )}
           </div>
@@ -1342,7 +1384,7 @@ export function ResearchValueAnalysisPanel({
 
         {showChart ? (
           chartMode === 'scatter' ? (
-            scatterData && market ? (
+            scatterData ? (
               <div ref={chartWrapRef} className='relative w-full overflow-x-auto'>
                 <svg
                   viewBox={`0 0 ${scatterData.W} ${scatterData.H}`}
@@ -1361,30 +1403,34 @@ export function ResearchValueAnalysisPanel({
                   </text>
 
                   {/* 主销总价带高亮 */}
-                  <rect
-                    x={scatterData.sweetX1}
-                    y={scatterData.pad.top}
-                    width={Math.max(4, scatterData.sweetX2 - scatterData.sweetX1)}
-                    height={scatterData.plotH}
-                    className='fill-primary/[0.07]'
-                    rx={2}
-                  />
-                  <rect
-                    x={(scatterData.sweetX1 + scatterData.sweetX2) / 2 - 92}
-                    y={scatterData.pad.top + 5}
-                    width={184}
-                    height={19}
-                    rx={9}
-                    className='fill-card stroke-primary/30'
-                  />
-                  <text
-                    x={(scatterData.sweetX1 + scatterData.sweetX2) / 2}
-                    y={scatterData.pad.top + 18}
-                    textAnchor='middle'
-                    className='fill-primary text-[12px] font-medium'
-                  >
-                    主销总价带 ${market.sweetMin.toFixed(2)}~${market.sweetMax.toFixed(2)}
-                  </text>
+                  {market && (
+                    <g>
+                      <rect
+                        x={scatterData.sweetX1}
+                        y={scatterData.pad.top}
+                        width={Math.max(4, scatterData.sweetX2 - scatterData.sweetX1)}
+                        height={scatterData.plotH}
+                        className='fill-primary/[0.07]'
+                        rx={2}
+                      />
+                      <rect
+                        x={(scatterData.sweetX1 + scatterData.sweetX2) / 2 - 92}
+                        y={scatterData.pad.top + 5}
+                        width={184}
+                        height={19}
+                        rx={9}
+                        className='fill-card stroke-primary/30'
+                      />
+                      <text
+                        x={(scatterData.sweetX1 + scatterData.sweetX2) / 2}
+                        y={scatterData.pad.top + 18}
+                        textAnchor='middle'
+                        className='fill-primary text-[12px] font-medium'
+                      >
+                        主销总价带 ${market.sweetMin.toFixed(2)}~${market.sweetMax.toFixed(2)}
+                      </text>
+                    </g>
+                  )}
 
                   {/* X / Y 网格线 */}
                   {scatterData.xScale.ticks.map((val) => {
@@ -1435,37 +1481,41 @@ export function ResearchValueAnalysisPanel({
                   })}
 
                   {/* 市场加权单价水平参考线 */}
-                  <line
-                    x1={scatterData.pad.left}
-                    y1={scatterData.avgUnitY}
-                    x2={scatterData.pad.left + scatterData.plotW}
-                    y2={scatterData.avgUnitY}
-                    stroke='#d97706'
-                    strokeOpacity={0.7}
-                    strokeWidth={1.2}
-                    strokeDasharray='5 4'
-                  />
-                  <text
-                    x={scatterData.pad.left + scatterData.plotW - 4}
-                    y={scatterData.avgUnitY - 5}
-                    textAnchor='end'
-                    fill='#d97706'
-                    className='text-[12px]'
-                    style={{ paintOrder: 'stroke', stroke: 'var(--card)', strokeWidth: 3 }}
-                  >
-                    市场加权单价 ${market.weightedUnit.toFixed(2)}/件
-                  </text>
+                  {market && (
+                    <g>
+                      <line
+                        x1={scatterData.pad.left}
+                        y1={scatterData.avgUnitY}
+                        x2={scatterData.pad.left + scatterData.plotW}
+                        y2={scatterData.avgUnitY}
+                        stroke='#d97706'
+                        strokeOpacity={0.7}
+                        strokeWidth={1.2}
+                        strokeDasharray='5 4'
+                      />
+                      <text
+                        x={scatterData.pad.left + scatterData.plotW - 4}
+                        y={scatterData.avgUnitY - 5}
+                        textAnchor='end'
+                        fill='#d97706'
+                        className='text-[12px]'
+                        style={{ paintOrder: 'stroke', stroke: 'var(--card)', strokeWidth: 3 }}
+                      >
+                        市场加权单价 ${market.weightedUnit.toFixed(2)}/件
+                      </text>
 
-                  {/* 黄金甜点区角标 */}
-                  <text
-                    x={scatterData.sweetX1 + 8}
-                    y={scatterData.pad.top + scatterData.plotH - 8}
-                    textAnchor='start'
-                    fill='#16a34a'
-                    className='text-[12px] font-medium'
-                  >
-                    ★ 黄金甜点区（主销总价 + 高性价比）
-                  </text>
+                      {/* 黄金甜点区角标 */}
+                      <text
+                        x={scatterData.sweetX1 + 8}
+                        y={scatterData.pad.top + scatterData.plotH - 8}
+                        textAnchor='start'
+                        fill='#16a34a'
+                        className='text-[12px] font-medium'
+                      >
+                        ★ 黄金甜点区（主销总价 + 高性价比）
+                      </text>
+                    </g>
+                  )}
 
                   {/* 坐标轴线 */}
                   <line
@@ -1788,7 +1838,9 @@ export function ResearchValueAnalysisPanel({
                           <div>
                             <span className='text-[10px] text-muted-foreground'>胜率</span>
                             <div className='font-mono font-medium'>
-                              {Math.round(evaluateValuePlan(activeTooltipPlan, market).winRate)}%
+                              {market
+                                ? `${Math.round(evaluateValuePlan(activeTooltipPlan, market).winRate)}%`
+                                : '暂无样本'}
                             </div>
                           </div>
                         </div>
@@ -1805,7 +1857,9 @@ export function ResearchValueAnalysisPanel({
           ) : (
             /* 同规格折算价横向对比条形图 */
             (() => {
-              const active = tableRows.filter((r) => r.comp.selected && r.valueScore != null);
+              const active = tableRows.filter(
+                (r) => (r.isPrimary || r.comp.selected) && r.valueScore != null
+              );
               if (active.length === 0) {
                 return (
                   <div className='py-6 text-center text-xs text-muted-foreground'>
@@ -2233,7 +2287,7 @@ export function ResearchValueAnalysisPanel({
                       }}
                       className={cn(
                         'cursor-pointer transition-colors hover:bg-muted/30',
-                        !row.comp.selected && 'opacity-55',
+                        !row.isPrimary && !row.comp.selected && 'opacity-55',
                         isBenchmark &&
                           !isSel &&
                           'bg-blue-50/70 hover:bg-blue-50 dark:bg-blue-950/35 dark:hover:bg-blue-950/50',
@@ -2241,27 +2295,25 @@ export function ResearchValueAnalysisPanel({
                       )}
                     >
                       <td className='border-b px-2.5 py-2 text-center align-middle'>
-                        <input
-                          type='checkbox'
-                          aria-label={
-                            row.isPrimary
-                              ? `纳入性价比分析 调研主款 ${row.asin}`
-                              : `纳入性价比分析 ${row.asin}`
-                          }
-                          checked={row.comp.selected}
-                          disabled={!row.isPrimary && isUpdatingCompetitor}
-                          onChange={(e) => {
-                            if (row.isPrimary) {
-                              setIncludeTarget(e.target.checked);
-                              return;
+                        {row.isPrimary ? (
+                          <span className='text-xs text-muted-foreground'>
+                            {includeTarget ? '已纳入' : '仅对照'}
+                          </span>
+                        ) : (
+                          <input
+                            type='checkbox'
+                            aria-label={`纳入性价比分析 ${row.asin}`}
+                            checked={row.comp.selected}
+                            disabled={isUpdatingCompetitor}
+                            onChange={(e) =>
+                              void onToggleCompetitorSelected(
+                                row.asin,
+                                row.comp.role,
+                                e.target.checked
+                              )
                             }
-                            void onToggleCompetitorSelected(
-                              row.asin,
-                              row.comp.role,
-                              e.target.checked
-                            );
-                          }}
-                        />
+                          />
+                        )}
                       </td>
                       <th
                         scope='row'

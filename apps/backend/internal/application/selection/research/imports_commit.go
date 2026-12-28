@@ -652,6 +652,25 @@ func applyProductMonthlyPatch(fact *ProductMonthlyFact, p parsedRowPayload, batc
 		fact.FieldProvenance = FieldProvenanceMap{}
 	}
 	fields := normalizeChildMetricFields(p.Fields)
+	// 同一次回填可能同时包含变动字段和未变字段，只替换实际变动的来源。
+	before := snapshotProductMonthlyExistingFields(*fact)
+	for key, val := range fields {
+		if key == "child_sales_is_lower_bound" || key == "child_revenue_is_lower_bound" {
+			continue
+		}
+		old, present := before[key]
+		if !equalAny(old, val, present) {
+			continue
+		}
+		if key == "child_sales" || key == "child_revenue" {
+			flag := key + "_is_lower_bound"
+			if fields[flag] != before[flag] {
+				continue
+			}
+			delete(fields, flag)
+		}
+		delete(fields, key)
+	}
 	prov := FieldProvenanceEntry{Source: p.Source, SourceAsOf: p.SourceAsOf, BatchID: &batchID, ImportedAt: now}
 	fact.Source = p.Source
 	fact.SourceAsOf = p.SourceAsOf

@@ -113,6 +113,7 @@ func TestChildSalesThreshold(t *testing.T) {
 		{"unknown", "missing", 9000, "insufficient"},
 		{"child", "reported", 1000, "excluded"},
 		{"child", "single_variant_estimate", 1000, "insufficient"},
+		{"child", "single_variant_estimate", 2000, "insufficient"},
 	} {
 		p := Object{"asin": "B000000001", "title": "manual tool", "sales_scope": tc.scope, "sales_quantity_kind": tc.kind, "monthly_sales": tc.sales}
 		out := classify(p, Object{"child_sales_min": 1500})

@@ -4142,7 +4142,13 @@ export default function ResearchDetailDrawer({
               >
                 {valueAnalysisTabMounted ? (
                   <ResearchValueAnalysisPanel
-                    key={detail.record.id}
+                    key={JSON.stringify([
+                      session.workspaceId,
+                      session.id,
+                      marketplace,
+                      detail.record.id
+                    ])}
+                    viewerKey={JSON.stringify([session.workspaceId, session.id])}
                     marketplace={marketplace}
                     researchId={detail.record.id}
                     targetProduct={detail.product}

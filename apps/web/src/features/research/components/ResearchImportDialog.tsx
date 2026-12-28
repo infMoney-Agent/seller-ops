@@ -6,6 +6,7 @@ import { Icons } from '@/components/icons';
 import type { ExtensionApiResponseCapture } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
 import { previewImportFile } from '../service';
+import { restoreConflictChoices } from '../import-choices';
 import { useCommitImport, useResolveImportConflicts } from '../queries';
 import {
   ResearchApiError,
@@ -104,6 +105,7 @@ export default function ResearchImportDialog({
   const [uploading, setUploading] = useState(false);
   const [preview, setPreview] = useState<ResearchImportPreview | null>(null);
   const [previewToken, setPreviewToken] = useState<string>('');
+  const [stale, setStale] = useState(false);
   const [choices, setChoices] = useState<Record<number, ConflictChoice>>({});
   const [commitResult, setCommitResult] = useState<CommitImportResult | null>(null);
   const [error, setError] = useState('');
@@ -131,6 +133,7 @@ export default function ResearchImportDialog({
     setApiResponses(undefined);
     setPreview(null);
     setPreviewToken('');
+    setStale(false);
     setChoices({});
     setRowFilter('all');
     setCommitResult(null);
@@ -148,7 +151,11 @@ export default function ResearchImportDialog({
   }
 
   const runPreview = useCallback(
-    async (targetKind: ResearchImportKind, targetFile: File) => {
+    async (
+      targetKind: ResearchImportKind,
+      targetFile: File,
+      previous?: { preview: ResearchImportPreview; choices: Record<number, ConflictChoice> }
+    ) => {
       setError('');
       setStatusMessage('');
       setUploading(true);
@@ -166,17 +173,18 @@ export default function ResearchImportDialog({
         setPreview(res);
         setRowFilter('all');
         setPreviewToken(res.previewToken || '');
-        const initialChoices: Record<number, ConflictChoice> = {};
-        for (const row of res.rows) {
-          if (row.action === 'conflict') {
-            if (row.resolution === 'keep_existing') {
-              initialChoices[row.rowNumber] = 'CONFLICT_CHOICE_KEEP_EXISTING';
-            } else if (row.resolution === 'use_incoming') {
-              initialChoices[row.rowNumber] = 'CONFLICT_CHOICE_USE_INCOMING';
-            }
-          }
+        setStale(false);
+        const drafts = restoreConflictChoices(res.rows, previous?.preview.rows, previous?.choices);
+        setChoices(drafts);
+        if (previous) {
+          const count = Object.keys(drafts).length;
+          setStatusMessage(
+            count
+              ? `已刷新预览，沿用 ${count} 行冲突选择。请复核后保存。`
+              : '已刷新预览，请核对本次变更。'
+          );
+          if (res.conflictCount) setRowFilter('conflict');
         }
-        setChoices(initialChoices);
       } catch (err) {
         setError(err instanceof Error ? err.message : '导入预览失败。');
       } finally {
@@ -202,7 +210,7 @@ export default function ResearchImportDialog({
       return;
     }
     setApiResponses(undefined);
-    await runPreview(kind, file);
+    await runPreview(kind, file, preview ? { preview, choices } : undefined);
   }
 
   async function handleSaveResolutions() {
@@ -273,7 +281,7 @@ export default function ResearchImportDialog({
   }
 
   async function handleCommit() {
-    if (!preview) return;
+    if (!preview || !canCommit) return;
     setError('');
     onSubmitting?.({ batchId: preview.batchId });
     try {
@@ -286,12 +294,15 @@ export default function ResearchImportDialog({
       resetState();
       onClose();
     } catch (err) {
-      const msg =
-        err instanceof ResearchApiError && err.reason === 'PREVIEW_STALE'
-          ? '预览已过期或数据已变化，请重新上传文件生成新的预览。'
-          : err instanceof Error
-            ? err.message
-            : '提交导入失败。';
+      const needsRefresh =
+        err instanceof ResearchApiError &&
+        (err.reason === 'PREVIEW_STALE' || err.reason === 'BATCH_EXPIRED');
+      setStale(needsRefresh);
+      const msg = needsRefresh
+        ? '预览已过期或数据已变化。请重新预览原文件，核对冲突选择后再提交。'
+        : err instanceof Error
+          ? err.message
+          : '提交导入失败。';
       setError(msg);
       onCommitFailed?.(msg, { batchId: preview.batchId });
     }
@@ -350,6 +361,7 @@ export default function ResearchImportDialog({
     Boolean(preview) &&
     !commitResult &&
     !busy &&
+    !stale &&
     (preview?.errorCount || 0) === 0 &&
     !preview?.conflictCount &&
     unselectedCount === 0 &&
@@ -455,6 +467,7 @@ export default function ResearchImportDialog({
                     setKind(opt.value);
                     setStatusMessage('');
                     setPreview(null);
+                    setStale(false);
                     setCommitResult(null);
                     setError('');
                   }}
@@ -498,6 +511,7 @@ export default function ResearchImportDialog({
                   setFile(e.target.files?.[0] || null);
                   setStatusMessage('');
                   setPreview(null);
+                  setStale(false);
                   setCommitResult(null);
                   setError('');
                 }}
@@ -514,7 +528,7 @@ export default function ResearchImportDialog({
                 ) : (
                   <Icons.ecomSearch className='size-3.5' />
                 )}
-                生成预览
+                {preview ? '重新预览' : '生成预览'}
               </Button>
             </div>
           </div>
@@ -881,7 +895,16 @@ export default function ResearchImportDialog({
             <Button type='button' variant='outline' size='sm' onClick={handleClose}>
               关闭
             </Button>
-            {!commitResult ? (
+            {stale && preview ? (
+              <Button
+                type='button'
+                size='sm'
+                disabled={busy || !file}
+                onClick={() => void handlePreview()}
+              >
+                {uploading ? '正在刷新…' : '重新预览原文件'}
+              </Button>
+            ) : !commitResult ? (
               <Button
                 type='button'
                 size='sm'
