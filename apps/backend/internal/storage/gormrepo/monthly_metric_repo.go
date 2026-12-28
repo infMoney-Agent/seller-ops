@@ -2,10 +2,14 @@ package gormrepo
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
+	"time"
 
+	"gorm.io/datatypes"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"seller-ops/backend/internal/domain/marketdata"
 	"seller-ops/backend/internal/model"
 )
 
@@ -21,11 +25,76 @@ type gormMonthlyMetricRepo struct {
 	db *gorm.DB
 }
 
+// screeningMetricUpdates 在同一条 MySQL upsert 内比较实际写入值。先更新版本和来源，
+// 再写数值，最后清除软删除标记，避免比较时读到本次新值。
+func screeningMetricUpdates() clause.Set {
+	changes := []string{"deleted_at IS NOT NULL", "NOT (currency <=> VALUES(currency))", "(VALUES(parent_asin) <> '' AND NOT (parent_asin <=> VALUES(parent_asin)))"}
+	patches := []string{"COALESCE(field_provenance, JSON_OBJECT())"}
+	values := map[string]any{
+		"parent_asin": gorm.Expr("IF(deleted_at IS NOT NULL OR VALUES(parent_asin) <> '', VALUES(parent_asin), parent_asin)"),
+	}
+	// 字段名及列名只取自下方固定列表。数量与其下限标记共用一次变更判定。
+	add := func(field, column, flag string) {
+		changed := "NOT (" + column + " <=> VALUES(" + column + "))"
+		accept := "VALUES(" + column + ") > 0"
+		if flag != "" {
+			changed += " OR NOT (" + flag + " <=> VALUES(" + flag + "))"
+			values[flag] = gorm.Expr("IF(deleted_at IS NOT NULL OR " + accept + ", VALUES(" + flag + "), " + flag + ")")
+		}
+		changed = "(" + accept + " AND (" + changed + "))"
+		changes = append(changes, changed)
+		values[column] = gorm.Expr("IF(deleted_at IS NOT NULL OR " + accept + ", VALUES(" + column + "), " + column + ")")
+		// 先移除旧条目，防止 JSON 合并保留上一来源的日期或批次号。
+		patches = append(patches,
+			"IF("+changed+", JSON_OBJECT('"+field+"', NULL), JSON_OBJECT())",
+			"IF("+changed+", JSON_OBJECT('"+field+"', JSON_EXTRACT(VALUES(field_provenance), '$."+field+"')), JSON_OBJECT())")
+	}
+	add("monthly_sales", "monthly_sales", "")
+	add("monthly_revenue", "monthly_revenue_minor", "")
+	add("child_sales", "child_sales", "child_sales_is_lower_bound")
+	add("child_revenue", "child_revenue_minor", "child_revenue_is_lower_bound")
+	add("avg_price", "selling_price", "")
+	add("bsr_rank", "bsr_rank", "")
+	changed := strings.Join(changes, " OR ")
+	metadata := clause.Assignments(map[string]any{
+		"revision":         gorm.Expr("IF(" + changed + ", GREATEST(revision, 1) + 1, revision)"),
+		"field_provenance": gorm.Expr("CASE WHEN deleted_at IS NOT NULL THEN VALUES(field_provenance) WHEN " + changed + " THEN JSON_MERGE_PATCH(" + strings.Join(patches, ",") + ") ELSE field_provenance END"),
+		"updated_at":       gorm.Expr("IF(" + changed + ", VALUES(updated_at), updated_at)"),
+		"source_task_id":   gorm.Expr("IF(" + changed + ", VALUES(source_task_id), source_task_id)"),
+	})
+	updates := append(metadata, clause.Assignments(values)...)
+	return append(updates, clause.AssignmentColumns([]string{"item_id", "currency", "deleted_at"})...)
+}
+
+// screeningMetricProvenance 生成初筛本次提供的月度字段来源，与调研导入使用同一套字段名。
+func screeningMetricProvenance(m model.ProductMonthlyMetric, now time.Time) (datatypes.JSON, error) {
+	entry := marketdata.FieldProvenanceEntry{Source: "screening", ImportedAt: now, BatchID: m.SourceTaskID}
+	prov := marketdata.FieldProvenanceMap{}
+	for field, present := range map[string]bool{
+		"monthly_sales": m.MonthlySales > 0, "monthly_revenue": m.MonthlyRevenueMinor != nil,
+		"child_sales": m.ChildSales != nil, "child_revenue": m.ChildRevenueMinor != nil,
+		"avg_price": m.SellingPrice > 0, "bsr_rank": m.BSRRank != nil,
+	} {
+		if present {
+			prov[field] = entry
+		}
+	}
+	raw, err := json.Marshal(prov)
+	return datatypes.JSON(raw), err
+}
+
+// BatchUpsert 批量写入初筛月度事实，重复导入不覆盖缺失值和受保护的零值。
 func (r *gormMonthlyMetricRepo) BatchUpsert(ctx context.Context, workspaceID uint64, metrics []model.ProductMonthlyMetric) error {
 	if len(metrics) == 0 {
 		return nil
 	}
+	now := time.Now().UTC()
 	for i := range metrics {
+		prov, err := screeningMetricProvenance(metrics[i], now)
+		if err != nil {
+			return err
+		}
+		metrics[i].FieldProvenance = prov
 		metrics[i].WorkspaceID = workspaceID
 		metrics[i].DeletedAt = gorm.DeletedAt{}
 		if metrics[i].Marketplace == "" {
@@ -35,6 +104,7 @@ func (r *gormMonthlyMetricRepo) BatchUpsert(ctx context.Context, workspaceID uin
 			metrics[i].Currency = "USD"
 		}
 	}
+	updates := screeningMetricUpdates()
 	return r.db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns: []clause.Column{
 			{Name: "workspace_id"},
@@ -42,10 +112,7 @@ func (r *gormMonthlyMetricRepo) BatchUpsert(ctx context.Context, workspaceID uin
 			{Name: "asin"},
 			{Name: "stat_month"},
 		},
-		DoUpdates: clause.AssignmentColumns([]string{
-			"item_id", "parent_asin", "selling_price", "currency",
-			"monthly_sales", "child_sales", "bsr_rank", "source_task_id", "deleted_at", "updated_at",
-		}),
+		DoUpdates: updates,
 	}).CreateInBatches(metrics, DefaultBatchSize).Error
 }
 

@@ -215,8 +215,9 @@ func TestGORMIncrementalImportLossless(t *testing.T) {
 	if updatedMigrated.ProfitCalcStatus != "calculated" || updatedMigrated.ProfitMargin == nil || *updatedMigrated.ProfitMargin != 0.3125 || updatedMigrated.EstimatedProfit == nil || *updatedMigrated.EstimatedProfit != 12.50 {
 		t.Fatalf("profit calculation snapshot was overwritten: %+v", updatedMigrated)
 	}
-	if updatedMigrated.LatestPrice != 29.99 || updatedMigrated.LatestSales != 350 {
-		t.Fatalf("expected updated latest price/sales (29.99/350), got %.2f/%d", updatedMigrated.LatestPrice, updatedMigrated.LatestSales)
+	// 文件默认口径为 child，通用月销量只能写入子体列。
+	if updatedMigrated.LatestPrice != 29.99 || updatedMigrated.LatestSales != 0 || updatedMigrated.ChildSales == nil || *updatedMigrated.ChildSales != 350 {
+		t.Fatalf("默认子体口径写入错误: %+v", updatedMigrated)
 	}
 
 	migratedIDStr := strconv.FormatUint(updatedMigrated.ID, 10)
@@ -377,8 +378,8 @@ func TestGORMIncrementalImportLossless(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reload after reimport: %v", err)
 	}
-	if reimported.LatestPrice != 31.50 || reimported.LatestSales != 400 {
-		t.Fatalf("reimported month stayed soft-deleted or did not sync: %.2f/%d", reimported.LatestPrice, reimported.LatestSales)
+	if reimported.LatestPrice != 31.50 || reimported.LatestSales != 0 || reimported.ChildSales == nil || *reimported.ChildSales != 400 {
+		t.Fatalf("重导子体销量写入错误: %+v", reimported)
 	}
 	if reimported.ManualStatus != "approved" || reimported.ProfitCalcStatus != "calculated" {
 		t.Fatalf("reimport overwrote manual/profit status: %+v", reimported)
@@ -402,4 +403,73 @@ func TestGORMIncrementalImportLossless(t *testing.T) {
 	if afterDirect.ManualStatus != "approved" || afterDirect.ManualNote != "已人工确认保留" || afterDirect.ProfitCalcStatus != "calculated" {
 		t.Fatalf("direct BatchUpsertItems overwrote manual/profit fields: %+v", afterDirect)
 	}
+
+	t.Run("同月重导按字段保护销量和销售额", func(t *testing.T) {
+		const asin = "B0ZERO0001"
+		importRow := func(month, values string) string {
+			t.Helper()
+			csv := "ASIN,父ASIN,商品标题,价格($),月销量,月销售额,子体月销量,子体销售额\n" +
+				asin + ",B0PARENT01,Test product," + values + "\n"
+			sub := uploadCSV("sales-"+month+".csv", month, csv)
+			runJobToCompletion(sub.JobID)
+			job, err := svc.gormEditImport(ctx, actorID, sub.ImportID, Object{}, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			runJobToCompletion(job.JobID)
+			return sub.ImportID
+		}
+		check := func(month string, parent int, revenue int64, child int, childRevenue int64, salesBound, revenueBound bool) {
+			t.Helper()
+			p, err := store.Screening().GetByASIN(ctx, ws.ID, asin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.LatestSales != parent || p.ChildSales == nil || *p.ChildSales != child {
+				raw, _ := json.Marshal(p.ChildSales)
+				t.Fatalf("商品最新销量不一致: parent=%d child=%s", p.LatestSales, raw)
+			}
+			rows, err := store.MonthlyMetrics().ListByItemIDs(ctx, ws.ID, []uint64{p.ID})
+			if err != nil || len(rows[p.ID]) == 0 {
+				t.Fatalf("读取月度记录失败: %v", err)
+			}
+			m := rows[p.ID][0]
+			if m.StatMonth != month || m.MonthlySales != parent || m.MonthlyRevenueMinor == nil || *m.MonthlyRevenueMinor != revenue ||
+				m.ChildSales == nil || *m.ChildSales != child || m.ChildRevenueMinor == nil || *m.ChildRevenueMinor != childRevenue ||
+				m.ChildSalesIsLowerBound != salesBound || m.ChildRevenueIsLowerBound != revenueBound {
+				raw, _ := json.Marshal(m)
+				t.Fatalf("月度指标或下限标记不一致: %s", raw)
+			}
+			src := decodeObject(p.SourceData)
+			hist := src["source_monthly_history"].([]any)[0].(map[string]any)
+			for _, row := range []Object{src, hist} {
+				if normalizeQueryMonth(str(row["stat_month"])) != month || integer(row["display_child_sales"]) != int64(child) || integer(row["monthly_sales"]) != int64(child) {
+					t.Fatalf("商品或历史快照销量不一致: %+v", row)
+				}
+			}
+			if hist["monthly_revenue"] == nil || parseFloatAny(hist["monthly_revenue"]) != float64(childRevenue)/100 {
+				t.Fatalf("历史快照销售额不一致: %+v", hist)
+			}
+		}
+		importRow("2026-10", "10,900,9000,80+,800+")
+		check("2026-10", 900, 900000, 80, 80000, true, true)
+		importRow("2026-10", "11,0,0,0,0")
+		check("2026-10", 900, 900000, 80, 80000, true, true)
+		importRow("2026-10", "12,,,,")
+		check("2026-10", 900, 900000, 80, 80000, true, true)
+		importRow("2026-10", "13,850,0,75,0")
+		check("2026-10", 850, 900000, 75, 80000, false, true)
+		importRow("2026-10", "14,0,8500,0,750")
+		check("2026-10", 850, 850000, 75, 75000, false, false)
+		importRow("2026-11", "15,0,0,0,0")
+		check("2026-11", 0, 0, 0, 0, false, false)
+
+		// 已撤销的月份没有有效旧值，重导零值不能恢复已撤销的销量或下限标记。
+		id := importRow("2026-12", "16,120,1200,25+,250+")
+		if _, err := svc.gormRemoveImportHistory(ctx, actorID, id); err != nil {
+			t.Fatal(err)
+		}
+		importRow("2026-12", "17,0,0,0,0")
+		check("2026-12", 0, 0, 0, 0, false, false)
+	})
 }

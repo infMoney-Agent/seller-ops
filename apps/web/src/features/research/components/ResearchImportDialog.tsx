@@ -6,6 +6,7 @@ import { Icons } from '@/components/icons';
 import type { ExtensionApiResponseCapture } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
 import { previewImportFile } from '../service';
+import { restoreConflictChoices } from '../import-choices';
 import { useCommitImport, useResolveImportConflicts } from '../queries';
 import {
   ResearchApiError,
@@ -64,6 +65,11 @@ const KIND_OPTIONS: Array<{
 ];
 
 const ACTION_BADGES = IMPORT_ACTION_BADGES;
+const CONFLICT_OPTIONS = [
+  { choice: 'CONFLICT_CHOICE_USE_INCOMING', label: '使用本次值' },
+  { choice: 'CONFLICT_CHOICE_KEEP_EXISTING', label: '保留现有' }
+] as const;
+const ROW_OPTIONS = [CONFLICT_OPTIONS[1], CONFLICT_OPTIONS[0]];
 
 interface ResearchImportDialogProps {
   open: boolean;
@@ -99,6 +105,7 @@ export default function ResearchImportDialog({
   const [uploading, setUploading] = useState(false);
   const [preview, setPreview] = useState<ResearchImportPreview | null>(null);
   const [previewToken, setPreviewToken] = useState<string>('');
+  const [stale, setStale] = useState(false);
   const [choices, setChoices] = useState<Record<number, ConflictChoice>>({});
   const [commitResult, setCommitResult] = useState<CommitImportResult | null>(null);
   const [error, setError] = useState('');
@@ -126,7 +133,9 @@ export default function ResearchImportDialog({
     setApiResponses(undefined);
     setPreview(null);
     setPreviewToken('');
+    setStale(false);
     setChoices({});
+    setRowFilter('all');
     setCommitResult(null);
     setError('');
     setStatusMessage('');
@@ -142,29 +151,40 @@ export default function ResearchImportDialog({
   }
 
   const runPreview = useCallback(
-    async (targetKind: ResearchImportKind, targetFile: File) => {
+    async (
+      targetKind: ResearchImportKind,
+      targetFile: File,
+      previous?: { preview: ResearchImportPreview; choices: Record<number, ConflictChoice> }
+    ) => {
       setError('');
       setStatusMessage('');
       setUploading(true);
       setCommitResult(null);
       try {
         const res = await previewImportFile({
-          marketplace, kind: targetKind, file: targetFile,
-          source: targetFile === initialFile && targetKind === 'product_monthly' ? 'sellersprite' : undefined
+          marketplace,
+          kind: targetKind,
+          file: targetFile,
+          source:
+            targetFile === initialFile && targetKind === 'product_monthly'
+              ? 'sellersprite'
+              : undefined
         });
         setPreview(res);
+        setRowFilter('all');
         setPreviewToken(res.previewToken || '');
-        const initialChoices: Record<number, ConflictChoice> = {};
-        for (const row of res.rows) {
-          if (row.action === 'conflict') {
-            if (row.resolution === 'keep_existing') {
-              initialChoices[row.rowNumber] = 'CONFLICT_CHOICE_KEEP_EXISTING';
-            } else if (row.resolution === 'use_incoming') {
-              initialChoices[row.rowNumber] = 'CONFLICT_CHOICE_USE_INCOMING';
-            }
-          }
+        setStale(false);
+        const drafts = restoreConflictChoices(res.rows, previous?.preview.rows, previous?.choices);
+        setChoices(drafts);
+        if (previous) {
+          const count = Object.keys(drafts).length;
+          setStatusMessage(
+            count
+              ? `已刷新预览，沿用 ${count} 行冲突选择。请复核后保存。`
+              : '已刷新预览，请核对本次变更。'
+          );
+          if (res.conflictCount) setRowFilter('conflict');
         }
-        setChoices(initialChoices);
       } catch (err) {
         setError(err instanceof Error ? err.message : '导入预览失败。');
       } finally {
@@ -190,19 +210,12 @@ export default function ResearchImportDialog({
       return;
     }
     setApiResponses(undefined);
-    await runPreview(kind, file);
+    await runPreview(kind, file, preview ? { preview, choices } : undefined);
   }
 
   async function handleSaveResolutions() {
     if (!preview) return;
-    const resolutions = Object.entries(choices).map(([rowNumber, choice]) => ({
-      rowNumber: Number(rowNumber),
-      choice
-    }));
-    if (resolutions.length === 0) {
-      setError('请先为冲突行选择处理方式。');
-      return;
-    }
+    if (busy || !resolutions.length) return;
     setError('');
     setStatusMessage('');
     try {
@@ -213,6 +226,8 @@ export default function ResearchImportDialog({
         resolutions
       });
       setPreview({ ...updated, previewToken });
+      if (!updated.conflictCount && rowFilter === 'conflict') setRowFilter('all');
+      setStatusMessage(`已保存 ${resolutions.length} 行冲突处理。`);
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存冲突处理失败。');
     }
@@ -266,7 +281,7 @@ export default function ResearchImportDialog({
   }
 
   async function handleCommit() {
-    if (!preview) return;
+    if (!preview || !canCommit) return;
     setError('');
     onSubmitting?.({ batchId: preview.batchId });
     try {
@@ -279,12 +294,15 @@ export default function ResearchImportDialog({
       resetState();
       onClose();
     } catch (err) {
-      const msg =
-        err instanceof ResearchApiError && err.reason === 'PREVIEW_STALE'
-          ? '预览已过期或数据已变化，请重新上传文件生成新的预览。'
-          : err instanceof Error
-            ? err.message
-            : '提交导入失败。';
+      const needsRefresh =
+        err instanceof ResearchApiError &&
+        (err.reason === 'PREVIEW_STALE' || err.reason === 'BATCH_EXPIRED');
+      setStale(needsRefresh);
+      const msg = needsRefresh
+        ? '预览已过期或数据已变化。请重新预览原文件，核对冲突选择后再提交。'
+        : err instanceof Error
+          ? err.message
+          : '提交导入失败。';
       setError(msg);
       onCommitFailed?.(msg, { batchId: preview.batchId });
     }
@@ -318,19 +336,36 @@ export default function ResearchImportDialog({
     if (rowFilter === 'changed') return r.action !== 'noop' && r.action !== 'skipped';
     return true;
   });
-  const unresolvedCount = conflictRows.filter((r) => !r.resolution).length;
-  const hasUnsavedChoices = conflictRows.some((r) => {
-    const selected = choices[r.rowNumber];
-    if (!selected) return false;
-    const mapped = selected === 'CONFLICT_CHOICE_KEEP_EXISTING' ? 'keep_existing' : 'use_incoming';
-    return r.resolution !== mapped;
+  const busy = uploading || resolveMutation.isPending || commitMutation.isPending;
+  const incomingCount = conflictRows.filter(
+    (row) => choices[row.rowNumber] === 'CONFLICT_CHOICE_USE_INCOMING'
+  ).length;
+  const unselectedCount = conflictRows.filter((row) => !choices[row.rowNumber]).length;
+  const keepCount = conflictRows.length - unselectedCount - incomingCount;
+  const resolutions = conflictRows.flatMap(({ rowNumber, resolution }) => {
+    const choice = choices[rowNumber];
+    if (!choice) return [];
+    const value = choice === 'CONFLICT_CHOICE_KEEP_EXISTING' ? 'keep_existing' : 'use_incoming';
+    return value === resolution ? [] : [{ rowNumber, choice }];
   });
+  function chooseConflict(choice: ConflictChoice, rowNumber?: number) {
+    setError('');
+    setStatusMessage('');
+    if (rowNumber !== undefined) {
+      setChoices((prev) => ({ ...prev, [rowNumber]: choice }));
+    } else {
+      setChoices(Object.fromEntries(conflictRows.map((row) => [row.rowNumber, choice])));
+    }
+  }
   const canCommit =
     Boolean(preview) &&
     !commitResult &&
+    !busy &&
+    !stale &&
     (preview?.errorCount || 0) === 0 &&
-    unresolvedCount === 0 &&
-    !hasUnsavedChoices;
+    !preview?.conflictCount &&
+    unselectedCount === 0 &&
+    resolutions.length === 0;
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- Native modal handles Escape via onCancel; backdrop clicks use the same guarded close.
@@ -373,7 +408,7 @@ export default function ResearchImportDialog({
         </div>
 
         <div className='flex-1 space-y-4 overflow-y-auto px-5 py-4'>
-          {error ? (
+          {error && !preview ? (
             <div
               role='alert'
               className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive'
@@ -382,15 +417,6 @@ export default function ResearchImportDialog({
                 <Icons.alertCircle className='mt-0.5 size-4 shrink-0' />
                 <span>{error}</span>
               </div>
-            </div>
-          ) : null}
-
-          {statusMessage ? (
-            <div
-              role='status'
-              className='rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-foreground'
-            >
-              {statusMessage}
             </div>
           ) : null}
 
@@ -436,9 +462,12 @@ export default function ResearchImportDialog({
                 <button
                   key={opt.value}
                   type='button'
+                  disabled={busy}
                   onClick={() => {
                     setKind(opt.value);
+                    setStatusMessage('');
                     setPreview(null);
+                    setStale(false);
                     setCommitResult(null);
                     setError('');
                   }}
@@ -476,10 +505,13 @@ export default function ResearchImportDialog({
                 aria-label='选择调研导入文件'
                 aria-describedby={fileHelpId}
                 type='file'
+                disabled={busy}
                 accept='.csv,.xlsx'
                 onChange={(e) => {
                   setFile(e.target.files?.[0] || null);
+                  setStatusMessage('');
                   setPreview(null);
+                  setStale(false);
                   setCommitResult(null);
                   setError('');
                 }}
@@ -488,7 +520,7 @@ export default function ResearchImportDialog({
               <Button
                 type='button'
                 size='sm'
-                disabled={!file || uploading}
+                disabled={!file || busy}
                 onClick={() => void handlePreview()}
               >
                 {uploading ? (
@@ -496,7 +528,7 @@ export default function ResearchImportDialog({
                 ) : (
                   <Icons.ecomSearch className='size-3.5' />
                 )}
-                生成预览
+                {preview ? '重新预览' : '生成预览'}
               </Button>
             </div>
           </div>
@@ -539,54 +571,48 @@ export default function ResearchImportDialog({
                   </div>
                 </div>
                 <div className='rounded-md border bg-muted/30 px-3 py-2 text-xs'>
-                  <div className='text-muted-foreground'>待处理冲突</div>
-                  <div className='mt-0.5 text-base font-semibold'>{unresolvedCount}</div>
+                  <div className='text-muted-foreground'>待选择 / 待保存</div>
+                  <div className='mt-0.5 text-base font-semibold'>
+                    {unselectedCount} / {resolutions.length}
+                  </div>
                 </div>
               </div>
 
               {conflictRows.length > 0 ? (
                 <div className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs'>
                   <span className='text-amber-800 dark:text-amber-200'>
-                    检测到 {conflictRows.length}{' '}
-                    行数据与现有记录存在差异，请逐行选择后保存冲突处理。
+                    使用本次值 {incomingCount} 行 · 保留现有 {keepCount} 行 · 待选择{' '}
+                    {unselectedCount} 行
                   </span>
-                  <div className='flex items-center gap-2'>
-                    <Button
-                      type='button'
-                      variant='outline'
-                      size='xs'
-                      onClick={() => {
-                        const next: Record<number, ConflictChoice> = {};
-                        for (const r of conflictRows) {
-                          next[r.rowNumber] = 'CONFLICT_CHOICE_USE_INCOMING';
-                        }
-                        setChoices(next);
-                      }}
-                    >
-                      全部使用本次值
-                    </Button>
-                    <Button
-                      type='button'
-                      variant='outline'
-                      size='xs'
-                      onClick={() => {
-                        const next: Record<number, ConflictChoice> = {};
-                        for (const r of conflictRows) {
-                          next[r.rowNumber] = 'CONFLICT_CHOICE_KEEP_EXISTING';
-                        }
-                        setChoices(next);
-                      }}
-                    >
-                      全部保留现有
-                    </Button>
+                  <div className='flex flex-wrap items-center gap-2'>
+                    {CONFLICT_OPTIONS.map(({ choice, label }) => {
+                      const selected = conflictRows.every(
+                        (row) => choices[row.rowNumber] === choice
+                      );
+                      return (
+                        <Button
+                          key={choice}
+                          type='button'
+                          variant={selected ? 'default' : 'outline'}
+                          size='xs'
+                          aria-pressed={selected}
+                          disabled={busy}
+                          onClick={() => chooseConflict(choice)}
+                        >
+                          全部{label}
+                        </Button>
+                      );
+                    })}
                     <Button
                       type='button'
                       size='xs'
-                      disabled={resolveMutation.isPending}
+                      disabled={busy || !resolutions.length}
                       onClick={() => void handleSaveResolutions()}
                       className='bg-amber-600 text-white hover:bg-amber-700'
                     >
-                      {resolveMutation.isPending ? '保存中...' : '保存冲突处理'}
+                      {resolveMutation.isPending && !batchSkipping && skippingRow === null
+                        ? '保存中...'
+                        : `保存冲突处理（${resolutions.length}）`}
                     </Button>
                   </div>
                 </div>
@@ -749,6 +775,8 @@ export default function ResearchImportDialog({
                         className: 'bg-muted text-muted-foreground'
                       };
                       const chosen = choices[row.rowNumber];
+                      const choiceLabel =
+                        chosen && ROW_OPTIONS.find((o) => o.choice === chosen)?.label;
                       return (
                         <tr
                           key={row.rowNumber}
@@ -797,46 +825,33 @@ export default function ResearchImportDialog({
                               }
                             />
                             {kind === 'product_monthly' && /^[A-Z0-9]{10}$/.test(row.entityKey) ? (
-                              <SellerSpriteSnapshot asin={row.entityKey} json={row.normalizedJson} />
+                              <SellerSpriteSnapshot
+                                asin={row.entityKey}
+                                json={row.normalizedJson}
+                              />
                             ) : null}
                           </td>
                           <td className='px-3 py-2'>
                             {row.action === 'conflict' ? (
-                              <div className='flex items-center gap-1.5'>
-                                <Button
-                                  type='button'
-                                  size='xs'
-                                  variant={
-                                    chosen === 'CONFLICT_CHOICE_KEEP_EXISTING'
-                                      ? 'default'
-                                      : 'outline'
-                                  }
-                                  onClick={() =>
-                                    setChoices((prev) => ({
-                                      ...prev,
-                                      [row.rowNumber]: 'CONFLICT_CHOICE_KEEP_EXISTING'
-                                    }))
-                                  }
-                                >
-                                  保留现有
-                                </Button>
-                                <Button
-                                  type='button'
-                                  size='xs'
-                                  variant={
-                                    chosen === 'CONFLICT_CHOICE_USE_INCOMING'
-                                      ? 'default'
-                                      : 'outline'
-                                  }
-                                  onClick={() =>
-                                    setChoices((prev) => ({
-                                      ...prev,
-                                      [row.rowNumber]: 'CONFLICT_CHOICE_USE_INCOMING'
-                                    }))
-                                  }
-                                >
-                                  使用本次值
-                                </Button>
+                              <div className='grid gap-1'>
+                                <div className='flex items-center gap-1.5'>
+                                  {ROW_OPTIONS.map(({ choice, label }) => (
+                                    <Button
+                                      key={choice}
+                                      type='button'
+                                      size='xs'
+                                      aria-pressed={chosen === choice}
+                                      variant={chosen === choice ? 'default' : 'outline'}
+                                      disabled={busy}
+                                      onClick={() => chooseConflict(choice, row.rowNumber)}
+                                    >
+                                      {label}
+                                    </Button>
+                                  ))}
+                                </div>
+                                <span className='text-[11px] text-muted-foreground'>
+                                  {choiceLabel ? `${choiceLabel} · 待保存` : '待选择'}
+                                </span>
                               </div>
                             ) : (
                               <span className='text-muted-foreground'>-</span>
@@ -852,27 +867,48 @@ export default function ResearchImportDialog({
           ) : null}
         </div>
 
-        <div className='flex items-center justify-between border-t px-5 py-3'>
-          <div className='text-xs text-muted-foreground'>
+        <div className='flex flex-wrap items-center justify-between gap-2 border-t px-5 py-3'>
+          <div className='min-w-0 flex-1 basis-60 text-xs text-muted-foreground'>
+            {error && preview ? (
+              <div role='alert' className='text-destructive'>
+                {error}
+              </div>
+            ) : null}
+            <div role='status' aria-atomic='true'>
+              {statusMessage}
+              {conflictRows.length > 0 && (
+                <span>
+                  待选择 {unselectedCount} 行，待保存 {resolutions.length} 行。
+                  {resolutions.length ? '请点击「保存冲突处理」。' : '请为冲突行选择处理方式。'}
+                </span>
+              )}
+            </div>
             {preview && preview.errorCount > 0
               ? allErrorsSkippable
                 ? '存在空指标错误行，核对源数据确认无指标后可点击「确认无数据，跳过此行」，或修正后重新预览。'
                 : hasSkippableErrors
                   ? '存在错误行，请修正文件后重新上传（空指标行可确认无数据后跳过）。'
                   : '存在错误行，请修正文件后重新上传。'
-              : preview && (unresolvedCount > 0 || hasUnsavedChoices)
-                ? '请先保存所有冲突行的处理方式。'
-                : ''}
+              : ''}
           </div>
           <div className='flex items-center gap-2'>
             <Button type='button' variant='outline' size='sm' onClick={handleClose}>
               关闭
             </Button>
-            {!commitResult ? (
+            {stale && preview ? (
               <Button
                 type='button'
                 size='sm'
-                disabled={!canCommit || commitMutation.isPending}
+                disabled={busy || !file}
+                onClick={() => void handlePreview()}
+              >
+                {uploading ? '正在刷新…' : '重新预览原文件'}
+              </Button>
+            ) : !commitResult ? (
+              <Button
+                type='button'
+                size='sm'
+                disabled={!canCommit}
                 onClick={() => void handleCommit()}
               >
                 {commitMutation.isPending ? (
@@ -901,28 +937,40 @@ function SellerSpriteSnapshot({ asin, json }: { asin: string; json: string }) {
   if (!snapshot) return null;
   const listing = snapshot.listing;
   const extras = [
-    ['品牌', listing?.brand], ['变体数', listing?.variations], ['FBA 费用（美元）', listing?.fba],
-    ['近 30 天父体销量', listing?.totalUnits], ['近 30 天父体销售额（美元）', listing?.totalAmount]
+    ['品牌', listing?.brand],
+    ['变体数', listing?.variations],
+    ['FBA 费用（美元）', listing?.fba],
+    ['近 30 天父体销量', listing?.totalUnits],
+    ['近 30 天父体销售额（美元）', listing?.totalAmount]
   ].filter(([, value]) => typeof value === 'number' || (typeof value === 'string' && value.trim()));
   return (
-    <details className='mt-1 text-xs text-muted-foreground'
-      onToggle={event => setExpanded(event.currentTarget.open)}>
-      <summary className='cursor-pointer py-1 text-foreground'>查看卖家精灵返回数据（随批次保存）</summary>
+    <details
+      className='mt-1 text-xs text-muted-foreground'
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    >
+      <summary className='cursor-pointer py-1 text-foreground'>
+        查看卖家精灵返回数据（随批次保存）
+      </summary>
       {expanded ? (
         <div className='space-y-2'>
           {extras.length ? (
             <dl className='grid grid-cols-[auto_1fr] gap-x-3 gap-y-1'>
               {extras.map(([name, value]) => (
                 <div className='contents' key={String(name)}>
-                  <dt>{String(name)}</dt><dd className='break-words text-foreground'>{String(value)}</dd>
+                  <dt>{String(name)}</dt>
+                  <dd className='break-words text-foreground'>{String(value)}</dd>
                 </div>
               ))}
             </dl>
           ) : null}
           <p>仅预览上方列出的字段变更。其余返回值供核对，不覆盖商品库或月度指标。</p>
-          {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard scrolling for raw response details. */}
-          <pre role='region' tabIndex={0} aria-label={`${asin} 卖家精灵商品返回数据`}
-            className='max-h-56 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2 text-[11px]'>
+          <pre
+            role='region'
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard scrolling for raw response details.
+            tabIndex={0}
+            aria-label={`${asin} 卖家精灵商品返回数据`}
+            className='max-h-56 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2 text-[11px]'
+          >
             {JSON.stringify(snapshot, null, 2)}
           </pre>
         </div>

@@ -244,6 +244,9 @@ message CompetitorValueMetrics {
   optional int32 organic_keywords = 9;
   optional int32 ad_keywords = 10;
   optional int32 recommended_keywords = 11;
+  optional string spec_source = 12;
+  optional string material_source = 13;
+  optional string pack_qty_source = 14;
 }
 
 message Competitor {
@@ -356,6 +359,7 @@ message Detail {
   repeated CostPlan cost_plans = 13;
   repeated ReviewInsight review_insights = 14;
   repeated SubjectKeywords subject_keywords = 15;
+  optional CompetitorValueMetrics target_value_metrics = 16;
 }
 
 message MutationResult {
@@ -412,6 +416,7 @@ message CompetitorValueMetricsPatch {
   optional int32 organic_keywords = 12;
   optional int32 ad_keywords = 13;
   optional int32 recommended_keywords = 14;
+  optional string source = 15;
 }
 
 message BatchUpdateCompetitorValueMetricsRequest {

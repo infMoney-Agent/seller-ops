@@ -1,5 +1,23 @@
 import { createDefaultCostPlanInput, evaluateCostPlanClient } from './cost-calculator';
-import type { CompetitorItem, CompetitorValueMetricsPatch, CostPlan, CostPlanInput } from './types';
+import {
+  ROLE_LABELS,
+  type CompetitorItem,
+  type CompetitorValueMetrics,
+  type CompetitorValueMetricsPatch,
+  type CostPlan,
+  type CostPlanInput,
+  type MonthlyPoint,
+  type ResearchProduct,
+  type ResearchStats
+} from './types';
+
+export interface TargetValueSubject {
+  product: ResearchProduct;
+  stats?: ResearchStats;
+  points?: MonthlyPoint[];
+  valueMetrics?: CompetitorValueMetrics;
+  selected?: boolean;
+}
 
 export interface ValuePlanItem {
   id: string;
@@ -24,11 +42,16 @@ export interface TrialPlanDraft {
 
 export interface ComputedValueRow {
   comp: CompetitorItem;
+  isPrimary: boolean;
+  roleLabel: string;
   asin: string;
   title: string;
   spec: string;
+  specSource: string;
   material: string;
+  materialSource: string;
   packQty: number | null;
+  packQtySource: string;
   hasQty: boolean;
   price: number | null;
   hasPriceOverride: boolean;
@@ -151,61 +174,103 @@ export function buildCostPlanInputFromTrial(
   };
 }
 
+function buildComputedRow(
+  comp: CompetitorItem,
+  isPrimary: boolean,
+  roleLabel: string,
+  targetQty: number,
+  targetPrice: number | null
+): ComputedValueRow {
+  const vm = comp.valueMetrics;
+  const title = comp.product.titleZh || comp.product.title || comp.product.titleEn || '暂无标题';
+  const spec = (vm?.spec || '').trim();
+  const specSource = spec ? (vm?.specSource || '').trim() : '';
+  const material = (vm?.material || '').trim();
+  const materialSource = material ? (vm?.materialSource || '').trim() : '';
+  const packQty = vm?.packQty != null && vm.packQty > 0 ? vm.packQty : null;
+  const packQtySource = packQty != null ? (vm?.packQtySource || '').trim() : '';
+  const hasQty = packQty != null;
+
+  const overrideUsd = minorToUsd(vm?.priceOverrideMinor);
+  const productUsd = minorToUsd(comp.product.priceMinor);
+  const price = overrideUsd != null ? overrideUsd : productUsd;
+  const hasPriceOverride = overrideUsd != null;
+
+  const asinSales = parseCompetitorSales(comp);
+  const totalSales =
+    vm?.totalSales != null && vm.totalSales !== '' && Number.isFinite(Number(vm.totalSales))
+      ? Number(vm.totalSales)
+      : null;
+  const fbaFee = minorToUsd(vm?.fbaFeeMinor);
+  const variationCount = vm?.variationCount ?? null;
+  const unitPrice = hasQty && price != null && price > 0 ? price / packQty : null;
+  const valueScore = unitPrice != null ? unitPrice * targetQty : null;
+  const diffVsPlan = valueScore != null && targetPrice != null ? valueScore - targetPrice : null;
+
+  return {
+    comp,
+    isPrimary,
+    roleLabel,
+    asin: comp.product.asin,
+    title,
+    spec,
+    specSource,
+    material,
+    materialSource,
+    packQty,
+    packQtySource,
+    hasQty,
+    price,
+    hasPriceOverride,
+    asinSales,
+    totalSales,
+    fbaFee,
+    variationCount,
+    launchDate: comp.product.launchDate || '',
+    allTrafficKeywords: vm?.allTrafficKeywords ?? null,
+    organicKeywords: vm?.organicKeywords ?? null,
+    adKeywords: vm?.adKeywords ?? null,
+    recommendedKeywords: vm?.recommendedKeywords ?? null,
+    unitPrice,
+    valueScore,
+    diffVsPlan
+  };
+}
+
 export function computeValueRows(
   competitors: CompetitorItem[],
-  activePlan: ValuePlanItem | null
+  activePlan: ValuePlanItem | null,
+  targetSubject?: TargetValueSubject | null
 ): ComputedValueRow[] {
   const targetQty = activePlan?.qty && activePlan.qty > 0 ? activePlan.qty : 1;
   const targetPrice = activePlan?.price ?? null;
+  const out: ComputedValueRow[] = [];
 
-  return competitors.map((comp) => {
-    const vm = comp.valueMetrics;
-    const title = comp.product.titleZh || comp.product.title || comp.product.titleEn || '暂无标题';
-    const spec = (vm?.spec || '').trim();
-    const material = (vm?.material || '').trim();
-    const packQty = vm?.packQty != null && vm.packQty > 0 ? vm.packQty : null;
-    const hasQty = packQty != null;
-
-    const overrideUsd = minorToUsd(vm?.priceOverrideMinor);
-    const productUsd = minorToUsd(comp.product.priceMinor);
-    const price = overrideUsd != null ? overrideUsd : productUsd;
-    const hasPriceOverride = overrideUsd != null;
-
-    const asinSales = parseCompetitorSales(comp);
-    const totalSales =
-      vm?.totalSales != null && vm.totalSales !== '' && Number.isFinite(Number(vm.totalSales))
-        ? Number(vm.totalSales)
-        : null;
-    const fbaFee = minorToUsd(vm?.fbaFeeMinor);
-    const variationCount = vm?.variationCount ?? null;
-    const unitPrice = hasQty && price != null && price > 0 ? price / packQty : null;
-    const valueScore = unitPrice != null ? unitPrice * targetQty : null;
-    const diffVsPlan = valueScore != null && targetPrice != null ? valueScore - targetPrice : null;
-
-    return {
-      comp,
-      asin: comp.product.asin,
-      title,
-      spec,
-      material,
-      packQty,
-      hasQty,
-      price,
-      hasPriceOverride,
-      asinSales,
-      totalSales,
-      fbaFee,
-      variationCount,
-      launchDate: comp.product.launchDate || '',
-      allTrafficKeywords: vm?.allTrafficKeywords ?? null,
-      organicKeywords: vm?.organicKeywords ?? null,
-      adKeywords: vm?.adKeywords ?? null,
-      recommendedKeywords: vm?.recommendedKeywords ?? null,
-      unitPrice,
-      valueScore,
-      diffVsPlan
+  if (targetSubject?.product?.asin) {
+    const primaryComp: CompetitorItem = {
+      product: targetSubject.product,
+      role: 'ROLE_DIRECT',
+      selected: targetSubject.selected ?? true,
+      sortOrder: -1,
+      stats: targetSubject.stats ?? {
+        validSalesMonths: 0,
+        trend: 'TREND_UNKNOWN',
+        warnings: []
+      },
+      points: targetSubject.points ?? [],
+      hasResearch: true,
+      inScreening: false,
+      valueMetrics: targetSubject.valueMetrics
     };
-  });
+    out.push(buildComputedRow(primaryComp, true, '调研主款', targetQty, targetPrice));
+  }
+
+  for (const comp of competitors) {
+    const roleLabel = ROLE_LABELS[comp.role] || comp.role;
+    out.push(buildComputedRow(comp, false, roleLabel, targetQty, targetPrice));
+  }
+
+  return out;
 }
 
 export function computeMarketValueStats(rows: ComputedValueRow[]): MarketValueStats | null {
@@ -437,7 +502,7 @@ export function parseValueMetricsCsv(csvText: string): CompetitorValueMetricsPat
     const asin = (r[idxAsin] || '').trim().toUpperCase();
     if (!/^[A-Z0-9]{10}$/.test(asin)) continue;
 
-    const patch: CompetitorValueMetricsPatch = { asin };
+    const patch: CompetitorValueMetricsPatch = { asin, source: 'csv_import' };
     if (idxSpec >= 0 && r[idxSpec]?.trim()) patch.spec = r[idxSpec].trim();
     if (idxMat >= 0 && r[idxMat]?.trim()) patch.material = r[idxMat].trim();
 

@@ -682,9 +682,10 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 		}
 
 		detail = &ResearchDetailDTO{
-			Record:          *rec,
-			Product:         targetProd,
-			Upstream:        upstreamMap[rec.TargetASIN],
+			Record:             *rec,
+			Product:            targetProd,
+			TargetValueMetrics: assembleCompetitorValueMetrics(targetProd, nil),
+			Upstream:           upstreamMap[rec.TargetASIN],
 			Stats12m:        stats12m,
 			Stats24m:        stats24m,
 			EndMonth:        endMonthStr,

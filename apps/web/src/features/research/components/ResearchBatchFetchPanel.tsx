@@ -294,6 +294,8 @@ export function ResearchBatchFetchPanel({
         );
       } else if (!saveRes.saved && saveRes.error) {
         setStorageWarning(`任务进度持久化受限：${saveRes.error}`);
+      } else {
+        setStorageWarning('');
       }
       onTaskStateChange?.(hasResumableWork(next));
       broadcastSync('updated');
@@ -557,37 +559,50 @@ export function ResearchBatchFetchPanel({
 
           const needMonthly = item.monthly.status === 'pending';
           if (needMonthly && !queried.has(item.asin)) {
-            const group = curTask.items.slice(idx)
-              .filter(i => i.monthly.status === 'pending' && !queried.has(i.asin))
-              .slice(0, 60).map(i => i.asin);
+            const group = curTask.items
+              .slice(idx)
+              .filter((i) => i.monthly.status === 'pending' && !queried.has(i.asin))
+              .slice(0, 60)
+              .map((i) => i.asin);
             setCurrentStepLabel(`查询 ${group.length} 款商品的卖家精灵资料`);
             try {
               profiles = await lookupProducts(group, marketplace);
               if (!isRunActive()) return;
               for (const asin of group) queried.add(asin);
               if (profiles.size < group.length) {
-                setStatusNotice(`查竞品有 ${group.length - profiles.size} 款未匹配到资料，将保留原资料并尝试获取销量。`);
+                setStatusNotice(
+                  `查竞品有 ${group.length - profiles.size} 款未匹配到资料，将保留原资料并尝试获取销量。`
+                );
               }
             } catch (error) {
               if (!isRunActive() || !taskRef.current) return;
               pausedRef.current = true;
-              commitTask({ ...taskRef.current, status: 'paused', cursor: idx,
-                pauseReason: error instanceof Error ? error.message : '卖家精灵商品资料查询失败，请重试',
+              commitTask({
+                ...taskRef.current,
+                status: 'paused',
+                cursor: idx,
+                pauseReason:
+                  error instanceof Error ? error.message : '卖家精灵商品资料查询失败，请重试',
                 pauseActionUrl: error instanceof ExtensionBridgeError ? error.actionUrl : undefined,
-                updatedAt: Date.now() });
+                updatedAt: Date.now()
+              });
               return;
             }
           }
           const profile = needMonthly ? profiles.get(item.asin) : undefined;
-          const subject = subjectsRef.current.find(s => s.asin === item.asin);
-          const skipAmazon = item.amazon.status === 'pending' && curTask.config.missingOnly &&
+          const subject = subjectsRef.current.find((s) => s.asin === item.asin);
+          const skipAmazon =
+            item.amazon.status === 'pending' &&
+            curTask.config.missingOnly &&
             coversMissingProfile(subject, profile);
           if (skipAmazon) {
-            mutateTaskItem(item.asin, entry => ({
-              ...entry, amazon: { ...entry.amazon, status: 'skipped', updatedAt: Date.now() }
+            mutateTaskItem(item.asin, (entry) => ({
+              ...entry,
+              amazon: { ...entry.amazon, status: 'skipped', updatedAt: Date.now() }
             }));
           }
-          const needAmazon = (!skipAmazon && item.amazon.status === 'pending') ||
+          const needAmazon =
+            (!skipAmazon && item.amazon.status === 'pending') ||
             item.amazon.status === 'submitting';
 
           if (!needAmazon && !needMonthly) {
@@ -862,8 +877,12 @@ export function ResearchBatchFetchPanel({
           }
         }
 
-        if (isRunOwned() && taskRef.current?.status === 'running' &&
-            pausedRef.current && !cancelledRef.current) {
+        if (
+          isRunOwned() &&
+          taskRef.current?.status === 'running' &&
+          pausedRef.current &&
+          !cancelledRef.current
+        ) {
           commitTask({ ...taskRef.current, status: 'paused', updatedAt: Date.now() });
         }
         if (taskRef.current && isRunActive()) {
@@ -918,7 +937,9 @@ export function ResearchBatchFetchPanel({
     if (startingRef.current || taskRef.current || runningRef.current) return;
     const flags = productSourceFlags(source);
     const targets = missingOnly
-      ? scopedSubjects.filter(s => flags.fetchAmazon ? isMissingResearchProfile(s.product) : isMissingBatchSubject(s))
+      ? scopedSubjects.filter((s) =>
+          flags.fetchAmazon ? isMissingResearchProfile(s.product) : isMissingBatchSubject(s)
+        )
       : scopedSubjects;
     if (!targets.length) {
       setStatusNotice('该来源没有需要补齐的商品。取消「仅获取缺失商品」可刷新全部商品。');
@@ -930,7 +951,8 @@ export function ResearchBatchFetchPanel({
       const otherLocked = await isBatchFetchLockedByOtherTab(scope, tabIdRef.current, {
         ownLockActive: Boolean(lockHandleRef.current)
       });
-      if (!mountedRef.current || scopeKeyRef.current !== expectedScopeKey || taskRef.current) return;
+      if (!mountedRef.current || scopeKeyRef.current !== expectedScopeKey || taskRef.current)
+        return;
       if (otherLocked) {
         setLockedByOtherTab(true);
         return;
@@ -940,7 +962,9 @@ export function ResearchBatchFetchPanel({
       setStorageWarning('');
       setStatusNotice('');
       const newTask = createBatchFetchTask(
-        scope, { ...flags, missingOnly, preset, scopeLabel, targetAsins }, targets
+        scope,
+        { ...flags, missingOnly, preset, scopeLabel, targetAsins },
+        targets
       );
       commitTask(newTask);
       void runLoop();
@@ -1649,7 +1673,12 @@ export function ResearchBatchFetchPanel({
   });
 
   const skippedAsins = (task?.items || [])
-    .filter((item) => !item.launchDateSaved && item.amazon.status === 'skipped' && item.monthly.status === 'skipped')
+    .filter(
+      (item) =>
+        !item.launchDateSaved &&
+        item.amazon.status === 'skipped' &&
+        item.monthly.status === 'skipped'
+    )
     .map((item) => item.asin);
 
   const failureItems = (task?.items || []).flatMap((item) => {
@@ -1718,8 +1747,13 @@ export function ResearchBatchFetchPanel({
               : `全池批量获取（共 ${scopedSubjects.length} 款商品）`}
           </span>
           <span className='rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground'>
-            {!task ? '选择一个数据来源' : task.config.fetchAmazon && task.config.fetchMonthly
-              ? '恢复原有双来源任务' : task.config.fetchAmazon ? '亚马逊 · 空字段自动补齐，冲突需确认' : '卖家精灵 · 统一预览后导入'}
+            {!task
+              ? '选择一个数据来源'
+              : task.config.fetchAmazon && task.config.fetchMonthly
+                ? '恢复原有双来源任务'
+                : task.config.fetchAmazon
+                  ? '亚马逊 · 空字段自动补齐，冲突需确认'
+                  : '卖家精灵 · 统一预览后导入'}
           </span>
           {targetAsins && targetAsins.length > 0 && onClearScope && !task ? (
             <Button
@@ -1855,17 +1889,22 @@ export function ResearchBatchFetchPanel({
 
       {!task ? (
         <div className='space-y-3'>
-          <label htmlFor={`${baseId}-missing`} className='inline-flex cursor-pointer items-center gap-1.5'>
-            <input id={`${baseId}-missing`} type='checkbox'
+          <label
+            htmlFor={`${baseId}-missing`}
+            className='inline-flex cursor-pointer items-center gap-1.5'
+          >
+            <input
+              id={`${baseId}-missing`}
+              type='checkbox'
               aria-label='仅获取缺失商品'
               checked={missingOnly}
-              onChange={e => setMissingOnly(e.target.checked)}
+              onChange={(e) => setMissingOnly(e.target.checked)}
             />
             <span>仅获取缺失商品</span>
           </label>
           <ResearchProductSources
             disabled={!scopedSubjects.length || lockedByOtherTab || verifyingResume}
-            onChoose={source => void startBatch(source)}
+            onChoose={(source) => void startBatch(source)}
           />
         </div>
       ) : stats ? (

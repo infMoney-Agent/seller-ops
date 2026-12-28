@@ -1723,6 +1723,9 @@ type CompetitorValueMetrics struct {
 	OrganicKeywords     *int32                 `protobuf:"varint,9,opt,name=organic_keywords,json=organicKeywords,proto3,oneof" json:"organic_keywords,omitempty"`
 	AdKeywords          *int32                 `protobuf:"varint,10,opt,name=ad_keywords,json=adKeywords,proto3,oneof" json:"ad_keywords,omitempty"`
 	RecommendedKeywords *int32                 `protobuf:"varint,11,opt,name=recommended_keywords,json=recommendedKeywords,proto3,oneof" json:"recommended_keywords,omitempty"`
+	SpecSource          *string                `protobuf:"bytes,12,opt,name=spec_source,json=specSource,proto3,oneof" json:"spec_source,omitempty"`
+	MaterialSource      *string                `protobuf:"bytes,13,opt,name=material_source,json=materialSource,proto3,oneof" json:"material_source,omitempty"`
+	PackQtySource       *string                `protobuf:"bytes,14,opt,name=pack_qty_source,json=packQtySource,proto3,oneof" json:"pack_qty_source,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -1832,6 +1835,27 @@ func (x *CompetitorValueMetrics) GetRecommendedKeywords() int32 {
 		return *x.RecommendedKeywords
 	}
 	return 0
+}
+
+func (x *CompetitorValueMetrics) GetSpecSource() string {
+	if x != nil && x.SpecSource != nil {
+		return *x.SpecSource
+	}
+	return ""
+}
+
+func (x *CompetitorValueMetrics) GetMaterialSource() string {
+	if x != nil && x.MaterialSource != nil {
+		return *x.MaterialSource
+	}
+	return ""
+}
+
+func (x *CompetitorValueMetrics) GetPackQtySource() string {
+	if x != nil && x.PackQtySource != nil {
+		return *x.PackQtySource
+	}
+	return ""
 }
 
 type Competitor struct {
@@ -2695,24 +2719,25 @@ func (x *GetResearchResponse) GetDetail() *Detail {
 }
 
 type Detail struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	Record          *Record                `protobuf:"bytes,1,opt,name=record,proto3" json:"record,omitempty"`
-	Product         *Product               `protobuf:"bytes,2,opt,name=product,proto3" json:"product,omitempty"`
-	Upstream        *Upstream              `protobuf:"bytes,3,opt,name=upstream,proto3" json:"upstream,omitempty"`
-	Stats_12M       *Stats                 `protobuf:"bytes,4,opt,name=stats_12m,json=stats12m,proto3" json:"stats_12m,omitempty"`
-	Stats_24M       *Stats                 `protobuf:"bytes,5,opt,name=stats_24m,json=stats24m,proto3" json:"stats_24m,omitempty"`
-	EndMonth        string                 `protobuf:"bytes,6,opt,name=end_month,json=endMonth,proto3" json:"end_month,omitempty"`
-	Points          []*MonthlyPoint        `protobuf:"bytes,7,rep,name=points,proto3" json:"points,omitempty"`
-	Keywords        []*KeywordLink         `protobuf:"bytes,8,rep,name=keywords,proto3" json:"keywords,omitempty"`
-	Competitors     []*Competitor          `protobuf:"bytes,9,rep,name=competitors,proto3" json:"competitors,omitempty"`
-	Comparison      *Comparison            `protobuf:"bytes,10,opt,name=comparison,proto3" json:"comparison,omitempty"`
-	RecentLogs      []*AuditLog            `protobuf:"bytes,11,rep,name=recent_logs,json=recentLogs,proto3" json:"recent_logs,omitempty"`
-	Warnings        []string               `protobuf:"bytes,12,rep,name=warnings,proto3" json:"warnings,omitempty"`
-	CostPlans       []*CostPlan            `protobuf:"bytes,13,rep,name=cost_plans,json=costPlans,proto3" json:"cost_plans,omitempty"`
-	ReviewInsights  []*ReviewInsight       `protobuf:"bytes,14,rep,name=review_insights,json=reviewInsights,proto3" json:"review_insights,omitempty"`
-	SubjectKeywords []*SubjectKeywords     `protobuf:"bytes,15,rep,name=subject_keywords,json=subjectKeywords,proto3" json:"subject_keywords,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state              protoimpl.MessageState  `protogen:"open.v1"`
+	Record             *Record                 `protobuf:"bytes,1,opt,name=record,proto3" json:"record,omitempty"`
+	Product            *Product                `protobuf:"bytes,2,opt,name=product,proto3" json:"product,omitempty"`
+	Upstream           *Upstream               `protobuf:"bytes,3,opt,name=upstream,proto3" json:"upstream,omitempty"`
+	Stats_12M          *Stats                  `protobuf:"bytes,4,opt,name=stats_12m,json=stats12m,proto3" json:"stats_12m,omitempty"`
+	Stats_24M          *Stats                  `protobuf:"bytes,5,opt,name=stats_24m,json=stats24m,proto3" json:"stats_24m,omitempty"`
+	EndMonth           string                  `protobuf:"bytes,6,opt,name=end_month,json=endMonth,proto3" json:"end_month,omitempty"`
+	Points             []*MonthlyPoint         `protobuf:"bytes,7,rep,name=points,proto3" json:"points,omitempty"`
+	Keywords           []*KeywordLink          `protobuf:"bytes,8,rep,name=keywords,proto3" json:"keywords,omitempty"`
+	Competitors        []*Competitor           `protobuf:"bytes,9,rep,name=competitors,proto3" json:"competitors,omitempty"`
+	Comparison         *Comparison             `protobuf:"bytes,10,opt,name=comparison,proto3" json:"comparison,omitempty"`
+	RecentLogs         []*AuditLog             `protobuf:"bytes,11,rep,name=recent_logs,json=recentLogs,proto3" json:"recent_logs,omitempty"`
+	Warnings           []string                `protobuf:"bytes,12,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	CostPlans          []*CostPlan             `protobuf:"bytes,13,rep,name=cost_plans,json=costPlans,proto3" json:"cost_plans,omitempty"`
+	ReviewInsights     []*ReviewInsight        `protobuf:"bytes,14,rep,name=review_insights,json=reviewInsights,proto3" json:"review_insights,omitempty"`
+	SubjectKeywords    []*SubjectKeywords      `protobuf:"bytes,15,rep,name=subject_keywords,json=subjectKeywords,proto3" json:"subject_keywords,omitempty"`
+	TargetValueMetrics *CompetitorValueMetrics `protobuf:"bytes,16,opt,name=target_value_metrics,json=targetValueMetrics,proto3,oneof" json:"target_value_metrics,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Detail) Reset() {
@@ -2846,6 +2871,13 @@ func (x *Detail) GetReviewInsights() []*ReviewInsight {
 func (x *Detail) GetSubjectKeywords() []*SubjectKeywords {
 	if x != nil {
 		return x.SubjectKeywords
+	}
+	return nil
+}
+
+func (x *Detail) GetTargetValueMetrics() *CompetitorValueMetrics {
+	if x != nil {
+		return x.TargetValueMetrics
 	}
 	return nil
 }
@@ -3250,6 +3282,7 @@ type CompetitorValueMetricsPatch struct {
 	OrganicKeywords     *int32                 `protobuf:"varint,12,opt,name=organic_keywords,json=organicKeywords,proto3,oneof" json:"organic_keywords,omitempty"`
 	AdKeywords          *int32                 `protobuf:"varint,13,opt,name=ad_keywords,json=adKeywords,proto3,oneof" json:"ad_keywords,omitempty"`
 	RecommendedKeywords *int32                 `protobuf:"varint,14,opt,name=recommended_keywords,json=recommendedKeywords,proto3,oneof" json:"recommended_keywords,omitempty"`
+	Source              *string                `protobuf:"bytes,15,opt,name=source,proto3,oneof" json:"source,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -3380,6 +3413,13 @@ func (x *CompetitorValueMetricsPatch) GetRecommendedKeywords() int32 {
 		return *x.RecommendedKeywords
 	}
 	return 0
+}
+
+func (x *CompetitorValueMetricsPatch) GetSource() string {
+	if x != nil && x.Source != nil {
+		return *x.Source
+	}
+	return ""
 }
 
 type BatchUpdateCompetitorValueMetricsRequest struct {
@@ -9963,7 +10003,7 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\x0fSubjectKeywords\x12\x12\n" +
 	"\x04asin\x18\x01 \x01(\tR\x04asin\x12\x1f\n" +
 	"\vkeyword_ids\x18\x02 \x03(\x04R\n" +
-	"keywordIds\"\xb4\x05\n" +
+	"keywordIds\"\xed\x06\n" +
 	"\x16CompetitorValueMetrics\x12\x17\n" +
 	"\x04spec\x18\x01 \x01(\tH\x00R\x04spec\x88\x01\x01\x12\x1f\n" +
 	"\bmaterial\x18\x02 \x01(\tH\x01R\bmaterial\x88\x01\x01\x12\x1e\n" +
@@ -9979,7 +10019,11 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	" \x01(\x05H\tR\n" +
 	"adKeywords\x88\x01\x01\x126\n" +
 	"\x14recommended_keywords\x18\v \x01(\x05H\n" +
-	"R\x13recommendedKeywords\x88\x01\x01B\a\n" +
+	"R\x13recommendedKeywords\x88\x01\x01\x12$\n" +
+	"\vspec_source\x18\f \x01(\tH\vR\n" +
+	"specSource\x88\x01\x01\x12,\n" +
+	"\x0fmaterial_source\x18\r \x01(\tH\fR\x0ematerialSource\x88\x01\x01\x12+\n" +
+	"\x0fpack_qty_source\x18\x0e \x01(\tH\rR\rpackQtySource\x88\x01\x01B\a\n" +
 	"\x05_specB\v\n" +
 	"\t_materialB\v\n" +
 	"\t_pack_qtyB\x17\n" +
@@ -9990,7 +10034,10 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\x15_all_traffic_keywordsB\x13\n" +
 	"\x11_organic_keywordsB\x0e\n" +
 	"\f_ad_keywordsB\x17\n" +
-	"\x15_recommended_keywords\"\xd8\x04\n" +
+	"\x15_recommended_keywordsB\x0e\n" +
+	"\f_spec_sourceB\x12\n" +
+	"\x10_material_sourceB\x12\n" +
+	"\x10_pack_qty_source\"\xd8\x04\n" +
 	"\n" +
 	"Competitor\x128\n" +
 	"\aproduct\x18\x01 \x01(\v2\x1e.sellerops.research.v1.ProductR\aproduct\x12/\n" +
@@ -10089,7 +10136,7 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\v2 .sellerops.research.v1.RecordKeyR\x03key\x125\n" +
 	"\x06window\x18\x02 \x01(\v2\x1d.sellerops.research.v1.WindowR\x06window\"L\n" +
 	"\x13GetResearchResponse\x125\n" +
-	"\x06detail\x18\x01 \x01(\v2\x1d.sellerops.research.v1.DetailR\x06detail\"\x8e\a\n" +
+	"\x06detail\x18\x01 \x01(\v2\x1d.sellerops.research.v1.DetailR\x06detail\"\x8d\b\n" +
 	"\x06Detail\x125\n" +
 	"\x06record\x18\x01 \x01(\v2\x1d.sellerops.research.v1.RecordR\x06record\x128\n" +
 	"\aproduct\x18\x02 \x01(\v2\x1e.sellerops.research.v1.ProductR\aproduct\x12;\n" +
@@ -10110,7 +10157,9 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\n" +
 	"cost_plans\x18\r \x03(\v2\x1f.sellerops.research.v1.CostPlanR\tcostPlans\x12M\n" +
 	"\x0freview_insights\x18\x0e \x03(\v2$.sellerops.research.v1.ReviewInsightR\x0ereviewInsights\x12Q\n" +
-	"\x10subject_keywords\x18\x0f \x03(\v2&.sellerops.research.v1.SubjectKeywordsR\x0fsubjectKeywords\"e\n" +
+	"\x10subject_keywords\x18\x0f \x03(\v2&.sellerops.research.v1.SubjectKeywordsR\x0fsubjectKeywords\x12d\n" +
+	"\x14target_value_metrics\x18\x10 \x01(\v2-.sellerops.research.v1.CompetitorValueMetricsH\x00R\x12targetValueMetrics\x88\x01\x01B\x17\n" +
+	"\x15_target_value_metrics\"e\n" +
 	"\x0eMutationResult\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x04R\aversion\x129\n" +
 	"\n" +
@@ -10149,7 +10198,7 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\vadded_count\x18\x02 \x01(\x05R\n" +
 	"addedCount\x12#\n" +
 	"\rupdated_count\x18\x03 \x01(\x05R\fupdatedCount\x12#\n" +
-	"\rskipped_asins\x18\x04 \x03(\tR\fskippedAsins\"\xa5\x06\n" +
+	"\rskipped_asins\x18\x04 \x03(\tR\fskippedAsins\"\xcd\x06\n" +
 	"\x1bCompetitorValueMetricsPatch\x12\x12\n" +
 	"\x04asin\x18\x01 \x01(\tR\x04asin\x12\x17\n" +
 	"\x04spec\x18\x02 \x01(\tH\x00R\x04spec\x88\x01\x01\x12\x1f\n" +
@@ -10168,7 +10217,8 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\vad_keywords\x18\r \x01(\x05H\tR\n" +
 	"adKeywords\x88\x01\x01\x126\n" +
 	"\x14recommended_keywords\x18\x0e \x01(\x05H\n" +
-	"R\x13recommendedKeywords\x88\x01\x01B\a\n" +
+	"R\x13recommendedKeywords\x88\x01\x01\x12\x1b\n" +
+	"\x06source\x18\x0f \x01(\tH\vR\x06source\x88\x01\x01B\a\n" +
 	"\x05_specB\v\n" +
 	"\t_materialB\v\n" +
 	"\t_pack_qtyB\x17\n" +
@@ -10179,7 +10229,8 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\x15_all_traffic_keywordsB\x13\n" +
 	"\x11_organic_keywordsB\x0e\n" +
 	"\f_ad_keywordsB\x17\n" +
-	"\x15_recommended_keywords\"\xad\x01\n" +
+	"\x15_recommended_keywordsB\t\n" +
+	"\a_source\"\xad\x01\n" +
 	"(BatchUpdateCompetitorValueMetricsRequest\x127\n" +
 	"\x04meta\x18\x01 \x01(\v2#.sellerops.research.v1.MutationMetaR\x04meta\x12H\n" +
 	"\x05items\x18\x02 \x03(\v22.sellerops.research.v1.CompetitorValueMetricsPatchR\x05items\"\xb4\x01\n" +
@@ -11074,182 +11125,183 @@ var file_sellerops_research_v1_research_proto_depIdxs = []int32{
 	76,  // 54: sellerops.research.v1.Detail.cost_plans:type_name -> sellerops.research.v1.CostPlan
 	85,  // 55: sellerops.research.v1.Detail.review_insights:type_name -> sellerops.research.v1.ReviewInsight
 	20,  // 56: sellerops.research.v1.Detail.subject_keywords:type_name -> sellerops.research.v1.SubjectKeywords
-	121, // 57: sellerops.research.v1.MutationResult.updated_at:type_name -> google.protobuf.Timestamp
-	6,   // 58: sellerops.research.v1.SetCompetitorRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	2,   // 59: sellerops.research.v1.SetCompetitorRequest.role:type_name -> sellerops.research.v1.Role
-	5,   // 60: sellerops.research.v1.SetCompetitorRequest.window:type_name -> sellerops.research.v1.Window
-	32,  // 61: sellerops.research.v1.SetCompetitorResponse.result:type_name -> sellerops.research.v1.MutationResult
-	22,  // 62: sellerops.research.v1.SetCompetitorResponse.competitor:type_name -> sellerops.research.v1.Competitor
-	23,  // 63: sellerops.research.v1.SetCompetitorResponse.comparison:type_name -> sellerops.research.v1.Comparison
-	2,   // 64: sellerops.research.v1.CompetitorInput.role:type_name -> sellerops.research.v1.Role
-	6,   // 65: sellerops.research.v1.BatchSetCompetitorsRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	35,  // 66: sellerops.research.v1.BatchSetCompetitorsRequest.items:type_name -> sellerops.research.v1.CompetitorInput
-	32,  // 67: sellerops.research.v1.BatchSetCompetitorsResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 68: sellerops.research.v1.BatchUpdateCompetitorValueMetricsRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	38,  // 69: sellerops.research.v1.BatchUpdateCompetitorValueMetricsRequest.items:type_name -> sellerops.research.v1.CompetitorValueMetricsPatch
-	32,  // 70: sellerops.research.v1.BatchUpdateCompetitorValueMetricsResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 71: sellerops.research.v1.RemoveCompetitorRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	32,  // 72: sellerops.research.v1.RemoveCompetitorResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 73: sellerops.research.v1.CleanupCompetitorsRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	32,  // 74: sellerops.research.v1.CleanupCompetitorsResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 75: sellerops.research.v1.SwitchPrimarySubjectRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	32,  // 76: sellerops.research.v1.SwitchPrimarySubjectResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 77: sellerops.research.v1.AttachKeywordRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	32,  // 78: sellerops.research.v1.AttachKeywordResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 79: sellerops.research.v1.RemoveKeywordRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	32,  // 80: sellerops.research.v1.RemoveKeywordResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 81: sellerops.research.v1.SetKeywordVisibilityRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	32,  // 82: sellerops.research.v1.SetKeywordVisibilityResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 83: sellerops.research.v1.ReorderKeywordsRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	32,  // 84: sellerops.research.v1.ReorderKeywordsResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 85: sellerops.research.v1.SaveConclusionRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	0,   // 86: sellerops.research.v1.SaveConclusionRequest.status:type_name -> sellerops.research.v1.Status
-	32,  // 87: sellerops.research.v1.SaveConclusionResponse.result:type_name -> sellerops.research.v1.MutationResult
-	17,  // 88: sellerops.research.v1.SearchKeywordsResponse.items:type_name -> sellerops.research.v1.Keyword
-	121, // 89: sellerops.research.v1.AuditLog.created_at:type_name -> google.protobuf.Timestamp
-	4,   // 90: sellerops.research.v1.ListLogsRequest.key:type_name -> sellerops.research.v1.RecordKey
-	59,  // 91: sellerops.research.v1.ListLogsResponse.items:type_name -> sellerops.research.v1.AuditLog
-	65,  // 92: sellerops.research.v1.GetImportPreviewResponse.preview:type_name -> sellerops.research.v1.ImportPreview
-	64,  // 93: sellerops.research.v1.ImportPreview.rows:type_name -> sellerops.research.v1.ImportRow
-	121, // 94: sellerops.research.v1.ImportPreview.expires_at:type_name -> google.protobuf.Timestamp
-	3,   // 95: sellerops.research.v1.ConflictResolution.choice:type_name -> sellerops.research.v1.ConflictChoice
-	66,  // 96: sellerops.research.v1.ResolveImportConflictsRequest.resolutions:type_name -> sellerops.research.v1.ConflictResolution
-	65,  // 97: sellerops.research.v1.ResolveImportConflictsResponse.preview:type_name -> sellerops.research.v1.ImportPreview
-	121, // 98: sellerops.research.v1.CommitImportResponse.committed_at:type_name -> google.protobuf.Timestamp
-	71,  // 99: sellerops.research.v1.CostPlanInput.components:type_name -> sellerops.research.v1.CostComponent
-	72,  // 100: sellerops.research.v1.CostPlanInput.shipping_channels:type_name -> sellerops.research.v1.ShippingChannelInput
-	73,  // 101: sellerops.research.v1.CostPlanComputed.shipping_channels:type_name -> sellerops.research.v1.ShippingChannelComputed
-	74,  // 102: sellerops.research.v1.CostPlan.input:type_name -> sellerops.research.v1.CostPlanInput
-	75,  // 103: sellerops.research.v1.CostPlan.computed:type_name -> sellerops.research.v1.CostPlanComputed
-	121, // 104: sellerops.research.v1.CostPlan.created_at:type_name -> google.protobuf.Timestamp
-	121, // 105: sellerops.research.v1.CostPlan.updated_at:type_name -> google.protobuf.Timestamp
-	121, // 106: sellerops.research.v1.CostPlanSummary.updated_at:type_name -> google.protobuf.Timestamp
-	6,   // 107: sellerops.research.v1.SaveCostPlanRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	74,  // 108: sellerops.research.v1.SaveCostPlanRequest.input:type_name -> sellerops.research.v1.CostPlanInput
-	32,  // 109: sellerops.research.v1.SaveCostPlanResponse.result:type_name -> sellerops.research.v1.MutationResult
-	76,  // 110: sellerops.research.v1.SaveCostPlanResponse.plan:type_name -> sellerops.research.v1.CostPlan
-	6,   // 111: sellerops.research.v1.DeleteCostPlanRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	32,  // 112: sellerops.research.v1.DeleteCostPlanResponse.result:type_name -> sellerops.research.v1.MutationResult
-	6,   // 113: sellerops.research.v1.SetActiveCostPlanRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	32,  // 114: sellerops.research.v1.SetActiveCostPlanResponse.result:type_name -> sellerops.research.v1.MutationResult
-	121, // 115: sellerops.research.v1.ReviewInsight.created_at:type_name -> google.protobuf.Timestamp
-	121, // 116: sellerops.research.v1.ReviewInsight.updated_at:type_name -> google.protobuf.Timestamp
-	121, // 117: sellerops.research.v1.ReviewInsight.observed_at:type_name -> google.protobuf.Timestamp
-	6,   // 118: sellerops.research.v1.SaveReviewInsightRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	84,  // 119: sellerops.research.v1.SaveReviewInsightRequest.input:type_name -> sellerops.research.v1.ReviewInsightInput
-	32,  // 120: sellerops.research.v1.SaveReviewInsightResponse.result:type_name -> sellerops.research.v1.MutationResult
-	85,  // 121: sellerops.research.v1.SaveReviewInsightResponse.insight:type_name -> sellerops.research.v1.ReviewInsight
-	6,   // 122: sellerops.research.v1.DeleteReviewInsightRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	32,  // 123: sellerops.research.v1.DeleteReviewInsightResponse.result:type_name -> sellerops.research.v1.MutationResult
-	4,   // 124: sellerops.research.v1.FetchProductFromAmazonRequest.key:type_name -> sellerops.research.v1.RecordKey
-	13,  // 125: sellerops.research.v1.FetchProductFromAmazonResponse.product:type_name -> sellerops.research.v1.Product
-	90,  // 126: sellerops.research.v1.FetchProductFromAmazonResponse.filled_fields:type_name -> sellerops.research.v1.ResearchAmazonFieldChange
-	91,  // 127: sellerops.research.v1.FetchProductFromAmazonResponse.pending_diffs:type_name -> sellerops.research.v1.ResearchAmazonFieldDiff
-	121, // 128: sellerops.research.v1.FetchProductFromAmazonResponse.observed_at:type_name -> google.protobuf.Timestamp
-	4,   // 129: sellerops.research.v1.ConfirmAmazonProductDiffsRequest.key:type_name -> sellerops.research.v1.RecordKey
-	13,  // 130: sellerops.research.v1.ConfirmAmazonProductDiffsResponse.product:type_name -> sellerops.research.v1.Product
-	90,  // 131: sellerops.research.v1.ConfirmAmazonProductDiffsResponse.applied_fields:type_name -> sellerops.research.v1.ResearchAmazonFieldChange
-	91,  // 132: sellerops.research.v1.ConfirmAmazonProductDiffsResponse.stale_diffs:type_name -> sellerops.research.v1.ResearchAmazonFieldDiff
-	4,   // 133: sellerops.research.v1.FetchReviewsFromAmazonRequest.key:type_name -> sellerops.research.v1.RecordKey
-	96,  // 134: sellerops.research.v1.FetchReviewsFromAmazonResponse.overwritten_manual_reviews:type_name -> sellerops.research.v1.OverwrittenManualReview
-	97,  // 135: sellerops.research.v1.FetchReviewsFromAmazonResponse.pending_diffs:type_name -> sellerops.research.v1.ResearchAmazonReviewDiff
-	121, // 136: sellerops.research.v1.FetchReviewsFromAmazonResponse.observed_at:type_name -> google.protobuf.Timestamp
-	4,   // 137: sellerops.research.v1.ConfirmAmazonReviewDiffsRequest.key:type_name -> sellerops.research.v1.RecordKey
-	97,  // 138: sellerops.research.v1.ConfirmAmazonReviewDiffsResponse.stale_diffs:type_name -> sellerops.research.v1.ResearchAmazonReviewDiff
-	4,   // 139: sellerops.research.v1.ListReviewsRequest.key:type_name -> sellerops.research.v1.RecordKey
-	120, // 140: sellerops.research.v1.ReviewSampleStats.rating_distribution:type_name -> sellerops.research.v1.ReviewSampleStats.RatingDistributionEntry
-	85,  // 141: sellerops.research.v1.ListReviewsResponse.reviews:type_name -> sellerops.research.v1.ReviewInsight
-	103, // 142: sellerops.research.v1.ListReviewsResponse.stats:type_name -> sellerops.research.v1.ReviewSampleStats
-	4,   // 143: sellerops.research.v1.TranslateResearchContentRequest.key:type_name -> sellerops.research.v1.RecordKey
-	108, // 144: sellerops.research.v1.ReviewAnalysisSummary.rating_distribution:type_name -> sellerops.research.v1.ReviewAnalysisRatingBucket
-	110, // 145: sellerops.research.v1.ReviewAnalysisCandidate.evidences:type_name -> sellerops.research.v1.ReviewAnalysisEvidence
-	121, // 146: sellerops.research.v1.ReviewAnalysisCandidate.adopted_at:type_name -> google.protobuf.Timestamp
-	107, // 147: sellerops.research.v1.ReviewAnalysisReport.filter:type_name -> sellerops.research.v1.ReviewAnalysisFilter
-	109, // 148: sellerops.research.v1.ReviewAnalysisReport.summary:type_name -> sellerops.research.v1.ReviewAnalysisSummary
-	111, // 149: sellerops.research.v1.ReviewAnalysisReport.pain_points:type_name -> sellerops.research.v1.ReviewAnalysisCandidate
-	111, // 150: sellerops.research.v1.ReviewAnalysisReport.delight_points:type_name -> sellerops.research.v1.ReviewAnalysisCandidate
-	121, // 151: sellerops.research.v1.ReviewAnalysisReport.created_at:type_name -> google.protobuf.Timestamp
-	4,   // 152: sellerops.research.v1.AnalyzeResearchReviewsRequest.key:type_name -> sellerops.research.v1.RecordKey
-	112, // 153: sellerops.research.v1.AnalyzeResearchReviewsResponse.report:type_name -> sellerops.research.v1.ReviewAnalysisReport
-	4,   // 154: sellerops.research.v1.GetLatestReviewAnalysisRequest.key:type_name -> sellerops.research.v1.RecordKey
-	112, // 155: sellerops.research.v1.GetLatestReviewAnalysisResponse.report:type_name -> sellerops.research.v1.ReviewAnalysisReport
-	6,   // 156: sellerops.research.v1.ApplyReviewAnalysisInsightsRequest.meta:type_name -> sellerops.research.v1.MutationMeta
-	117, // 157: sellerops.research.v1.ApplyReviewAnalysisInsightsRequest.candidates:type_name -> sellerops.research.v1.ApplyReviewAnalysisCandidateInput
-	32,  // 158: sellerops.research.v1.ApplyReviewAnalysisInsightsResponse.result:type_name -> sellerops.research.v1.MutationResult
-	85,  // 159: sellerops.research.v1.ApplyReviewAnalysisInsightsResponse.insights:type_name -> sellerops.research.v1.ReviewInsight
-	7,   // 160: sellerops.research.v1.ResearchService.EnsureResearch:input_type -> sellerops.research.v1.EnsureResearchRequest
-	24,  // 161: sellerops.research.v1.ResearchService.ListResearch:input_type -> sellerops.research.v1.ListResearchRequest
-	29,  // 162: sellerops.research.v1.ResearchService.GetResearch:input_type -> sellerops.research.v1.GetResearchRequest
-	57,  // 163: sellerops.research.v1.ResearchService.SearchKeywords:input_type -> sellerops.research.v1.SearchKeywordsRequest
-	33,  // 164: sellerops.research.v1.ResearchService.SetCompetitor:input_type -> sellerops.research.v1.SetCompetitorRequest
-	36,  // 165: sellerops.research.v1.ResearchService.BatchSetCompetitors:input_type -> sellerops.research.v1.BatchSetCompetitorsRequest
-	39,  // 166: sellerops.research.v1.ResearchService.BatchUpdateCompetitorValueMetrics:input_type -> sellerops.research.v1.BatchUpdateCompetitorValueMetricsRequest
-	41,  // 167: sellerops.research.v1.ResearchService.RemoveCompetitor:input_type -> sellerops.research.v1.RemoveCompetitorRequest
-	45,  // 168: sellerops.research.v1.ResearchService.SwitchPrimarySubject:input_type -> sellerops.research.v1.SwitchPrimarySubjectRequest
-	47,  // 169: sellerops.research.v1.ResearchService.AttachKeyword:input_type -> sellerops.research.v1.AttachKeywordRequest
-	49,  // 170: sellerops.research.v1.ResearchService.RemoveKeyword:input_type -> sellerops.research.v1.RemoveKeywordRequest
-	51,  // 171: sellerops.research.v1.ResearchService.SetKeywordVisibility:input_type -> sellerops.research.v1.SetKeywordVisibilityRequest
-	53,  // 172: sellerops.research.v1.ResearchService.ReorderKeywords:input_type -> sellerops.research.v1.ReorderKeywordsRequest
-	10,  // 173: sellerops.research.v1.ResearchService.ManageResearch:input_type -> sellerops.research.v1.ManageResearchRequest
-	43,  // 174: sellerops.research.v1.ResearchService.CleanupCompetitors:input_type -> sellerops.research.v1.CleanupCompetitorsRequest
-	55,  // 175: sellerops.research.v1.ResearchService.SaveConclusion:input_type -> sellerops.research.v1.SaveConclusionRequest
-	60,  // 176: sellerops.research.v1.ResearchService.ListLogs:input_type -> sellerops.research.v1.ListLogsRequest
-	62,  // 177: sellerops.research.v1.ResearchService.GetImportPreview:input_type -> sellerops.research.v1.GetImportPreviewRequest
-	67,  // 178: sellerops.research.v1.ResearchService.ResolveImportConflicts:input_type -> sellerops.research.v1.ResolveImportConflictsRequest
-	69,  // 179: sellerops.research.v1.ResearchService.CommitImport:input_type -> sellerops.research.v1.CommitImportRequest
-	78,  // 180: sellerops.research.v1.ResearchService.SaveCostPlan:input_type -> sellerops.research.v1.SaveCostPlanRequest
-	80,  // 181: sellerops.research.v1.ResearchService.DeleteCostPlan:input_type -> sellerops.research.v1.DeleteCostPlanRequest
-	82,  // 182: sellerops.research.v1.ResearchService.SetActiveCostPlan:input_type -> sellerops.research.v1.SetActiveCostPlanRequest
-	86,  // 183: sellerops.research.v1.ResearchService.SaveReviewInsight:input_type -> sellerops.research.v1.SaveReviewInsightRequest
-	88,  // 184: sellerops.research.v1.ResearchService.DeleteReviewInsight:input_type -> sellerops.research.v1.DeleteReviewInsightRequest
-	92,  // 185: sellerops.research.v1.ResearchService.FetchProductFromAmazon:input_type -> sellerops.research.v1.FetchProductFromAmazonRequest
-	94,  // 186: sellerops.research.v1.ResearchService.ConfirmAmazonProductDiffs:input_type -> sellerops.research.v1.ConfirmAmazonProductDiffsRequest
-	98,  // 187: sellerops.research.v1.ResearchService.FetchReviewsFromAmazon:input_type -> sellerops.research.v1.FetchReviewsFromAmazonRequest
-	100, // 188: sellerops.research.v1.ResearchService.ConfirmAmazonReviewDiffs:input_type -> sellerops.research.v1.ConfirmAmazonReviewDiffsRequest
-	102, // 189: sellerops.research.v1.ResearchService.ListReviews:input_type -> sellerops.research.v1.ListReviewsRequest
-	105, // 190: sellerops.research.v1.ResearchService.TranslateResearchContent:input_type -> sellerops.research.v1.TranslateResearchContentRequest
-	113, // 191: sellerops.research.v1.ResearchService.AnalyzeResearchReviews:input_type -> sellerops.research.v1.AnalyzeResearchReviewsRequest
-	115, // 192: sellerops.research.v1.ResearchService.GetLatestReviewAnalysis:input_type -> sellerops.research.v1.GetLatestReviewAnalysisRequest
-	118, // 193: sellerops.research.v1.ResearchService.ApplyReviewAnalysisInsights:input_type -> sellerops.research.v1.ApplyReviewAnalysisInsightsRequest
-	8,   // 194: sellerops.research.v1.ResearchService.EnsureResearch:output_type -> sellerops.research.v1.EnsureResearchResponse
-	28,  // 195: sellerops.research.v1.ResearchService.ListResearch:output_type -> sellerops.research.v1.ListResearchResponse
-	30,  // 196: sellerops.research.v1.ResearchService.GetResearch:output_type -> sellerops.research.v1.GetResearchResponse
-	58,  // 197: sellerops.research.v1.ResearchService.SearchKeywords:output_type -> sellerops.research.v1.SearchKeywordsResponse
-	34,  // 198: sellerops.research.v1.ResearchService.SetCompetitor:output_type -> sellerops.research.v1.SetCompetitorResponse
-	37,  // 199: sellerops.research.v1.ResearchService.BatchSetCompetitors:output_type -> sellerops.research.v1.BatchSetCompetitorsResponse
-	40,  // 200: sellerops.research.v1.ResearchService.BatchUpdateCompetitorValueMetrics:output_type -> sellerops.research.v1.BatchUpdateCompetitorValueMetricsResponse
-	42,  // 201: sellerops.research.v1.ResearchService.RemoveCompetitor:output_type -> sellerops.research.v1.RemoveCompetitorResponse
-	46,  // 202: sellerops.research.v1.ResearchService.SwitchPrimarySubject:output_type -> sellerops.research.v1.SwitchPrimarySubjectResponse
-	48,  // 203: sellerops.research.v1.ResearchService.AttachKeyword:output_type -> sellerops.research.v1.AttachKeywordResponse
-	50,  // 204: sellerops.research.v1.ResearchService.RemoveKeyword:output_type -> sellerops.research.v1.RemoveKeywordResponse
-	52,  // 205: sellerops.research.v1.ResearchService.SetKeywordVisibility:output_type -> sellerops.research.v1.SetKeywordVisibilityResponse
-	54,  // 206: sellerops.research.v1.ResearchService.ReorderKeywords:output_type -> sellerops.research.v1.ReorderKeywordsResponse
-	11,  // 207: sellerops.research.v1.ResearchService.ManageResearch:output_type -> sellerops.research.v1.ManageResearchResponse
-	44,  // 208: sellerops.research.v1.ResearchService.CleanupCompetitors:output_type -> sellerops.research.v1.CleanupCompetitorsResponse
-	56,  // 209: sellerops.research.v1.ResearchService.SaveConclusion:output_type -> sellerops.research.v1.SaveConclusionResponse
-	61,  // 210: sellerops.research.v1.ResearchService.ListLogs:output_type -> sellerops.research.v1.ListLogsResponse
-	63,  // 211: sellerops.research.v1.ResearchService.GetImportPreview:output_type -> sellerops.research.v1.GetImportPreviewResponse
-	68,  // 212: sellerops.research.v1.ResearchService.ResolveImportConflicts:output_type -> sellerops.research.v1.ResolveImportConflictsResponse
-	70,  // 213: sellerops.research.v1.ResearchService.CommitImport:output_type -> sellerops.research.v1.CommitImportResponse
-	79,  // 214: sellerops.research.v1.ResearchService.SaveCostPlan:output_type -> sellerops.research.v1.SaveCostPlanResponse
-	81,  // 215: sellerops.research.v1.ResearchService.DeleteCostPlan:output_type -> sellerops.research.v1.DeleteCostPlanResponse
-	83,  // 216: sellerops.research.v1.ResearchService.SetActiveCostPlan:output_type -> sellerops.research.v1.SetActiveCostPlanResponse
-	87,  // 217: sellerops.research.v1.ResearchService.SaveReviewInsight:output_type -> sellerops.research.v1.SaveReviewInsightResponse
-	89,  // 218: sellerops.research.v1.ResearchService.DeleteReviewInsight:output_type -> sellerops.research.v1.DeleteReviewInsightResponse
-	93,  // 219: sellerops.research.v1.ResearchService.FetchProductFromAmazon:output_type -> sellerops.research.v1.FetchProductFromAmazonResponse
-	95,  // 220: sellerops.research.v1.ResearchService.ConfirmAmazonProductDiffs:output_type -> sellerops.research.v1.ConfirmAmazonProductDiffsResponse
-	99,  // 221: sellerops.research.v1.ResearchService.FetchReviewsFromAmazon:output_type -> sellerops.research.v1.FetchReviewsFromAmazonResponse
-	101, // 222: sellerops.research.v1.ResearchService.ConfirmAmazonReviewDiffs:output_type -> sellerops.research.v1.ConfirmAmazonReviewDiffsResponse
-	104, // 223: sellerops.research.v1.ResearchService.ListReviews:output_type -> sellerops.research.v1.ListReviewsResponse
-	106, // 224: sellerops.research.v1.ResearchService.TranslateResearchContent:output_type -> sellerops.research.v1.TranslateResearchContentResponse
-	114, // 225: sellerops.research.v1.ResearchService.AnalyzeResearchReviews:output_type -> sellerops.research.v1.AnalyzeResearchReviewsResponse
-	116, // 226: sellerops.research.v1.ResearchService.GetLatestReviewAnalysis:output_type -> sellerops.research.v1.GetLatestReviewAnalysisResponse
-	119, // 227: sellerops.research.v1.ResearchService.ApplyReviewAnalysisInsights:output_type -> sellerops.research.v1.ApplyReviewAnalysisInsightsResponse
-	194, // [194:228] is the sub-list for method output_type
-	160, // [160:194] is the sub-list for method input_type
-	160, // [160:160] is the sub-list for extension type_name
-	160, // [160:160] is the sub-list for extension extendee
-	0,   // [0:160] is the sub-list for field type_name
+	21,  // 57: sellerops.research.v1.Detail.target_value_metrics:type_name -> sellerops.research.v1.CompetitorValueMetrics
+	121, // 58: sellerops.research.v1.MutationResult.updated_at:type_name -> google.protobuf.Timestamp
+	6,   // 59: sellerops.research.v1.SetCompetitorRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	2,   // 60: sellerops.research.v1.SetCompetitorRequest.role:type_name -> sellerops.research.v1.Role
+	5,   // 61: sellerops.research.v1.SetCompetitorRequest.window:type_name -> sellerops.research.v1.Window
+	32,  // 62: sellerops.research.v1.SetCompetitorResponse.result:type_name -> sellerops.research.v1.MutationResult
+	22,  // 63: sellerops.research.v1.SetCompetitorResponse.competitor:type_name -> sellerops.research.v1.Competitor
+	23,  // 64: sellerops.research.v1.SetCompetitorResponse.comparison:type_name -> sellerops.research.v1.Comparison
+	2,   // 65: sellerops.research.v1.CompetitorInput.role:type_name -> sellerops.research.v1.Role
+	6,   // 66: sellerops.research.v1.BatchSetCompetitorsRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	35,  // 67: sellerops.research.v1.BatchSetCompetitorsRequest.items:type_name -> sellerops.research.v1.CompetitorInput
+	32,  // 68: sellerops.research.v1.BatchSetCompetitorsResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 69: sellerops.research.v1.BatchUpdateCompetitorValueMetricsRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	38,  // 70: sellerops.research.v1.BatchUpdateCompetitorValueMetricsRequest.items:type_name -> sellerops.research.v1.CompetitorValueMetricsPatch
+	32,  // 71: sellerops.research.v1.BatchUpdateCompetitorValueMetricsResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 72: sellerops.research.v1.RemoveCompetitorRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	32,  // 73: sellerops.research.v1.RemoveCompetitorResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 74: sellerops.research.v1.CleanupCompetitorsRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	32,  // 75: sellerops.research.v1.CleanupCompetitorsResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 76: sellerops.research.v1.SwitchPrimarySubjectRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	32,  // 77: sellerops.research.v1.SwitchPrimarySubjectResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 78: sellerops.research.v1.AttachKeywordRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	32,  // 79: sellerops.research.v1.AttachKeywordResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 80: sellerops.research.v1.RemoveKeywordRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	32,  // 81: sellerops.research.v1.RemoveKeywordResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 82: sellerops.research.v1.SetKeywordVisibilityRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	32,  // 83: sellerops.research.v1.SetKeywordVisibilityResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 84: sellerops.research.v1.ReorderKeywordsRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	32,  // 85: sellerops.research.v1.ReorderKeywordsResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 86: sellerops.research.v1.SaveConclusionRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	0,   // 87: sellerops.research.v1.SaveConclusionRequest.status:type_name -> sellerops.research.v1.Status
+	32,  // 88: sellerops.research.v1.SaveConclusionResponse.result:type_name -> sellerops.research.v1.MutationResult
+	17,  // 89: sellerops.research.v1.SearchKeywordsResponse.items:type_name -> sellerops.research.v1.Keyword
+	121, // 90: sellerops.research.v1.AuditLog.created_at:type_name -> google.protobuf.Timestamp
+	4,   // 91: sellerops.research.v1.ListLogsRequest.key:type_name -> sellerops.research.v1.RecordKey
+	59,  // 92: sellerops.research.v1.ListLogsResponse.items:type_name -> sellerops.research.v1.AuditLog
+	65,  // 93: sellerops.research.v1.GetImportPreviewResponse.preview:type_name -> sellerops.research.v1.ImportPreview
+	64,  // 94: sellerops.research.v1.ImportPreview.rows:type_name -> sellerops.research.v1.ImportRow
+	121, // 95: sellerops.research.v1.ImportPreview.expires_at:type_name -> google.protobuf.Timestamp
+	3,   // 96: sellerops.research.v1.ConflictResolution.choice:type_name -> sellerops.research.v1.ConflictChoice
+	66,  // 97: sellerops.research.v1.ResolveImportConflictsRequest.resolutions:type_name -> sellerops.research.v1.ConflictResolution
+	65,  // 98: sellerops.research.v1.ResolveImportConflictsResponse.preview:type_name -> sellerops.research.v1.ImportPreview
+	121, // 99: sellerops.research.v1.CommitImportResponse.committed_at:type_name -> google.protobuf.Timestamp
+	71,  // 100: sellerops.research.v1.CostPlanInput.components:type_name -> sellerops.research.v1.CostComponent
+	72,  // 101: sellerops.research.v1.CostPlanInput.shipping_channels:type_name -> sellerops.research.v1.ShippingChannelInput
+	73,  // 102: sellerops.research.v1.CostPlanComputed.shipping_channels:type_name -> sellerops.research.v1.ShippingChannelComputed
+	74,  // 103: sellerops.research.v1.CostPlan.input:type_name -> sellerops.research.v1.CostPlanInput
+	75,  // 104: sellerops.research.v1.CostPlan.computed:type_name -> sellerops.research.v1.CostPlanComputed
+	121, // 105: sellerops.research.v1.CostPlan.created_at:type_name -> google.protobuf.Timestamp
+	121, // 106: sellerops.research.v1.CostPlan.updated_at:type_name -> google.protobuf.Timestamp
+	121, // 107: sellerops.research.v1.CostPlanSummary.updated_at:type_name -> google.protobuf.Timestamp
+	6,   // 108: sellerops.research.v1.SaveCostPlanRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	74,  // 109: sellerops.research.v1.SaveCostPlanRequest.input:type_name -> sellerops.research.v1.CostPlanInput
+	32,  // 110: sellerops.research.v1.SaveCostPlanResponse.result:type_name -> sellerops.research.v1.MutationResult
+	76,  // 111: sellerops.research.v1.SaveCostPlanResponse.plan:type_name -> sellerops.research.v1.CostPlan
+	6,   // 112: sellerops.research.v1.DeleteCostPlanRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	32,  // 113: sellerops.research.v1.DeleteCostPlanResponse.result:type_name -> sellerops.research.v1.MutationResult
+	6,   // 114: sellerops.research.v1.SetActiveCostPlanRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	32,  // 115: sellerops.research.v1.SetActiveCostPlanResponse.result:type_name -> sellerops.research.v1.MutationResult
+	121, // 116: sellerops.research.v1.ReviewInsight.created_at:type_name -> google.protobuf.Timestamp
+	121, // 117: sellerops.research.v1.ReviewInsight.updated_at:type_name -> google.protobuf.Timestamp
+	121, // 118: sellerops.research.v1.ReviewInsight.observed_at:type_name -> google.protobuf.Timestamp
+	6,   // 119: sellerops.research.v1.SaveReviewInsightRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	84,  // 120: sellerops.research.v1.SaveReviewInsightRequest.input:type_name -> sellerops.research.v1.ReviewInsightInput
+	32,  // 121: sellerops.research.v1.SaveReviewInsightResponse.result:type_name -> sellerops.research.v1.MutationResult
+	85,  // 122: sellerops.research.v1.SaveReviewInsightResponse.insight:type_name -> sellerops.research.v1.ReviewInsight
+	6,   // 123: sellerops.research.v1.DeleteReviewInsightRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	32,  // 124: sellerops.research.v1.DeleteReviewInsightResponse.result:type_name -> sellerops.research.v1.MutationResult
+	4,   // 125: sellerops.research.v1.FetchProductFromAmazonRequest.key:type_name -> sellerops.research.v1.RecordKey
+	13,  // 126: sellerops.research.v1.FetchProductFromAmazonResponse.product:type_name -> sellerops.research.v1.Product
+	90,  // 127: sellerops.research.v1.FetchProductFromAmazonResponse.filled_fields:type_name -> sellerops.research.v1.ResearchAmazonFieldChange
+	91,  // 128: sellerops.research.v1.FetchProductFromAmazonResponse.pending_diffs:type_name -> sellerops.research.v1.ResearchAmazonFieldDiff
+	121, // 129: sellerops.research.v1.FetchProductFromAmazonResponse.observed_at:type_name -> google.protobuf.Timestamp
+	4,   // 130: sellerops.research.v1.ConfirmAmazonProductDiffsRequest.key:type_name -> sellerops.research.v1.RecordKey
+	13,  // 131: sellerops.research.v1.ConfirmAmazonProductDiffsResponse.product:type_name -> sellerops.research.v1.Product
+	90,  // 132: sellerops.research.v1.ConfirmAmazonProductDiffsResponse.applied_fields:type_name -> sellerops.research.v1.ResearchAmazonFieldChange
+	91,  // 133: sellerops.research.v1.ConfirmAmazonProductDiffsResponse.stale_diffs:type_name -> sellerops.research.v1.ResearchAmazonFieldDiff
+	4,   // 134: sellerops.research.v1.FetchReviewsFromAmazonRequest.key:type_name -> sellerops.research.v1.RecordKey
+	96,  // 135: sellerops.research.v1.FetchReviewsFromAmazonResponse.overwritten_manual_reviews:type_name -> sellerops.research.v1.OverwrittenManualReview
+	97,  // 136: sellerops.research.v1.FetchReviewsFromAmazonResponse.pending_diffs:type_name -> sellerops.research.v1.ResearchAmazonReviewDiff
+	121, // 137: sellerops.research.v1.FetchReviewsFromAmazonResponse.observed_at:type_name -> google.protobuf.Timestamp
+	4,   // 138: sellerops.research.v1.ConfirmAmazonReviewDiffsRequest.key:type_name -> sellerops.research.v1.RecordKey
+	97,  // 139: sellerops.research.v1.ConfirmAmazonReviewDiffsResponse.stale_diffs:type_name -> sellerops.research.v1.ResearchAmazonReviewDiff
+	4,   // 140: sellerops.research.v1.ListReviewsRequest.key:type_name -> sellerops.research.v1.RecordKey
+	120, // 141: sellerops.research.v1.ReviewSampleStats.rating_distribution:type_name -> sellerops.research.v1.ReviewSampleStats.RatingDistributionEntry
+	85,  // 142: sellerops.research.v1.ListReviewsResponse.reviews:type_name -> sellerops.research.v1.ReviewInsight
+	103, // 143: sellerops.research.v1.ListReviewsResponse.stats:type_name -> sellerops.research.v1.ReviewSampleStats
+	4,   // 144: sellerops.research.v1.TranslateResearchContentRequest.key:type_name -> sellerops.research.v1.RecordKey
+	108, // 145: sellerops.research.v1.ReviewAnalysisSummary.rating_distribution:type_name -> sellerops.research.v1.ReviewAnalysisRatingBucket
+	110, // 146: sellerops.research.v1.ReviewAnalysisCandidate.evidences:type_name -> sellerops.research.v1.ReviewAnalysisEvidence
+	121, // 147: sellerops.research.v1.ReviewAnalysisCandidate.adopted_at:type_name -> google.protobuf.Timestamp
+	107, // 148: sellerops.research.v1.ReviewAnalysisReport.filter:type_name -> sellerops.research.v1.ReviewAnalysisFilter
+	109, // 149: sellerops.research.v1.ReviewAnalysisReport.summary:type_name -> sellerops.research.v1.ReviewAnalysisSummary
+	111, // 150: sellerops.research.v1.ReviewAnalysisReport.pain_points:type_name -> sellerops.research.v1.ReviewAnalysisCandidate
+	111, // 151: sellerops.research.v1.ReviewAnalysisReport.delight_points:type_name -> sellerops.research.v1.ReviewAnalysisCandidate
+	121, // 152: sellerops.research.v1.ReviewAnalysisReport.created_at:type_name -> google.protobuf.Timestamp
+	4,   // 153: sellerops.research.v1.AnalyzeResearchReviewsRequest.key:type_name -> sellerops.research.v1.RecordKey
+	112, // 154: sellerops.research.v1.AnalyzeResearchReviewsResponse.report:type_name -> sellerops.research.v1.ReviewAnalysisReport
+	4,   // 155: sellerops.research.v1.GetLatestReviewAnalysisRequest.key:type_name -> sellerops.research.v1.RecordKey
+	112, // 156: sellerops.research.v1.GetLatestReviewAnalysisResponse.report:type_name -> sellerops.research.v1.ReviewAnalysisReport
+	6,   // 157: sellerops.research.v1.ApplyReviewAnalysisInsightsRequest.meta:type_name -> sellerops.research.v1.MutationMeta
+	117, // 158: sellerops.research.v1.ApplyReviewAnalysisInsightsRequest.candidates:type_name -> sellerops.research.v1.ApplyReviewAnalysisCandidateInput
+	32,  // 159: sellerops.research.v1.ApplyReviewAnalysisInsightsResponse.result:type_name -> sellerops.research.v1.MutationResult
+	85,  // 160: sellerops.research.v1.ApplyReviewAnalysisInsightsResponse.insights:type_name -> sellerops.research.v1.ReviewInsight
+	7,   // 161: sellerops.research.v1.ResearchService.EnsureResearch:input_type -> sellerops.research.v1.EnsureResearchRequest
+	24,  // 162: sellerops.research.v1.ResearchService.ListResearch:input_type -> sellerops.research.v1.ListResearchRequest
+	29,  // 163: sellerops.research.v1.ResearchService.GetResearch:input_type -> sellerops.research.v1.GetResearchRequest
+	57,  // 164: sellerops.research.v1.ResearchService.SearchKeywords:input_type -> sellerops.research.v1.SearchKeywordsRequest
+	33,  // 165: sellerops.research.v1.ResearchService.SetCompetitor:input_type -> sellerops.research.v1.SetCompetitorRequest
+	36,  // 166: sellerops.research.v1.ResearchService.BatchSetCompetitors:input_type -> sellerops.research.v1.BatchSetCompetitorsRequest
+	39,  // 167: sellerops.research.v1.ResearchService.BatchUpdateCompetitorValueMetrics:input_type -> sellerops.research.v1.BatchUpdateCompetitorValueMetricsRequest
+	41,  // 168: sellerops.research.v1.ResearchService.RemoveCompetitor:input_type -> sellerops.research.v1.RemoveCompetitorRequest
+	45,  // 169: sellerops.research.v1.ResearchService.SwitchPrimarySubject:input_type -> sellerops.research.v1.SwitchPrimarySubjectRequest
+	47,  // 170: sellerops.research.v1.ResearchService.AttachKeyword:input_type -> sellerops.research.v1.AttachKeywordRequest
+	49,  // 171: sellerops.research.v1.ResearchService.RemoveKeyword:input_type -> sellerops.research.v1.RemoveKeywordRequest
+	51,  // 172: sellerops.research.v1.ResearchService.SetKeywordVisibility:input_type -> sellerops.research.v1.SetKeywordVisibilityRequest
+	53,  // 173: sellerops.research.v1.ResearchService.ReorderKeywords:input_type -> sellerops.research.v1.ReorderKeywordsRequest
+	10,  // 174: sellerops.research.v1.ResearchService.ManageResearch:input_type -> sellerops.research.v1.ManageResearchRequest
+	43,  // 175: sellerops.research.v1.ResearchService.CleanupCompetitors:input_type -> sellerops.research.v1.CleanupCompetitorsRequest
+	55,  // 176: sellerops.research.v1.ResearchService.SaveConclusion:input_type -> sellerops.research.v1.SaveConclusionRequest
+	60,  // 177: sellerops.research.v1.ResearchService.ListLogs:input_type -> sellerops.research.v1.ListLogsRequest
+	62,  // 178: sellerops.research.v1.ResearchService.GetImportPreview:input_type -> sellerops.research.v1.GetImportPreviewRequest
+	67,  // 179: sellerops.research.v1.ResearchService.ResolveImportConflicts:input_type -> sellerops.research.v1.ResolveImportConflictsRequest
+	69,  // 180: sellerops.research.v1.ResearchService.CommitImport:input_type -> sellerops.research.v1.CommitImportRequest
+	78,  // 181: sellerops.research.v1.ResearchService.SaveCostPlan:input_type -> sellerops.research.v1.SaveCostPlanRequest
+	80,  // 182: sellerops.research.v1.ResearchService.DeleteCostPlan:input_type -> sellerops.research.v1.DeleteCostPlanRequest
+	82,  // 183: sellerops.research.v1.ResearchService.SetActiveCostPlan:input_type -> sellerops.research.v1.SetActiveCostPlanRequest
+	86,  // 184: sellerops.research.v1.ResearchService.SaveReviewInsight:input_type -> sellerops.research.v1.SaveReviewInsightRequest
+	88,  // 185: sellerops.research.v1.ResearchService.DeleteReviewInsight:input_type -> sellerops.research.v1.DeleteReviewInsightRequest
+	92,  // 186: sellerops.research.v1.ResearchService.FetchProductFromAmazon:input_type -> sellerops.research.v1.FetchProductFromAmazonRequest
+	94,  // 187: sellerops.research.v1.ResearchService.ConfirmAmazonProductDiffs:input_type -> sellerops.research.v1.ConfirmAmazonProductDiffsRequest
+	98,  // 188: sellerops.research.v1.ResearchService.FetchReviewsFromAmazon:input_type -> sellerops.research.v1.FetchReviewsFromAmazonRequest
+	100, // 189: sellerops.research.v1.ResearchService.ConfirmAmazonReviewDiffs:input_type -> sellerops.research.v1.ConfirmAmazonReviewDiffsRequest
+	102, // 190: sellerops.research.v1.ResearchService.ListReviews:input_type -> sellerops.research.v1.ListReviewsRequest
+	105, // 191: sellerops.research.v1.ResearchService.TranslateResearchContent:input_type -> sellerops.research.v1.TranslateResearchContentRequest
+	113, // 192: sellerops.research.v1.ResearchService.AnalyzeResearchReviews:input_type -> sellerops.research.v1.AnalyzeResearchReviewsRequest
+	115, // 193: sellerops.research.v1.ResearchService.GetLatestReviewAnalysis:input_type -> sellerops.research.v1.GetLatestReviewAnalysisRequest
+	118, // 194: sellerops.research.v1.ResearchService.ApplyReviewAnalysisInsights:input_type -> sellerops.research.v1.ApplyReviewAnalysisInsightsRequest
+	8,   // 195: sellerops.research.v1.ResearchService.EnsureResearch:output_type -> sellerops.research.v1.EnsureResearchResponse
+	28,  // 196: sellerops.research.v1.ResearchService.ListResearch:output_type -> sellerops.research.v1.ListResearchResponse
+	30,  // 197: sellerops.research.v1.ResearchService.GetResearch:output_type -> sellerops.research.v1.GetResearchResponse
+	58,  // 198: sellerops.research.v1.ResearchService.SearchKeywords:output_type -> sellerops.research.v1.SearchKeywordsResponse
+	34,  // 199: sellerops.research.v1.ResearchService.SetCompetitor:output_type -> sellerops.research.v1.SetCompetitorResponse
+	37,  // 200: sellerops.research.v1.ResearchService.BatchSetCompetitors:output_type -> sellerops.research.v1.BatchSetCompetitorsResponse
+	40,  // 201: sellerops.research.v1.ResearchService.BatchUpdateCompetitorValueMetrics:output_type -> sellerops.research.v1.BatchUpdateCompetitorValueMetricsResponse
+	42,  // 202: sellerops.research.v1.ResearchService.RemoveCompetitor:output_type -> sellerops.research.v1.RemoveCompetitorResponse
+	46,  // 203: sellerops.research.v1.ResearchService.SwitchPrimarySubject:output_type -> sellerops.research.v1.SwitchPrimarySubjectResponse
+	48,  // 204: sellerops.research.v1.ResearchService.AttachKeyword:output_type -> sellerops.research.v1.AttachKeywordResponse
+	50,  // 205: sellerops.research.v1.ResearchService.RemoveKeyword:output_type -> sellerops.research.v1.RemoveKeywordResponse
+	52,  // 206: sellerops.research.v1.ResearchService.SetKeywordVisibility:output_type -> sellerops.research.v1.SetKeywordVisibilityResponse
+	54,  // 207: sellerops.research.v1.ResearchService.ReorderKeywords:output_type -> sellerops.research.v1.ReorderKeywordsResponse
+	11,  // 208: sellerops.research.v1.ResearchService.ManageResearch:output_type -> sellerops.research.v1.ManageResearchResponse
+	44,  // 209: sellerops.research.v1.ResearchService.CleanupCompetitors:output_type -> sellerops.research.v1.CleanupCompetitorsResponse
+	56,  // 210: sellerops.research.v1.ResearchService.SaveConclusion:output_type -> sellerops.research.v1.SaveConclusionResponse
+	61,  // 211: sellerops.research.v1.ResearchService.ListLogs:output_type -> sellerops.research.v1.ListLogsResponse
+	63,  // 212: sellerops.research.v1.ResearchService.GetImportPreview:output_type -> sellerops.research.v1.GetImportPreviewResponse
+	68,  // 213: sellerops.research.v1.ResearchService.ResolveImportConflicts:output_type -> sellerops.research.v1.ResolveImportConflictsResponse
+	70,  // 214: sellerops.research.v1.ResearchService.CommitImport:output_type -> sellerops.research.v1.CommitImportResponse
+	79,  // 215: sellerops.research.v1.ResearchService.SaveCostPlan:output_type -> sellerops.research.v1.SaveCostPlanResponse
+	81,  // 216: sellerops.research.v1.ResearchService.DeleteCostPlan:output_type -> sellerops.research.v1.DeleteCostPlanResponse
+	83,  // 217: sellerops.research.v1.ResearchService.SetActiveCostPlan:output_type -> sellerops.research.v1.SetActiveCostPlanResponse
+	87,  // 218: sellerops.research.v1.ResearchService.SaveReviewInsight:output_type -> sellerops.research.v1.SaveReviewInsightResponse
+	89,  // 219: sellerops.research.v1.ResearchService.DeleteReviewInsight:output_type -> sellerops.research.v1.DeleteReviewInsightResponse
+	93,  // 220: sellerops.research.v1.ResearchService.FetchProductFromAmazon:output_type -> sellerops.research.v1.FetchProductFromAmazonResponse
+	95,  // 221: sellerops.research.v1.ResearchService.ConfirmAmazonProductDiffs:output_type -> sellerops.research.v1.ConfirmAmazonProductDiffsResponse
+	99,  // 222: sellerops.research.v1.ResearchService.FetchReviewsFromAmazon:output_type -> sellerops.research.v1.FetchReviewsFromAmazonResponse
+	101, // 223: sellerops.research.v1.ResearchService.ConfirmAmazonReviewDiffs:output_type -> sellerops.research.v1.ConfirmAmazonReviewDiffsResponse
+	104, // 224: sellerops.research.v1.ResearchService.ListReviews:output_type -> sellerops.research.v1.ListReviewsResponse
+	106, // 225: sellerops.research.v1.ResearchService.TranslateResearchContent:output_type -> sellerops.research.v1.TranslateResearchContentResponse
+	114, // 226: sellerops.research.v1.ResearchService.AnalyzeResearchReviews:output_type -> sellerops.research.v1.AnalyzeResearchReviewsResponse
+	116, // 227: sellerops.research.v1.ResearchService.GetLatestReviewAnalysis:output_type -> sellerops.research.v1.GetLatestReviewAnalysisResponse
+	119, // 228: sellerops.research.v1.ResearchService.ApplyReviewAnalysisInsights:output_type -> sellerops.research.v1.ApplyReviewAnalysisInsightsResponse
+	195, // [195:229] is the sub-list for method output_type
+	161, // [161:195] is the sub-list for method input_type
+	161, // [161:161] is the sub-list for extension type_name
+	161, // [161:161] is the sub-list for extension extendee
+	0,   // [0:161] is the sub-list for field type_name
 }
 
 func init() { file_sellerops_research_v1_research_proto_init() }
@@ -11273,6 +11325,7 @@ func file_sellerops_research_v1_research_proto_init() {
 	file_sellerops_research_v1_research_proto_msgTypes[21].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[22].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[23].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[27].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[29].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[30].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[34].OneofWrappers = []any{}

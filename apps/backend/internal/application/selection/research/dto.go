@@ -109,6 +109,7 @@ type CompetitorValueMetricsPatchItem struct {
 	OrganicKeywords     *int32
 	AdKeywords          *int32
 	RecommendedKeywords *int32
+	Source              *string
 }
 
 type BatchUpdateCompetitorValueMetricsInput struct {
@@ -306,9 +307,10 @@ type CompetitorDetailDTO struct {
 }
 
 type ResearchDetailDTO struct {
-	Record          domain.ResearchAggregate
-	Product         ProductFact
-	Upstream        UpstreamSummary
+	Record             domain.ResearchAggregate
+	Product            ProductFact
+	TargetValueMetrics *domain.CompetitorValueMetrics
+	Upstream           UpstreamSummary
 	Stats12m        domain.WindowStats
 	Stats24m        domain.WindowStats
 	EndMonth        string

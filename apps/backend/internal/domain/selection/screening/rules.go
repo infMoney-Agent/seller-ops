@@ -236,11 +236,14 @@ func classify(p, config Object) Object {
 		}
 	}
 	if limit := integer(config["child_sales_min"]); limit > 0 && !mandatory {
-		if p["sales_scope"] != "child" || p["monthly_sales"] == nil {
+		if p["sales_quantity_kind"] == "single_variant_estimate" {
+			decision = "insufficient"
+			reasons = append(reasons, "单变体估算不能替代子体实测销量")
+		} else if p["sales_scope"] != "child" || p["monthly_sales"] == nil {
 			decision = "insufficient"
 			reasons = append(reasons, "子体销量缺失，不能用父体销量替代")
 		} else if integer(p["monthly_sales"]) < limit {
-			if p["sales_quantity_kind"] == "lower_bound" || p["sales_quantity_kind"] == "single_variant_estimate" {
+			if p["sales_quantity_kind"] == "lower_bound" {
 				decision = "insufficient"
 				reasons = append(reasons, "子体销量参考值不足以确认达到门槛")
 			} else {

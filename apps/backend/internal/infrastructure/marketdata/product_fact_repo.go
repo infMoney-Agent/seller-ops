@@ -336,6 +336,47 @@ func (r *gormFactRepo) PatchProductValueFacts(ctx context.Context, wsID uint64, 
 		if err := r.EnsureProductPlaceholder(ctx, wsID, marketplace, currency, p.ASIN, now); err != nil {
 			return err
 		}
+		if p.Spec != nil || p.Material != nil || p.ClearPackQty || p.PackQty != nil {
+			var cur struct {
+				FieldProvenance datatypes.JSON `gorm:"column:field_provenance"`
+			}
+			if qerr := r.db.WithContext(ctx).
+				Model(&model.Product{}).
+				Select("field_provenance").
+				Where("workspace_id = ? AND marketplace = ? AND asin = ? AND deleted_at IS NULL", wsID, marketplace, p.ASIN).
+				Take(&cur).Error; qerr != nil {
+				return translateErr(qerr)
+			}
+			prov := decodeProvenance(cur.FieldProvenance)
+			src := strings.TrimSpace(p.Source)
+			if src == "" {
+				src = "manual"
+			}
+			entry := md.FieldProvenanceEntry{
+				Source:     src,
+				ImportedAt: now,
+			}
+			if p.Spec != nil {
+				if strings.TrimSpace(*p.Spec) == "" {
+					delete(prov, "size_spec")
+				} else {
+					prov["size_spec"] = entry
+				}
+			}
+			if p.Material != nil {
+				if strings.TrimSpace(*p.Material) == "" {
+					delete(prov, "material")
+				} else {
+					prov["material"] = entry
+				}
+			}
+			if p.ClearPackQty {
+				delete(prov, "pack_qty")
+			} else if p.PackQty != nil {
+				prov["pack_qty"] = entry
+			}
+			cols["field_provenance"] = encodeProvenance(prov)
+		}
 		cols["research_updated_at"] = now
 		if err := r.db.WithContext(ctx).
 			Model(&model.Product{}).

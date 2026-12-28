@@ -2,7 +2,7 @@
 
 /* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- Named scroll regions require keyboard scrolling. */
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Icons } from '@/components/icons';
 import {
   AsinTools,
@@ -14,10 +14,13 @@ import { cn } from '@/lib/utils';
 import type {
   CompetitorItem,
   CompetitorRole,
+  CompetitorValueMetrics,
   CompetitorValueMetricsPatch,
   CostPlan,
   CostPlanInput,
-  ResearchProduct
+  MonthlyPoint,
+  ResearchProduct,
+  ResearchStats
 } from '../types';
 import {
   buildCostPlanInputFromTrial,
@@ -38,9 +41,14 @@ import {
 } from '../value-analysis';
 
 export interface ResearchValueAnalysisPanelProps {
+  viewerKey: string;
   marketplace: string;
   researchId: string;
   targetProduct: ResearchProduct;
+  targetStats?: ResearchStats;
+  targetPoints?: MonthlyPoint[];
+  targetValueMetrics?: CompetitorValueMetrics;
+  activeAsin?: string;
   competitors: CompetitorItem[];
   costPlans: CostPlan[];
   isSavingMetrics: boolean;
@@ -82,6 +90,64 @@ const fmtUsd = (n: number | null | undefined, digits = 2) =>
 const fmtInt = (n: number | null | undefined) =>
   n != null && Number.isFinite(n) ? Math.round(n).toLocaleString('zh-CN') : '—';
 
+type CellSourceKind = 'manual' | 'auto_extract' | 'csv_import' | 'price_override' | 'price_auto';
+
+const CELL_SOURCE_META: Record<
+  CellSourceKind,
+  { label: string; title: string; badgeClass: string }
+> = {
+  manual: {
+    label: '人工',
+    title: '人工填写或修改',
+    badgeClass: 'bg-blue-500/12 text-blue-700 dark:text-blue-300'
+  },
+  auto_extract: {
+    label: '自动',
+    title: '标题规则自动识别，手动修改后将转为人工',
+    badgeClass: 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+  },
+  csv_import: {
+    label: '导入',
+    title: 'CSV 批量导入回填',
+    badgeClass: 'bg-cyan-500/12 text-cyan-700 dark:text-cyan-300'
+  },
+  price_override: {
+    label: '人工',
+    title: '人工覆盖售价（清空可恢复商品抓取价）',
+    badgeClass: 'bg-blue-500/12 text-blue-700 dark:text-blue-300'
+  },
+  price_auto: {
+    label: '采集',
+    title: '商品数据自动采集售价',
+    badgeClass: 'bg-muted text-muted-foreground'
+  }
+};
+
+function normalizeCellSourceKind(source?: string): CellSourceKind | null {
+  if (source === 'manual' || source === 'auto_extract' || source === 'csv_import') {
+    return source;
+  }
+  return null;
+}
+
+function renderCellSourceTag(kind: CellSourceKind | null, align: 'left' | 'right' = 'left') {
+  if (!kind) return null;
+  const meta = CELL_SOURCE_META[kind];
+  return (
+    <div className={cn('mt-0.5 flex', align === 'right' ? 'justify-end' : 'justify-start')}>
+      <span
+        title={meta.title}
+        className={cn(
+          'inline-flex items-center rounded px-1 py-px text-[10px] leading-tight font-medium select-none',
+          meta.badgeClass
+        )}
+      >
+        {meta.label}
+      </span>
+    </div>
+  );
+}
+
 function trialStorageKey(marketplace: string, researchId: string) {
   return `seller-ops:research-value-trials:${marketplace}:${researchId}`;
 }
@@ -117,9 +183,14 @@ function saveTrialPlans(marketplace: string, researchId: string, plans: TrialPla
 }
 
 export function ResearchValueAnalysisPanel({
+  viewerKey,
   marketplace,
   researchId,
   targetProduct,
+  targetStats,
+  targetPoints,
+  targetValueMetrics,
+  activeAsin,
   competitors,
   costPlans,
   isSavingMetrics,
@@ -133,6 +204,27 @@ export function ResearchValueAnalysisPanel({
   const [trialPlans, setTrialPlans] = useState<TrialPlanDraft[]>(() =>
     loadTrialPlans(marketplace, researchId)
   );
+  const preferenceKey = `seller-ops:research-market-target:${viewerKey}:${marketplace}:${researchId}`;
+  const targetToggleId = useId();
+  const [includeTarget, setIncludeTarget] = useState(() => {
+    try {
+      return (
+        typeof window === 'undefined' || window.localStorage.getItem(preferenceKey) !== 'false'
+      );
+    } catch {
+      return true;
+    }
+  });
+  const [preferenceWarning, setPreferenceWarning] = useState('');
+  function changeTargetInclusion(next: boolean) {
+    setIncludeTarget(next);
+    try {
+      window.localStorage.setItem(preferenceKey, String(next));
+      setPreferenceWarning('');
+    } catch {
+      setPreferenceWarning('浏览器未能保存选择，本次查看仍然生效。');
+    }
+  }
   const [costPlanDrafts, setCostPlanDrafts] = useState<
     Record<string, { name: string; qty: number; price: number }>
   >({});
@@ -148,10 +240,19 @@ export function ResearchValueAnalysisPanel({
   const [selectedAsin, setSelectedAsin] = useState<string | null>(null);
   const [notice, setNotice] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const [tableNotice, setTableNotice] = useState<string>('');
+  const [tableError, setTableError] = useState<string>('');
+  const [isAutoExtracting, setIsAutoExtracting] = useState<boolean>(false);
+  const [cellDrafts, setCellDrafts] = useState<Record<string, string>>({});
+  const [savingCells, setSavingCells] = useState<Record<string, boolean>>({});
+  const [cellErrors, setCellErrors] = useState<Record<string, string>>({});
   const [tooltip, setTooltip] = useState<HoverTooltipState | null>(null);
   const [hoveredNodeKey, setHoveredNodeKey] = useState<string | null>(null);
   const [promotingPlanId, setPromotingPlanId] = useState<string | null>(null);
 
+  const tableErrorId = useId();
+  const autoExtractLockRef = useRef<boolean>(false);
+  const cancellingCellRef = useRef<string | null>(null);
   const csvInputRef = useRef<HTMLInputElement>(null);
   const chartWrapRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
@@ -168,6 +269,13 @@ export function ResearchValueAnalysisPanel({
     setSelectedAsin(null);
     setNotice('');
     setErrorMsg('');
+    setTableNotice('');
+    setTableError('');
+    setIsAutoExtracting(false);
+    autoExtractLockRef.current = false;
+    setCellDrafts({});
+    setSavingCells({});
+    setCellErrors({});
   }, [marketplace, researchId]);
 
   useEffect(() => {
@@ -200,8 +308,23 @@ export function ResearchValueAnalysisPanel({
   }, [plans, activePlanId, costPlans]);
 
   const allComputedRows = useMemo(
-    () => computeValueRows(competitors, activePlan),
-    [competitors, activePlan]
+    () =>
+      computeValueRows(competitors, activePlan, {
+        product: targetProduct,
+        stats: targetStats,
+        points: targetPoints,
+        valueMetrics: targetValueMetrics,
+        selected: includeTarget
+      }),
+    [
+      competitors,
+      activePlan,
+      targetProduct,
+      targetStats,
+      targetPoints,
+      targetValueMetrics,
+      includeTarget
+    ]
   );
 
   // Attribute counts & quick cohort combos
@@ -379,95 +502,201 @@ export function ResearchValueAnalysisPanel({
     }
   };
 
+  const clearCellDraft = (cellKey: string) => {
+    setCellDrafts((prev) => {
+      if (!(cellKey in prev)) return prev;
+      const next = { ...prev };
+      delete next[cellKey];
+      return next;
+    });
+  };
+
+  const clearCellError = (cellKey: string) => {
+    setCellErrors((prev) => {
+      if (!(cellKey in prev)) return prev;
+      const next = { ...prev };
+      delete next[cellKey];
+      return next;
+    });
+  };
+
+  const handleCellDraftChange = (cellKey: string, value: string) => {
+    setCellDrafts((prev) => ({ ...prev, [cellKey]: value }));
+    clearCellError(cellKey);
+  };
+
+  const handleCancelCellDraft = (cellKey: string) => {
+    cancellingCellRef.current = cellKey;
+    clearCellDraft(cellKey);
+    clearCellError(cellKey);
+  };
+
   const handleSaveSingleCell = async (
     row: ComputedValueRow,
     field: 'spec' | 'material' | 'qty' | 'price',
     rawValue: string
   ) => {
-    setErrorMsg('');
-    const patch: CompetitorValueMetricsPatch = { asin: row.asin };
+    const cellKey = `${row.asin}:${field}`;
+    if (cancellingCellRef.current === cellKey) {
+      cancellingCellRef.current = null;
+      return;
+    }
+    if (savingCells[cellKey]) return;
+
+    const failCell = (msg: string, rollback: boolean) => {
+      if (rollback) clearCellDraft(cellKey);
+      setCellErrors((prev) => ({ ...prev, [cellKey]: msg }));
+      setTableNotice('');
+      setTableError(msg);
+    };
+
+    const patch: CompetitorValueMetricsPatch = { asin: row.asin, source: 'manual' };
     if (field === 'spec') {
       const v = rawValue.trim();
-      if (v === row.spec) return;
+      if (v === row.spec) {
+        clearCellDraft(cellKey);
+        clearCellError(cellKey);
+        return;
+      }
       patch.spec = v;
     } else if (field === 'material') {
       const v = rawValue.trim();
-      if (v === row.material) return;
+      if (v === row.material) {
+        clearCellDraft(cellKey);
+        clearCellError(cellKey);
+        return;
+      }
       patch.material = v;
     } else if (field === 'qty') {
       const trimmed = rawValue.trim();
       if (!trimmed) {
-        if (!row.hasQty) return;
-        patch.clearPackQty = true;
-      } else {
-        const n = parseInt(trimmed, 10);
-        if (!Number.isFinite(n) || n <= 0) {
-          setErrorMsg('销售数量必须为正整数。');
+        if (!row.hasQty) {
+          clearCellDraft(cellKey);
+          clearCellError(cellKey);
           return;
         }
-        if (n === row.packQty) return;
+        patch.clearPackQty = true;
+      } else {
+        if (!/^\d+$/.test(trimmed)) {
+          failCell(`${row.asin} 销售数量必须为正整数（已恢复原值）。`, true);
+          return;
+        }
+        const n = Number(trimmed);
+        if (!Number.isSafeInteger(n) || n <= 0) {
+          failCell(`${row.asin} 销售数量必须为正整数（已恢复原值）。`, true);
+          return;
+        }
+        if (n === row.packQty) {
+          clearCellDraft(cellKey);
+          clearCellError(cellKey);
+          return;
+        }
         patch.packQty = n;
       }
     } else if (field === 'price') {
+      if (row.isPrimary) {
+        clearCellDraft(cellKey);
+        clearCellError(cellKey);
+        return;
+      }
       const trimmed = rawValue.trim();
       if (!trimmed) {
-        if (!row.hasPriceOverride) return;
-        patch.clearPriceOverride = true;
-      } else {
-        const n = parseFloat(trimmed);
-        if (!Number.isFinite(n) || n < 0) {
-          setErrorMsg('销售总价格式无效。');
+        if (!row.hasPriceOverride) {
+          clearCellDraft(cellKey);
+          clearCellError(cellKey);
           return;
         }
-        if (row.price != null && Math.abs(n - row.price) < 0.001) return;
+        patch.clearPriceOverride = true;
+      } else {
+        const n = Number(trimmed);
+        if (!Number.isFinite(n) || n < 0) {
+          failCell(`${row.asin} 销售总价格式无效（已恢复原值）。`, true);
+          return;
+        }
+        if (row.price != null && Math.abs(n - row.price) < 0.001) {
+          clearCellDraft(cellKey);
+          clearCellError(cellKey);
+          return;
+        }
         patch.priceOverrideMinor = usdToMinor(n);
       }
     }
 
+    setTableError('');
+    clearCellError(cellKey);
+    setSavingCells((prev) => ({ ...prev, [cellKey]: true }));
     try {
-      await onBatchUpdateValueMetrics([patch]);
+      const res = await onBatchUpdateValueMetrics([patch]);
+      if (res.updatedCount === 0 || res.skippedAsins.includes(row.asin)) {
+        failCell(`${row.asin} 未能保存（服务端跳过更新，已恢复原值）。`, true);
+        return;
+      }
+      clearCellDraft(cellKey);
+      clearCellError(cellKey);
     } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : '保存竞品性价比字段失败');
+      const msg = e instanceof Error ? e.message : '保存竞品性价比字段失败';
+      failCell(`${row.asin} 保存失败（已恢复原值）：${msg}`, true);
+    } finally {
+      setSavingCells((prev) => {
+        if (!(cellKey in prev)) return prev;
+        const next = { ...prev };
+        delete next[cellKey];
+        return next;
+      });
     }
   };
 
   const handleAutoExtractFromTitles = async () => {
-    setErrorMsg('');
-    setNotice('');
-    const patches: CompetitorValueMetricsPatch[] = [];
-    for (const r of allComputedRows) {
-      if (r.hasQty && r.spec && r.material) continue;
-      const sourceTitle = [r.comp.product.titleEn, r.comp.product.title, r.comp.product.titleZh]
-        .filter(Boolean)
-        .join(' ');
-      const extracted = extractAttributesFromTitle(sourceTitle);
-      const patch: CompetitorValueMetricsPatch = { asin: r.asin };
-      let changed = false;
-      if (!r.hasQty && extracted.packQty) {
-        patch.packQty = extracted.packQty;
-        changed = true;
-      }
-      if (!r.spec && extracted.spec) {
-        patch.spec = extracted.spec;
-        changed = true;
-      }
-      if (!r.material && extracted.material) {
-        patch.material = extracted.material;
-        changed = true;
-      }
-      if (changed) patches.push(patch);
-    }
-
-    if (patches.length === 0) {
-      setNotice('当前竞品标题中未识别到新的待补属性，可直接在表格行内补充或导入 CSV。');
-      return;
-    }
-
+    if (autoExtractLockRef.current || isSavingMetrics) return;
+    autoExtractLockRef.current = true;
+    setIsAutoExtracting(true);
+    setTableError('');
+    setTableNotice('');
     try {
+      const patches: CompetitorValueMetricsPatch[] = [];
+      for (const r of allComputedRows) {
+        if (r.hasQty && r.spec && r.material) continue;
+        const sourceTitle = [r.comp.product.titleEn, r.comp.product.title, r.comp.product.titleZh]
+          .filter(Boolean)
+          .join(' ');
+        const extracted = extractAttributesFromTitle(sourceTitle);
+        const patch: CompetitorValueMetricsPatch = { asin: r.asin, source: 'auto_extract' };
+        let changed = false;
+        if (!r.hasQty && extracted.packQty) {
+          patch.packQty = extracted.packQty;
+          changed = true;
+        }
+        if (!r.spec && extracted.spec) {
+          patch.spec = extracted.spec;
+          changed = true;
+        }
+        if (!r.material && extracted.material) {
+          patch.material = extracted.material;
+          changed = true;
+        }
+        if (changed) patches.push(patch);
+      }
+
+      if (patches.length === 0) {
+        setTableNotice('当前商品标题中未匹配到新的待补属性，可直接在表格行内补充或导入 CSV。');
+        return;
+      }
+
       const res = await onBatchUpdateValueMetrics(patches);
-      setNotice(`已从商品标题自动识别并补全 ${res.updatedCount} 款竞品的规格 / 材质 / 数量。`);
+      const skipHint =
+        res.skippedAsins.length > 0 ? `（另有 ${res.skippedAsins.length} 个 ASIN 未更新）` : '';
+      if (res.updatedCount === 0) {
+        setTableError(`本次识别到 ${patches.length} 款商品，但均未能保存${skipHint}。`);
+      } else {
+        setTableNotice(
+          `已从商品标题规则识别并补全 ${res.updatedCount} 款商品的规格 / 材质 / 数量${skipHint}。`
+        );
+      }
     } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : '自动识别保存失败');
+      setTableError(e instanceof Error ? e.message : '自动识别保存失败');
+    } finally {
+      autoExtractLockRef.current = false;
+      setIsAutoExtracting(false);
     }
   };
 
@@ -475,23 +704,27 @@ export function ResearchValueAnalysisPanel({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setErrorMsg('');
-    setNotice('');
+    setTableError('');
+    setTableNotice('');
     try {
       const text = await file.text();
       const patches = parseValueMetricsCsv(text);
       if (patches.length === 0) {
-        setErrorMsg('未在 CSV 中识别到有效 ASIN 行，请确认包含「ASIN码」或「ASIN」列。');
+        setTableError('未在 CSV 中识别到有效 ASIN 行，请确认包含「ASIN码」或「ASIN」列。');
         return;
       }
       const res = await onBatchUpdateValueMetrics(patches.slice(0, 100));
       const skipHint =
         res.skippedAsins.length > 0
-          ? `（另有 ${res.skippedAsins.length} 个 ASIN 不在当前竞品池中已跳过）`
+          ? `（另有 ${res.skippedAsins.length} 个 ASIN 无可更新字段或不在当前商品池中已跳过）`
           : '';
-      setNotice(`已从 CSV 回填 ${res.updatedCount} 款竞品的性价比与流量字段${skipHint}。`);
+      if (res.updatedCount === 0) {
+        setTableError(`CSV 未更新任何商品字段${skipHint}。`);
+      } else {
+        setTableNotice(`已从 CSV 回填 ${res.updatedCount} 款商品的性价比与流量字段${skipHint}。`);
+      }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : '导入 CSV 失败');
+      setTableError(err instanceof Error ? err.message : '导入 CSV 失败');
     }
   };
 
@@ -521,9 +754,9 @@ export function ResearchValueAnalysisPanel({
   // Scatter chart geometry calculation
   const scatterData = useMemo(() => {
     const active = cohortRows.filter(
-      (r) => r.comp.selected && r.hasQty && r.price != null && r.unitPrice != null
+      (r) => (r.isPrimary || r.comp.selected) && r.hasQty && r.price != null && r.unitPrice != null
     );
-    if (active.length === 0 || !market) return null;
+    if (active.length === 0) return null;
 
     const validPlans = plans.filter((p) => p.qty > 0 && p.price > 0);
     const allPrices = [...active.map((r) => r.price!), ...validPlans.map((p) => p.price)];
@@ -558,18 +791,20 @@ export function ResearchValueAnalysisPanel({
       pad.top + plotH - ((v - yScale.min) / (yScale.max - yScale.min || 1)) * plotH;
     const rSize = (sales: number | null) => 9 + Math.sqrt((sales || 100) / maxSales) * 15;
 
-    const sweetX1 = xPos(market.sweetMin);
-    const sweetX2 = xPos(market.sweetMax);
-    const avgUnitY = yPos(market.weightedUnit);
+    const sweetX1 = market ? xPos(market.sweetMin) : 0;
+    const sweetX2 = market ? xPos(market.sweetMax) : 0;
+    const avgUnitY = market ? yPos(market.weightedUnit) : 0;
 
-    const placedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = [
-      {
-        x1: (sweetX1 + sweetX2) / 2 - 95,
-        y1: pad.top + 2,
-        x2: (sweetX1 + sweetX2) / 2 + 95,
-        y2: pad.top + 24
-      }
-    ];
+    const placedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = market
+      ? [
+          {
+            x1: (sweetX1 + sweetX2) / 2 - 95,
+            y1: pad.top + 2,
+            x2: (sweetX1 + sweetX2) / 2 + 95,
+            y2: pad.top + 24
+          }
+        ]
+      : [];
     const occupiedCircles = [
       ...active.map((r) => ({
         cx: xPos(r.price!),
@@ -908,7 +1143,9 @@ export function ResearchValueAnalysisPanel({
                         <span className='text-[10px] font-normal text-muted-foreground'>/件</span>
                       </div>
                       <div className='text-[10px] text-muted-foreground tabular-nums'>
-                        胜 {Math.round(ev.winRate)}% ({ev.winCount}/{ev.totalCount})
+                        {ev.totalCount
+                          ? `胜 ${Math.round(ev.winRate)}% (${ev.winCount}/${ev.totalCount})`
+                          : '暂无样本'}
                       </div>
                     </div>
                     <div className='border-l pl-1.5'>
@@ -943,6 +1180,23 @@ export function ResearchValueAnalysisPanel({
       <section className='space-y-2 rounded-lg border bg-card px-3.5 py-2.5'>
         <div className='flex flex-wrap items-center justify-between gap-2.5'>
           <div className='flex flex-wrap items-center gap-2 text-xs'>
+            <div className='flex items-center gap-1.5'>
+              <input
+                id={targetToggleId}
+                aria-labelledby={`${targetToggleId}-label`}
+                type='checkbox'
+                checked={includeTarget}
+                onChange={(e) => changeTargetInclusion(e.target.checked)}
+              />
+              <label
+                id={`${targetToggleId}-label`}
+                className='inline-flex min-h-11 cursor-pointer items-center font-medium'
+                htmlFor={targetToggleId}
+              >
+                将调研主款纳入市场统计
+              </label>
+            </div>
+            {preferenceWarning && <span role='status'>{preferenceWarning}</span>}
             <span className='font-semibold whitespace-nowrap text-foreground'>同规格 + 材质</span>
             <select
               aria-label='按规格筛选'
@@ -1046,7 +1300,7 @@ export function ResearchValueAnalysisPanel({
               </>
             ) : (
               <span className='text-muted-foreground'>
-                当前口径暂无已补全数量的有效竞品，请先在下方补充「销售数量」或点击智能识别
+                暂无有效市场样本，请检查纳入状态、售价和销售数量。
               </span>
             )}
           </div>
@@ -1130,7 +1384,7 @@ export function ResearchValueAnalysisPanel({
 
         {showChart ? (
           chartMode === 'scatter' ? (
-            scatterData && market ? (
+            scatterData ? (
               <div ref={chartWrapRef} className='relative w-full overflow-x-auto'>
                 <svg
                   viewBox={`0 0 ${scatterData.W} ${scatterData.H}`}
@@ -1149,30 +1403,34 @@ export function ResearchValueAnalysisPanel({
                   </text>
 
                   {/* 主销总价带高亮 */}
-                  <rect
-                    x={scatterData.sweetX1}
-                    y={scatterData.pad.top}
-                    width={Math.max(4, scatterData.sweetX2 - scatterData.sweetX1)}
-                    height={scatterData.plotH}
-                    className='fill-primary/[0.07]'
-                    rx={2}
-                  />
-                  <rect
-                    x={(scatterData.sweetX1 + scatterData.sweetX2) / 2 - 92}
-                    y={scatterData.pad.top + 5}
-                    width={184}
-                    height={19}
-                    rx={9}
-                    className='fill-card stroke-primary/30'
-                  />
-                  <text
-                    x={(scatterData.sweetX1 + scatterData.sweetX2) / 2}
-                    y={scatterData.pad.top + 18}
-                    textAnchor='middle'
-                    className='fill-primary text-[12px] font-medium'
-                  >
-                    主销总价带 ${market.sweetMin.toFixed(2)}~${market.sweetMax.toFixed(2)}
-                  </text>
+                  {market && (
+                    <g>
+                      <rect
+                        x={scatterData.sweetX1}
+                        y={scatterData.pad.top}
+                        width={Math.max(4, scatterData.sweetX2 - scatterData.sweetX1)}
+                        height={scatterData.plotH}
+                        className='fill-primary/[0.07]'
+                        rx={2}
+                      />
+                      <rect
+                        x={(scatterData.sweetX1 + scatterData.sweetX2) / 2 - 92}
+                        y={scatterData.pad.top + 5}
+                        width={184}
+                        height={19}
+                        rx={9}
+                        className='fill-card stroke-primary/30'
+                      />
+                      <text
+                        x={(scatterData.sweetX1 + scatterData.sweetX2) / 2}
+                        y={scatterData.pad.top + 18}
+                        textAnchor='middle'
+                        className='fill-primary text-[12px] font-medium'
+                      >
+                        主销总价带 ${market.sweetMin.toFixed(2)}~${market.sweetMax.toFixed(2)}
+                      </text>
+                    </g>
+                  )}
 
                   {/* X / Y 网格线 */}
                   {scatterData.xScale.ticks.map((val) => {
@@ -1223,37 +1481,41 @@ export function ResearchValueAnalysisPanel({
                   })}
 
                   {/* 市场加权单价水平参考线 */}
-                  <line
-                    x1={scatterData.pad.left}
-                    y1={scatterData.avgUnitY}
-                    x2={scatterData.pad.left + scatterData.plotW}
-                    y2={scatterData.avgUnitY}
-                    stroke='#d97706'
-                    strokeOpacity={0.7}
-                    strokeWidth={1.2}
-                    strokeDasharray='5 4'
-                  />
-                  <text
-                    x={scatterData.pad.left + scatterData.plotW - 4}
-                    y={scatterData.avgUnitY - 5}
-                    textAnchor='end'
-                    fill='#d97706'
-                    className='text-[12px]'
-                    style={{ paintOrder: 'stroke', stroke: 'var(--card)', strokeWidth: 3 }}
-                  >
-                    市场加权单价 ${market.weightedUnit.toFixed(2)}/件
-                  </text>
+                  {market && (
+                    <g>
+                      <line
+                        x1={scatterData.pad.left}
+                        y1={scatterData.avgUnitY}
+                        x2={scatterData.pad.left + scatterData.plotW}
+                        y2={scatterData.avgUnitY}
+                        stroke='#d97706'
+                        strokeOpacity={0.7}
+                        strokeWidth={1.2}
+                        strokeDasharray='5 4'
+                      />
+                      <text
+                        x={scatterData.pad.left + scatterData.plotW - 4}
+                        y={scatterData.avgUnitY - 5}
+                        textAnchor='end'
+                        fill='#d97706'
+                        className='text-[12px]'
+                        style={{ paintOrder: 'stroke', stroke: 'var(--card)', strokeWidth: 3 }}
+                      >
+                        市场加权单价 ${market.weightedUnit.toFixed(2)}/件
+                      </text>
 
-                  {/* 黄金甜点区角标 */}
-                  <text
-                    x={scatterData.sweetX1 + 8}
-                    y={scatterData.pad.top + scatterData.plotH - 8}
-                    textAnchor='start'
-                    fill='#16a34a'
-                    className='text-[12px] font-medium'
-                  >
-                    ★ 黄金甜点区（主销总价 + 高性价比）
-                  </text>
+                      {/* 黄金甜点区角标 */}
+                      <text
+                        x={scatterData.sweetX1 + 8}
+                        y={scatterData.pad.top + scatterData.plotH - 8}
+                        textAnchor='start'
+                        fill='#16a34a'
+                        className='text-[12px] font-medium'
+                      >
+                        ★ 黄金甜点区（主销总价 + 高性价比）
+                      </text>
+                    </g>
+                  )}
 
                   {/* 坐标轴线 */}
                   <line
@@ -1340,6 +1602,16 @@ export function ResearchValueAnalysisPanel({
                             className='stroke-primary'
                             strokeWidth={2}
                           />
+                        ) : activeAsin === row.asin ? (
+                          <circle
+                            cx={cx}
+                            cy={cy}
+                            r={rad + 4}
+                            fill='none'
+                            className='stroke-blue-600 dark:stroke-blue-400'
+                            strokeWidth={1.8}
+                            strokeDasharray='3 2'
+                          />
                         ) : null}
                         <circle
                           cx={cx}
@@ -1348,9 +1620,15 @@ export function ResearchValueAnalysisPanel({
                           className={
                             isSelected
                               ? 'fill-primary/25 stroke-primary'
-                              : 'fill-muted-foreground/20 stroke-foreground/50'
+                              : activeAsin === row.asin
+                                ? 'fill-blue-500/20 stroke-blue-600 dark:stroke-blue-400'
+                                : row.isPrimary
+                                  ? 'fill-slate-800/20 stroke-slate-800 dark:fill-slate-200/20 dark:stroke-slate-200'
+                                  : 'fill-muted-foreground/20 stroke-foreground/50'
                           }
-                          strokeWidth={isSelected ? 2 : 1.3}
+                          strokeWidth={
+                            isSelected || activeAsin === row.asin || row.isPrimary ? 2 : 1.3
+                          }
                         />
                         {rad >= 14 && shortSales ? (
                           <text
@@ -1478,7 +1756,19 @@ export function ResearchValueAnalysisPanel({
                     {activeTooltipComp ? (
                       <>
                         <div className='flex items-center justify-between gap-1 font-mono font-semibold text-foreground'>
-                          <span>{activeTooltipComp.asin}</span>
+                          <span className='flex flex-wrap items-center gap-1'>
+                            <span>{activeTooltipComp.asin}</span>
+                            {activeTooltipComp.isPrimary ? (
+                              <span className='rounded bg-slate-800 px-1 py-0.5 font-sans text-[10px] font-medium text-white dark:bg-slate-200 dark:text-slate-900'>
+                                调研主款
+                              </span>
+                            ) : null}
+                            {activeAsin === activeTooltipComp.asin ? (
+                              <span className='rounded bg-blue-600 px-1 py-0.5 font-sans text-[10px] font-semibold text-white'>
+                                对比基准
+                              </span>
+                            ) : null}
+                          </span>
                           <span className='font-sans text-[11px] font-normal text-muted-foreground'>
                             {activeTooltipComp.packQty}件装
                           </span>
@@ -1548,7 +1838,9 @@ export function ResearchValueAnalysisPanel({
                           <div>
                             <span className='text-[10px] text-muted-foreground'>胜率</span>
                             <div className='font-mono font-medium'>
-                              {Math.round(evaluateValuePlan(activeTooltipPlan, market).winRate)}%
+                              {market
+                                ? `${Math.round(evaluateValuePlan(activeTooltipPlan, market).winRate)}%`
+                                : '暂无样本'}
                             </div>
                           </div>
                         </div>
@@ -1565,7 +1857,9 @@ export function ResearchValueAnalysisPanel({
           ) : (
             /* 同规格折算价横向对比条形图 */
             (() => {
-              const active = tableRows.filter((r) => r.comp.selected && r.valueScore != null);
+              const active = tableRows.filter(
+                (r) => (r.isPrimary || r.comp.selected) && r.valueScore != null
+              );
               if (active.length === 0) {
                 return (
                   <div className='py-6 text-center text-xs text-muted-foreground'>
@@ -1602,6 +1896,16 @@ export function ResearchValueAnalysisPanel({
                       >
                         <div className='col-span-4 flex items-center gap-1.5 truncate sm:col-span-3'>
                           <span className='font-mono font-medium'>{r.asin}</span>
+                          {r.isPrimary ? (
+                            <span className='shrink-0 rounded bg-slate-800 px-1 py-0.5 text-[10px] font-medium text-white dark:bg-slate-200 dark:text-slate-900'>
+                              主款
+                            </span>
+                          ) : null}
+                          {activeAsin === r.asin ? (
+                            <span className='shrink-0 rounded bg-blue-600 px-1 py-0.5 text-[10px] font-semibold text-white'>
+                              对比基准
+                            </span>
+                          ) : null}
                           <span className='hidden truncate text-muted-foreground sm:inline'>
                             ({r.packQty}件·{fmtUsd(r.price)})
                           </span>
@@ -1722,11 +2026,11 @@ export function ResearchValueAnalysisPanel({
               type='button'
               variant='outline'
               size='xs'
-              disabled={isSavingMetrics || competitors.length === 0}
+              disabled={isSavingMetrics || isAutoExtracting || allComputedRows.length === 0}
               onClick={() => void handleAutoExtractFromTitles()}
             >
               <Icons.sparkles className='size-3.5 text-amber-500' />
-              {isSavingMetrics ? '保存中…' : '智能识别待补属性'}
+              {isAutoExtracting ? '识别中…' : isSavingMetrics ? '保存中…' : '智能识别待补属性'}
             </Button>
             <input
               ref={csvInputRef}
@@ -1740,7 +2044,7 @@ export function ResearchValueAnalysisPanel({
               type='button'
               variant='outline'
               size='xs'
-              disabled={isSavingMetrics || competitors.length === 0}
+              disabled={isSavingMetrics || isAutoExtracting || allComputedRows.length === 0}
               onClick={() => csvInputRef.current?.click()}
             >
               <Icons.upload className='size-3.5' />
@@ -1757,6 +2061,66 @@ export function ResearchValueAnalysisPanel({
               导出 21 列 CSV
             </Button>
           </div>
+        </div>
+
+        {tableNotice ? (
+          <div
+            role='status'
+            className='flex items-center justify-between gap-2 border-b border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200'
+          >
+            <span>{tableNotice}</span>
+            <Button type='button' variant='ghost' size='xs' onClick={() => setTableNotice('')}>
+              关闭
+            </Button>
+          </div>
+        ) : null}
+        {tableError ? (
+          <div
+            id={tableErrorId}
+            role='alert'
+            className='flex items-center justify-between gap-2 border-b border-destructive/35 bg-destructive/10 px-3 py-2 text-xs text-destructive'
+          >
+            <span>{tableError}</span>
+            <Button
+              type='button'
+              variant='ghost'
+              size='xs'
+              onClick={() => {
+                setTableError('');
+                setCellErrors({});
+              }}
+            >
+              关闭
+            </Button>
+          </div>
+        ) : null}
+
+        <div className='flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-muted/20 px-3 py-1.5 text-[11px] text-muted-foreground'>
+          <span>字段来源：</span>
+          <span className='inline-flex items-center gap-1'>
+            <span className='rounded bg-blue-500/12 px-1 py-px text-[10px] font-medium text-blue-700 dark:text-blue-300'>
+              人工
+            </span>
+            <span>手动填写 / 覆盖</span>
+          </span>
+          <span className='inline-flex items-center gap-1'>
+            <span className='rounded bg-amber-500/15 px-1 py-px text-[10px] font-medium text-amber-700 dark:text-amber-300'>
+              自动
+            </span>
+            <span>标题自动识别</span>
+          </span>
+          <span className='inline-flex items-center gap-1'>
+            <span className='rounded bg-cyan-500/12 px-1 py-px text-[10px] font-medium text-cyan-700 dark:text-cyan-300'>
+              导入
+            </span>
+            <span>CSV 导入</span>
+          </span>
+          <span className='inline-flex items-center gap-1'>
+            <span className='rounded bg-muted px-1 py-px text-[10px] font-medium text-muted-foreground'>
+              采集
+            </span>
+            <span>商品默认抓取价</span>
+          </span>
         </div>
 
         <div
@@ -1896,15 +2260,21 @@ export function ResearchValueAnalysisPanel({
               {tableRows.length === 0 ? (
                 <tr>
                   <td colSpan={18} className='px-4 py-8 text-center text-xs text-muted-foreground'>
-                    {competitors.length === 0
-                      ? '当前调研尚未添加竞品，请先在「竞品对比」中添加竞品 ASIN。'
-                      : '当前筛选条件下暂无匹配竞品。'}
+                    {allComputedRows.length === 0
+                      ? '当前调研尚未添加商品，请先添加竞品 ASIN。'
+                      : '当前筛选条件下暂无匹配商品。'}
                   </td>
                 </tr>
               ) : (
                 tableRows.map((row) => {
                   const isSel = selectedAsin === row.asin;
+                  const isBenchmark = Boolean(activeAsin && row.asin === activeAsin);
                   const isWin = row.diffVsPlan != null && row.diffVsPlan >= 0;
+                  const roleBadgeClass = row.isPrimary
+                    ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900 font-medium'
+                    : row.roleLabel === '同父体子体'
+                      ? 'border border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-800 dark:bg-purple-950/50 dark:text-purple-200'
+                      : 'bg-muted text-muted-foreground';
                   return (
                     <tr
                       key={row.asin}
@@ -1917,29 +2287,43 @@ export function ResearchValueAnalysisPanel({
                       }}
                       className={cn(
                         'cursor-pointer transition-colors hover:bg-muted/30',
-                        !row.comp.selected && 'opacity-55',
+                        !row.isPrimary && !row.comp.selected && 'opacity-55',
+                        isBenchmark &&
+                          !isSel &&
+                          'bg-blue-50/70 hover:bg-blue-50 dark:bg-blue-950/35 dark:hover:bg-blue-950/50',
                         isSel && 'bg-primary/[0.08]'
                       )}
                     >
                       <td className='border-b px-2.5 py-2 text-center align-middle'>
-                        <input
-                          type='checkbox'
-                          aria-label={`纳入性价比分析 ${row.asin}`}
-                          checked={row.comp.selected}
-                          disabled={isUpdatingCompetitor}
-                          onChange={(e) =>
-                            void onToggleCompetitorSelected(
-                              row.asin,
-                              row.comp.role,
-                              e.target.checked
-                            )
-                          }
-                        />
+                        {row.isPrimary ? (
+                          <span className='text-xs text-muted-foreground'>
+                            {includeTarget ? '已纳入' : '仅对照'}
+                          </span>
+                        ) : (
+                          <input
+                            type='checkbox'
+                            aria-label={`纳入性价比分析 ${row.asin}`}
+                            checked={row.comp.selected}
+                            disabled={isUpdatingCompetitor}
+                            onChange={(e) =>
+                              void onToggleCompetitorSelected(
+                                row.asin,
+                                row.comp.role,
+                                e.target.checked
+                              )
+                            }
+                          />
+                        )}
                       </td>
-                      <td
+                      <th
+                        scope='row'
                         className={cn(
-                          'sticky left-0 z-10 border-r border-b px-2.5 py-2 align-top',
-                          isSel ? 'bg-accent' : 'bg-card'
+                          'sticky left-0 z-10 border-r border-b px-2.5 py-2 text-left align-top font-normal',
+                          isSel
+                            ? 'bg-accent'
+                            : isBenchmark
+                              ? 'bg-blue-50 dark:bg-blue-950'
+                              : 'bg-card'
                         )}
                       >
                         <div className='flex items-start gap-2'>
@@ -1961,6 +2345,19 @@ export function ResearchValueAnalysisPanel({
                                 sellerRegion={row.comp.product.sellerRegion}
                                 sellerName={row.comp.product.sellerName}
                               />
+                              <span
+                                className={cn(
+                                  'rounded px-1.5 py-0.5 font-sans text-[10px]',
+                                  roleBadgeClass
+                                )}
+                              >
+                                {row.roleLabel}
+                              </span>
+                              {isBenchmark ? (
+                                <span className='rounded bg-blue-600 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white'>
+                                  对比基准
+                                </span>
+                              ) : null}
                             </div>
                             <div
                               className='max-w-[190px] truncate text-[11px] text-muted-foreground'
@@ -1970,79 +2367,197 @@ export function ResearchValueAnalysisPanel({
                             </div>
                           </div>
                         </div>
-                      </td>
+                      </th>
 
                       {showCoreCols ? (
                         <>
-                          <td className='border-b px-1.5 py-1.5 align-middle'>
-                            <input
-                              key={`${row.asin}-spec-${row.spec}`}
-                              type='text'
-                              aria-label={`${row.asin} 规格`}
-                              defaultValue={row.spec}
-                              placeholder='待填'
-                              onBlur={(e) => void handleSaveSingleCell(row, 'spec', e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') e.currentTarget.blur();
-                              }}
-                              className='w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-xs hover:border-border focus:border-primary focus:bg-background focus:outline-none'
-                            />
-                          </td>
-                          <td className='border-b px-1.5 py-1.5 align-middle'>
-                            <input
-                              key={`${row.asin}-mat-${row.material}`}
-                              type='text'
-                              aria-label={`${row.asin} 材质`}
-                              defaultValue={row.material}
-                              placeholder='待填'
-                              onBlur={(e) =>
-                                void handleSaveSingleCell(row, 'material', e.target.value)
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') e.currentTarget.blur();
-                              }}
-                              className='w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-xs hover:border-border focus:border-primary focus:bg-background focus:outline-none'
-                            />
-                          </td>
-                          <td className='border-b px-1.5 py-1.5 align-middle'>
-                            <input
-                              key={`${row.asin}-qty-${row.packQty ?? ''}`}
-                              type='number'
-                              min={1}
-                              step={1}
-                              aria-label={`${row.asin} 销售数量`}
-                              defaultValue={row.packQty ?? ''}
-                              placeholder='待填'
-                              onBlur={(e) => void handleSaveSingleCell(row, 'qty', e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') e.currentTarget.blur();
-                              }}
-                              className={cn(
-                                'w-full rounded border bg-transparent px-1.5 py-1 text-right font-mono text-xs tabular-nums hover:border-border focus:border-primary focus:bg-background focus:outline-none',
-                                row.hasQty
-                                  ? 'border-transparent'
-                                  : 'border-amber-500/50 bg-amber-500/5'
-                              )}
-                            />
-                          </td>
-                          <td className='border-b px-1.5 py-1.5 align-middle'>
-                            <input
-                              key={`${row.asin}-price-${row.price ?? ''}`}
-                              type='number'
-                              min={0}
-                              step={0.01}
-                              aria-label={`${row.asin} 销售总价`}
-                              defaultValue={row.price != null ? row.price.toFixed(2) : ''}
-                              placeholder='待填'
-                              onBlur={(e) =>
-                                void handleSaveSingleCell(row, 'price', e.target.value)
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') e.currentTarget.blur();
-                              }}
-                              className='w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-right font-mono text-xs font-medium tabular-nums hover:border-border focus:border-primary focus:bg-background focus:outline-none'
-                            />
-                          </td>
+                          {(() => {
+                            const specKey = `${row.asin}:spec`;
+                            const matKey = `${row.asin}:material`;
+                            const qtyKey = `${row.asin}:qty`;
+                            const priceKey = `${row.asin}:price`;
+                            const specVal = specKey in cellDrafts ? cellDrafts[specKey] : row.spec;
+                            const matVal = matKey in cellDrafts ? cellDrafts[matKey] : row.material;
+                            const qtyVal =
+                              qtyKey in cellDrafts
+                                ? cellDrafts[qtyKey]
+                                : row.packQty != null
+                                  ? String(row.packQty)
+                                  : '';
+                            const priceVal =
+                              priceKey in cellDrafts
+                                ? cellDrafts[priceKey]
+                                : row.price != null
+                                  ? row.price.toFixed(2)
+                                  : '';
+                            const specSourceKind = row.spec
+                              ? normalizeCellSourceKind(row.specSource)
+                              : null;
+                            const matSourceKind = row.material
+                              ? normalizeCellSourceKind(row.materialSource)
+                              : null;
+                            const qtySourceKind = row.hasQty
+                              ? normalizeCellSourceKind(row.packQtySource)
+                              : null;
+                            const priceSourceKind: CellSourceKind | null =
+                              row.price != null
+                                ? row.hasPriceOverride
+                                  ? 'price_override'
+                                  : 'price_auto'
+                                : null;
+                            return (
+                              <>
+                                <td className='border-b px-1.5 py-1.5 align-middle'>
+                                  <input
+                                    type='text'
+                                    aria-label={`${row.asin} 规格`}
+                                    aria-invalid={cellErrors[specKey] ? 'true' : 'false'}
+                                    aria-describedby={
+                                      cellErrors[specKey] && tableError ? tableErrorId : undefined
+                                    }
+                                    value={specVal}
+                                    disabled={Boolean(savingCells[specKey])}
+                                    placeholder='待填'
+                                    onChange={(e) => handleCellDraftChange(specKey, e.target.value)}
+                                    onBlur={(e) =>
+                                      void handleSaveSingleCell(row, 'spec', e.target.value)
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') e.currentTarget.blur();
+                                      if (e.key === 'Escape') {
+                                        handleCancelCellDraft(specKey);
+                                        e.currentTarget.blur();
+                                      }
+                                    }}
+                                    className={cn(
+                                      'w-full rounded border bg-transparent px-1.5 py-1 text-xs hover:border-border focus:border-primary focus:bg-background focus:outline-none disabled:opacity-60',
+                                      cellErrors[specKey]
+                                        ? 'border-destructive bg-destructive/5'
+                                        : 'border-transparent'
+                                    )}
+                                  />
+                                  {renderCellSourceTag(specSourceKind, 'left')}
+                                </td>
+                                <td className='border-b px-1.5 py-1.5 align-middle'>
+                                  <input
+                                    type='text'
+                                    aria-label={`${row.asin} 材质`}
+                                    aria-invalid={cellErrors[matKey] ? 'true' : 'false'}
+                                    aria-describedby={
+                                      cellErrors[matKey] && tableError ? tableErrorId : undefined
+                                    }
+                                    value={matVal}
+                                    disabled={Boolean(savingCells[matKey])}
+                                    placeholder='待填'
+                                    onChange={(e) => handleCellDraftChange(matKey, e.target.value)}
+                                    onBlur={(e) =>
+                                      void handleSaveSingleCell(row, 'material', e.target.value)
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') e.currentTarget.blur();
+                                      if (e.key === 'Escape') {
+                                        handleCancelCellDraft(matKey);
+                                        e.currentTarget.blur();
+                                      }
+                                    }}
+                                    className={cn(
+                                      'w-full rounded border bg-transparent px-1.5 py-1 text-xs hover:border-border focus:border-primary focus:bg-background focus:outline-none disabled:opacity-60',
+                                      cellErrors[matKey]
+                                        ? 'border-destructive bg-destructive/5'
+                                        : 'border-transparent'
+                                    )}
+                                  />
+                                  {renderCellSourceTag(matSourceKind, 'left')}
+                                </td>
+                                <td className='border-b px-1.5 py-1.5 align-middle'>
+                                  <input
+                                    type='number'
+                                    min={1}
+                                    step={1}
+                                    aria-label={`${row.asin} 销售数量`}
+                                    aria-invalid={cellErrors[qtyKey] ? 'true' : 'false'}
+                                    aria-describedby={
+                                      cellErrors[qtyKey] && tableError ? tableErrorId : undefined
+                                    }
+                                    value={qtyVal}
+                                    disabled={Boolean(savingCells[qtyKey])}
+                                    placeholder='待填'
+                                    onChange={(e) => handleCellDraftChange(qtyKey, e.target.value)}
+                                    onBlur={(e) =>
+                                      void handleSaveSingleCell(row, 'qty', e.target.value)
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') e.currentTarget.blur();
+                                      if (e.key === 'Escape') {
+                                        handleCancelCellDraft(qtyKey);
+                                        e.currentTarget.blur();
+                                      }
+                                    }}
+                                    className={cn(
+                                      'w-full rounded border bg-transparent px-1.5 py-1 text-right font-mono text-xs tabular-nums hover:border-border focus:border-primary focus:bg-background focus:outline-none disabled:opacity-60',
+                                      cellErrors[qtyKey]
+                                        ? 'border-destructive bg-destructive/5'
+                                        : row.hasQty
+                                          ? 'border-transparent'
+                                          : 'border-amber-500/50 bg-amber-500/5'
+                                    )}
+                                  />
+                                  {renderCellSourceTag(qtySourceKind, 'right')}
+                                </td>
+                                <td className='border-b px-1.5 py-1.5 align-middle'>
+                                  {row.isPrimary ? (
+                                    <>
+                                      <div
+                                        className='px-1.5 py-1 text-right font-mono text-xs font-medium tabular-nums text-foreground'
+                                        title='调研主款当前售价来自商品数据'
+                                      >
+                                        {row.price != null ? row.price.toFixed(2) : '—'}
+                                      </div>
+                                      {renderCellSourceTag(priceSourceKind, 'right')}
+                                    </>
+                                  ) : (
+                                    <>
+                                      <input
+                                        type='number'
+                                        min={0}
+                                        step={0.01}
+                                        aria-label={`${row.asin} 销售总价`}
+                                        aria-invalid={cellErrors[priceKey] ? 'true' : 'false'}
+                                        aria-describedby={
+                                          cellErrors[priceKey] && tableError
+                                            ? tableErrorId
+                                            : undefined
+                                        }
+                                        value={priceVal}
+                                        disabled={Boolean(savingCells[priceKey])}
+                                        placeholder='待填'
+                                        onChange={(e) =>
+                                          handleCellDraftChange(priceKey, e.target.value)
+                                        }
+                                        onBlur={(e) =>
+                                          void handleSaveSingleCell(row, 'price', e.target.value)
+                                        }
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                          if (e.key === 'Escape') {
+                                            handleCancelCellDraft(priceKey);
+                                            e.currentTarget.blur();
+                                          }
+                                        }}
+                                        className={cn(
+                                          'w-full rounded border bg-transparent px-1.5 py-1 text-right font-mono text-xs font-medium tabular-nums hover:border-border focus:border-primary focus:bg-background focus:outline-none disabled:opacity-60',
+                                          cellErrors[priceKey]
+                                            ? 'border-destructive bg-destructive/5'
+                                            : 'border-transparent'
+                                        )}
+                                      />
+                                      {renderCellSourceTag(priceSourceKind, 'right')}
+                                    </>
+                                  )}
+                                </td>
+                              </>
+                            );
+                          })()}
                           <td className='border-b px-2.5 py-2 text-right align-middle font-mono font-medium tabular-nums'>
                             {fmtUsd(row.unitPrice, 3)}
                           </td>
