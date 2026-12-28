@@ -71,9 +71,10 @@ type SetCompetitorInput struct {
 
 type SetCompetitorResultDTO struct {
 	MutationResultDTO
-	Competitor  *CompetitorDetailDTO
-	Comparison  *domain.PriceComparison
-	HasKeywords bool
+	Competitor     *CompetitorDetailDTO
+	Comparison     *domain.PriceComparison
+	HasKeywords    bool
+	TargetSelected *bool
 }
 
 type CompetitorInputItem struct {
@@ -263,11 +264,32 @@ type ListResearchOutput struct {
 	CalculatedAt time.Time
 }
 
+const (
+	DetailSectionOverview         = "overview"
+	DetailSectionCompetitors      = "competitors"
+	DetailSectionCompetitorPoints = "competitor_points"
+	DetailSectionKeywords         = "keywords"
+	DetailSectionReviews          = "reviews"
+	DetailSectionCostPlans        = "cost_plans"
+	DetailSectionLogs             = "logs"
+)
+
+type DetailCountsDTO struct {
+	KeywordCount             int32
+	CompetitorCount          int32
+	ValueAnalysisFilledCount int32
+	ReviewInsightCount       int32
+	CostPlanCount            int32
+	LogCount                 int32
+}
+
 type GetResearchInput struct {
-	Marketplace  string
-	ResearchID   uint64
-	WindowMonths int32
-	EndMonth     *string
+	Marketplace         string
+	ResearchID          uint64
+	WindowMonths        int32
+	EndMonth            *string
+	Sections            []string
+	KeywordSeriesMonths *int32
 }
 
 type KeywordLinkDetailDTO struct {
@@ -310,6 +332,7 @@ type ResearchDetailDTO struct {
 	Record             domain.ResearchAggregate
 	Product            ProductFact
 	TargetValueMetrics *domain.CompetitorValueMetrics
+	TargetSelected     bool
 	Upstream           UpstreamSummary
 	Stats12m        domain.WindowStats
 	Stats24m        domain.WindowStats
@@ -323,6 +346,7 @@ type ResearchDetailDTO struct {
 	CostPlans       []CostPlanDTO
 	ReviewInsights  []ReviewInsightDTO
 	SubjectKeywords []SubjectKeywordsDTO
+	Counts          *DetailCountsDTO
 }
 
 type ReviewInsightDTO struct {

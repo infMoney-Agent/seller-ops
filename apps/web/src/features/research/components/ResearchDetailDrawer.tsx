@@ -7,7 +7,6 @@ import {
   startTransition,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useId,
   useMemo,
   useRef,
@@ -208,7 +207,6 @@ export default function ResearchDetailDrawer({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const bodyScrollRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<Partial<Record<DetailTabKey, HTMLButtonElement | null>>>({});
-  const panelRefs = useRef<Partial<Record<DetailTabKey, HTMLDivElement | null>>>({});
   const pressedOutsideRef = useRef(false);
   const titleId = useId();
   const tabBaseId = useId();
@@ -217,10 +215,7 @@ export default function ResearchDetailDrawer({
   const switchPrimaryTitleId = useId();
 
   const [activeTab, setActiveTab] = useState<DetailTabKey>(initialTab);
-  const [valueAnalysisTabMounted, setValueAnalysisTabMounted] = useState<boolean>(
-    initialTab === 'value_analysis'
-  );
-  const [reviewsTabMounted, setReviewsTabMounted] = useState<boolean>(initialTab === 'reviews');
+  const [competitorPointsRequested, setCompetitorPointsRequested] = useState(false);
   const [competitorSubView, setCompetitorSubView] = useState<'table' | 'new_entry'>('table');
   const [newEntryMaxAgeMonths, setNewEntryMaxAgeMonths] = useState<number>(DEFAULT_MAX_AGE_MONTHS);
   const [newEntrySalesTarget, setNewEntrySalesTarget] = useState<number>(DEFAULT_SALES_TARGET);
@@ -238,23 +233,12 @@ export default function ResearchDetailDrawer({
   useEffect(() => {
     if (open) {
       setActiveTab(initialTab);
-      setValueAnalysisTabMounted(initialTab === 'value_analysis');
-      setReviewsTabMounted(initialTab === 'reviews');
       setCompetitorSubView('table');
+      setCompetitorPointsRequested(false);
     } else {
-      setValueAnalysisTabMounted(false);
-      setReviewsTabMounted(false);
+      setCompetitorPointsRequested(false);
     }
   }, [open, researchId, initialTab]);
-
-  useEffect(() => {
-    if (activeTab === 'value_analysis') {
-      setValueAnalysisTabMounted(true);
-    }
-    if (activeTab === 'reviews') {
-      setReviewsTabMounted(true);
-    }
-  }, [activeTab]);
 
   const selectTab = (next: DetailTabKey, shouldFocus = false) => {
     setActiveTab(next);
@@ -269,37 +253,70 @@ export default function ResearchDetailDrawer({
     }
   };
 
-  // Delegate from the persistent scroller so cold, asynchronous loads are covered.
-  useEffect(() => {
-    const body = bodyScrollRef.current;
-    if (!body) return;
-    const onBeforeMatch = (event: Event) => {
-      const matched = DETAIL_TABS.find((tab) => panelRefs.current[tab.key] === event.target);
-      if (matched) setActiveTab(matched.key);
-    };
-    body.addEventListener('beforematch', onBeforeMatch);
-    return () => body.removeEventListener('beforematch', onBeforeMatch);
-  }, []);
+  const activeResearchId = open ? researchId : null;
+  const detailQuery = useResearchDetail(marketplace, activeResearchId, months, endMonth, {
+    sections: ['overview']
+  });
+  const needsCompetitors =
+    activeTab === 'competitors' ||
+    activeTab === 'value_analysis' ||
+    activeTab === 'reviews' ||
+    activeTab === 'conclusion';
+  const competitorPointsQuery = useResearchDetail(marketplace, activeResearchId, months, endMonth, {
+    sections: ['competitor_points'],
+    enabled: Boolean(activeResearchId && competitorPointsRequested)
+  });
+  const competitorsQuery = useResearchDetail(marketplace, activeResearchId, months, endMonth, {
+    sections: ['competitors'],
+    enabled: Boolean(activeResearchId && needsCompetitors && !competitorPointsRequested)
+  });
+  const keywordsQuery = useResearchDetail(marketplace, activeResearchId, months, endMonth, {
+    sections: ['keywords'],
+    keywordSeriesMonths: chartRange,
+    enabled: Boolean(activeResearchId && activeTab === 'keywords')
+  });
+  const reviewsQuery = useResearchDetail(marketplace, activeResearchId, months, endMonth, {
+    sections: ['reviews'],
+    enabled: Boolean(activeResearchId && activeTab === 'reviews')
+  });
+  const costPlansQuery = useResearchDetail(marketplace, activeResearchId, months, endMonth, {
+    sections: ['cost_plans'],
+    enabled: Boolean(activeResearchId && (activeTab === 'profit' || activeTab === 'value_analysis'))
+  });
+  const logsQuery = useResearchDetail(marketplace, activeResearchId, months, endMonth, {
+    sections: ['logs'],
+    enabled: Boolean(activeResearchId && activeTab === 'conclusion')
+  });
 
-  const detailQuery = useResearchDetail(marketplace, open ? researchId : null, months, endMonth);
-  const detail = detailQuery.data;
+  const detail = useMemo(() => {
+    const base = detailQuery.data;
+    if (!base) return undefined;
+    const compSource = competitorPointsQuery.data ?? competitorsQuery.data;
+    return {
+      ...base,
+      competitors: compSource?.competitors ?? base.competitors ?? [],
+      comparison: compSource?.comparison ?? base.comparison,
+      keywords: keywordsQuery.data?.keywords ?? base.keywords ?? [],
+      subjectKeywords: keywordsQuery.data?.subjectKeywords ?? base.subjectKeywords,
+      reviewInsights: reviewsQuery.data?.reviewInsights ?? base.reviewInsights,
+      costPlans: costPlansQuery.data?.costPlans ?? base.costPlans,
+      recentLogs: logsQuery.data?.recentLogs ?? base.recentLogs ?? []
+    };
+  }, [
+    detailQuery.data,
+    competitorPointsQuery.data,
+    competitorsQuery.data,
+    keywordsQuery.data,
+    reviewsQuery.data,
+    costPlansQuery.data,
+    logsQuery.data
+  ]);
   const latestRecordVersionRef = useRef<string>('');
   const valueMetricsQueueRef = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     latestRecordVersionRef.current = detail?.record.version || '';
   }, [detail?.record.id, detail?.record.version]);
-
-  // React serializes hidden as a boolean. Set the enumerated value on the DOM
-  // before paint; the boolean JSX attribute still provides a safe initial state.
-  useLayoutEffect(() => {
-    for (const tab of DETAIL_TABS) {
-      const panel = panelRefs.current[tab.key];
-      if (!panel) continue;
-      if (activeTab === tab.key) panel.removeAttribute('hidden');
-      else panel.setAttribute('hidden', 'until-found');
-    }
-  }, [activeTab, detail]);
   const mutations = useResearchMutations(marketplace, researchId || '0');
 
   useEffect(() => {
@@ -518,11 +535,15 @@ export default function ResearchDetailDrawer({
   useEffect(() => {
     if (!detail || subjectPool.length === 0) return;
     const recordId = detail.record.id;
+    const poolStage = `${recordId}:${subjectPool.length > 1 ? 'full' : 'primary'}`;
     const mainAsin = activeSubject?.asin || detail.product.asin;
-    if (comparedInitializedForRef.current !== recordId) {
-      comparedInitializedForRef.current = recordId;
-      setComparedAsins(computeDefaultComparedAsins(subjectPool, mainAsin));
-      return;
+    if (comparedInitializedForRef.current !== poolStage) {
+      const prevRecordId = comparedInitializedForRef.current?.split(':')[0];
+      comparedInitializedForRef.current = poolStage;
+      if (prevRecordId !== recordId || subjectPool.length > 1) {
+        setComparedAsins(computeDefaultComparedAsins(subjectPool, mainAsin));
+        return;
+      }
     }
     const validSet = new Set(subjectPool.map((s) => s.asin));
     setComparedAsins((prev) => {
@@ -753,7 +774,11 @@ export default function ResearchDetailDrawer({
     setCompCleanupMounted(true);
   }
   const [compCleanupError, setCompCleanupError] = useState('');
-  const [compSalesSort, setCompSalesSort] = useState<'asc' | 'desc' | null>(null);
+  const [compTableSort, setCompTableSort] = useState<{
+    key: 'price' | 'sales';
+    dir: 'asc' | 'desc';
+  } | null>(null);
+  const [compTableSortStatus, setCompTableSortStatus] = useState('');
   const [splitDialogOpen, setSplitDialogOpen] = useState(false);
   const qc = useQueryClient();
 
@@ -776,15 +801,42 @@ export default function ResearchDetailDrawer({
 
   const competitorGroups = useMemo(() => {
     const groups = groupCompetitorsByParent(detail?.competitors ?? [], preferredCompChildByParent);
-    if (!compSalesSort) return groups;
+    if (!compTableSort) return groups;
+    const { key, dir } = compTableSort;
+    const missingFallback = dir === 'asc' ? Infinity : -Infinity;
+    const readMetric = (comp: CompetitorItem): number => {
+      if (key === 'price') {
+        const raw = comp.product.priceMinor != null ? Number(comp.product.priceMinor) : NaN;
+        return Number.isFinite(raw) && raw > 0 ? raw : missingFallback;
+      }
+      return getCompetitorAvgSales(comp) ?? missingFallback;
+    };
     return groups.toSorted((a, b) => {
-      const va =
-        getCompetitorAvgSales(a.representative) ?? (compSalesSort === 'asc' ? Infinity : -1);
-      const vb =
-        getCompetitorAvgSales(b.representative) ?? (compSalesSort === 'asc' ? Infinity : -1);
-      return compSalesSort === 'asc' ? va - vb : vb - va;
+      const va = readMetric(a.representative);
+      const vb = readMetric(b.representative);
+      return dir === 'asc' ? va - vb : vb - va;
     });
-  }, [detail?.competitors, preferredCompChildByParent, compSalesSort]);
+  }, [detail?.competitors, preferredCompChildByParent, compTableSort]);
+
+  const handleSortCompetitorTable = useCallback(
+    (key: 'price' | 'sales', label: string) => {
+      setCompTableSort((prev) => {
+        const nextDir: 'asc' | 'desc' =
+          prev?.key === key
+            ? prev.dir === 'asc'
+              ? 'desc'
+              : 'asc'
+            : key === 'price'
+              ? 'asc'
+              : 'desc';
+        setCompTableSortStatus(
+          `已按${label}${nextDir === 'asc' ? '升序' : '降序'}排序，共 ${competitorGroups.length} 组竞品`
+        );
+        return { key, dir: nextDir };
+      });
+    },
+    [competitorGroups.length]
+  );
 
   const handleToggleExpandParent = useCallback((parentAsin: string) => {
     setExpandedCompParents((prev) => ({ ...prev, [parentAsin]: !prev[parentAsin] }));
@@ -1493,28 +1545,100 @@ export default function ResearchDetailDrawer({
     const { source: _source, ...request } = params;
     setActionError('');
     setActionNotice('');
-    let snapshot: { pageHtml: string; pageUrl: string; clientSource: string };
+    let batches: string[];
+    let pageUrl: string;
+    let clientSource: string;
+    let captureWarnings: string[];
     try {
       const captured = await fetchSellerSpriteReviewsViaExtension(
         params.asin,
         params.marketplace,
         params.page ?? 1
       );
-      snapshot = {
-        pageHtml: captured.pageHtml,
-        pageUrl: captured.pageUrl,
-        clientSource: captured.clientSource
-      };
+      batches = (
+        captured.pageHtmlBatches?.length ? captured.pageHtmlBatches : [captured.pageHtml]
+      ).filter((html) => html && html.trim().length > 0);
+      pageUrl = captured.pageUrl;
+      clientSource = captured.clientSource;
+      captureWarnings = captured.warnings ?? [];
     } catch (err) {
       if (err instanceof ExtensionBridgeError && err.actionUrl) {
         setActionError(err.message, err.actionUrl);
       }
       throw err;
     }
-    return mutations.fetchReviewsFromAmazon.mutateAsync({
-      ...request,
-      ...snapshot
-    });
+
+    if (batches.length <= 1) {
+      return mutations.fetchReviewsFromAmazon.mutateAsync({
+        ...request,
+        pageHtml: batches[0] || '',
+        pageUrl,
+        clientSource
+      });
+    }
+
+    let merged: Awaited<ReturnType<typeof mutations.fetchReviewsFromAmazon.mutateAsync>> | null =
+      null;
+    const warningSet = new Set<string>(captureWarnings);
+    let skippedDiffCount = 0;
+
+    for (let i = 0; i < batches.length; i++) {
+      setActionNotice(`正在分批导入评论：第 ${i + 1}/${batches.length} 批…`);
+      let res: Awaited<ReturnType<typeof mutations.fetchReviewsFromAmazon.mutateAsync>>;
+      try {
+        res = await mutations.fetchReviewsFromAmazon.mutateAsync({
+          ...request,
+          pageHtml: batches[i],
+          pageUrl,
+          clientSource
+        });
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : '导入失败';
+        throw new Error(
+          i > 0
+            ? `已完成前 ${i}/${batches.length} 批评论导入，第 ${i + 1} 批失败：${reason}`
+            : reason
+        );
+      }
+
+      for (const w of res.warnings || []) warningSet.add(w);
+
+      if (!merged) {
+        merged = {
+          ...res,
+          overwrittenManualReviews: [...(res.overwrittenManualReviews || [])],
+          pendingDiffs: [...(res.pendingDiffs || [])],
+          warnings: []
+        };
+      } else {
+        merged.insertedCount += res.insertedCount || 0;
+        merged.overwrittenManualCount += res.overwrittenManualCount || 0;
+        merged.updatedScrapedCount += res.updatedScrapedCount || 0;
+        merged.overwrittenManualReviews.push(...(res.overwrittenManualReviews || []));
+        merged.hasNextPage = res.hasNextPage;
+        merged.nextPage = res.nextPage;
+        if (res.observedAt) merged.observedAt = res.observedAt;
+        if (res.pendingDiffs?.length) {
+          if (merged.pendingDiffs.length === 0) {
+            merged.pendingDiffs = [...res.pendingDiffs];
+            merged.confirmToken = res.confirmToken;
+          } else {
+            skippedDiffCount += res.pendingDiffs.length;
+          }
+        }
+      }
+    }
+
+    setActionNotice('');
+    if (skippedDiffCount > 0) {
+      warningSet.add(
+        `另有 ${skippedDiffCount} 条待确认差异分布在后续批次，请确认当前差异后重新同步以处理剩余差异。`
+      );
+    }
+    return {
+      ...merged!,
+      warnings: Array.from(warningSet)
+    };
   }
 
   function keywordSourceAsin(word: string) {
@@ -1840,21 +1964,40 @@ export default function ResearchDetailDrawer({
 
   const tabBadge = (key: DetailTabKey): string | null => {
     if (!detail) return null;
+    const counts = detail.counts;
     switch (key) {
       case 'keywords':
-        return String(detail.keywords.length);
+        return String(
+          keywordsQuery.data
+            ? detail.keywords.length
+            : (counts?.keywordCount ?? detail.keywords.length)
+        );
       case 'competitors':
-        return String(detail.competitors.length);
+        return String(
+          competitorPointsQuery.data || competitorsQuery.data
+            ? detail.competitors.length
+            : (counts?.competitorCount ?? detail.competitors.length)
+        );
       case 'value_analysis': {
         const filled =
-          ((detail.targetValueMetrics?.packQty ?? 0) > 0 ? 1 : 0) +
-          detail.competitors.filter((c) => (c.valueMetrics?.packQty ?? 0) > 0).length;
+          competitorPointsQuery.data || competitorsQuery.data
+            ? ((detail.targetValueMetrics?.packQty ?? 0) > 0 ? 1 : 0) +
+              detail.competitors.filter((c) => (c.valueMetrics?.packQty ?? 0) > 0).length
+            : (counts?.valueAnalysisFilledCount ?? 0);
         return filled > 0 ? String(filled) : null;
       }
       case 'reviews':
-        return String((detail.reviewInsights || []).length);
+        return String(
+          reviewsQuery.data
+            ? (detail.reviewInsights || []).length
+            : (counts?.reviewInsightCount ?? (detail.reviewInsights || []).length)
+        );
       case 'profit':
-        return String((detail.costPlans || []).length);
+        return String(
+          costPlansQuery.data
+            ? (detail.costPlans || []).length
+            : (counts?.costPlanCount ?? (detail.costPlans || []).length)
+        );
       default:
         return null;
     }
@@ -2087,23 +2230,26 @@ export default function ResearchDetailDrawer({
               aria-label='调研详情分栏'
               className='flex flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
               onKeyDown={(e) => {
-                const idx = DETAIL_TABS.findIndex((t) => t.key === activeTab);
+                const focusedKey = DETAIL_TABS.find(
+                  (t) => tabRefs.current[t.key] === document.activeElement
+                )?.key;
+                const idx = DETAIL_TABS.findIndex((t) => t.key === (focusedKey ?? activeTab));
                 if (idx < 0) return;
+                let nextIdx: number | null = null;
                 if (e.key === 'ArrowRight') {
-                  e.preventDefault();
-                  selectTab(DETAIL_TABS[(idx + 1) % DETAIL_TABS.length].key, true);
+                  nextIdx = (idx + 1) % DETAIL_TABS.length;
                 } else if (e.key === 'ArrowLeft') {
-                  e.preventDefault();
-                  selectTab(
-                    DETAIL_TABS[(idx - 1 + DETAIL_TABS.length) % DETAIL_TABS.length].key,
-                    true
-                  );
+                  nextIdx = (idx - 1 + DETAIL_TABS.length) % DETAIL_TABS.length;
                 } else if (e.key === 'Home') {
-                  e.preventDefault();
-                  selectTab(DETAIL_TABS[0].key, true);
+                  nextIdx = 0;
                 } else if (e.key === 'End') {
+                  nextIdx = DETAIL_TABS.length - 1;
+                }
+                if (nextIdx !== null) {
                   e.preventDefault();
-                  selectTab(DETAIL_TABS[DETAIL_TABS.length - 1].key, true);
+                  const nextBtn = tabRefs.current[DETAIL_TABS[nextIdx].key];
+                  nextBtn?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                  nextBtn?.focus();
                 }
               }}
             >
@@ -2379,2297 +2525,2359 @@ export default function ResearchDetailDrawer({
 
               {/* Tab 1: Overview & Sales Trend */}
               <div
-                ref={(el) => {
-                  panelRefs.current.overview = el;
-                }}
                 role='tabpanel'
                 aria-labelledby={`${tabBaseId}-tab-overview`}
                 hidden={hiddenAttr('overview')}
               >
-                <div className='space-y-5'>
-                  {/* Section 1: Target & Upstream Summary */}
-                  {(() => {
-                    const currentProduct = activeSubject?.product || detail.product;
-                    const isPrimarySubject = !activeSubject || activeSubject.isPrimary;
-                    return (
-                      <div className='grid gap-3 sm:grid-cols-2 lg:grid-cols-4'>
-                        <div className='rounded-lg border p-3 text-xs'>
-                          <div className='text-muted-foreground'>
-                            {isPrimarySubject
-                              ? '目标售价'
-                              : `当前主体售价（${activeSubject.roleLabel}）`}
-                          </div>
-                          <div className='mt-1 text-base font-semibold'>
-                            {formatMinorUSD(currentProduct.priceMinor)}
-                          </div>
-                          <div className='mt-1 text-[11px] text-muted-foreground'>
-                            价格更新：{formatDateTimeShort(currentProduct.priceAsOf)}
-                          </div>
-                        </div>
-                        <div className='rounded-lg border p-3 text-xs'>
-                          <div className='text-muted-foreground'>评分 / 评论 / 履约</div>
-                          <div className='mt-1 text-base font-semibold'>
-                            {formatRating(currentProduct.ratingHundredths)} ·{' '}
-                            {formatInteger(currentProduct.reviewCount)}
-                          </div>
-                          <div className='mt-1 text-[11px] text-muted-foreground'>
-                            {currentProduct.fulfillment || '暂无履约'} · 上架{' '}
-                            {currentProduct.launchDate || '暂无'}
-                          </div>
-                        </div>
-                        <div className='rounded-lg border p-3 text-xs'>
-                          <div className='text-muted-foreground'>上游初筛状态（只读）</div>
-                          <div className='mt-1 text-base font-semibold'>
-                            {detail.upstream.matched
-                              ? UPSTREAM_STATUS_LABELS[detail.upstream.manualStatus || ''] ||
-                                '已关联初筛'
-                              : '未关联初筛'}
-                          </div>
-                          <div className='mt-1 text-[11px] text-muted-foreground'>
-                            <ParentAsinBadge parentAsin={currentProduct.parentAsin} />
-                          </div>
-                        </div>
-                        <div className='rounded-lg border p-3 text-xs'>
-                          <div className='text-muted-foreground'>上游毛利率 / 单件利润</div>
-                          <div className='mt-1 text-base font-semibold'>
-                            {formatBpPercent(detail.upstream.profitMarginBp)} /{' '}
-                            {formatMinorUSD(detail.upstream.unitProfitMinor)}
-                          </div>
-                          <div className='mt-1 text-[11px] text-muted-foreground'>
-                            测算时间：{formatDateTimeShort(detail.upstream.calculatedAt)}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })()}
-
-                  {/* Section 2: Sales & Price Trend */}
-                  <section className='space-y-4 rounded-2xl border border-border/80 bg-card p-5 shadow-sm'>
-                    <div className='flex flex-wrap items-center justify-between gap-2'>
-                      <div className='flex flex-wrap items-center gap-2'>
-                        <div>
-                          <h3 className='text-base font-bold tracking-tight'>
-                            历史销量与价格 / 销售额走势
-                          </h3>
-                          <p className='mt-1 text-xs leading-relaxed text-muted-foreground'>
-                            按月核验长期销量、季节性峰谷与成交变化 · 截至 {detail.endMonth}
-                          </p>
-                        </div>
-                        {(activeSubject?.product || detail.product).launchDate ? (
-                          <span className='rounded-md border border-teal-600/20 bg-teal-500/10 px-2 py-0.5 text-[11px] font-medium text-teal-800 dark:border-teal-400/25 dark:bg-teal-400/15 dark:text-teal-300'>
-                            上架日期：{(activeSubject?.product || detail.product).launchDate}
-                            （上架前无数据属正常）
-                          </span>
-                        ) : null}
-                      </div>
-                      <div className='flex flex-wrap items-center gap-2'>
-                        <div className='inline-flex shrink-0 rounded-xl border border-border/60 bg-muted/60 p-1 text-xs'>
-                          {([12, 24, 60] as const).map((r) => (
-                            // ui-guard-ignore: segmented chart range toggle
-                            <button
-                              key={r}
-                              type='button'
-                              aria-pressed={chartRange === r}
-                              onClick={() => setChartRange(r)}
-                              className={cn(
-                                'min-h-8 rounded-lg px-3 py-1.5 transition-colors',
-                                chartRange === r
-                                  ? 'bg-card font-semibold text-foreground shadow-sm'
-                                  : 'text-muted-foreground hover:text-foreground'
-                              )}
-                            >
-                              近 {r} 个月
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    {countValidMonthlyPoints(activeSubject?.points || detail.points) === 0 ? (
-                      <div className='rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-200'>
-                        当前单子体{' '}
-                        <span className='font-mono font-semibold'>
-                          {activeSubject?.asin || detail.record.targetAsin}
-                        </span>{' '}
-                        暂无任何月度销量数据（可能尚未同步，或该子体在卖家精灵全无销量记录）。
-                      </div>
-                    ) : null}
-
-                    <ResearchSalesComparisonChart
-                      subjects={salesChartSubjects}
-                      marketplace={marketplace}
-                      activeAsin={activeSubject?.asin || detail.record.targetAsin}
-                      endMonth={detail.endMonth}
-                      range={chartRange}
-                      launchDate={(activeSubject?.product || detail.product).launchDate}
-                      yoyBp={(activeSubject?.stats12m || detail.stats12m).yoyBp}
-                      peakValleyRatioBp={
-                        chartRange === 24
-                          ? (activeSubject?.stats24m || detail.stats24m).peakValleyRatioBp
-                          : (activeSubject?.stats12m || detail.stats12m).peakValleyRatioBp
-                      }
-                      selectedAsins={comparedAsins}
-                      onSelectedAsinsChange={handleSetComparedAsins}
-                      onSelectSubject={handleSelectSubject}
-                      switchingPrimaryAsin={switchingPrimaryAsin}
-                      onSwitchPrimarySubject={
-                        canWriteResearch && !detail?.record.groupMembers?.length
-                          ? handleRequestSwitchPrimarySubject
-                          : undefined
-                      }
-                    />
-                  </section>
-                </div>
-              </div>
-
-              {/* Tab 2: Keywords */}
-              <div
-                ref={(el) => {
-                  panelRefs.current.keywords = el;
-                }}
-                role='tabpanel'
-                aria-labelledby={`${tabBaseId}-tab-keywords`}
-                hidden={hiddenAttr('keywords')}
-              >
-                {activeTab === 'keywords' ? (
+                {activeTab === 'overview' ? (
                   <div className='space-y-5'>
-                    {/* Section 3: Keywords (max 5) */}
+                    {/* Section 1: Target & Upstream Summary */}
+                    {(() => {
+                      const currentProduct = activeSubject?.product || detail.product;
+                      const isPrimarySubject = !activeSubject || activeSubject.isPrimary;
+                      return (
+                        <div className='grid gap-3 sm:grid-cols-2 lg:grid-cols-4'>
+                          <div className='rounded-lg border p-3 text-xs'>
+                            <div className='text-muted-foreground'>
+                              {isPrimarySubject
+                                ? '目标售价'
+                                : `当前主体售价（${activeSubject.roleLabel}）`}
+                            </div>
+                            <div className='mt-1 text-base font-semibold'>
+                              {formatMinorUSD(currentProduct.priceMinor)}
+                            </div>
+                            <div className='mt-1 text-[11px] text-muted-foreground'>
+                              价格更新：{formatDateTimeShort(currentProduct.priceAsOf)}
+                            </div>
+                          </div>
+                          <div className='rounded-lg border p-3 text-xs'>
+                            <div className='text-muted-foreground'>评分 / 评论 / 履约</div>
+                            <div className='mt-1 text-base font-semibold'>
+                              {formatRating(currentProduct.ratingHundredths)} ·{' '}
+                              {formatInteger(currentProduct.reviewCount)}
+                            </div>
+                            <div className='mt-1 text-[11px] text-muted-foreground'>
+                              {currentProduct.fulfillment || '暂无履约'} · 上架{' '}
+                              {currentProduct.launchDate || '暂无'}
+                            </div>
+                          </div>
+                          <div className='rounded-lg border p-3 text-xs'>
+                            <div className='text-muted-foreground'>上游初筛状态（只读）</div>
+                            <div className='mt-1 text-base font-semibold'>
+                              {detail.upstream.matched
+                                ? UPSTREAM_STATUS_LABELS[detail.upstream.manualStatus || ''] ||
+                                  '已关联初筛'
+                                : '未关联初筛'}
+                            </div>
+                            <div className='mt-1 text-[11px] text-muted-foreground'>
+                              <ParentAsinBadge parentAsin={currentProduct.parentAsin} />
+                            </div>
+                          </div>
+                          <div className='rounded-lg border p-3 text-xs'>
+                            <div className='text-muted-foreground'>上游毛利率 / 单件利润</div>
+                            <div className='mt-1 text-base font-semibold'>
+                              {formatBpPercent(detail.upstream.profitMarginBp)} /{' '}
+                              {formatMinorUSD(detail.upstream.unitProfitMinor)}
+                            </div>
+                            <div className='mt-1 text-[11px] text-muted-foreground'>
+                              测算时间：{formatDateTimeShort(detail.upstream.calculatedAt)}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Section 2: Sales & Price Trend */}
                     <section className='space-y-4 rounded-2xl border border-border/80 bg-card p-5 shadow-sm'>
                       <div className='flex flex-wrap items-center justify-between gap-2'>
                         <div className='flex flex-wrap items-center gap-2'>
-                          <h3 className='text-base font-bold tracking-tight'>
-                            {subjectPool.length > 1
-                              ? `核心关键词搜索趋势（全池 ${detail.keywords.length} 词 · 当前主体 ${activeSubjectKeywordIds.length} / ${MAX_RESEARCH_KEYWORDS}）`
-                              : `核心关键词搜索趋势（${detail.keywords.length} / ${MAX_RESEARCH_KEYWORDS}）`}
-                          </h3>
-                          {detail.keywords.some((k) => k.points.length === 0) ? (
-                            <div className='flex flex-wrap items-center gap-1.5'>
-                              <span className='rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300'>
-                                {detail.keywords.filter((k) => k.points.length === 0).length}{' '}
-                                个关键词待导入月度数据
-                              </span>
-                              <ExtensionSlot
-                                slot='research-keyword-monthly'
-                                variant='link'
-                                keyword={
-                                  detail.keywords.find((k) => k.points.length === 0)?.keyword
-                                    .text || detail.product.asin
-                                }
-                                marketplace={marketplace}
-                                researchId={detail.record.id}
-                                label={`一键补齐待同步词 (${detail.keywords.filter((k) => k.points.length === 0).length})`}
-                                busy={monthlySyncingKey === 'keyword_monthly:__pending__'}
-                                disabled={monthlySyncingKey !== ''}
-                                onAction={() => void handleSyncPendingKeywords()}
-                              />
-                            </div>
+                          <div>
+                            <h3 className='text-base font-bold tracking-tight'>
+                              历史销量与价格 / 销售额走势
+                            </h3>
+                            <p className='mt-1 text-xs leading-relaxed text-muted-foreground'>
+                              按月核验长期销量、季节性峰谷与成交变化 · 截至 {detail.endMonth}
+                            </p>
+                          </div>
+                          {(activeSubject?.product || detail.product).launchDate ? (
+                            <span className='rounded-md border border-teal-600/20 bg-teal-500/10 px-2 py-0.5 text-[11px] font-medium text-teal-800 dark:border-teal-400/25 dark:bg-teal-400/15 dark:text-teal-300'>
+                              上架日期：{(activeSubject?.product || detail.product).launchDate}
+                              （上架前无数据属正常）
+                            </span>
                           ) : null}
                         </div>
-                        <div className='flex items-center gap-1.5'>
-                          <div className='relative w-64'>
-                            <input
-                              type='text'
-                              aria-label='搜索或添加核心关键词'
-                              value={kwQuery}
-                              onChange={(e) => setKwQuery(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && kwQuery.trim()) {
-                                  e.preventDefault();
-                                  void handleAttachKeyword(undefined, kwQuery);
-                                }
-                              }}
-                              onPaste={(e) => {
-                                const pasted = e.clipboardData.getData('text');
-                                if (/[\r\n,，;；]/.test(pasted)) {
-                                  e.preventDefault();
-                                  setKwBatchText(pasted);
-                                  setKwBatchOpen(true);
-                                }
-                              }}
-                              placeholder='输入关键词直接绑定，或直接粘贴多行...'
-                              disabled={activeSubjectKeywordIds.length >= MAX_RESEARCH_KEYWORDS}
-                              className='w-full rounded-md border bg-background px-2.5 py-1 text-xs'
-                            />
-                            {kwQuery.trim() &&
-                            kwQuery.trim() === debouncedKwQuery.trim() &&
-                            kwSearch.data ? (
-                              <div className='absolute right-0 left-0 z-20 mt-1 max-h-52 overflow-y-auto rounded-md border bg-popover p-1 shadow-lg'>
-                                {kwSearch.data.items.map((kw) => {
-                                  const already = activeSubjectAllSet.has(kw.id);
-                                  return (
-                                    // ui-guard-ignore: keyword autocomplete option
-                                    <button
-                                      key={kw.id}
-                                      type='button'
-                                      disabled={already || mutations.attachKeyword.isPending}
-                                      onClick={() => void handleAttachKeyword(kw.id)}
-                                      className='flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs hover:bg-muted disabled:opacity-50'
-                                    >
-                                      <span className='min-w-0 truncate'>
-                                        <span lang='en' className='font-medium'>
-                                          {kw.text}
-                                        </span>
-                                        {kw.textZh?.trim() ? (
-                                          <span
-                                            lang='zh-CN'
-                                            className='ml-1.5 text-[11px] font-normal text-muted-foreground'
-                                          >
-                                            {kw.textZh.trim()}
-                                          </span>
-                                        ) : null}
-                                      </span>
-                                      <span className='ml-2 shrink-0 text-[11px] text-muted-foreground'>
-                                        {already
-                                          ? '当前主体已绑定'
-                                          : kw.latestSearchVolume
-                                            ? `搜 ${formatInteger(kw.latestSearchVolume)}`
-                                            : '待导入数据 · 绑定'}
-                                      </span>
-                                    </button>
-                                  );
-                                })}
-                                {!kwSearch.data.items.some(
-                                  (k) =>
-                                    k.text.trim().toLowerCase() === kwQuery.trim().toLowerCase()
-                                ) ? (
-                                  // ui-guard-ignore: keyword autocomplete create option
-                                  <button
-                                    type='button'
-                                    disabled={mutations.attachKeyword.isPending}
-                                    onClick={() => void handleAttachKeyword(undefined, kwQuery)}
-                                    className='flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs font-medium text-primary hover:bg-muted disabled:opacity-50'
-                                  >
-                                    <span className='truncate'>
-                                      + 直接新建并绑定「{kwQuery.trim()}」
-                                    </span>
-                                    <span className='ml-2 shrink-0 text-[10px] text-muted-foreground'>
-                                      稍后可补导入数据
-                                    </span>
-                                  </button>
-                                ) : null}
-                              </div>
-                            ) : null}
-                          </div>
-                          <Button
-                            type='button'
-                            size='xs'
-                            disabled={
-                              !kwQuery.trim() ||
-                              activeSubjectKeywordIds.length >= MAX_RESEARCH_KEYWORDS ||
-                              mutations.attachKeyword.isPending ||
-                              kwBatchBusy
-                            }
-                            onClick={() => void handleAttachKeyword(undefined, kwQuery)}
-                          >
-                            绑定
-                          </Button>
-                          <ExtensionSlot
-                            slot='research-keyword-monthly'
-                            keyword={kwQuery.trim() || activeSubject?.asin || detail.product.asin}
-                            marketplace={marketplace}
-                            researchId={detail.record.id}
-                            label={
-                              kwQuery.trim()
-                                ? '同步关键词趋势'
-                                : subjectPool.length > 1
-                                  ? `同步全池关键词 (${subjectPool.length})`
-                                  : '同步关键词趋势'
-                            }
-                            busy={monthlySyncingKey.startsWith('keyword_monthly:')}
-                            disabled={
-                              monthlySyncingKey !== '' ||
-                              (!kwQuery.trim() && subjectPool.length === 0)
-                            }
-                            onAction={() => {
-                              if (kwQuery.trim()) {
-                                void handleSyncSellerSpriteMonthly(
-                                  'keyword_monthly',
-                                  kwQuery.trim()
-                                );
-                              } else {
-                                void handleSyncPoolKeywordMonthly();
-                              }
-                            }}
-                          />
-                          <Button
-                            type='button'
-                            variant='outline'
-                            size='xs'
-                            disabled={
-                              activeSubjectKeywordIds.length >= MAX_RESEARCH_KEYWORDS || kwBatchBusy
-                            }
-                            onClick={() => setKwBatchOpen((v) => !v)}
-                          >
-                            批量粘贴
-                          </Button>
-                          {(() => {
-                            const untranslatedCount = detail.keywords.filter(
-                              (k) => !k.keyword.textZh?.trim() && /[A-Za-z]/.test(k.keyword.text)
-                            ).length;
-                            if (untranslatedCount === 0) return null;
-                            return (
-                              <Button
+                        <div className='flex flex-wrap items-center gap-2'>
+                          {(detail.counts?.competitorCount ?? 0) > 0 &&
+                          !competitorPointsQuery.data ? (
+                            <Button
+                              type='button'
+                              size='sm'
+                              variant='outline'
+                              disabled={competitorPointsQuery.isFetching}
+                              onClick={() => setCompetitorPointsRequested(true)}
+                            >
+                              {competitorPointsQuery.isFetching
+                                ? '加载竞品走势中…'
+                                : `叠加竞品走势（${detail.counts?.competitorCount}）`}
+                            </Button>
+                          ) : null}
+                          <div className='inline-flex shrink-0 rounded-xl border border-border/60 bg-muted/60 p-1 text-xs'>
+                            {([12, 24, 60] as const).map((r) => (
+                              // ui-guard-ignore: segmented chart range toggle
+                              <button
+                                key={r}
                                 type='button'
-                                variant='outline'
-                                size='xs'
-                                disabled={mutations.translateContent.isPending}
-                                onClick={async () => {
-                                  setActionError('');
-                                  setActionNotice('');
-                                  setActionNoticeFetchAsins([]);
-                                  try {
-                                    const res = await mutations.translateContent.mutateAsync({
-                                      marketplace,
-                                      researchId: detail.record.id,
-                                      includeTitles: false,
-                                      includeReviews: false,
-                                      includeKeywords: true
-                                    });
-                                    const count = res.translatedKeywordsCount ?? 0;
-                                    if (count > 0) {
-                                      setActionNotice(`已翻译 ${count} 个关键词。`);
-                                      if (res.failedCount > 0) {
-                                        setActionError(
-                                          res.warnings?.[0] ||
-                                            `有 ${res.failedCount} 个关键词翻译失败，请稍后重试。`
-                                        );
-                                      }
-                                    } else if (res.failedCount > 0) {
-                                      setActionError(
-                                        res.warnings?.[0] ||
-                                          `有 ${res.failedCount} 个关键词翻译失败，请稍后重试。`
-                                      );
-                                    } else {
-                                      setActionNotice('当前关键词均已翻译或无需翻译。');
-                                    }
-                                  } catch (err) {
-                                    setActionError(
-                                      err instanceof Error ? err.message : '翻译关键词失败'
-                                    );
-                                  }
-                                }}
-                              >
-                                {mutations.translateContent.isPending ? (
-                                  <Icons.spinner className='size-3 animate-spin' />
-                                ) : (
-                                  <Icons.sparkles className='size-3 text-amber-500' />
+                                aria-pressed={chartRange === r}
+                                onClick={() => setChartRange(r)}
+                                className={cn(
+                                  'min-h-8 rounded-lg px-3 py-1.5 transition-colors',
+                                  chartRange === r
+                                    ? 'bg-card font-semibold text-foreground shadow-sm'
+                                    : 'text-muted-foreground hover:text-foreground'
                                 )}
-                                翻译关键词 ({untranslatedCount})
-                              </Button>
-                            );
-                          })()}
+                              >
+                                近 {r} 个月
+                              </button>
+                            ))}
+                          </div>
                         </div>
                       </div>
 
-                      {kwBatchOpen ? (
-                        <div className='space-y-2 rounded-md border bg-muted/30 p-3'>
-                          <div className='flex items-center justify-between text-xs'>
-                            <span className='font-medium'>
-                              批量绑定到 {activeSubject?.asin || detail.product.asin}
-                              （每行一个或逗号分隔，还可绑定{' '}
-                              {Math.max(
-                                0,
-                                MAX_RESEARCH_KEYWORDS - activeSubjectKeywordIds.length
-                              )}{' '}
-                              个）
-                            </span>
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='xs'
-                              onClick={() => setKwBatchOpen(false)}
-                              className='h-auto px-1.5 py-0.5 text-muted-foreground hover:text-foreground'
-                            >
-                              收起
-                            </Button>
-                          </div>
-                          <textarea
-                            rows={5}
-                            aria-label='批量添加核心关键词'
-                            value={kwBatchText}
-                            onChange={(e) => setKwBatchText(e.target.value)}
-                            placeholder={
-                              '每行粘贴一个关键词，例如：\npaper towels\nmicrofiber towel\nmicrofiber cleaning cloth\nkitchen towels\ndish towels'
-                            }
-                            className='w-full rounded-md border bg-background p-2 font-mono text-xs'
-                          />
-                          <div className='flex justify-end gap-2'>
-                            <Button
-                              type='button'
-                              variant='outline'
-                              size='xs'
-                              disabled={kwBatchBusy}
-                              onClick={() => {
-                                setKwBatchText('');
-                                setKwBatchOpen(false);
-                              }}
-                            >
-                              取消
-                            </Button>
-                            <Button
-                              type='button'
-                              size='xs'
-                              disabled={!kwBatchText.trim() || kwBatchBusy}
-                              onClick={() => void handleBatchAttachKeywords(kwBatchText)}
-                            >
-                              {kwBatchBusy ? (
-                                <Icons.spinner className='size-3 animate-spin' />
-                              ) : null}
-                              一键批量绑定
-                            </Button>
-                          </div>
+                      {countValidMonthlyPoints(activeSubject?.points || detail.points) === 0 ? (
+                        <div className='rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-200'>
+                          当前单子体{' '}
+                          <span className='font-mono font-semibold'>
+                            {activeSubject?.asin || detail.record.targetAsin}
+                          </span>{' '}
+                          暂无任何月度销量数据（可能尚未同步，或该子体在卖家精灵全无销量记录）。
                         </div>
                       ) : null}
 
-                      <KeywordTrendChart
-                        keywords={detail.keywords}
+                      <ResearchSalesComparisonChart
+                        subjects={salesChartSubjects}
+                        marketplace={marketplace}
+                        activeAsin={activeSubject?.asin || detail.record.targetAsin}
                         endMonth={detail.endMonth}
-                        months={chartRange}
-                        busy={false}
-                        visibleKeywordIds={effectiveVisibleKeywordIds}
-                        highlightedKeywordIds={activeSubjectHighlightSet}
-                        activeSubjectAsin={activeSubject?.asin}
-                        hasPoolSubjects={subjectPool.length > 1}
-                        onShowOnlySubject={handleShowOnlySubjectKeywords}
-                        onShowAllKeywords={handleShowAllPoolKeywords}
-                        onToggleVisible={(id, next) => handleToggleKeywordVisible(id, next)}
+                        range={chartRange}
+                        launchDate={(activeSubject?.product || detail.product).launchDate}
+                        yoyBp={(activeSubject?.stats12m || detail.stats12m).yoyBp}
+                        peakValleyRatioBp={
+                          chartRange === 24
+                            ? (activeSubject?.stats24m || detail.stats24m).peakValleyRatioBp
+                            : (activeSubject?.stats12m || detail.stats12m).peakValleyRatioBp
+                        }
+                        selectedAsins={comparedAsins}
+                        onSelectedAsinsChange={handleSetComparedAsins}
+                        onSelectSubject={handleSelectSubject}
+                        switchingPrimaryAsin={switchingPrimaryAsin}
+                        onSwitchPrimarySubject={
+                          canWriteResearch && !detail?.record.groupMembers?.length
+                            ? handleRequestSwitchPrimarySubject
+                            : undefined
+                        }
                       />
-
-                      {detail.keywords.length > 0 ? (
-                        <div
-                          tabIndex={0}
-                          role='region'
-                          aria-labelledby={`${tabBaseId}-keywords-table-caption`}
-                          className='overflow-x-auto rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
-                        >
-                          <table className='w-full min-w-[700px] text-left text-xs'>
-                            <caption id={`${tabBaseId}-keywords-table-caption`} className='sr-only'>
-                              核心关键词搜索量与曲线管理
-                            </caption>
-                            <thead className='border-b bg-muted/40 text-[11px] text-muted-foreground'>
-                              <tr>
-                                {[
-                                  '词序',
-                                  '核心关键词',
-                                  '最新月搜索量',
-                                  '近12月均搜',
-                                  '本品流量占比',
-                                  '曲线与排序'
-                                ].map((title) => (
-                                  <th key={title} scope='col' className='px-3 py-2.5 font-medium'>
-                                    {title}
-                                  </th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody className='divide-y'>
-                              {detail.keywords.map((link, idx) => {
-                                const isVisible = effectiveVisibleKeywordIds.has(link.keyword.id);
-                                const isHighlighted = activeSubjectHighlightSet.has(
-                                  link.keyword.id
-                                );
-                                const belongsToActiveSubject = activeSubjectAllSet.has(
-                                  link.keyword.id
-                                );
-                                const isPrimarySubject = !activeSubject || activeSubject.isPrimary;
-                                const primaryIds = subjectKeywordMap.get(detail.product.asin) || [];
-                                const primaryIdx = primaryIds.indexOf(link.keyword.id);
-                                const sourceAsins = link.sourceAsins || [];
-                                const recent = link.points.filter(
-                                  (p) =>
-                                    p.month <= detail.endMonth &&
-                                    buildMonthSlots(detail.endMonth, 12).includes(p.month) &&
-                                    p.searchVolume !== undefined
-                                );
-                                const average = recent.length
-                                  ? Math.round(
-                                      recent.reduce((sum, p) => sum + Number(p.searchVolume), 0) /
-                                        recent.length
-                                    )
-                                  : undefined;
-                                return (
-                                  <tr
-                                    key={link.keyword.id}
-                                    className={cn(
-                                      'hover:bg-muted/25',
-                                      isHighlighted && 'bg-primary/[0.04] dark:bg-primary/[0.08]',
-                                      !isVisible && !isHighlighted && 'text-muted-foreground'
-                                    )}
-                                  >
-                                    <td className='px-3 py-3 font-mono text-muted-foreground'>
-                                      #{idx + 1}
-                                    </td>
-                                    <th scope='row' className='px-3 py-3 font-medium'>
-                                      <div className='flex flex-wrap items-center gap-1.5'>
-                                        <span className='inline-flex items-center gap-2'>
-                                          <span
-                                            className='size-2.5 shrink-0 rounded-full'
-                                            style={{
-                                              backgroundColor:
-                                                KEYWORD_COLORS[idx % KEYWORD_COLORS.length]
-                                            }}
-                                          />
-                                          <span lang='en'>{link.keyword.text}</span>
-                                        </span>
-                                        {link.keyword.textZh?.trim() ? (
-                                          <span
-                                            lang='zh-CN'
-                                            className='text-[11px] font-normal text-muted-foreground'
-                                          >
-                                            {link.keyword.textZh.trim()}
-                                          </span>
-                                        ) : null}
-                                        {isHighlighted && subjectPool.length > 1 ? (
-                                          <span className='inline-flex items-center rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary'>
-                                            当前主体
-                                          </span>
-                                        ) : null}
-                                      </div>
-                                      <div className='mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-normal text-muted-foreground'>
-                                        <span>
-                                          {link.points.length
-                                            ? '已有 ' + link.points.length + ' 个月数据'
-                                            : '待导入月度数据'}
-                                        </span>
-                                        {subjectPool.length > 1 && sourceAsins.length > 0 ? (
-                                          <span>
-                                            ·{' '}
-                                            {sourceAsins.length > 1
-                                              ? `${sourceAsins.length} 款主体共用`
-                                              : `归属 ${sourceAsins[0]}`}
-                                          </span>
-                                        ) : null}
-                                      </div>
-                                    </th>
-                                    <td className='px-3 py-3 tabular-nums'>
-                                      <div className='font-semibold'>
-                                        {formatInteger(link.keyword.latestSearchVolume)}
-                                      </div>
-                                      <div className='mt-1 text-[10px] text-muted-foreground'>
-                                        {link.keyword.latestMonth || '暂无月份'}
-                                      </div>
-                                    </td>
-                                    <td className='px-3 py-3 tabular-nums'>
-                                      {formatInteger(average)}
-                                      <div className='mt-1 text-[10px] text-muted-foreground'>
-                                        {recent.length}/12 有效月
-                                      </div>
-                                    </td>
-                                    <td className='px-3 py-3 tabular-nums'>
-                                      {formatBpPercent(link.trafficShareBp)}
-                                    </td>
-                                    <td className='px-3 py-3'>
-                                      <div className='flex items-center gap-1.5'>
-                                        <ExtensionSlot
-                                          slot='research-keyword-monthly'
-                                          variant='link'
-                                          keyword={link.keyword.text}
-                                          marketplace={marketplace}
-                                          researchId={detail.record.id}
-                                          busy={
-                                            monthlySyncingKey ===
-                                            `keyword_monthly:${link.keyword.text}`
-                                          }
-                                          disabled={monthlySyncingKey !== ''}
-                                          onAction={() =>
-                                            void handleSyncSellerSpriteMonthly(
-                                              'keyword_monthly',
-                                              link.keyword.text
-                                            )
-                                          }
-                                        />
-                                        <Button
-                                          type='button'
-                                          variant='outline'
-                                          size='xs'
-                                          aria-pressed={isVisible}
-                                          aria-label={`${isVisible ? '隐藏' : '显示'}关键词 ${link.keyword.text} 曲线`}
-                                          onClick={() =>
-                                            handleToggleKeywordVisible(link.keyword.id, !isVisible)
-                                          }
-                                          className='text-[11px]'
-                                        >
-                                          {isVisible ? '已显示' : '已隐藏'}
-                                        </Button>
-                                        {isPrimarySubject && primaryIdx >= 0 ? (
-                                          <>
-                                            <Button
-                                              type='button'
-                                              variant='outline'
-                                              size='icon-xs'
-                                              aria-label={'上移关键词 ' + link.keyword.text}
-                                              disabled={
-                                                primaryIdx === 0 ||
-                                                mutations.reorderKeywords.isPending
-                                              }
-                                              onClick={() => void handleMoveKeyword(idx, -1)}
-                                            >
-                                              ↑
-                                            </Button>
-                                            <Button
-                                              type='button'
-                                              variant='outline'
-                                              size='icon-xs'
-                                              aria-label={'下移关键词 ' + link.keyword.text}
-                                              disabled={
-                                                primaryIdx === primaryIds.length - 1 ||
-                                                mutations.reorderKeywords.isPending
-                                              }
-                                              onClick={() => void handleMoveKeyword(idx, 1)}
-                                            >
-                                              ↓
-                                            </Button>
-                                          </>
-                                        ) : null}
-                                        {belongsToActiveSubject ? (
-                                          <Button
-                                            type='button'
-                                            variant='ghost'
-                                            size='xs'
-                                            aria-label={`从当前主体移除关键词 ${link.keyword.text}`}
-                                            disabled={mutations.removeKeyword.isPending}
-                                            onClick={() =>
-                                              void handleRemoveKeyword(link.keyword.id)
-                                            }
-                                            className='text-[11px] text-destructive hover:bg-destructive/10 hover:text-destructive'
-                                          >
-                                            移除
-                                          </Button>
-                                        ) : null}
-                                      </div>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                      ) : null}
                     </section>
                   </div>
                 ) : null}
               </div>
 
+              {/* Tab 2: Keywords */}
+              <div
+                role='tabpanel'
+                aria-labelledby={`${tabBaseId}-tab-keywords`}
+                hidden={hiddenAttr('keywords')}
+              >
+                {activeTab === 'keywords' ? (
+                  keywordsQuery.isPending && !keywordsQuery.data ? (
+                    sectionLoadingFallback()
+                  ) : (
+                    <div className='space-y-5'>
+                      {/* Section 3: Keywords (max 5) */}
+                      <section className='space-y-4 rounded-2xl border border-border/80 bg-card p-5 shadow-sm'>
+                        <div className='flex flex-wrap items-center justify-between gap-2'>
+                          <div className='flex flex-wrap items-center gap-2'>
+                            <h3 className='text-base font-bold tracking-tight'>
+                              {subjectPool.length > 1
+                                ? `核心关键词搜索趋势（全池 ${detail.keywords.length} 词 · 当前主体 ${activeSubjectKeywordIds.length} / ${MAX_RESEARCH_KEYWORDS}）`
+                                : `核心关键词搜索趋势（${detail.keywords.length} / ${MAX_RESEARCH_KEYWORDS}）`}
+                            </h3>
+                            {detail.keywords.some((k) => k.points.length === 0) ? (
+                              <div className='flex flex-wrap items-center gap-1.5'>
+                                <span className='rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300'>
+                                  {detail.keywords.filter((k) => k.points.length === 0).length}{' '}
+                                  个关键词待导入月度数据
+                                </span>
+                                <ExtensionSlot
+                                  slot='research-keyword-monthly'
+                                  variant='link'
+                                  keyword={
+                                    detail.keywords.find((k) => k.points.length === 0)?.keyword
+                                      .text || detail.product.asin
+                                  }
+                                  marketplace={marketplace}
+                                  researchId={detail.record.id}
+                                  label={`一键补齐待同步词 (${detail.keywords.filter((k) => k.points.length === 0).length})`}
+                                  busy={monthlySyncingKey === 'keyword_monthly:__pending__'}
+                                  disabled={monthlySyncingKey !== ''}
+                                  onAction={() => void handleSyncPendingKeywords()}
+                                />
+                              </div>
+                            ) : null}
+                          </div>
+                          <div className='flex items-center gap-1.5'>
+                            <div className='relative w-64'>
+                              <input
+                                type='text'
+                                aria-label='搜索或添加核心关键词'
+                                value={kwQuery}
+                                onChange={(e) => setKwQuery(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && kwQuery.trim()) {
+                                    e.preventDefault();
+                                    void handleAttachKeyword(undefined, kwQuery);
+                                  }
+                                }}
+                                onPaste={(e) => {
+                                  const pasted = e.clipboardData.getData('text');
+                                  if (/[\r\n,，;；]/.test(pasted)) {
+                                    e.preventDefault();
+                                    setKwBatchText(pasted);
+                                    setKwBatchOpen(true);
+                                  }
+                                }}
+                                placeholder='输入关键词直接绑定，或直接粘贴多行...'
+                                disabled={activeSubjectKeywordIds.length >= MAX_RESEARCH_KEYWORDS}
+                                className='w-full rounded-md border bg-background px-2.5 py-1 text-xs'
+                              />
+                              {kwQuery.trim() &&
+                              kwQuery.trim() === debouncedKwQuery.trim() &&
+                              kwSearch.data ? (
+                                <div className='absolute right-0 left-0 z-20 mt-1 max-h-52 overflow-y-auto rounded-md border bg-popover p-1 shadow-lg'>
+                                  {kwSearch.data.items.map((kw) => {
+                                    const already = activeSubjectAllSet.has(kw.id);
+                                    return (
+                                      // ui-guard-ignore: keyword autocomplete option
+                                      <button
+                                        key={kw.id}
+                                        type='button'
+                                        disabled={already || mutations.attachKeyword.isPending}
+                                        onClick={() => void handleAttachKeyword(kw.id)}
+                                        className='flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs hover:bg-muted disabled:opacity-50'
+                                      >
+                                        <span className='min-w-0 truncate'>
+                                          <span lang='en' className='font-medium'>
+                                            {kw.text}
+                                          </span>
+                                          {kw.textZh?.trim() ? (
+                                            <span
+                                              lang='zh-CN'
+                                              className='ml-1.5 text-[11px] font-normal text-muted-foreground'
+                                            >
+                                              {kw.textZh.trim()}
+                                            </span>
+                                          ) : null}
+                                        </span>
+                                        <span className='ml-2 shrink-0 text-[11px] text-muted-foreground'>
+                                          {already
+                                            ? '当前主体已绑定'
+                                            : kw.latestSearchVolume
+                                              ? `搜 ${formatInteger(kw.latestSearchVolume)}`
+                                              : '待导入数据 · 绑定'}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                  {!kwSearch.data.items.some(
+                                    (k) =>
+                                      k.text.trim().toLowerCase() === kwQuery.trim().toLowerCase()
+                                  ) ? (
+                                    // ui-guard-ignore: keyword autocomplete create option
+                                    <button
+                                      type='button'
+                                      disabled={mutations.attachKeyword.isPending}
+                                      onClick={() => void handleAttachKeyword(undefined, kwQuery)}
+                                      className='flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs font-medium text-primary hover:bg-muted disabled:opacity-50'
+                                    >
+                                      <span className='truncate'>
+                                        + 直接新建并绑定「{kwQuery.trim()}」
+                                      </span>
+                                      <span className='ml-2 shrink-0 text-[10px] text-muted-foreground'>
+                                        稍后可补导入数据
+                                      </span>
+                                    </button>
+                                  ) : null}
+                                </div>
+                              ) : null}
+                            </div>
+                            <Button
+                              type='button'
+                              size='xs'
+                              disabled={
+                                !kwQuery.trim() ||
+                                activeSubjectKeywordIds.length >= MAX_RESEARCH_KEYWORDS ||
+                                mutations.attachKeyword.isPending ||
+                                kwBatchBusy
+                              }
+                              onClick={() => void handleAttachKeyword(undefined, kwQuery)}
+                            >
+                              绑定
+                            </Button>
+                            <ExtensionSlot
+                              slot='research-keyword-monthly'
+                              keyword={kwQuery.trim() || activeSubject?.asin || detail.product.asin}
+                              marketplace={marketplace}
+                              researchId={detail.record.id}
+                              label={
+                                kwQuery.trim()
+                                  ? '同步关键词趋势'
+                                  : subjectPool.length > 1
+                                    ? `同步全池关键词 (${subjectPool.length})`
+                                    : '同步关键词趋势'
+                              }
+                              busy={monthlySyncingKey.startsWith('keyword_monthly:')}
+                              disabled={
+                                monthlySyncingKey !== '' ||
+                                (!kwQuery.trim() && subjectPool.length === 0)
+                              }
+                              onAction={() => {
+                                if (kwQuery.trim()) {
+                                  void handleSyncSellerSpriteMonthly(
+                                    'keyword_monthly',
+                                    kwQuery.trim()
+                                  );
+                                } else {
+                                  void handleSyncPoolKeywordMonthly();
+                                }
+                              }}
+                            />
+                            <Button
+                              type='button'
+                              variant='outline'
+                              size='xs'
+                              disabled={
+                                activeSubjectKeywordIds.length >= MAX_RESEARCH_KEYWORDS ||
+                                kwBatchBusy
+                              }
+                              onClick={() => setKwBatchOpen((v) => !v)}
+                            >
+                              批量粘贴
+                            </Button>
+                            {(() => {
+                              const untranslatedCount = detail.keywords.filter(
+                                (k) => !k.keyword.textZh?.trim() && /[A-Za-z]/.test(k.keyword.text)
+                              ).length;
+                              if (untranslatedCount === 0) return null;
+                              return (
+                                <Button
+                                  type='button'
+                                  variant='outline'
+                                  size='xs'
+                                  disabled={mutations.translateContent.isPending}
+                                  onClick={async () => {
+                                    setActionError('');
+                                    setActionNotice('');
+                                    setActionNoticeFetchAsins([]);
+                                    try {
+                                      const res = await mutations.translateContent.mutateAsync({
+                                        marketplace,
+                                        researchId: detail.record.id,
+                                        includeTitles: false,
+                                        includeReviews: false,
+                                        includeKeywords: true
+                                      });
+                                      const count = res.translatedKeywordsCount ?? 0;
+                                      if (count > 0) {
+                                        setActionNotice(`已翻译 ${count} 个关键词。`);
+                                        if (res.failedCount > 0) {
+                                          setActionError(
+                                            res.warnings?.[0] ||
+                                              `有 ${res.failedCount} 个关键词翻译失败，请稍后重试。`
+                                          );
+                                        }
+                                      } else if (res.failedCount > 0) {
+                                        setActionError(
+                                          res.warnings?.[0] ||
+                                            `有 ${res.failedCount} 个关键词翻译失败，请稍后重试。`
+                                        );
+                                      } else {
+                                        setActionNotice('当前关键词均已翻译或无需翻译。');
+                                      }
+                                    } catch (err) {
+                                      setActionError(
+                                        err instanceof Error ? err.message : '翻译关键词失败'
+                                      );
+                                    }
+                                  }}
+                                >
+                                  {mutations.translateContent.isPending ? (
+                                    <Icons.spinner className='size-3 animate-spin' />
+                                  ) : (
+                                    <Icons.sparkles className='size-3 text-amber-500' />
+                                  )}
+                                  翻译关键词 ({untranslatedCount})
+                                </Button>
+                              );
+                            })()}
+                          </div>
+                        </div>
+
+                        {kwBatchOpen ? (
+                          <div className='space-y-2 rounded-md border bg-muted/30 p-3'>
+                            <div className='flex items-center justify-between text-xs'>
+                              <span className='font-medium'>
+                                批量绑定到 {activeSubject?.asin || detail.product.asin}
+                                （每行一个或逗号分隔，还可绑定{' '}
+                                {Math.max(
+                                  0,
+                                  MAX_RESEARCH_KEYWORDS - activeSubjectKeywordIds.length
+                                )}{' '}
+                                个）
+                              </span>
+                              <Button
+                                type='button'
+                                variant='ghost'
+                                size='xs'
+                                onClick={() => setKwBatchOpen(false)}
+                                className='h-auto px-1.5 py-0.5 text-muted-foreground hover:text-foreground'
+                              >
+                                收起
+                              </Button>
+                            </div>
+                            <textarea
+                              rows={5}
+                              aria-label='批量添加核心关键词'
+                              value={kwBatchText}
+                              onChange={(e) => setKwBatchText(e.target.value)}
+                              placeholder={
+                                '每行粘贴一个关键词，例如：\npaper towels\nmicrofiber towel\nmicrofiber cleaning cloth\nkitchen towels\ndish towels'
+                              }
+                              className='w-full rounded-md border bg-background p-2 font-mono text-xs'
+                            />
+                            <div className='flex justify-end gap-2'>
+                              <Button
+                                type='button'
+                                variant='outline'
+                                size='xs'
+                                disabled={kwBatchBusy}
+                                onClick={() => {
+                                  setKwBatchText('');
+                                  setKwBatchOpen(false);
+                                }}
+                              >
+                                取消
+                              </Button>
+                              <Button
+                                type='button'
+                                size='xs'
+                                disabled={!kwBatchText.trim() || kwBatchBusy}
+                                onClick={() => void handleBatchAttachKeywords(kwBatchText)}
+                              >
+                                {kwBatchBusy ? (
+                                  <Icons.spinner className='size-3 animate-spin' />
+                                ) : null}
+                                一键批量绑定
+                              </Button>
+                            </div>
+                          </div>
+                        ) : null}
+
+                        <KeywordTrendChart
+                          keywords={detail.keywords}
+                          endMonth={detail.endMonth}
+                          months={chartRange}
+                          busy={false}
+                          visibleKeywordIds={effectiveVisibleKeywordIds}
+                          highlightedKeywordIds={activeSubjectHighlightSet}
+                          activeSubjectAsin={activeSubject?.asin}
+                          hasPoolSubjects={subjectPool.length > 1}
+                          onShowOnlySubject={handleShowOnlySubjectKeywords}
+                          onShowAllKeywords={handleShowAllPoolKeywords}
+                          onToggleVisible={(id, next) => handleToggleKeywordVisible(id, next)}
+                        />
+
+                        {detail.keywords.length > 0 ? (
+                          <div
+                            tabIndex={0}
+                            role='region'
+                            aria-labelledby={`${tabBaseId}-keywords-table-caption`}
+                            className='overflow-x-auto rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+                          >
+                            <table className='w-full min-w-[700px] text-left text-xs'>
+                              <caption
+                                id={`${tabBaseId}-keywords-table-caption`}
+                                className='sr-only'
+                              >
+                                核心关键词搜索量与曲线管理
+                              </caption>
+                              <thead className='border-b bg-muted/40 text-[11px] text-muted-foreground'>
+                                <tr>
+                                  {[
+                                    '词序',
+                                    '核心关键词',
+                                    '最新月搜索量',
+                                    '近12月均搜',
+                                    '本品流量占比',
+                                    '曲线与排序'
+                                  ].map((title) => (
+                                    <th key={title} scope='col' className='px-3 py-2.5 font-medium'>
+                                      {title}
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody className='divide-y'>
+                                {detail.keywords.map((link, idx) => {
+                                  const isVisible = effectiveVisibleKeywordIds.has(link.keyword.id);
+                                  const isHighlighted = activeSubjectHighlightSet.has(
+                                    link.keyword.id
+                                  );
+                                  const belongsToActiveSubject = activeSubjectAllSet.has(
+                                    link.keyword.id
+                                  );
+                                  const isPrimarySubject =
+                                    !activeSubject || activeSubject.isPrimary;
+                                  const primaryIds =
+                                    subjectKeywordMap.get(detail.product.asin) || [];
+                                  const primaryIdx = primaryIds.indexOf(link.keyword.id);
+                                  const sourceAsins = link.sourceAsins || [];
+                                  const recent = link.points.filter(
+                                    (p) =>
+                                      p.month <= detail.endMonth &&
+                                      buildMonthSlots(detail.endMonth, 12).includes(p.month) &&
+                                      p.searchVolume !== undefined
+                                  );
+                                  const average = recent.length
+                                    ? Math.round(
+                                        recent.reduce((sum, p) => sum + Number(p.searchVolume), 0) /
+                                          recent.length
+                                      )
+                                    : undefined;
+                                  return (
+                                    <tr
+                                      key={link.keyword.id}
+                                      className={cn(
+                                        'hover:bg-muted/25',
+                                        isHighlighted && 'bg-primary/[0.04] dark:bg-primary/[0.08]',
+                                        !isVisible && !isHighlighted && 'text-muted-foreground'
+                                      )}
+                                    >
+                                      <td className='px-3 py-3 font-mono text-muted-foreground'>
+                                        #{idx + 1}
+                                      </td>
+                                      <th scope='row' className='px-3 py-3 font-medium'>
+                                        <div className='flex flex-wrap items-center gap-1.5'>
+                                          <span className='inline-flex items-center gap-2'>
+                                            <span
+                                              className='size-2.5 shrink-0 rounded-full'
+                                              style={{
+                                                backgroundColor:
+                                                  KEYWORD_COLORS[idx % KEYWORD_COLORS.length]
+                                              }}
+                                            />
+                                            <span lang='en'>{link.keyword.text}</span>
+                                          </span>
+                                          {link.keyword.textZh?.trim() ? (
+                                            <span
+                                              lang='zh-CN'
+                                              className='text-[11px] font-normal text-muted-foreground'
+                                            >
+                                              {link.keyword.textZh.trim()}
+                                            </span>
+                                          ) : null}
+                                          {isHighlighted && subjectPool.length > 1 ? (
+                                            <span className='inline-flex items-center rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary'>
+                                              当前主体
+                                            </span>
+                                          ) : null}
+                                        </div>
+                                        <div className='mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-normal text-muted-foreground'>
+                                          <span>
+                                            {link.points.length
+                                              ? '已有 ' + link.points.length + ' 个月数据'
+                                              : '待导入月度数据'}
+                                          </span>
+                                          {subjectPool.length > 1 && sourceAsins.length > 0 ? (
+                                            <span>
+                                              ·{' '}
+                                              {sourceAsins.length > 1
+                                                ? `${sourceAsins.length} 款主体共用`
+                                                : `归属 ${sourceAsins[0]}`}
+                                            </span>
+                                          ) : null}
+                                        </div>
+                                      </th>
+                                      <td className='px-3 py-3 tabular-nums'>
+                                        <div className='font-semibold'>
+                                          {formatInteger(link.keyword.latestSearchVolume)}
+                                        </div>
+                                        <div className='mt-1 text-[10px] text-muted-foreground'>
+                                          {link.keyword.latestMonth || '暂无月份'}
+                                        </div>
+                                      </td>
+                                      <td className='px-3 py-3 tabular-nums'>
+                                        {formatInteger(average)}
+                                        <div className='mt-1 text-[10px] text-muted-foreground'>
+                                          {recent.length}/12 有效月
+                                        </div>
+                                      </td>
+                                      <td className='px-3 py-3 tabular-nums'>
+                                        {formatBpPercent(link.trafficShareBp)}
+                                      </td>
+                                      <td className='px-3 py-3'>
+                                        <div className='flex items-center gap-1.5'>
+                                          <ExtensionSlot
+                                            slot='research-keyword-monthly'
+                                            variant='link'
+                                            keyword={link.keyword.text}
+                                            marketplace={marketplace}
+                                            researchId={detail.record.id}
+                                            busy={
+                                              monthlySyncingKey ===
+                                              `keyword_monthly:${link.keyword.text}`
+                                            }
+                                            disabled={monthlySyncingKey !== ''}
+                                            onAction={() =>
+                                              void handleSyncSellerSpriteMonthly(
+                                                'keyword_monthly',
+                                                link.keyword.text
+                                              )
+                                            }
+                                          />
+                                          <Button
+                                            type='button'
+                                            variant='outline'
+                                            size='xs'
+                                            aria-pressed={isVisible}
+                                            aria-label={`${isVisible ? '隐藏' : '显示'}关键词 ${link.keyword.text} 曲线`}
+                                            onClick={() =>
+                                              handleToggleKeywordVisible(
+                                                link.keyword.id,
+                                                !isVisible
+                                              )
+                                            }
+                                            className='text-[11px]'
+                                          >
+                                            {isVisible ? '已显示' : '已隐藏'}
+                                          </Button>
+                                          {isPrimarySubject && primaryIdx >= 0 ? (
+                                            <>
+                                              <Button
+                                                type='button'
+                                                variant='outline'
+                                                size='icon-xs'
+                                                aria-label={'上移关键词 ' + link.keyword.text}
+                                                disabled={
+                                                  primaryIdx === 0 ||
+                                                  mutations.reorderKeywords.isPending
+                                                }
+                                                onClick={() => void handleMoveKeyword(idx, -1)}
+                                              >
+                                                ↑
+                                              </Button>
+                                              <Button
+                                                type='button'
+                                                variant='outline'
+                                                size='icon-xs'
+                                                aria-label={'下移关键词 ' + link.keyword.text}
+                                                disabled={
+                                                  primaryIdx === primaryIds.length - 1 ||
+                                                  mutations.reorderKeywords.isPending
+                                                }
+                                                onClick={() => void handleMoveKeyword(idx, 1)}
+                                              >
+                                                ↓
+                                              </Button>
+                                            </>
+                                          ) : null}
+                                          {belongsToActiveSubject ? (
+                                            <Button
+                                              type='button'
+                                              variant='ghost'
+                                              size='xs'
+                                              aria-label={`从当前主体移除关键词 ${link.keyword.text}`}
+                                              disabled={mutations.removeKeyword.isPending}
+                                              onClick={() =>
+                                                void handleRemoveKeyword(link.keyword.id)
+                                              }
+                                              className='text-[11px] text-destructive hover:bg-destructive/10 hover:text-destructive'
+                                            >
+                                              移除
+                                            </Button>
+                                          ) : null}
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        ) : null}
+                      </section>
+                    </div>
+                  )
+                ) : null}
+              </div>
+
               {/* Tab 3: Competitors */}
               <div
-                ref={(el) => {
-                  panelRefs.current.competitors = el;
-                }}
                 role='tabpanel'
                 aria-labelledby={`${tabBaseId}-tab-competitors`}
                 hidden={hiddenAttr('competitors')}
               >
                 {activeTab === 'competitors' ? (
-                  <div className='space-y-4'>
-                    {/* Sub-view switcher + New Entry filters */}
-                    <div className='flex flex-wrap items-center justify-between gap-3'>
-                      <div
-                        role='tablist'
-                        tabIndex={-1}
-                        aria-label='竞品分析视图切换'
-                        onKeyDown={(e) => {
-                          if (
-                            e.key !== 'ArrowLeft' &&
-                            e.key !== 'ArrowRight' &&
-                            e.key !== 'Home' &&
-                            e.key !== 'End'
-                          ) {
-                            return;
-                          }
-                          e.preventDefault();
-                          const next: 'table' | 'new_entry' =
-                            e.key === 'Home'
-                              ? 'table'
-                              : e.key === 'End'
-                                ? 'new_entry'
-                                : competitorSubView === 'table'
+                  competitorsQuery.isPending &&
+                  !competitorsQuery.data &&
+                  !competitorPointsQuery.data ? (
+                    sectionLoadingFallback()
+                  ) : (
+                    <div className='space-y-4'>
+                      {/* Sub-view switcher + New Entry filters */}
+                      <div className='flex flex-wrap items-center justify-between gap-3'>
+                        <div
+                          role='tablist'
+                          tabIndex={-1}
+                          aria-label='竞品分析视图切换'
+                          onKeyDown={(e) => {
+                            if (
+                              e.key !== 'ArrowLeft' &&
+                              e.key !== 'ArrowRight' &&
+                              e.key !== 'Home' &&
+                              e.key !== 'End'
+                            ) {
+                              return;
+                            }
+                            e.preventDefault();
+                            const next: 'table' | 'new_entry' =
+                              e.key === 'Home'
+                                ? 'table'
+                                : e.key === 'End'
                                   ? 'new_entry'
-                                  : 'table';
-                          setCompetitorSubView(next);
-                          compSubTabRefs.current[next]?.focus();
-                        }}
-                        className='inline-flex items-center rounded-lg border bg-muted/60 p-0.5'
-                      >
-                        <button
-                          ref={(el) => {
-                            compSubTabRefs.current.table = el;
+                                  : competitorSubView === 'table'
+                                    ? 'new_entry'
+                                    : 'table';
+                            setCompetitorSubView(next);
+                            compSubTabRefs.current[next]?.focus();
                           }}
-                          id={`${tabBaseId}-comp-subtab-table`}
-                          type='button'
-                          role='tab'
-                          aria-selected={competitorSubView === 'table'}
-                          tabIndex={competitorSubView === 'table' ? 0 : -1}
-                          onClick={() => setCompetitorSubView('table')}
-                          className={cn(
-                            'inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
-                            competitorSubView === 'table'
-                              ? 'border-border/80 bg-background text-primary shadow-xs'
-                              : 'border-transparent text-muted-foreground hover:text-foreground'
-                          )}
+                          className='inline-flex items-center rounded-lg border bg-muted/60 p-0.5'
                         >
-                          <span>竞品对比</span>
-                          <span className='tabular-nums'>· {detail.competitors.length}</span>
-                        </button>
-                        <button
-                          ref={(el) => {
-                            compSubTabRefs.current.new_entry = el;
-                          }}
-                          id={`${tabBaseId}-comp-subtab-new-entry`}
-                          type='button'
-                          role='tab'
-                          aria-selected={competitorSubView === 'new_entry'}
-                          tabIndex={competitorSubView === 'new_entry' ? 0 : -1}
-                          onClick={() => setCompetitorSubView('new_entry')}
-                          className={cn(
-                            'inline-flex items-center rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
-                            competitorSubView === 'new_entry'
-                              ? 'border-border/80 bg-background text-primary shadow-xs'
-                              : 'border-transparent text-muted-foreground hover:text-foreground'
-                          )}
-                        >
-                          新品进入机会
-                        </button>
+                          <button
+                            ref={(el) => {
+                              compSubTabRefs.current.table = el;
+                            }}
+                            id={`${tabBaseId}-comp-subtab-table`}
+                            type='button'
+                            role='tab'
+                            aria-selected={competitorSubView === 'table'}
+                            tabIndex={competitorSubView === 'table' ? 0 : -1}
+                            onClick={() => setCompetitorSubView('table')}
+                            className={cn(
+                              'inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
+                              competitorSubView === 'table'
+                                ? 'border-border/80 bg-background text-primary shadow-xs'
+                                : 'border-transparent text-muted-foreground hover:text-foreground'
+                            )}
+                          >
+                            <span>竞品对比</span>
+                            <span className='tabular-nums'>· {detail.competitors.length}</span>
+                          </button>
+                          <button
+                            ref={(el) => {
+                              compSubTabRefs.current.new_entry = el;
+                            }}
+                            id={`${tabBaseId}-comp-subtab-new-entry`}
+                            type='button'
+                            role='tab'
+                            aria-selected={competitorSubView === 'new_entry'}
+                            tabIndex={competitorSubView === 'new_entry' ? 0 : -1}
+                            onClick={() => setCompetitorSubView('new_entry')}
+                            className={cn(
+                              'inline-flex items-center rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
+                              competitorSubView === 'new_entry'
+                                ? 'border-border/80 bg-background text-primary shadow-xs'
+                                : 'border-transparent text-muted-foreground hover:text-foreground'
+                            )}
+                          >
+                            新品进入机会
+                          </button>
+                        </div>
+
+                        {competitorSubView === 'new_entry' ? (
+                          <NewEntryFilterControls
+                            maxAgeMonths={newEntryMaxAgeMonths}
+                            salesTargetInput={newEntrySalesTargetInput}
+                            onChangeMaxAgeMonths={(m) => setNewEntryMaxAgeMonths(m)}
+                            onChangeSalesTargetInput={(raw) => {
+                              setNewEntrySalesTargetInput(raw);
+                              const parsed = Number(raw);
+                              if (Number.isFinite(parsed) && parsed >= 1) {
+                                setNewEntrySalesTarget(Math.round(parsed));
+                              }
+                            }}
+                            onBlurSalesTargetInput={() => {
+                              const parsed = Number(newEntrySalesTargetInput);
+                              const safe =
+                                Number.isFinite(parsed) && parsed >= 1
+                                  ? Math.round(parsed)
+                                  : DEFAULT_SALES_TARGET;
+                              setNewEntrySalesTarget(safe);
+                              setNewEntrySalesTargetInput(String(safe));
+                            }}
+                            onReset={() => {
+                              setNewEntryMaxAgeMonths(DEFAULT_MAX_AGE_MONTHS);
+                              setNewEntrySalesTarget(DEFAULT_SALES_TARGET);
+                              setNewEntrySalesTargetInput(String(DEFAULT_SALES_TARGET));
+                            }}
+                            isDefault={
+                              newEntryMaxAgeMonths === DEFAULT_MAX_AGE_MONTHS &&
+                              newEntrySalesTarget === DEFAULT_SALES_TARGET
+                            }
+                          />
+                        ) : null}
                       </div>
 
                       {competitorSubView === 'new_entry' ? (
-                        <NewEntryFilterControls
-                          maxAgeMonths={newEntryMaxAgeMonths}
-                          salesTargetInput={newEntrySalesTargetInput}
-                          onChangeMaxAgeMonths={(m) => setNewEntryMaxAgeMonths(m)}
-                          onChangeSalesTargetInput={(raw) => {
-                            setNewEntrySalesTargetInput(raw);
-                            const parsed = Number(raw);
-                            if (Number.isFinite(parsed) && parsed >= 1) {
-                              setNewEntrySalesTarget(Math.round(parsed));
+                        <div role='tabpanel' aria-labelledby={`${tabBaseId}-comp-subtab-new-entry`}>
+                          <ResearchNewEntryOpportunityPanel
+                            competitors={detail.competitors}
+                            marketplace={marketplace}
+                            endMonth={detail.endMonth}
+                            maxAgeMonths={newEntryMaxAgeMonths}
+                            salesTarget={newEntrySalesTarget}
+                            onExpandMaxAgeMonths={(next) => setNewEntryMaxAgeMonths(next)}
+                            onSwitchToCompetitorTable={() => setCompetitorSubView('table')}
+                            onBackfillMissingLaunchDate={(asins) =>
+                              openBatchFetch('missing', {
+                                targetAsins: asins,
+                                scopeLabel: '缺失上架日期竞品'
+                              })
                             }
-                          }}
-                          onBlurSalesTargetInput={() => {
-                            const parsed = Number(newEntrySalesTargetInput);
-                            const safe =
-                              Number.isFinite(parsed) && parsed >= 1
-                                ? Math.round(parsed)
-                                : DEFAULT_SALES_TARGET;
-                            setNewEntrySalesTarget(safe);
-                            setNewEntrySalesTargetInput(String(safe));
-                          }}
-                          onReset={() => {
-                            setNewEntryMaxAgeMonths(DEFAULT_MAX_AGE_MONTHS);
-                            setNewEntrySalesTarget(DEFAULT_SALES_TARGET);
-                            setNewEntrySalesTargetInput(String(DEFAULT_SALES_TARGET));
-                          }}
-                          isDefault={
-                            newEntryMaxAgeMonths === DEFAULT_MAX_AGE_MONTHS &&
-                            newEntrySalesTarget === DEFAULT_SALES_TARGET
-                          }
-                        />
-                      ) : null}
-                    </div>
-
-                    {competitorSubView === 'new_entry' ? (
-                      <div role='tabpanel' aria-labelledby={`${tabBaseId}-comp-subtab-new-entry`}>
-                        <ResearchNewEntryOpportunityPanel
-                          competitors={detail.competitors}
-                          marketplace={marketplace}
-                          endMonth={detail.endMonth}
-                          maxAgeMonths={newEntryMaxAgeMonths}
-                          salesTarget={newEntrySalesTarget}
-                          onExpandMaxAgeMonths={(next) => setNewEntryMaxAgeMonths(next)}
-                          onSwitchToCompetitorTable={() => setCompetitorSubView('table')}
-                          onBackfillMissingLaunchDate={(asins) =>
-                            openBatchFetch('missing', {
-                              targetAsins: asins,
-                              scopeLabel: '缺失上架日期竞品'
-                            })
-                          }
-                          onViewTrend={(asin) => {
-                            setActiveAsin(asin);
-                            selectTab('overview');
-                          }}
-                        />
-                      </div>
-                    ) : (
-                      <div
-                        role='tabpanel'
-                        aria-labelledby={`${tabBaseId}-comp-subtab-table`}
-                        className='space-y-5'
-                      >
-                        {detail.record.groupMembers && detail.record.groupMembers.length > 1 ? (
-                          <div className='flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 px-4 py-3 text-xs'>
-                            <div className='min-w-0 space-y-0.5'>
-                              <div className='flex flex-wrap items-center gap-2'>
-                                <span className='rounded bg-primary px-1.5 py-0.5 text-[11px] font-medium text-primary-foreground'>
-                                  合并调研组
-                                </span>
-                                <span className='font-semibold text-foreground'>
-                                  {detail.record.groupName || '合并调研'}
-                                </span>
-                                <span className='text-muted-foreground'>
-                                  共 {detail.record.groupMembers.length} 款（
-                                  {detail.record.groupMembers.map((m) => m.asin).join('、')}）
-                                </span>
+                            onViewTrend={(asin) => {
+                              setActiveAsin(asin);
+                              selectTab('overview');
+                            }}
+                          />
+                        </div>
+                      ) : (
+                        <div
+                          role='tabpanel'
+                          aria-labelledby={`${tabBaseId}-comp-subtab-table`}
+                          className='space-y-5'
+                        >
+                          {detail.record.groupMembers && detail.record.groupMembers.length > 1 ? (
+                            <div className='flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 px-4 py-3 text-xs'>
+                              <div className='min-w-0 space-y-0.5'>
+                                <div className='flex flex-wrap items-center gap-2'>
+                                  <span className='rounded bg-primary px-1.5 py-0.5 text-[11px] font-medium text-primary-foreground'>
+                                    合并调研组
+                                  </span>
+                                  <span className='font-semibold text-foreground'>
+                                    {detail.record.groupName || '合并调研'}
+                                  </span>
+                                  <span className='text-muted-foreground'>
+                                    共 {detail.record.groupMembers.length} 款（
+                                    {detail.record.groupMembers.map((m) => m.asin).join('、')}）
+                                  </span>
+                                </div>
+                                <p className='text-[11px] text-muted-foreground'>
+                                  合并成员已自动并入下方竞品对比池共同分析，保存结论会同步全组。
+                                </p>
                               </div>
-                              <p className='text-[11px] text-muted-foreground'>
-                                合并成员已自动并入下方竞品对比池共同分析，保存结论会同步全组。
-                              </p>
+                              {canWriteResearch ? (
+                                <Button
+                                  type='button'
+                                  variant='outline'
+                                  size='xs'
+                                  onClick={() => setSplitDialogOpen(true)}
+                                >
+                                  拆分调研
+                                </Button>
+                              ) : null}
                             </div>
-                            {canWriteResearch ? (
-                              <Button
-                                type='button'
-                                variant='outline'
-                                size='xs'
-                                onClick={() => setSplitDialogOpen(true)}
-                              >
-                                拆分调研
-                              </Button>
-                            ) : null}
-                          </div>
-                        ) : null}
+                          ) : null}
 
-                        {/* Section 4: Competitors (max 50) */}
-                        <section className='space-y-3 rounded-lg border p-4'>
-                          <div className='flex flex-wrap items-center justify-between gap-2'>
-                            <div>
-                              <h3 className='text-sm font-semibold'>
-                                竞品对比（{detail.competitors.length} / 50
-                                {competitorGroups.length < detail.competitors.length
-                                  ? ` · 同父体折叠后 ${competitorGroups.length} 组`
-                                  : ''}
-                                ）
-                              </h3>
-                              <div className='mt-0.5 text-xs text-muted-foreground'>
-                                选中竞品均价：
-                                {formatMinorUSD(detail.comparison.competitorAvgPriceMinor)}
-                                （有效价格样本 {detail.comparison.effectivePriceCount}） · 价格差：
-                                {formatBpPercent(detail.comparison.priceGapBp, true)}
+                          {/* Section 4: Competitors (max 50) */}
+                          <section className='space-y-3 rounded-lg border p-4'>
+                            <div className='flex flex-wrap items-center justify-between gap-2'>
+                              <div>
+                                <h3 className='text-sm font-semibold'>
+                                  竞品对比（{detail.competitors.length} / 50
+                                  {competitorGroups.length < detail.competitors.length
+                                    ? ` · 同父体折叠后 ${competitorGroups.length} 组`
+                                    : ''}
+                                  ）
+                                </h3>
+                                <div className='mt-0.5 text-xs text-muted-foreground'>
+                                  选中竞品均价：
+                                  {formatMinorUSD(detail.comparison.competitorAvgPriceMinor)}
+                                  （有效价格样本 {detail.comparison.effectivePriceCount}） ·
+                                  价格差：
+                                  {formatBpPercent(detail.comparison.priceGapBp, true)}
+                                </div>
                               </div>
-                            </div>
-                            <div className='flex flex-wrap items-center gap-1.5'>
-                              <Button
-                                variant='outline'
-                                type='button'
-                                size='xs'
-                                disabled={
-                                  mutations.batchSetCompetitors.isPending ||
-                                  detail.competitors.length >= 50
-                                }
-                                onClick={() => setCompPickerOpen(true)}
-                                className='inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15 disabled:opacity-50'
-                              >
-                                <Icons.search className='size-3.5' />
-                                从商品库挑选
-                              </Button>
-                              {canWriteResearch && detail.competitors.length > 0 ? (
+                              <div className='flex flex-wrap items-center gap-1.5'>
                                 <Button
                                   variant='outline'
                                   type='button'
                                   size='xs'
-                                  disabled={mutations.cleanupCompetitors.isPending}
-                                  onClick={() => {
-                                    setCompCleanupError('');
-                                    setCompCleanupOpen(true);
-                                  }}
-                                  className='inline-flex items-center gap-1.5 text-xs text-amber-700 hover:text-amber-800 dark:text-amber-400'
+                                  disabled={
+                                    mutations.batchSetCompetitors.isPending ||
+                                    detail.competitors.length >= 50
+                                  }
+                                  onClick={() => setCompPickerOpen(true)}
+                                  className='inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15 disabled:opacity-50'
                                 >
-                                  <span>清理低体量竞品</span>
-                                  {lowScaleCandidateCount > 0 ? (
-                                    <span className='rounded-full bg-amber-500/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold'>
-                                      {lowScaleCandidateCount}
-                                    </span>
-                                  ) : null}
+                                  <Icons.search className='size-3.5' />
+                                  从商品库挑选
                                 </Button>
-                              ) : null}
-                              <input
-                                type='text'
-                                aria-label='竞品 ASIN（支持回车添加或粘贴多个 ASIN）'
-                                autoCorrect='off'
-                                autoCapitalize='none'
-                                spellCheck={false}
-                                enterKeyHint='done'
-                                value={compAsin}
-                                onChange={(e) => setCompAsin(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                                    e.preventDefault();
-                                    void handleAddCompetitor();
-                                  }
-                                }}
-                                onPaste={(e) => {
-                                  const pasted = e.clipboardData.getData('text');
-                                  if (
-                                    /[\r\n,，;；\s]/.test(pasted.trim()) &&
-                                    tryStageBatchCompetitorAsins(pasted)
-                                  ) {
-                                    e.preventDefault();
-                                  }
-                                }}
-                                placeholder='输入 ASIN 回车，或粘贴多个…'
-                                className='w-48 rounded-md border bg-background px-2 py-1 font-mono text-xs'
-                              />
-                              <select
-                                aria-label='竞品角色'
-                                value={compRole}
-                                onChange={(e) => {
-                                  const nextRole = e.target.value as CompetitorRole;
-                                  setCompRole(nextRole);
-                                  if (nextRole === 'ROLE_SIBLING') {
-                                    setCompBatchIncludeAvg(false);
-                                  }
-                                }}
-                                className='rounded-md border bg-background px-2 py-1 text-xs'
-                              >
-                                {ROLE_ORDER.map((r) => (
-                                  <option key={r} value={r}>
-                                    {ROLE_LABELS[r]}
-                                  </option>
-                                ))}
-                              </select>
-                              <button
-                                type='button'
-                                disabled={
-                                  mutations.setCompetitor.isPending ||
-                                  mutations.batchSetCompetitors.isPending ||
-                                  detail.competitors.length >= MAX_COMPETITORS
-                                }
-                                onClick={() => void handleAddCompetitor()}
-                                className='rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
-                              >
-                                添加
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* 批量粘贴多 ASIN 预览确认条 */}
-                          {compBatchDraft.length > 0 ? (
-                            <div
-                              role='region'
-                              aria-label='批量粘贴竞品预览'
-                              className='space-y-2.5 rounded-lg border border-primary/35 bg-primary/[0.04] p-3 text-xs'
-                            >
-                              <div className='flex flex-wrap items-center justify-between gap-2'>
-                                <div className='flex flex-wrap items-center gap-2'>
-                                  <span className='font-semibold text-foreground'>
-                                    已识别 {compBatchDraft.length} 个新竞品 ASIN
-                                  </span>
-                                  {(() => {
-                                    const remaining = Math.max(
-                                      0,
-                                      MAX_COMPETITORS - detail.competitors.length
-                                    );
-                                    if (compBatchDraft.length > remaining) {
-                                      return (
-                                        <span className='rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300'>
-                                          剩余容量 {remaining} 个，确认后仅添加前 {remaining} 个
-                                        </span>
-                                      );
-                                    }
-                                    return null;
-                                  })()}
-                                  {compBatchMeta &&
-                                  (compBatchMeta.skippedExisting > 0 ||
-                                    compBatchMeta.skippedTarget ||
-                                    compBatchMeta.invalidTokens.length > 0) ? (
-                                    <span className='text-[11px] text-muted-foreground'>
-                                      {[
-                                        compBatchMeta.skippedExisting > 0
-                                          ? `已跳过 ${compBatchMeta.skippedExisting} 个已存在`
-                                          : '',
-                                        compBatchMeta.skippedTarget ? '已跳过主体' : '',
-                                        compBatchMeta.invalidTokens.length > 0
-                                          ? `忽略 ${compBatchMeta.invalidTokens.length} 个无效格式`
-                                          : ''
-                                      ]
-                                        .filter(Boolean)
-                                        .join(' · ')}
-                                    </span>
-                                  ) : null}
-                                </div>
-                                <div className='flex flex-wrap items-center gap-2'>
-                                  <label className='inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground'>
-                                    <input
-                                      type='checkbox'
-                                      aria-label='批量粘贴竞品默认纳入均价'
-                                      className='size-3.5 accent-primary'
-                                      checked={compRole !== 'ROLE_SIBLING' && compBatchIncludeAvg}
-                                      disabled={compRole === 'ROLE_SIBLING'}
-                                      onChange={(e) => setCompBatchIncludeAvg(e.target.checked)}
-                                    />
-                                    <span>纳入均价</span>
-                                  </label>
-                                  <button
+                                {canWriteResearch && detail.competitors.length > 0 ? (
+                                  <Button
+                                    variant='outline'
                                     type='button'
-                                    disabled={mutations.batchSetCompetitors.isPending}
+                                    size='xs'
+                                    disabled={mutations.cleanupCompetitors.isPending}
                                     onClick={() => {
-                                      setCompBatchDraft([]);
-                                      setCompBatchMeta(null);
+                                      setCompCleanupError('');
+                                      setCompCleanupOpen(true);
                                     }}
-                                    className='rounded-md border bg-background px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50'
+                                    className='inline-flex items-center gap-1.5 text-xs text-amber-700 hover:text-amber-800 dark:text-amber-400'
                                   >
-                                    取消
-                                  </button>
-                                  <button
-                                    type='button'
-                                    disabled={
-                                      mutations.batchSetCompetitors.isPending ||
-                                      detail.competitors.length >= MAX_COMPETITORS
+                                    <span>清理低体量竞品</span>
+                                    {lowScaleCandidateCount > 0 ? (
+                                      <span className='rounded-full bg-amber-500/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold'>
+                                        {lowScaleCandidateCount}
+                                      </span>
+                                    ) : null}
+                                  </Button>
+                                ) : null}
+                                <input
+                                  type='text'
+                                  aria-label='竞品 ASIN（支持回车添加或粘贴多个 ASIN）'
+                                  autoCorrect='off'
+                                  autoCapitalize='none'
+                                  spellCheck={false}
+                                  enterKeyHint='done'
+                                  value={compAsin}
+                                  onChange={(e) => setCompAsin(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                      e.preventDefault();
+                                      void handleAddCompetitor();
                                     }
-                                    onClick={() => void handleConfirmBatchPasteCompetitors()}
-                                    className='rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
-                                  >
-                                    {mutations.batchSetCompetitors.isPending
-                                      ? '正在导入…'
-                                      : `确认批量添加 (${Math.min(compBatchDraft.length, Math.max(0, MAX_COMPETITORS - detail.competitors.length))})`}
-                                  </button>
+                                  }}
+                                  onPaste={(e) => {
+                                    const pasted = e.clipboardData.getData('text');
+                                    if (
+                                      /[\r\n,，;；\s]/.test(pasted.trim()) &&
+                                      tryStageBatchCompetitorAsins(pasted)
+                                    ) {
+                                      e.preventDefault();
+                                    }
+                                  }}
+                                  placeholder='输入 ASIN 回车，或粘贴多个…'
+                                  className='w-48 rounded-md border bg-background px-2 py-1 font-mono text-xs'
+                                />
+                                <select
+                                  aria-label='竞品角色'
+                                  value={compRole}
+                                  onChange={(e) => {
+                                    const nextRole = e.target.value as CompetitorRole;
+                                    setCompRole(nextRole);
+                                    if (nextRole === 'ROLE_SIBLING') {
+                                      setCompBatchIncludeAvg(false);
+                                    }
+                                  }}
+                                  className='rounded-md border bg-background px-2 py-1 text-xs'
+                                >
+                                  {ROLE_ORDER.map((r) => (
+                                    <option key={r} value={r}>
+                                      {ROLE_LABELS[r]}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type='button'
+                                  disabled={
+                                    mutations.setCompetitor.isPending ||
+                                    mutations.batchSetCompetitors.isPending ||
+                                    detail.competitors.length >= MAX_COMPETITORS
+                                  }
+                                  onClick={() => void handleAddCompetitor()}
+                                  className='rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
+                                >
+                                  添加
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* 批量粘贴多 ASIN 预览确认条 */}
+                            {compBatchDraft.length > 0 ? (
+                              <div
+                                role='region'
+                                aria-label='批量粘贴竞品预览'
+                                className='space-y-2.5 rounded-lg border border-primary/35 bg-primary/[0.04] p-3 text-xs'
+                              >
+                                <div className='flex flex-wrap items-center justify-between gap-2'>
+                                  <div className='flex flex-wrap items-center gap-2'>
+                                    <span className='font-semibold text-foreground'>
+                                      已识别 {compBatchDraft.length} 个新竞品 ASIN
+                                    </span>
+                                    {(() => {
+                                      const remaining = Math.max(
+                                        0,
+                                        MAX_COMPETITORS - detail.competitors.length
+                                      );
+                                      if (compBatchDraft.length > remaining) {
+                                        return (
+                                          <span className='rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300'>
+                                            剩余容量 {remaining} 个，确认后仅添加前 {remaining} 个
+                                          </span>
+                                        );
+                                      }
+                                      return null;
+                                    })()}
+                                    {compBatchMeta &&
+                                    (compBatchMeta.skippedExisting > 0 ||
+                                      compBatchMeta.skippedTarget ||
+                                      compBatchMeta.invalidTokens.length > 0) ? (
+                                      <span className='text-[11px] text-muted-foreground'>
+                                        {[
+                                          compBatchMeta.skippedExisting > 0
+                                            ? `已跳过 ${compBatchMeta.skippedExisting} 个已存在`
+                                            : '',
+                                          compBatchMeta.skippedTarget ? '已跳过主体' : '',
+                                          compBatchMeta.invalidTokens.length > 0
+                                            ? `忽略 ${compBatchMeta.invalidTokens.length} 个无效格式`
+                                            : ''
+                                        ]
+                                          .filter(Boolean)
+                                          .join(' · ')}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <div className='flex flex-wrap items-center gap-2'>
+                                    <label className='inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground'>
+                                      <input
+                                        type='checkbox'
+                                        aria-label='批量粘贴竞品默认纳入均价'
+                                        className='size-3.5 accent-primary'
+                                        checked={compRole !== 'ROLE_SIBLING' && compBatchIncludeAvg}
+                                        disabled={compRole === 'ROLE_SIBLING'}
+                                        onChange={(e) => setCompBatchIncludeAvg(e.target.checked)}
+                                      />
+                                      <span>纳入均价</span>
+                                    </label>
+                                    <button
+                                      type='button'
+                                      disabled={mutations.batchSetCompetitors.isPending}
+                                      onClick={() => {
+                                        setCompBatchDraft([]);
+                                        setCompBatchMeta(null);
+                                      }}
+                                      className='rounded-md border bg-background px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50'
+                                    >
+                                      取消
+                                    </button>
+                                    <button
+                                      type='button'
+                                      disabled={
+                                        mutations.batchSetCompetitors.isPending ||
+                                        detail.competitors.length >= MAX_COMPETITORS
+                                      }
+                                      onClick={() => void handleConfirmBatchPasteCompetitors()}
+                                      className='rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
+                                    >
+                                      {mutations.batchSetCompetitors.isPending
+                                        ? '正在导入…'
+                                        : `确认批量添加 (${Math.min(compBatchDraft.length, Math.max(0, MAX_COMPETITORS - detail.competitors.length))})`}
+                                    </button>
+                                  </div>
+                                </div>
+                                <div className='flex flex-wrap gap-1.5'>
+                                  {compBatchDraft.map((asin) => (
+                                    <span
+                                      key={asin}
+                                      className='inline-flex items-center gap-1 rounded border bg-background px-2 py-0.5 font-mono text-[11px]'
+                                    >
+                                      <span>{asin}</span>
+                                      <button
+                                        type='button'
+                                        aria-label={`移除待导入竞品 ${asin}`}
+                                        disabled={mutations.batchSetCompetitors.isPending}
+                                        onClick={() =>
+                                          setCompBatchDraft((prev) =>
+                                            prev.filter((item) => item !== asin)
+                                          )
+                                        }
+                                        className='text-muted-foreground hover:text-destructive'
+                                      >
+                                        ×
+                                      </button>
+                                    </span>
+                                  ))}
                                 </div>
                               </div>
-                              <div className='flex flex-wrap gap-1.5'>
-                                {compBatchDraft.map((asin) => (
-                                  <span
-                                    key={asin}
-                                    className='inline-flex items-center gap-1 rounded border bg-background px-2 py-0.5 font-mono text-[11px]'
-                                  >
-                                    <span>{asin}</span>
-                                    <button
-                                      type='button'
-                                      aria-label={`移除待导入竞品 ${asin}`}
-                                      disabled={mutations.batchSetCompetitors.isPending}
-                                      onClick={() =>
-                                        setCompBatchDraft((prev) =>
-                                          prev.filter((item) => item !== asin)
-                                        )
-                                      }
-                                      className='text-muted-foreground hover:text-destructive'
-                                    >
-                                      ×
-                                    </button>
-                                  </span>
-                                ))}
-                              </div>
-                            </div>
-                          ) : null}
+                            ) : null}
 
-                          {/* 缺失数据就地补齐引导条 */}
-                          {missingCompetitorSummary.asins.length > 0 ? (
-                            <div
-                              role='status'
-                              className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-950 dark:text-amber-200'
-                            >
-                              <div className='flex items-start gap-2'>
-                                <Icons.warning className='mt-0.5 size-3.5 shrink-0' />
-                                <span>
-                                  当前有{' '}
-                                  <strong className='font-semibold'>
-                                    {missingCompetitorSummary.asins.length}
-                                  </strong>{' '}
-                                  款竞品数据不完整（
-                                  {[
-                                    missingCompetitorSummary.missingProfileCount > 0
-                                      ? `${missingCompetitorSummary.missingProfileCount} 款缺售价/基础资料`
-                                      : '',
-                                    missingCompetitorSummary.missingMonthlyCount > 0
-                                      ? `${missingCompetitorSummary.missingMonthlyCount} 款月度销量不足 6 期`
-                                      : ''
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' · ')}
-                                  ），补齐后将自动重算均价与价格差。
-                                </span>
-                              </div>
-                              <button
-                                type='button'
-                                onClick={() =>
-                                  openBatchFetch('missing', {
-                                    targetAsins: missingCompetitorSummary.asins,
-                                    scopeLabel: '缺失数据竞品'
-                                  })
-                                }
-                                className='shrink-0 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90'
+                            {/* 缺失数据就地补齐引导条 */}
+                            {missingCompetitorSummary.asins.length > 0 ? (
+                              <div
+                                role='status'
+                                className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-950 dark:text-amber-200'
                               >
-                                一键补齐缺失竞品 ({missingCompetitorSummary.asins.length})
-                              </button>
-                            </div>
-                          ) : null}
+                                <div className='flex items-start gap-2'>
+                                  <Icons.warning className='mt-0.5 size-3.5 shrink-0' />
+                                  <span>
+                                    当前有{' '}
+                                    <strong className='font-semibold'>
+                                      {missingCompetitorSummary.asins.length}
+                                    </strong>{' '}
+                                    款竞品数据不完整（
+                                    {[
+                                      missingCompetitorSummary.missingProfileCount > 0
+                                        ? `${missingCompetitorSummary.missingProfileCount} 款缺售价/基础资料`
+                                        : '',
+                                      missingCompetitorSummary.missingMonthlyCount > 0
+                                        ? `${missingCompetitorSummary.missingMonthlyCount} 款月度销量不足 6 期`
+                                        : ''
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                    ），补齐后将自动重算均价与价格差。
+                                  </span>
+                                </div>
+                                <button
+                                  type='button'
+                                  onClick={() =>
+                                    openBatchFetch('missing', {
+                                      targetAsins: missingCompetitorSummary.asins,
+                                      scopeLabel: '缺失数据竞品'
+                                    })
+                                  }
+                                  className='shrink-0 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90'
+                                >
+                                  一键补齐缺失竞品 ({missingCompetitorSummary.asins.length})
+                                </button>
+                              </div>
+                            ) : null}
 
-                          <div
-                            tabIndex={0}
-                            role='region'
-                            aria-label='竞品对比表'
-                            className='overflow-x-auto rounded-md border'
-                          >
-                            <table className='w-full min-w-[780px] border-collapse text-left text-xs'>
-                              <thead className='bg-muted text-muted-foreground'>
-                                <tr>
-                                  <th scope='col' className='px-2.5 py-2 font-medium'>
-                                    纳入均价
-                                  </th>
-                                  <th scope='col' className='px-2.5 py-2 font-medium'>
-                                    商品 / ASIN
-                                  </th>
-                                  <th scope='col' className='px-2.5 py-2 font-medium'>
-                                    角色
-                                  </th>
-                                  <th scope='col' className='px-2.5 py-2 font-medium'>
-                                    售价
-                                  </th>
-                                  <th scope='col' className='px-2.5 py-2 font-medium'>
-                                    评分/评论
-                                  </th>
-                                  <th
-                                    scope='col'
-                                    aria-sort={
-                                      compSalesSort === 'asc'
-                                        ? 'ascending'
-                                        : compSalesSort === 'desc'
-                                          ? 'descending'
-                                          : undefined
-                                    }
-                                    className='px-2.5 py-2 font-medium'
-                                  >
-                                    {/* ui-guard-ignore: sortable table column header trigger */}
-                                    <button
-                                      type='button'
-                                      onClick={() =>
-                                        setCompSalesSort((prev) =>
-                                          prev === 'asc' ? 'desc' : 'asc'
-                                        )
-                                      }
-                                      className='inline-flex items-center gap-1 font-medium text-foreground hover:underline'
-                                    >
-                                      <span>月均销量</span>
-                                      <span aria-hidden='true'>
-                                        {compSalesSort === 'asc'
-                                          ? '↑'
-                                          : compSalesSort === 'desc'
-                                            ? '↓'
-                                            : '↕'}
-                                      </span>
-                                    </button>
-                                  </th>
-                                  <th scope='col' className='px-2.5 py-2 font-medium'>
-                                    趋势
-                                  </th>
-                                  <th scope='col' className='px-2.5 py-2 font-medium'>
-                                    操作
-                                  </th>
-                                </tr>
-                              </thead>
-                              <tbody className='divide-y'>
-                                {(() => {
-                                  const targetStats =
-                                    chartRange === 24 ? detail.stats24m : detail.stats12m;
-                                  const isTargetBenchmark =
-                                    (activeSubject?.asin || detail.product.asin) ===
-                                    detail.product.asin;
-                                  const targetPrimaryTitle =
-                                    detail.product.titleZh ||
-                                    detail.product.title ||
-                                    detail.product.titleEn ||
-                                    '暂无标题';
-                                  const targetSecondaryEn =
-                                    detail.product.titleEn &&
-                                    detail.product.titleEn.trim() !== targetPrimaryTitle.trim()
-                                      ? detail.product.titleEn
-                                      : '';
-                                  const targetLaunchAgeMonths = computeLaunchAgeMonths(
-                                    detail.product.launchDate,
-                                    detail.endMonth
-                                  );
-                                  const targetRecordedMonthly = !detail.product.launchDate
-                                    ? findEarliestRecordedMonth(detail.points)
-                                    : null;
-                                  const targetRecordedDelta =
-                                    targetRecordedMonthly && detail.endMonth
-                                      ? diffMonths(
-                                          targetRecordedMonthly.earliestMonth,
-                                          detail.endMonth
-                                        )
-                                      : null;
-                                  const targetSuspectedRecentMonths =
-                                    targetRecordedDelta !== null && targetRecordedDelta >= 0
-                                      ? targetRecordedDelta + 1
-                                      : null;
-
-                                  return (
-                                    <tr
-                                      key={`primary-${detail.product.asin}`}
-                                      className={cn(
-                                        'transition-colors',
-                                        isTargetBenchmark
-                                          ? 'bg-blue-50/70 hover:bg-blue-50 dark:bg-blue-950/35 dark:hover:bg-blue-950/50'
-                                          : 'bg-muted/20 hover:bg-muted/35'
-                                      )}
-                                    >
-                                      <td
-                                        className='px-2.5 py-2 align-middle text-center text-[11px] text-muted-foreground'
-                                        title='调研主款不计入竞品均价'
-                                      >
-                                        主款
-                                      </td>
-                                      <th
-                                        scope='row'
-                                        aria-label={`调研主款 ${detail.product.asin}`}
-                                        className='px-2.5 py-2 text-left align-top font-normal'
-                                      >
-                                        <div className='flex min-h-[78px] items-start gap-2.5'>
-                                          <div className='flex w-14 shrink-0 flex-col items-center gap-1'>
-                                            <ProductImagePreview
-                                              asin={detail.product.asin}
-                                              imageUrl={
-                                                detail.product.imageUrl || detail.upstream.imageUrl
-                                              }
-                                              title={targetPrimaryTitle}
-                                              size={52}
-                                              className='size-[52px] rounded-md p-0.5'
-                                              triggerClassName='rounded-md'
-                                              placeholderClassName='size-[52px] rounded-md'
-                                              fallbackIconClassName='size-4'
-                                            />
-                                          </div>
-                                          <div className='min-w-0 flex-1 space-y-0.5'>
-                                            <div className='flex flex-wrap items-center gap-1.5 font-mono font-medium'>
-                                              <span>{detail.product.asin}</span>
-                                              <AsinTools
-                                                asin={detail.product.asin}
-                                                marketplace={marketplace}
-                                              />
-                                              <SellerRegionBadge
-                                                sellerRegion={detail.product.sellerRegion}
-                                                sellerName={detail.product.sellerName}
-                                              />
-                                              <span className='rounded bg-slate-800 px-1.5 py-0.5 font-sans text-[10px] font-medium text-white dark:bg-slate-200 dark:text-slate-900'>
-                                                调研主款
-                                              </span>
-                                              {isTargetBenchmark ? (
-                                                <span className='rounded bg-blue-600 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white'>
-                                                  对比基准
-                                                </span>
-                                              ) : null}
-                                              {detail.product.launchDate ? (
-                                                targetLaunchAgeMonths !== null &&
-                                                targetLaunchAgeMonths <= 6 ? (
-                                                  <span
-                                                    className='rounded bg-emerald-500/15 px-1 py-0.5 font-sans text-[10px] font-medium text-emerald-700 dark:text-emerald-300'
-                                                    title={`上架日期：${detail.product.launchDate}`}
-                                                  >
-                                                    新品 · 上架 {targetLaunchAgeMonths} 月
-                                                  </span>
-                                                ) : (
-                                                  <span
-                                                    className='rounded bg-muted px-1 py-0.5 font-sans text-[10px] text-muted-foreground'
-                                                    title={`上架日期：${detail.product.launchDate}`}
-                                                  >
-                                                    上架 {detail.product.launchDate.slice(0, 7)}
-                                                  </span>
-                                                )
-                                              ) : targetSuspectedRecentMonths !== null &&
-                                                targetSuspectedRecentMonths <= 3 ? (
-                                                <span
-                                                  className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] font-medium text-amber-800 dark:text-amber-300'
-                                                  title={`缺少上架日期，最早月度记录为 ${targetRecordedMonthly?.earliestMonth}${targetRecordedMonthly?.hasAnySales ? '' : '（目前仅有价格记录）'}`}
-                                                >
-                                                  疑似新品 · 仅近 {targetSuspectedRecentMonths}{' '}
-                                                  月有记录
-                                                </span>
-                                              ) : (
-                                                <span className='rounded bg-muted px-1 py-0.5 font-sans text-[10px] text-muted-foreground'>
-                                                  缺上架日期
-                                                </span>
-                                              )}
-                                            </div>
-                                            <div
-                                              className='line-clamp-2 max-w-[230px] text-[11px] leading-4 text-muted-foreground'
-                                              title={targetPrimaryTitle}
-                                            >
-                                              {targetPrimaryTitle}
-                                            </div>
-                                            {targetSecondaryEn ? (
-                                              <div
-                                                className='line-clamp-2 max-w-[230px] text-[10px] leading-[14px] text-muted-foreground/80'
-                                                title={targetSecondaryEn}
-                                              >
-                                                {targetSecondaryEn}
-                                              </div>
-                                            ) : null}
-                                          </div>
-                                        </div>
-                                      </th>
-                                      <td className='px-2.5 py-2'>
-                                        <span className='inline-flex rounded bg-slate-800 px-1.5 py-0.5 text-[11px] font-medium text-white dark:bg-slate-200 dark:text-slate-900'>
-                                          调研主款
-                                        </span>
-                                      </td>
-                                      <td className='px-2.5 py-2'>
-                                        <div>{formatMinorUSD(detail.product.priceMinor)}</div>
-                                        <div className='text-[10px] text-muted-foreground'>
-                                          {formatDateTimeShort(detail.product.priceAsOf)}
-                                        </div>
-                                      </td>
-                                      <td className='px-2.5 py-2'>
-                                        {formatRating(detail.product.ratingHundredths)} /{' '}
-                                        {formatInteger(detail.product.reviewCount)}
-                                      </td>
-                                      <td className='px-2.5 py-2'>
-                                        {targetStats.avgMonthlySalesLowerBound ? '≥ ' : ''}
-                                        {formatInteger(targetStats.avgMonthlySales)}
-                                      </td>
-                                      <td className='px-2.5 py-2'>
-                                        <span
-                                          title={salesTrendHint(targetStats, detail.points || [])}
-                                        >
-                                          {salesTrendLabel(targetStats)}
-                                          <span className='block text-xs'>
-                                            {recentSalesLabel(targetStats)}
-                                          </span>
-                                          <span className='block text-xs text-muted-foreground'>
-                                            {salesFeatures(targetStats)}
-                                          </span>
-                                          <span className='block text-xs text-muted-foreground'>
-                                            {salesChangeLabel(targetStats)}
-                                          </span>
-                                        </span>
-                                      </td>
-                                      <td className='px-2.5 py-2'>
-                                        <div className='flex flex-wrap items-center gap-2'>
-                                          {isTargetBenchmark ? (
-                                            <span className='rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary'>
-                                              当前主体
-                                            </span>
-                                          ) : (
-                                            <Button
-                                              type='button'
-                                              variant='link'
-                                              size='xs'
-                                              onClick={() => {
-                                                setActiveAsin(detail.product.asin);
-                                                selectTab('overview');
-                                              }}
-                                              className='h-auto p-0 text-xs font-normal'
-                                            >
-                                              切为主体
-                                            </Button>
-                                          )}
-                                          <ExtensionSlot
-                                            slot='research-product-profile'
-                                            variant='link'
-                                            asin={detail.product.asin}
-                                            marketplace={marketplace}
-                                            researchId={detail.record.id}
-                                            label='获取商品数据'
-                                            busy={fetchingProduct(detail.product.asin)}
-                                            disabled={productBusy}
-                                            onAction={() =>
-                                              chooseProductSource(detail.product.asin)
-                                            }
-                                          />
-                                        </div>
-                                      </td>
-                                    </tr>
-                                  );
-                                })()}
-                                {competitorGroups.length === 0 ? (
+                            <p role='status' className='sr-only'>
+                              {compTableSortStatus}
+                            </p>
+                            <div
+                              tabIndex={0}
+                              role='region'
+                              aria-label='竞品对比表'
+                              className='overflow-x-auto rounded-md border'
+                            >
+                              <table className='w-full min-w-[780px] border-collapse text-left text-xs'>
+                                <thead className='bg-muted text-muted-foreground'>
                                   <tr>
-                                    <td
-                                      colSpan={8}
-                                      className='px-3 py-6 text-center text-muted-foreground'
-                                    >
-                                      暂无竞品，请输入竞品 ASIN 添加。
-                                    </td>
-                                  </tr>
-                                ) : (
-                                  competitorGroups.map((group) => {
-                                    const parentKey = group.parentAsin;
-                                    const isExpanded = Boolean(
-                                      group.isFoldable &&
-                                      parentKey &&
-                                      expandedCompParents[parentKey]
-                                    );
-
-                                    const renderCompetitorRow = (
-                                      comp: CompetitorItem,
-                                      opts: {
-                                        isGroupRepresentative: boolean;
-                                        isExpandedSibling: boolean;
+                                    <th scope='col' className='px-2.5 py-2 font-medium'>
+                                      纳入均价
+                                    </th>
+                                    <th scope='col' className='px-2.5 py-2 font-medium'>
+                                      商品 / ASIN
+                                    </th>
+                                    <th scope='col' className='px-2.5 py-2 font-medium'>
+                                      角色
+                                    </th>
+                                    <th
+                                      scope='col'
+                                      aria-sort={
+                                        compTableSort?.key === 'price'
+                                          ? compTableSort.dir === 'asc'
+                                            ? 'ascending'
+                                            : 'descending'
+                                          : undefined
                                       }
-                                    ) => {
-                                      const sameParent =
-                                        Boolean(detail.product.parentAsin) &&
-                                        detail.product.parentAsin === comp.product.parentAsin;
-                                      const isCurrentSubject =
-                                        activeSubject?.asin === comp.product.asin;
-                                      const primaryTitle =
-                                        comp.product.titleZh ||
-                                        comp.product.title ||
-                                        comp.product.titleEn ||
-                                        '暂无标题';
-                                      const secondaryEn =
-                                        comp.product.titleEn &&
-                                        comp.product.titleEn.trim() !== primaryTitle.trim()
-                                          ? comp.product.titleEn
-                                          : '';
-                                      const launchAgeMonths = computeLaunchAgeMonths(
-                                        comp.product.launchDate,
-                                        detail.endMonth
-                                      );
-                                      const recordedMonthly = !comp.product.launchDate
-                                        ? findEarliestRecordedMonth(comp.points)
+                                      className='p-0 font-medium'
+                                    >
+                                      {/* ui-guard-ignore: sortable table column header trigger */}
+                                      <button
+                                        type='button'
+                                        onClick={() => handleSortCompetitorTable('price', '售价')}
+                                        className='inline-flex min-h-8 w-full items-center gap-1 px-2.5 py-2 text-left font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
+                                      >
+                                        <span>售价</span>
+                                        <span aria-hidden='true' className='text-muted-foreground'>
+                                          {compTableSort?.key === 'price'
+                                            ? compTableSort.dir === 'asc'
+                                              ? '↑'
+                                              : '↓'
+                                            : '↕'}
+                                        </span>
+                                      </button>
+                                    </th>
+                                    <th scope='col' className='px-2.5 py-2 font-medium'>
+                                      评分/评论
+                                    </th>
+                                    <th
+                                      scope='col'
+                                      aria-sort={
+                                        compTableSort?.key === 'sales'
+                                          ? compTableSort.dir === 'asc'
+                                            ? 'ascending'
+                                            : 'descending'
+                                          : undefined
+                                      }
+                                      className='p-0 font-medium'
+                                    >
+                                      {/* ui-guard-ignore: sortable table column header trigger */}
+                                      <button
+                                        type='button'
+                                        onClick={() =>
+                                          handleSortCompetitorTable('sales', '月均销量')
+                                        }
+                                        className='inline-flex min-h-8 w-full items-center gap-1 px-2.5 py-2 text-left font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
+                                      >
+                                        <span>月均销量</span>
+                                        <span aria-hidden='true' className='text-muted-foreground'>
+                                          {compTableSort?.key === 'sales'
+                                            ? compTableSort.dir === 'asc'
+                                              ? '↑'
+                                              : '↓'
+                                            : '↕'}
+                                        </span>
+                                      </button>
+                                    </th>
+                                    <th scope='col' className='px-2.5 py-2 font-medium'>
+                                      趋势
+                                    </th>
+                                    <th scope='col' className='px-2.5 py-2 font-medium'>
+                                      操作
+                                    </th>
+                                  </tr>
+                                </thead>
+                                <tbody className='divide-y'>
+                                  {(() => {
+                                    const targetStats =
+                                      chartRange === 24 ? detail.stats24m : detail.stats12m;
+                                    const isTargetBenchmark =
+                                      (activeSubject?.asin || detail.product.asin) ===
+                                      detail.product.asin;
+                                    const targetPrimaryTitle =
+                                      detail.product.titleZh ||
+                                      detail.product.title ||
+                                      detail.product.titleEn ||
+                                      '暂无标题';
+                                    const targetSecondaryEn =
+                                      detail.product.titleEn &&
+                                      detail.product.titleEn.trim() !== targetPrimaryTitle.trim()
+                                        ? detail.product.titleEn
+                                        : '';
+                                    const targetLaunchAgeMonths = computeLaunchAgeMonths(
+                                      detail.product.launchDate,
+                                      detail.endMonth
+                                    );
+                                    const targetRecordedMonthly = !detail.product.launchDate
+                                      ? findEarliestRecordedMonth(detail.points)
+                                      : null;
+                                    const targetRecordedDelta =
+                                      targetRecordedMonthly && detail.endMonth
+                                        ? diffMonths(
+                                            targetRecordedMonthly.earliestMonth,
+                                            detail.endMonth
+                                          )
                                         : null;
-                                      const recordedDelta =
-                                        recordedMonthly && detail.endMonth
-                                          ? diffMonths(
-                                              recordedMonthly.earliestMonth,
-                                              detail.endMonth
-                                            )
-                                          : null;
-                                      const suspectedRecentMonths =
-                                        recordedDelta !== null && recordedDelta >= 0
-                                          ? recordedDelta + 1
-                                          : null;
-
-                                      return (
-                                        <tr
-                                          key={comp.product.asin}
-                                          className={cn(
-                                            'hover:bg-muted/30',
-                                            opts.isExpandedSibling && 'bg-muted/20',
-                                            isCurrentSubject &&
-                                              'bg-blue-50/70 hover:bg-blue-50 dark:bg-blue-950/35 dark:hover:bg-blue-950/50'
-                                          )}
-                                        >
-                                          <td
-                                            className={cn(
-                                              'px-2.5 py-2 align-middle',
-                                              opts.isExpandedSibling &&
-                                                'border-l-2 border-l-primary/45 pl-4'
-                                            )}
-                                          >
-                                            <input
-                                              type='checkbox'
-                                              aria-label={'选择竞品 ' + comp.product.asin}
-                                              checked={comp.selected}
-                                              disabled={mutations.setCompetitor.isPending}
-                                              onChange={(e) =>
-                                                void handleToggleCompetitorSelected(
-                                                  comp.product.asin,
-                                                  comp.role,
-                                                  e.target.checked
-                                                )
-                                              }
-                                            />
-                                          </td>
-                                          <td
-                                            aria-label={`商品 ${comp.product.asin}`}
-                                            className='px-2.5 py-2 align-top'
-                                          >
-                                            <div
-                                              className={cn(
-                                                'flex min-h-[78px] items-start gap-2.5',
-                                                opts.isExpandedSibling && 'pl-2'
-                                              )}
-                                            >
-                                              <div className='flex w-14 shrink-0 flex-col items-center gap-1'>
-                                                <ProductImagePreview
-                                                  asin={comp.product.asin}
-                                                  imageUrl={comp.product.imageUrl}
-                                                  title={primaryTitle}
-                                                  size={52}
-                                                  className='size-[52px] rounded-md p-0.5'
-                                                  triggerClassName='rounded-md'
-                                                  placeholderClassName='size-[52px] rounded-md'
-                                                  fallbackIconClassName='size-4'
-                                                />
-                                                {opts.isGroupRepresentative &&
-                                                group.isFoldable &&
-                                                parentKey ? (
-                                                  <FamilyToggleButton
-                                                    expanded={isExpanded}
-                                                    count={group.members.length}
-                                                    parentAsin={parentKey}
-                                                    onClick={() =>
-                                                      handleToggleExpandParent(parentKey)
-                                                    }
-                                                  />
-                                                ) : null}
-                                              </div>
-                                              <div className='min-w-0 flex-1 space-y-0.5'>
-                                                <div className='flex flex-wrap items-center gap-1.5 font-mono font-medium'>
-                                                  <span>{comp.product.asin}</span>
-                                                  <AsinTools
-                                                    asin={comp.product.asin}
-                                                    marketplace={marketplace}
-                                                  />
-                                                  <SellerRegionBadge
-                                                    sellerRegion={comp.product.sellerRegion}
-                                                    sellerName={comp.product.sellerName}
-                                                  />
-                                                  {isCurrentSubject ? (
-                                                    <span className='rounded bg-blue-600 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white'>
-                                                      对比基准
-                                                    </span>
-                                                  ) : null}
-                                                  {sameParent ? (
-                                                    <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-300'>
-                                                      同父ASIN
-                                                    </span>
-                                                  ) : null}
-                                                  {opts.isGroupRepresentative && isExpanded ? (
-                                                    <span className='rounded bg-emerald-500/15 px-1 py-0.5 font-sans text-[10px] text-emerald-700 dark:text-emerald-300'>
-                                                      当前展示
-                                                    </span>
-                                                  ) : null}
-                                                  {opts.isGroupRepresentative &&
-                                                  group.isFoldable &&
-                                                  !isExpanded &&
-                                                  group.hiddenSelectedCount > 0 ? (
-                                                    <span
-                                                      className='rounded bg-primary/10 px-1 py-0.5 font-sans text-[10px] font-medium text-primary'
-                                                      title={`折叠中另有 ${group.hiddenSelectedCount} 款已纳入均价`}
-                                                    >
-                                                      +{group.hiddenSelectedCount} 纳入均价
-                                                    </span>
-                                                  ) : null}
-                                                  {missingCompetitorSummary.missingSet.has(
-                                                    comp.product.asin
-                                                  ) ? (
-                                                    <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-300'>
-                                                      待补齐
-                                                    </span>
-                                                  ) : null}
-                                                  {comp.product.launchDate ? (
-                                                    launchAgeMonths !== null &&
-                                                    launchAgeMonths <= 6 ? (
-                                                      <span
-                                                        className='rounded bg-emerald-500/15 px-1 py-0.5 font-sans text-[10px] font-medium text-emerald-700 dark:text-emerald-300'
-                                                        title={`上架日期：${comp.product.launchDate}`}
-                                                      >
-                                                        新品 · 上架 {launchAgeMonths} 月
-                                                      </span>
-                                                    ) : (
-                                                      <span
-                                                        className='rounded bg-muted px-1 py-0.5 font-sans text-[10px] text-muted-foreground'
-                                                        title={`上架日期：${comp.product.launchDate}`}
-                                                      >
-                                                        上架 {comp.product.launchDate.slice(0, 7)}
-                                                      </span>
-                                                    )
-                                                  ) : suspectedRecentMonths !== null &&
-                                                    suspectedRecentMonths <= 3 ? (
-                                                    <span
-                                                      className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] font-medium text-amber-800 dark:text-amber-300'
-                                                      title={`缺少上架日期，最早月度记录为 ${recordedMonthly?.earliestMonth}${recordedMonthly?.hasAnySales ? '' : '（目前仅有价格记录）'}`}
-                                                    >
-                                                      疑似新品 · 仅近 {suspectedRecentMonths}{' '}
-                                                      月有记录
-                                                    </span>
-                                                  ) : (
-                                                    <span className='rounded bg-muted px-1 py-0.5 font-sans text-[10px] text-muted-foreground'>
-                                                      缺上架日期
-                                                    </span>
-                                                  )}
-                                                </div>
-                                                <div
-                                                  className='line-clamp-2 max-w-[230px] text-[11px] leading-4 text-muted-foreground'
-                                                  title={primaryTitle}
-                                                >
-                                                  {primaryTitle}
-                                                </div>
-                                                {secondaryEn ? (
-                                                  <div
-                                                    className='line-clamp-2 max-w-[230px] text-[10px] leading-[14px] text-muted-foreground/80'
-                                                    title={secondaryEn}
-                                                  >
-                                                    {secondaryEn}
-                                                  </div>
-                                                ) : null}
-                                              </div>
-                                            </div>
-                                          </td>
-                                          <td className='px-2.5 py-2'>
-                                            <select
-                                              aria-label={`${comp.product.asin} 竞品角色`}
-                                              value={comp.role}
-                                              disabled={mutations.setCompetitor.isPending}
-                                              onChange={(e) =>
-                                                void handleChangeCompetitorRole(
-                                                  comp.product.asin,
-                                                  e.target.value as CompetitorRole,
-                                                  comp.selected
-                                                )
-                                              }
-                                              className='rounded border bg-background px-1.5 py-0.5 text-[11px]'
-                                            >
-                                              {ROLE_ORDER.map((r) => (
-                                                <option key={r} value={r}>
-                                                  {ROLE_LABELS[r]}
-                                                </option>
-                                              ))}
-                                            </select>
-                                          </td>
-                                          <td className='px-2.5 py-2'>
-                                            <div>{formatMinorUSD(comp.product.priceMinor)}</div>
-                                            <div className='text-[10px] text-muted-foreground'>
-                                              {formatDateTimeShort(comp.product.priceAsOf)}
-                                            </div>
-                                          </td>
-                                          <td className='px-2.5 py-2'>
-                                            {formatRating(comp.product.ratingHundredths)} /{' '}
-                                            {formatInteger(comp.product.reviewCount)}
-                                          </td>
-                                          <td className='px-2.5 py-2'>
-                                            {comp.stats.avgMonthlySalesLowerBound ? '≥ ' : ''}
-                                            {formatInteger(comp.stats.avgMonthlySales)}
-                                          </td>
-                                          <td className='px-2.5 py-2'>
-                                            <span
-                                              title={salesTrendHint(comp.stats, comp.points || [])}
-                                            >
-                                              {salesTrendLabel(comp.stats)}
-                                              <span className='block text-xs'>
-                                                {recentSalesLabel(comp.stats)}
-                                              </span>
-                                              <span className='block text-xs text-muted-foreground'>
-                                                {salesFeatures(comp.stats)}
-                                              </span>
-                                              <span className='block text-xs text-muted-foreground'>
-                                                {salesChangeLabel(comp.stats)}
-                                              </span>
-                                            </span>
-                                          </td>
-                                          <td className='px-2.5 py-2'>
-                                            <div className='flex flex-wrap items-center gap-2'>
-                                              {opts.isExpandedSibling && parentKey ? (
-                                                <button
-                                                  type='button'
-                                                  onClick={() =>
-                                                    handleSelectDisplayChild(
-                                                      parentKey,
-                                                      comp.product.asin
-                                                    )
-                                                  }
-                                                  className='rounded border border-primary/35 bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/15'
-                                                >
-                                                  设为展示
-                                                </button>
-                                              ) : null}
-                                              {isCurrentSubject ? (
-                                                <span className='rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary'>
-                                                  当前主体
-                                                </span>
-                                              ) : (
-                                                <button
-                                                  type='button'
-                                                  onClick={() => {
-                                                    setActiveAsin(comp.product.asin);
-                                                    selectTab('overview');
-                                                  }}
-                                                  className='text-primary hover:underline'
-                                                >
-                                                  切为主体
-                                                </button>
-                                              )}
-                                              <ExtensionSlot
-                                                slot='research-product-profile'
-                                                variant='link'
-                                                asin={comp.product.asin}
-                                                marketplace={marketplace}
-                                                researchId={detail.record.id}
-                                                label='获取商品数据'
-                                                busy={fetchingProduct(comp.product.asin)}
-                                                disabled={productBusy}
-                                                onAction={() =>
-                                                  chooseProductSource(comp.product.asin)
-                                                }
-                                              />
-                                              {groupMemberAsinSet.has(comp.product.asin) ? (
-                                                <span
-                                                  className='text-[11px] text-muted-foreground'
-                                                  title='合并成员需通过上方「拆分调研」解除'
-                                                >
-                                                  合并成员
-                                                </span>
-                                              ) : (
-                                                <button
-                                                  type='button'
-                                                  disabled={mutations.removeCompetitor.isPending}
-                                                  onClick={() =>
-                                                    void handleRemoveCompetitor(comp.product.asin)
-                                                  }
-                                                  className='text-destructive hover:underline'
-                                                >
-                                                  移除
-                                                </button>
-                                              )}
-                                            </div>
-                                          </td>
-                                        </tr>
-                                      );
-                                    };
+                                    const targetSuspectedRecentMonths =
+                                      targetRecordedDelta !== null && targetRecordedDelta >= 0
+                                        ? targetRecordedDelta + 1
+                                        : null;
 
                                     return (
-                                      <Fragment key={group.groupKey}>
-                                        {renderCompetitorRow(group.representative, {
-                                          isGroupRepresentative: group.isFoldable,
-                                          isExpandedSibling: false
-                                        })}
-                                        {isExpanded
-                                          ? group.others.map((sibling) =>
-                                              renderCompetitorRow(sibling, {
-                                                isGroupRepresentative: false,
-                                                isExpandedSibling: true
-                                              })
-                                            )
-                                          : null}
-                                      </Fragment>
+                                      <tr
+                                        key={`primary-${detail.product.asin}`}
+                                        className={cn(
+                                          'transition-colors',
+                                          isTargetBenchmark
+                                            ? 'bg-blue-50/70 hover:bg-blue-50 dark:bg-blue-950/35 dark:hover:bg-blue-950/50'
+                                            : 'bg-muted/20 hover:bg-muted/35'
+                                        )}
+                                      >
+                                        <td
+                                          className='px-2.5 py-2 align-middle text-center text-[11px] text-muted-foreground'
+                                          title='调研主款不计入竞品均价'
+                                        >
+                                          主款
+                                        </td>
+                                        <th
+                                          scope='row'
+                                          aria-label={`调研主款 ${detail.product.asin}`}
+                                          className='px-2.5 py-2 text-left align-top font-normal'
+                                        >
+                                          <div className='flex min-h-[78px] items-start gap-2.5'>
+                                            <div className='flex w-14 shrink-0 flex-col items-center gap-1'>
+                                              <ProductImagePreview
+                                                asin={detail.product.asin}
+                                                imageUrl={
+                                                  detail.product.imageUrl ||
+                                                  detail.upstream.imageUrl
+                                                }
+                                                title={targetPrimaryTitle}
+                                                size={52}
+                                                className='size-[52px] rounded-md p-0.5'
+                                                triggerClassName='rounded-md'
+                                                placeholderClassName='size-[52px] rounded-md'
+                                                fallbackIconClassName='size-4'
+                                              />
+                                            </div>
+                                            <div className='min-w-0 flex-1 space-y-0.5'>
+                                              <div className='flex flex-wrap items-center gap-1.5 font-mono font-medium'>
+                                                <span>{detail.product.asin}</span>
+                                                <AsinTools
+                                                  asin={detail.product.asin}
+                                                  marketplace={marketplace}
+                                                />
+                                                <SellerRegionBadge
+                                                  sellerRegion={detail.product.sellerRegion}
+                                                  sellerName={detail.product.sellerName}
+                                                />
+                                                <span className='rounded bg-slate-800 px-1.5 py-0.5 font-sans text-[10px] font-medium text-white dark:bg-slate-200 dark:text-slate-900'>
+                                                  调研主款
+                                                </span>
+                                                {isTargetBenchmark ? (
+                                                  <span className='rounded bg-blue-600 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white'>
+                                                    对比基准
+                                                  </span>
+                                                ) : null}
+                                                {detail.product.launchDate ? (
+                                                  targetLaunchAgeMonths !== null &&
+                                                  targetLaunchAgeMonths <= 6 ? (
+                                                    <span
+                                                      className='rounded bg-emerald-500/15 px-1 py-0.5 font-sans text-[10px] font-medium text-emerald-700 dark:text-emerald-300'
+                                                      title={`上架日期：${detail.product.launchDate}`}
+                                                    >
+                                                      新品 · 上架 {targetLaunchAgeMonths} 月
+                                                    </span>
+                                                  ) : (
+                                                    <span
+                                                      className='rounded bg-muted px-1 py-0.5 font-sans text-[10px] text-muted-foreground'
+                                                      title={`上架日期：${detail.product.launchDate}`}
+                                                    >
+                                                      上架 {detail.product.launchDate.slice(0, 7)}
+                                                    </span>
+                                                  )
+                                                ) : targetSuspectedRecentMonths !== null &&
+                                                  targetSuspectedRecentMonths <= 3 ? (
+                                                  <span
+                                                    className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] font-medium text-amber-800 dark:text-amber-300'
+                                                    title={`缺少上架日期，最早月度记录为 ${targetRecordedMonthly?.earliestMonth}${targetRecordedMonthly?.hasAnySales ? '' : '（目前仅有价格记录）'}`}
+                                                  >
+                                                    疑似新品 · 仅近 {targetSuspectedRecentMonths}{' '}
+                                                    月有记录
+                                                  </span>
+                                                ) : (
+                                                  <span className='rounded bg-muted px-1 py-0.5 font-sans text-[10px] text-muted-foreground'>
+                                                    缺上架日期
+                                                  </span>
+                                                )}
+                                              </div>
+                                              <div
+                                                className='line-clamp-2 max-w-[230px] text-[11px] leading-4 text-muted-foreground'
+                                                title={targetPrimaryTitle}
+                                              >
+                                                {targetPrimaryTitle}
+                                              </div>
+                                              {targetSecondaryEn ? (
+                                                <div
+                                                  className='line-clamp-2 max-w-[230px] text-[10px] leading-[14px] text-muted-foreground/80'
+                                                  title={targetSecondaryEn}
+                                                >
+                                                  {targetSecondaryEn}
+                                                </div>
+                                              ) : null}
+                                            </div>
+                                          </div>
+                                        </th>
+                                        <td className='px-2.5 py-2'>
+                                          <span className='inline-flex rounded bg-slate-800 px-1.5 py-0.5 text-[11px] font-medium text-white dark:bg-slate-200 dark:text-slate-900'>
+                                            调研主款
+                                          </span>
+                                        </td>
+                                        <td className='px-2.5 py-2'>
+                                          <div>{formatMinorUSD(detail.product.priceMinor)}</div>
+                                          <div className='text-[10px] text-muted-foreground'>
+                                            {formatDateTimeShort(detail.product.priceAsOf)}
+                                          </div>
+                                        </td>
+                                        <td className='px-2.5 py-2'>
+                                          {formatRating(detail.product.ratingHundredths)} /{' '}
+                                          {formatInteger(detail.product.reviewCount)}
+                                        </td>
+                                        <td className='px-2.5 py-2'>
+                                          {targetStats.avgMonthlySalesLowerBound ? '≥ ' : ''}
+                                          {formatInteger(targetStats.avgMonthlySales)}
+                                        </td>
+                                        <td className='px-2.5 py-2'>
+                                          <span
+                                            title={salesTrendHint(targetStats, detail.points || [])}
+                                          >
+                                            {salesTrendLabel(targetStats)}
+                                            <span className='block text-xs'>
+                                              {recentSalesLabel(targetStats)}
+                                            </span>
+                                            <span className='block text-xs text-muted-foreground'>
+                                              {salesFeatures(targetStats)}
+                                            </span>
+                                            <span className='block text-xs text-muted-foreground'>
+                                              {salesChangeLabel(targetStats)}
+                                            </span>
+                                          </span>
+                                        </td>
+                                        <td className='px-2.5 py-2'>
+                                          <div className='flex flex-wrap items-center gap-2'>
+                                            {isTargetBenchmark ? (
+                                              <span className='rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary'>
+                                                当前主体
+                                              </span>
+                                            ) : (
+                                              <Button
+                                                type='button'
+                                                variant='link'
+                                                size='xs'
+                                                onClick={() => {
+                                                  setActiveAsin(detail.product.asin);
+                                                  selectTab('overview');
+                                                }}
+                                                className='h-auto p-0 text-xs font-normal'
+                                              >
+                                                切为主体
+                                              </Button>
+                                            )}
+                                            <ExtensionSlot
+                                              slot='research-product-profile'
+                                              variant='link'
+                                              asin={detail.product.asin}
+                                              marketplace={marketplace}
+                                              researchId={detail.record.id}
+                                              label='获取商品数据'
+                                              busy={fetchingProduct(detail.product.asin)}
+                                              disabled={productBusy}
+                                              onAction={() =>
+                                                chooseProductSource(detail.product.asin)
+                                              }
+                                            />
+                                          </div>
+                                        </td>
+                                      </tr>
                                     );
-                                  })
-                                )}
-                              </tbody>
-                            </table>
-                          </div>
-                        </section>
-                      </div>
-                    )}
-                  </div>
+                                  })()}
+                                  {competitorGroups.length === 0 ? (
+                                    <tr>
+                                      <td
+                                        colSpan={8}
+                                        className='px-3 py-6 text-center text-muted-foreground'
+                                      >
+                                        暂无竞品，请输入竞品 ASIN 添加。
+                                      </td>
+                                    </tr>
+                                  ) : (
+                                    competitorGroups.map((group) => {
+                                      const parentKey = group.parentAsin;
+                                      const isExpanded = Boolean(
+                                        group.isFoldable &&
+                                        parentKey &&
+                                        expandedCompParents[parentKey]
+                                      );
+
+                                      const renderCompetitorRow = (
+                                        comp: CompetitorItem,
+                                        opts: {
+                                          isGroupRepresentative: boolean;
+                                          isExpandedSibling: boolean;
+                                        }
+                                      ) => {
+                                        const sameParent =
+                                          Boolean(detail.product.parentAsin) &&
+                                          detail.product.parentAsin === comp.product.parentAsin;
+                                        const isCurrentSubject =
+                                          activeSubject?.asin === comp.product.asin;
+                                        const primaryTitle =
+                                          comp.product.titleZh ||
+                                          comp.product.title ||
+                                          comp.product.titleEn ||
+                                          '暂无标题';
+                                        const secondaryEn =
+                                          comp.product.titleEn &&
+                                          comp.product.titleEn.trim() !== primaryTitle.trim()
+                                            ? comp.product.titleEn
+                                            : '';
+                                        const launchAgeMonths = computeLaunchAgeMonths(
+                                          comp.product.launchDate,
+                                          detail.endMonth
+                                        );
+                                        const recordedMonthly = !comp.product.launchDate
+                                          ? findEarliestRecordedMonth(comp.points)
+                                          : null;
+                                        const recordedDelta =
+                                          recordedMonthly && detail.endMonth
+                                            ? diffMonths(
+                                                recordedMonthly.earliestMonth,
+                                                detail.endMonth
+                                              )
+                                            : null;
+                                        const suspectedRecentMonths =
+                                          recordedDelta !== null && recordedDelta >= 0
+                                            ? recordedDelta + 1
+                                            : null;
+
+                                        return (
+                                          <tr
+                                            key={comp.product.asin}
+                                            className={cn(
+                                              'hover:bg-muted/30',
+                                              opts.isExpandedSibling && 'bg-muted/20',
+                                              isCurrentSubject &&
+                                                'bg-blue-50/70 hover:bg-blue-50 dark:bg-blue-950/35 dark:hover:bg-blue-950/50'
+                                            )}
+                                          >
+                                            <td
+                                              className={cn(
+                                                'px-2.5 py-2 align-middle',
+                                                opts.isExpandedSibling &&
+                                                  'border-l-2 border-l-primary/45 pl-4'
+                                              )}
+                                            >
+                                              <input
+                                                type='checkbox'
+                                                aria-label={'选择竞品 ' + comp.product.asin}
+                                                checked={comp.selected}
+                                                disabled={mutations.setCompetitor.isPending}
+                                                onChange={(e) =>
+                                                  void handleToggleCompetitorSelected(
+                                                    comp.product.asin,
+                                                    comp.role,
+                                                    e.target.checked
+                                                  )
+                                                }
+                                              />
+                                            </td>
+                                            <td
+                                              aria-label={`商品 ${comp.product.asin}`}
+                                              className='px-2.5 py-2 align-top'
+                                            >
+                                              <div
+                                                className={cn(
+                                                  'flex min-h-[78px] items-start gap-2.5',
+                                                  opts.isExpandedSibling && 'pl-2'
+                                                )}
+                                              >
+                                                <div className='flex w-14 shrink-0 flex-col items-center gap-1'>
+                                                  <ProductImagePreview
+                                                    asin={comp.product.asin}
+                                                    imageUrl={comp.product.imageUrl}
+                                                    title={primaryTitle}
+                                                    size={52}
+                                                    className='size-[52px] rounded-md p-0.5'
+                                                    triggerClassName='rounded-md'
+                                                    placeholderClassName='size-[52px] rounded-md'
+                                                    fallbackIconClassName='size-4'
+                                                  />
+                                                  {opts.isGroupRepresentative &&
+                                                  group.isFoldable &&
+                                                  parentKey ? (
+                                                    <FamilyToggleButton
+                                                      expanded={isExpanded}
+                                                      count={group.members.length}
+                                                      parentAsin={parentKey}
+                                                      onClick={() =>
+                                                        handleToggleExpandParent(parentKey)
+                                                      }
+                                                    />
+                                                  ) : null}
+                                                </div>
+                                                <div className='min-w-0 flex-1 space-y-0.5'>
+                                                  <div className='flex flex-wrap items-center gap-1.5 font-mono font-medium'>
+                                                    <span>{comp.product.asin}</span>
+                                                    <AsinTools
+                                                      asin={comp.product.asin}
+                                                      marketplace={marketplace}
+                                                    />
+                                                    <SellerRegionBadge
+                                                      sellerRegion={comp.product.sellerRegion}
+                                                      sellerName={comp.product.sellerName}
+                                                    />
+                                                    {isCurrentSubject ? (
+                                                      <span className='rounded bg-blue-600 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white'>
+                                                        对比基准
+                                                      </span>
+                                                    ) : null}
+                                                    {sameParent ? (
+                                                      <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-300'>
+                                                        同父ASIN
+                                                      </span>
+                                                    ) : null}
+                                                    {opts.isGroupRepresentative && isExpanded ? (
+                                                      <span className='rounded bg-emerald-500/15 px-1 py-0.5 font-sans text-[10px] text-emerald-700 dark:text-emerald-300'>
+                                                        当前展示
+                                                      </span>
+                                                    ) : null}
+                                                    {opts.isGroupRepresentative &&
+                                                    group.isFoldable &&
+                                                    !isExpanded &&
+                                                    group.hiddenSelectedCount > 0 ? (
+                                                      <span
+                                                        className='rounded bg-primary/10 px-1 py-0.5 font-sans text-[10px] font-medium text-primary'
+                                                        title={`折叠中另有 ${group.hiddenSelectedCount} 款已纳入均价`}
+                                                      >
+                                                        +{group.hiddenSelectedCount} 纳入均价
+                                                      </span>
+                                                    ) : null}
+                                                    {missingCompetitorSummary.missingSet.has(
+                                                      comp.product.asin
+                                                    ) ? (
+                                                      <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-300'>
+                                                        待补齐
+                                                      </span>
+                                                    ) : null}
+                                                    {comp.product.launchDate ? (
+                                                      launchAgeMonths !== null &&
+                                                      launchAgeMonths <= 6 ? (
+                                                        <span
+                                                          className='rounded bg-emerald-500/15 px-1 py-0.5 font-sans text-[10px] font-medium text-emerald-700 dark:text-emerald-300'
+                                                          title={`上架日期：${comp.product.launchDate}`}
+                                                        >
+                                                          新品 · 上架 {launchAgeMonths} 月
+                                                        </span>
+                                                      ) : (
+                                                        <span
+                                                          className='rounded bg-muted px-1 py-0.5 font-sans text-[10px] text-muted-foreground'
+                                                          title={`上架日期：${comp.product.launchDate}`}
+                                                        >
+                                                          上架 {comp.product.launchDate.slice(0, 7)}
+                                                        </span>
+                                                      )
+                                                    ) : suspectedRecentMonths !== null &&
+                                                      suspectedRecentMonths <= 3 ? (
+                                                      <span
+                                                        className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] font-medium text-amber-800 dark:text-amber-300'
+                                                        title={`缺少上架日期，最早月度记录为 ${recordedMonthly?.earliestMonth}${recordedMonthly?.hasAnySales ? '' : '（目前仅有价格记录）'}`}
+                                                      >
+                                                        疑似新品 · 仅近 {suspectedRecentMonths}{' '}
+                                                        月有记录
+                                                      </span>
+                                                    ) : (
+                                                      <span className='rounded bg-muted px-1 py-0.5 font-sans text-[10px] text-muted-foreground'>
+                                                        缺上架日期
+                                                      </span>
+                                                    )}
+                                                  </div>
+                                                  <div
+                                                    className='line-clamp-2 max-w-[230px] text-[11px] leading-4 text-muted-foreground'
+                                                    title={primaryTitle}
+                                                  >
+                                                    {primaryTitle}
+                                                  </div>
+                                                  {secondaryEn ? (
+                                                    <div
+                                                      className='line-clamp-2 max-w-[230px] text-[10px] leading-[14px] text-muted-foreground/80'
+                                                      title={secondaryEn}
+                                                    >
+                                                      {secondaryEn}
+                                                    </div>
+                                                  ) : null}
+                                                </div>
+                                              </div>
+                                            </td>
+                                            <td className='px-2.5 py-2'>
+                                              <select
+                                                aria-label={`${comp.product.asin} 竞品角色`}
+                                                value={comp.role}
+                                                disabled={mutations.setCompetitor.isPending}
+                                                onChange={(e) =>
+                                                  void handleChangeCompetitorRole(
+                                                    comp.product.asin,
+                                                    e.target.value as CompetitorRole,
+                                                    comp.selected
+                                                  )
+                                                }
+                                                className='rounded border bg-background px-1.5 py-0.5 text-[11px]'
+                                              >
+                                                {ROLE_ORDER.map((r) => (
+                                                  <option key={r} value={r}>
+                                                    {ROLE_LABELS[r]}
+                                                  </option>
+                                                ))}
+                                              </select>
+                                            </td>
+                                            <td className='px-2.5 py-2'>
+                                              <div>{formatMinorUSD(comp.product.priceMinor)}</div>
+                                              <div className='text-[10px] text-muted-foreground'>
+                                                {formatDateTimeShort(comp.product.priceAsOf)}
+                                              </div>
+                                            </td>
+                                            <td className='px-2.5 py-2'>
+                                              {formatRating(comp.product.ratingHundredths)} /{' '}
+                                              {formatInteger(comp.product.reviewCount)}
+                                            </td>
+                                            <td className='px-2.5 py-2'>
+                                              {comp.stats.avgMonthlySalesLowerBound ? '≥ ' : ''}
+                                              {formatInteger(comp.stats.avgMonthlySales)}
+                                            </td>
+                                            <td className='px-2.5 py-2'>
+                                              <span
+                                                title={salesTrendHint(
+                                                  comp.stats,
+                                                  comp.points || []
+                                                )}
+                                              >
+                                                {salesTrendLabel(comp.stats)}
+                                                <span className='block text-xs'>
+                                                  {recentSalesLabel(comp.stats)}
+                                                </span>
+                                                <span className='block text-xs text-muted-foreground'>
+                                                  {salesFeatures(comp.stats)}
+                                                </span>
+                                                <span className='block text-xs text-muted-foreground'>
+                                                  {salesChangeLabel(comp.stats)}
+                                                </span>
+                                              </span>
+                                            </td>
+                                            <td className='px-2.5 py-2'>
+                                              <div className='flex flex-wrap items-center gap-2'>
+                                                {opts.isExpandedSibling && parentKey ? (
+                                                  <button
+                                                    type='button'
+                                                    onClick={() =>
+                                                      handleSelectDisplayChild(
+                                                        parentKey,
+                                                        comp.product.asin
+                                                      )
+                                                    }
+                                                    className='rounded border border-primary/35 bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/15'
+                                                  >
+                                                    设为展示
+                                                  </button>
+                                                ) : null}
+                                                {isCurrentSubject ? (
+                                                  <span className='rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary'>
+                                                    当前主体
+                                                  </span>
+                                                ) : (
+                                                  <button
+                                                    type='button'
+                                                    onClick={() => {
+                                                      setActiveAsin(comp.product.asin);
+                                                      selectTab('overview');
+                                                    }}
+                                                    className='text-primary hover:underline'
+                                                  >
+                                                    切为主体
+                                                  </button>
+                                                )}
+                                                <ExtensionSlot
+                                                  slot='research-product-profile'
+                                                  variant='link'
+                                                  asin={comp.product.asin}
+                                                  marketplace={marketplace}
+                                                  researchId={detail.record.id}
+                                                  label='获取商品数据'
+                                                  busy={fetchingProduct(comp.product.asin)}
+                                                  disabled={productBusy}
+                                                  onAction={() =>
+                                                    chooseProductSource(comp.product.asin)
+                                                  }
+                                                />
+                                                {groupMemberAsinSet.has(comp.product.asin) ? (
+                                                  <span
+                                                    className='text-[11px] text-muted-foreground'
+                                                    title='合并成员需通过上方「拆分调研」解除'
+                                                  >
+                                                    合并成员
+                                                  </span>
+                                                ) : (
+                                                  <button
+                                                    type='button'
+                                                    disabled={mutations.removeCompetitor.isPending}
+                                                    onClick={() =>
+                                                      void handleRemoveCompetitor(comp.product.asin)
+                                                    }
+                                                    className='text-destructive hover:underline'
+                                                  >
+                                                    移除
+                                                  </button>
+                                                )}
+                                              </div>
+                                            </td>
+                                          </tr>
+                                        );
+                                      };
+
+                                      return (
+                                        <Fragment key={group.groupKey}>
+                                          {renderCompetitorRow(group.representative, {
+                                            isGroupRepresentative: group.isFoldable,
+                                            isExpandedSibling: false
+                                          })}
+                                          {isExpanded
+                                            ? group.others.map((sibling) =>
+                                                renderCompetitorRow(sibling, {
+                                                  isGroupRepresentative: false,
+                                                  isExpandedSibling: true
+                                                })
+                                              )
+                                            : null}
+                                        </Fragment>
+                                      );
+                                    })
+                                  )}
+                                </tbody>
+                              </table>
+                            </div>
+                          </section>
+                        </div>
+                      )}
+                    </div>
+                  )
                 ) : null}
               </div>
 
               {/* Tab 3.5: Value Analysis (性价比分析) */}
               <div
-                ref={(el) => {
-                  panelRefs.current.value_analysis = el;
-                }}
                 role='tabpanel'
                 aria-labelledby={`${tabBaseId}-tab-value_analysis`}
                 hidden={hiddenAttr('value_analysis')}
               >
-                {valueAnalysisTabMounted ? (
-                  <ResearchValueAnalysisPanel
-                    key={JSON.stringify([
-                      session.workspaceId,
-                      session.id,
-                      marketplace,
-                      detail.record.id
-                    ])}
-                    viewerKey={JSON.stringify([session.workspaceId, session.id])}
-                    marketplace={marketplace}
-                    researchId={detail.record.id}
-                    targetProduct={detail.product}
-                    targetStats={months === 24 ? detail.stats24m : detail.stats12m}
-                    targetPoints={detail.points}
-                    targetValueMetrics={detail.targetValueMetrics}
-                    activeAsin={activeSubject?.asin || detail.record.targetAsin}
-                    competitors={detail.competitors}
-                    costPlans={detail.costPlans || []}
-                    isSavingMetrics={mutations.batchUpdateCompetitorValueMetrics.isPending}
-                    isSavingCostPlan={mutations.saveCostPlan.isPending}
-                    isUpdatingCompetitor={mutations.setCompetitor.isPending}
-                    onBatchUpdateValueMetrics={(items) => {
-                      const run = async () => {
+                {activeTab === 'value_analysis' ? (
+                  competitorsQuery.isPending &&
+                  !competitorsQuery.data &&
+                  !competitorPointsQuery.data ? (
+                    sectionLoadingFallback()
+                  ) : (
+                    <ResearchValueAnalysisPanel
+                      key={JSON.stringify([
+                        session.workspaceId,
+                        session.id,
+                        marketplace,
+                        detail.record.id
+                      ])}
+                      marketplace={marketplace}
+                      researchId={detail.record.id}
+                      targetProduct={detail.product}
+                      targetStats={months === 24 ? detail.stats24m : detail.stats12m}
+                      targetPoints={detail.points}
+                      targetValueMetrics={detail.targetValueMetrics}
+                      targetSelected={detail.targetSelected ?? true}
+                      activeAsin={activeSubject?.asin || detail.record.targetAsin}
+                      competitors={detail.competitors}
+                      costPlans={detail.costPlans || []}
+                      isSavingMetrics={mutations.batchUpdateCompetitorValueMetrics.isPending}
+                      isSavingCostPlan={mutations.saveCostPlan.isPending}
+                      isUpdatingCompetitor={mutations.setCompetitor.isPending}
+                      onBatchUpdateValueMetrics={(items) => {
+                        const run = async () => {
+                          setActionError('');
+                          const expectedVersion =
+                            latestRecordVersionRef.current || detail.record.version;
+                          const res = await mutations.batchUpdateCompetitorValueMetrics.mutateAsync(
+                            {
+                              marketplace,
+                              researchId: detail.record.id,
+                              expectedVersion,
+                              operationId: newOperationId(),
+                              items
+                            }
+                          );
+                          if (res.result?.version) {
+                            latestRecordVersionRef.current = res.result.version;
+                          }
+                          return {
+                            updatedCount: res.updatedCount,
+                            skippedAsins: res.skippedAsins || []
+                          };
+                        };
+                        const queued = valueMetricsQueueRef.current.then(run, run);
+                        valueMetricsQueueRef.current = queued.then(
+                          () => undefined,
+                          () => undefined
+                        );
+                        return queued;
+                      }}
+                      onToggleCompetitorSelected={handleToggleCompetitorSelected}
+                      onSaveCostPlan={async ({ planId, input }) => {
                         setActionError('');
-                        const expectedVersion =
-                          latestRecordVersionRef.current || detail.record.version;
-                        const res = await mutations.batchUpdateCompetitorValueMetrics.mutateAsync({
+                        await mutations.saveCostPlan.mutateAsync({
                           marketplace,
                           researchId: detail.record.id,
-                          expectedVersion,
+                          expectedVersion: detail.record.version,
                           operationId: newOperationId(),
-                          items
+                          planId,
+                          input
                         });
-                        if (res.result?.version) {
-                          latestRecordVersionRef.current = res.result.version;
-                        }
-                        return {
-                          updatedCount: res.updatedCount,
-                          skippedAsins: res.skippedAsins || []
-                        };
-                      };
-                      const queued = valueMetricsQueueRef.current.then(run, run);
-                      valueMetricsQueueRef.current = queued.then(
-                        () => undefined,
-                        () => undefined
-                      );
-                      return queued;
-                    }}
-                    onToggleCompetitorSelected={handleToggleCompetitorSelected}
-                    onSaveCostPlan={async ({ planId, input }) => {
-                      setActionError('');
-                      await mutations.saveCostPlan.mutateAsync({
-                        marketplace,
-                        researchId: detail.record.id,
-                        expectedVersion: detail.record.version,
-                        operationId: newOperationId(),
-                        planId,
-                        input
-                      });
-                    }}
-                    onOpenProfitTab={() => selectTab('profit', true)}
-                  />
+                      }}
+                      onOpenProfitTab={() => selectTab('profit', true)}
+                    />
+                  )
                 ) : null}
               </div>
 
               {/* Tab 4: Reviews */}
               <div
-                ref={(el) => {
-                  panelRefs.current.reviews = el;
-                }}
                 role='tabpanel'
                 aria-labelledby={`${tabBaseId}-tab-reviews`}
                 hidden={hiddenAttr('reviews')}
               >
-                {reviewsTabMounted ? (
-                  <div className='space-y-5'>
-                    {/* Section 4.2: Competitor Review Analysis (Pain Points & Delight Points) */}
-                    <ResearchReviewSection
-                      key={detail.record.id}
-                      marketplace={marketplace}
-                      researchId={detail.record.id}
-                      recordVersion={detail.record.version}
-                      insights={detail.reviewInsights || []}
-                      activeAsin={activeSubject?.asin}
-                      competitorOptions={reviewCompetitorOptions}
-                      compareAsins={comparedAsins}
-                      onToggleCompareAsin={handleToggleComparedAsin}
-                      onSaveInsight={(params) => {
-                        setActionError('');
-                        return mutations.saveReviewInsight.mutateAsync(params);
-                      }}
-                      onDeleteInsight={(params) => {
-                        setActionError('');
-                        return mutations.deleteReviewInsight.mutateAsync(params);
-                      }}
-                      onFetchReviews={(params) => handleFetchReviews(params)}
-                      onConfirmReviewDiffs={(params) => {
-                        setActionError('');
-                        return mutations.confirmAmazonReviewDiffs.mutateAsync(params);
-                      }}
-                      onTranslateContent={(params) => {
-                        setActionError('');
-                        return mutations.translateContent.mutateAsync(params);
-                      }}
-                      onAnalyzeReviews={(params) => {
-                        setActionError('');
-                        return mutations.analyzeReviews.mutateAsync(params);
-                      }}
-                      onApplyReviewAnalysisInsights={(params) => {
-                        setActionError('');
-                        return mutations.applyReviewAnalysisInsights.mutateAsync(params);
-                      }}
-                      isSaving={mutations.saveReviewInsight.isPending}
-                      isDeleting={mutations.deleteReviewInsight.isPending}
-                      isFetchingReviews={mutations.fetchReviewsFromAmazon.isPending}
-                      isConfirmingReviewDiffs={mutations.confirmAmazonReviewDiffs.isPending}
-                      isTranslatingContent={mutations.translateContent.isPending}
-                      isAnalyzingReviews={mutations.analyzeReviews.isPending}
-                      isApplyingReviewAnalysis={mutations.applyReviewAnalysisInsights.isPending}
-                      onConflict={(err) => {
-                        void detailQuery.refetch();
-                        setConflictBanner({
-                          message: err.message,
-                          currentVersion: err.currentVersion
-                        });
-                      }}
-                    />
-                  </div>
+                {activeTab === 'reviews' ? (
+                  reviewsQuery.isPending && !reviewsQuery.data ? (
+                    sectionLoadingFallback()
+                  ) : (
+                    <div className='space-y-5'>
+                      {/* Section 4.2: Competitor Review Analysis (Pain Points & Delight Points) */}
+                      <ResearchReviewSection
+                        key={detail.record.id}
+                        marketplace={marketplace}
+                        researchId={detail.record.id}
+                        recordVersion={detail.record.version}
+                        insights={detail.reviewInsights || []}
+                        activeAsin={activeSubject?.asin}
+                        competitorOptions={reviewCompetitorOptions}
+                        compareAsins={comparedAsins}
+                        onToggleCompareAsin={handleToggleComparedAsin}
+                        onSaveInsight={(params) => {
+                          setActionError('');
+                          return mutations.saveReviewInsight.mutateAsync(params);
+                        }}
+                        onDeleteInsight={(params) => {
+                          setActionError('');
+                          return mutations.deleteReviewInsight.mutateAsync(params);
+                        }}
+                        onFetchReviews={(params) => handleFetchReviews(params)}
+                        onConfirmReviewDiffs={(params) => {
+                          setActionError('');
+                          return mutations.confirmAmazonReviewDiffs.mutateAsync(params);
+                        }}
+                        onTranslateContent={(params) => {
+                          setActionError('');
+                          return mutations.translateContent.mutateAsync(params);
+                        }}
+                        onAnalyzeReviews={(params) => {
+                          setActionError('');
+                          return mutations.analyzeReviews.mutateAsync(params);
+                        }}
+                        onApplyReviewAnalysisInsights={(params) => {
+                          setActionError('');
+                          return mutations.applyReviewAnalysisInsights.mutateAsync(params);
+                        }}
+                        isSaving={mutations.saveReviewInsight.isPending}
+                        isDeleting={mutations.deleteReviewInsight.isPending}
+                        isFetchingReviews={mutations.fetchReviewsFromAmazon.isPending}
+                        isConfirmingReviewDiffs={mutations.confirmAmazonReviewDiffs.isPending}
+                        isTranslatingContent={mutations.translateContent.isPending}
+                        isAnalyzingReviews={mutations.analyzeReviews.isPending}
+                        isApplyingReviewAnalysis={mutations.applyReviewAnalysisInsights.isPending}
+                        onConflict={(err) => {
+                          void detailQuery.refetch();
+                          setConflictBanner({
+                            message: err.message,
+                            currentVersion: err.currentVersion
+                          });
+                        }}
+                      />
+                    </div>
+                  )
                 ) : null}
               </div>
 
               {/* Tab 5: Profit & Cost Calculator */}
               <div
-                ref={(el) => {
-                  panelRefs.current.profit = el;
-                }}
                 role='tabpanel'
                 aria-labelledby={`${tabBaseId}-tab-profit`}
                 hidden={hiddenAttr('profit')}
               >
                 {activeTab === 'profit' ? (
-                  <div className='space-y-5'>
-                    {/* Section 4.5: Detailed Profit, Packaging & First-Leg Cost Calculator */}
-                    <ResearchCostPlanSection
-                      marketplace={marketplace}
-                      researchId={detail.record.id}
-                      recordVersion={detail.record.version}
-                      defaultSellPriceUsd={
-                        (activeSubject?.product || detail.product).priceMinor
-                          ? Number((activeSubject?.product || detail.product).priceMinor) / 100
-                          : undefined
-                      }
-                      plans={detail.costPlans || []}
-                      onSavePlan={(params) => {
-                        setActionError('');
-                        return mutations.saveCostPlan.mutateAsync(params);
-                      }}
-                      onDeletePlan={(params) => {
-                        setActionError('');
-                        return mutations.deleteCostPlan.mutateAsync(params);
-                      }}
-                      onSetActivePlan={(params) => {
-                        setActionError('');
-                        return mutations.setActiveCostPlan.mutateAsync(params);
-                      }}
-                      isSaving={mutations.saveCostPlan.isPending}
-                      isDeleting={mutations.deleteCostPlan.isPending}
-                      isSettingActive={mutations.setActiveCostPlan.isPending}
-                      onConflict={(err) =>
-                        setConflictBanner({
-                          message: err.message,
-                          currentVersion: err.currentVersion
-                        })
-                      }
-                    />
-                  </div>
+                  costPlansQuery.isPending && !costPlansQuery.data ? (
+                    sectionLoadingFallback()
+                  ) : (
+                    <div className='space-y-5'>
+                      {/* Section 4.5: Detailed Profit, Packaging & First-Leg Cost Calculator */}
+                      <ResearchCostPlanSection
+                        marketplace={marketplace}
+                        researchId={detail.record.id}
+                        recordVersion={detail.record.version}
+                        defaultSellPriceUsd={
+                          (activeSubject?.product || detail.product).priceMinor
+                            ? Number((activeSubject?.product || detail.product).priceMinor) / 100
+                            : undefined
+                        }
+                        plans={detail.costPlans || []}
+                        onSavePlan={(params) => {
+                          setActionError('');
+                          return mutations.saveCostPlan.mutateAsync(params);
+                        }}
+                        onDeletePlan={(params) => {
+                          setActionError('');
+                          return mutations.deleteCostPlan.mutateAsync(params);
+                        }}
+                        onSetActivePlan={(params) => {
+                          setActionError('');
+                          return mutations.setActiveCostPlan.mutateAsync(params);
+                        }}
+                        isSaving={mutations.saveCostPlan.isPending}
+                        isDeleting={mutations.deleteCostPlan.isPending}
+                        isSettingActive={mutations.setActiveCostPlan.isPending}
+                        onConflict={(err) =>
+                          setConflictBanner({
+                            message: err.message,
+                            currentVersion: err.currentVersion
+                          })
+                        }
+                      />
+                    </div>
+                  )
                 ) : null}
               </div>
 
               {/* Tab 6: Conclusion & Audit Logs */}
               <div
-                ref={(el) => {
-                  panelRefs.current.conclusion = el;
-                }}
                 role='tabpanel'
                 aria-labelledby={`${tabBaseId}-tab-conclusion`}
                 hidden={hiddenAttr('conclusion')}
               >
-                <div className='space-y-5'>
-                  {/* Section 5: Manual Conclusion (Optimistic Lock) */}
-                  <section className='space-y-3 rounded-lg border p-4'>
-                    <div className='flex flex-wrap items-center justify-between gap-2'>
-                      <h3 className='text-sm font-semibold'>人工调研结论</h3>
-                      {!!detail?.record.groupMembers?.length && (
-                        <p className='text-xs text-amber-700'>
-                          保存会同步更新「{detail.record.groupName}」内所有商品的结论和笔记（
-                          {detail.record.groupMembers.map((m) => m.asin).join('、')}）。
-                        </p>
-                      )}
-                      <span className='text-[11px] text-muted-foreground'>
-                        上次结论时间：{formatDateTimeShort(detail.record.lastConcludedAt)}
-                      </span>
-                    </div>
+                {activeTab === 'conclusion' ? (
+                  <div className='space-y-5'>
+                    {/* Section 5: Manual Conclusion (Optimistic Lock) */}
+                    <section className='space-y-3 rounded-lg border p-4'>
+                      <div className='flex flex-wrap items-center justify-between gap-2'>
+                        <h3 className='text-sm font-semibold'>人工调研结论</h3>
+                        {!!detail?.record.groupMembers?.length && (
+                          <p className='text-xs text-amber-700'>
+                            保存会同步更新「{detail.record.groupName}」内所有商品的结论和笔记（
+                            {detail.record.groupMembers.map((m) => m.asin).join('、')}）。
+                          </p>
+                        )}
+                        <span className='text-[11px] text-muted-foreground'>
+                          上次结论时间：{formatDateTimeShort(detail.record.lastConcludedAt)}
+                        </span>
+                      </div>
 
-                    {conflictBanner ? (
-                      <div className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200'>
-                        <span>
-                          {conflictBanner.message}
-                          {conflictBanner.currentVersion
-                            ? `（最新版本号 v${conflictBanner.currentVersion}）`
-                            : ''}
+                      {conflictBanner ? (
+                        <div className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200'>
+                          <span>
+                            {conflictBanner.message}
+                            {conflictBanner.currentVersion
+                              ? `（最新版本号 v${conflictBanner.currentVersion}）`
+                              : ''}
+                          </span>
+                          <Button
+                            type='button'
+                            variant='outline'
+                            size='xs'
+                            onClick={() => {
+                              setConflictBanner(null);
+                              void detailQuery.refetch();
+                            }}
+                            className='text-[11px]'
+                          >
+                            刷新最新数据（保留草稿）
+                          </Button>
+                        </div>
+                      ) : null}
+
+                      <div className='flex flex-wrap gap-2'>
+                        {STATUS_ORDER.map((st) => (
+                          // ui-guard-ignore: segmented status selector chip
+                          <button
+                            key={st}
+                            type='button'
+                            aria-pressed={statusDraft === st}
+                            disabled={mutations.saveConclusion.isPending}
+                            onClick={() => {
+                              setStatusDraft(st);
+                              setNoteSummary((prev) => pruneConflictingQuickConclusions(prev, st));
+                            }}
+                            className={cn(
+                              'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors disabled:pointer-events-none disabled:opacity-50',
+                              statusDraft === st
+                                ? 'border-primary bg-primary text-primary-foreground'
+                                : 'hover:bg-muted'
+                            )}
+                          >
+                            {STATUS_LABELS[st]}
+                          </button>
+                        ))}
+                      </div>
+
+                      <ResearchConclusionQuickChips
+                        selectedStatus={statusDraft}
+                        currentSummary={noteSummary}
+                        disabled={mutations.saveConclusion.isPending}
+                        onPick={(pickedSummary, suggestedStatus) => {
+                          setNoteSummary(pickedSummary);
+                          setStatusDraft(suggestedStatus);
+                        }}
+                      />
+
+                      <div className='grid gap-3 md:grid-cols-3'>
+                        <div className='space-y-1.5 text-xs'>
+                          <label
+                            id={`${tabBaseId}-note-trend-label`}
+                            htmlFor={`${tabBaseId}-note-trend`}
+                            className='block font-medium'
+                          >
+                            趋势判断
+                          </label>
+                          <textarea
+                            id={`${tabBaseId}-note-trend`}
+                            aria-labelledby={`${tabBaseId}-note-trend-label`}
+                            name='noteTrend'
+                            rows={3}
+                            disabled={mutations.saveConclusion.isPending}
+                            value={noteTrend}
+                            onChange={(e) => setNoteTrend(e.target.value)}
+                            placeholder='记录销量季节性、同比增长与生命周期判断（清空并保存可清除）'
+                            className='w-full rounded-md border bg-background p-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                          />
+                          <ResearchFieldQuickChips
+                            ariaLabel='趋势判断快捷标签'
+                            phrases={QUICK_TREND_NOTES}
+                            currentValue={noteTrend}
+                            disabled={mutations.saveConclusion.isPending}
+                            onToggle={setNoteTrend}
+                          />
+                        </div>
+                        <div className='space-y-1.5 text-xs'>
+                          <label
+                            id={`${tabBaseId}-note-diff-label`}
+                            htmlFor={`${tabBaseId}-note-diff`}
+                            className='block font-medium'
+                          >
+                            差异化判断
+                          </label>
+                          <textarea
+                            id={`${tabBaseId}-note-diff`}
+                            aria-labelledby={`${tabBaseId}-note-diff-label`}
+                            name='noteDiff'
+                            rows={3}
+                            disabled={mutations.saveConclusion.isPending}
+                            value={noteDiff}
+                            onChange={(e) => setNoteDiff(e.target.value)}
+                            placeholder='记录与头部竞品在功能、价格带、评论痛点上的差异化机会'
+                            className='w-full rounded-md border bg-background p-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                          />
+                          <ResearchFieldQuickChips
+                            ariaLabel='差异化判断快捷标签'
+                            phrases={QUICK_DIFF_NOTES}
+                            currentValue={noteDiff}
+                            disabled={mutations.saveConclusion.isPending}
+                            onToggle={setNoteDiff}
+                          />
+                        </div>
+                        <div className='space-y-1.5 text-xs'>
+                          <label
+                            id={`${tabBaseId}-note-summary-label`}
+                            htmlFor={`${tabBaseId}-note-summary`}
+                            className='block font-medium'
+                          >
+                            综合结论
+                          </label>
+                          <textarea
+                            id={`${tabBaseId}-note-summary`}
+                            aria-labelledby={`${tabBaseId}-note-summary-label`}
+                            name='noteSummary'
+                            rows={3}
+                            disabled={mutations.saveConclusion.isPending}
+                            value={noteSummary}
+                            onChange={(e) => setNoteSummary(e.target.value)}
+                            placeholder='总结是否立项、目标定价与下一步动作（可点击上方常用结论快捷填入）'
+                            className='w-full rounded-md border bg-background p-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                          />
+                        </div>
+                      </div>
+
+                      {statusDraft === 'STATUS_REJECTED' && detail.competitors.length > 0 && (
+                        <fieldset
+                          disabled={mutations.saveConclusion.isPending}
+                          className='space-y-2 rounded-md border border-rose-200/80 bg-rose-50/40 p-3 dark:border-rose-900/60 dark:bg-rose-950/20'
+                        >
+                          <legend className='px-1 text-xs font-medium text-rose-800 dark:text-rose-200'>
+                            顺手放弃同质竞品（仅标记调研结论为放弃，不影响初筛结论）
+                          </legend>
+                          <div className='flex flex-wrap items-center gap-2'>
+                            <Button
+                              type='button'
+                              variant='outline'
+                              size='xs'
+                              disabled={selectedRejectAsins.length === eligibleRejectAsins.size}
+                              onClick={() => setRejectCompAsins([...eligibleRejectAsins])}
+                            >
+                              全选可放弃竞品
+                            </Button>
+                            <Button
+                              type='button'
+                              variant='outline'
+                              size='xs'
+                              disabled={!eligibleRejectAsins.size}
+                              onClick={() =>
+                                setRejectCompAsins((prev) =>
+                                  [...eligibleRejectAsins].filter((asin) => !prev.includes(asin))
+                                )
+                              }
+                            >
+                              反选
+                            </Button>
+                            <Button
+                              type='button'
+                              variant='ghost'
+                              size='xs'
+                              disabled={!selectedRejectAsins.length}
+                              onClick={() => setRejectCompAsins([])}
+                            >
+                              清空选择
+                            </Button>
+                            <span
+                              role='status'
+                              className='ml-auto text-xs tabular-nums text-muted-foreground'
+                            >
+                              {eligibleRejectAsins.size
+                                ? `已选 ${selectedRejectAsins.length} / ${eligibleRejectAsins.size}`
+                                : '暂无可放弃的竞品'}
+                            </span>
+                          </div>
+                          <div className='grid gap-1.5 sm:grid-cols-2'>
+                            {detail.competitors.map((comp) => {
+                              const asin = comp.product.asin;
+                              const hasOwnResearch = Boolean(comp.hasResearch);
+                              const alreadyRejected =
+                                !hasOwnResearch && comp.researchStatus === 'STATUS_REJECTED';
+                              const disabled = !eligibleRejectAsins.has(asin);
+                              const checked = selectedRejectAsins.includes(asin);
+                              const inputId = `reject-comp-${detail.record.id}-${asin}`;
+                              const labelId = `${inputId}-label`;
+                              const statusHint = hasOwnResearch
+                                ? `已有独立调研 · ${STATUS_LABELS[comp.researchStatus || 'STATUS_PENDING']}`
+                                : alreadyRejected
+                                  ? '已标记放弃'
+                                  : null;
+                              return (
+                                <div
+                                  key={asin}
+                                  className={cn(
+                                    'flex items-start gap-2 rounded border bg-background px-2.5 py-1.5 text-xs',
+                                    disabled && 'opacity-65'
+                                  )}
+                                >
+                                  <input
+                                    id={inputId}
+                                    type='checkbox'
+                                    name='rejectCompetitorAsins'
+                                    value={asin}
+                                    aria-labelledby={labelId}
+                                    disabled={disabled}
+                                    checked={checked}
+                                    onChange={(e) => {
+                                      const nextChecked = e.target.checked;
+                                      setRejectCompAsins((prev) =>
+                                        nextChecked
+                                          ? prev.includes(asin)
+                                            ? prev
+                                            : [...prev, asin]
+                                          : prev.filter((item) => item !== asin)
+                                      );
+                                    }}
+                                    className='mt-0.5 size-3.5 shrink-0 accent-rose-600'
+                                  />
+                                  <label
+                                    id={labelId}
+                                    htmlFor={inputId}
+                                    className={cn(
+                                      'min-w-0 flex-1',
+                                      disabled ? 'cursor-not-allowed' : 'cursor-pointer'
+                                    )}
+                                  >
+                                    <ProductIdentity
+                                      variant='compact'
+                                      asin={asin}
+                                      marketplace={marketplace}
+                                      imageUrl={comp.product.imageUrl}
+                                      titleZh={comp.product.titleZh}
+                                      titleEn={comp.product.titleEn}
+                                      title={comp.product.title}
+                                      sellerRegion={comp.product.sellerRegion}
+                                      sellerName={comp.product.sellerName}
+                                      badges={
+                                        <>
+                                          <span className='rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground'>
+                                            {ROLE_LABELS[comp.role] || comp.role}
+                                          </span>
+                                          {statusHint ? (
+                                            <span className='text-[10px] text-muted-foreground'>
+                                              {statusHint}
+                                            </span>
+                                          ) : null}
+                                        </>
+                                      }
+                                    />
+                                  </label>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </fieldset>
+                      )}
+
+                      <div className='flex items-center justify-between'>
+                        <span className='text-[11px] text-muted-foreground'>
+                          {isConclusionDirty ? '有未保存的修改' : '与服务端一致'}
                         </span>
                         <Button
                           type='button'
-                          variant='outline'
-                          size='xs'
-                          onClick={() => {
-                            setConflictBanner(null);
-                            void detailQuery.refetch();
-                          }}
-                          className='text-[11px]'
+                          size='sm'
+                          disabled={mutations.saveConclusion.isPending}
+                          onClick={() => void handleSaveConclusion()}
                         >
-                          刷新最新数据（保留草稿）
+                          {mutations.saveConclusion.isPending ? (
+                            <Icons.spinner className='size-3.5 animate-spin' />
+                          ) : (
+                            <Icons.check className='size-3.5' />
+                          )}
+                          保存人工结论
                         </Button>
                       </div>
-                    ) : null}
+                    </section>
 
-                    <div className='flex flex-wrap gap-2'>
-                      {STATUS_ORDER.map((st) => (
-                        // ui-guard-ignore: segmented status selector chip
-                        <button
-                          key={st}
-                          type='button'
-                          aria-pressed={statusDraft === st}
-                          disabled={mutations.saveConclusion.isPending}
-                          onClick={() => {
-                            setStatusDraft(st);
-                            setNoteSummary((prev) => pruneConflictingQuickConclusions(prev, st));
-                          }}
-                          className={cn(
-                            'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors disabled:pointer-events-none disabled:opacity-50',
-                            statusDraft === st
-                              ? 'border-primary bg-primary text-primary-foreground'
-                              : 'hover:bg-muted'
-                          )}
-                        >
-                          {STATUS_LABELS[st]}
-                        </button>
-                      ))}
-                    </div>
-
-                    <ResearchConclusionQuickChips
-                      selectedStatus={statusDraft}
-                      currentSummary={noteSummary}
-                      disabled={mutations.saveConclusion.isPending}
-                      onPick={(pickedSummary, suggestedStatus) => {
-                        setNoteSummary(pickedSummary);
-                        setStatusDraft(suggestedStatus);
-                      }}
-                    />
-
-                    <div className='grid gap-3 md:grid-cols-3'>
-                      <div className='space-y-1.5 text-xs'>
-                        <label
-                          id={`${tabBaseId}-note-trend-label`}
-                          htmlFor={`${tabBaseId}-note-trend`}
-                          className='block font-medium'
-                        >
-                          趋势判断
-                        </label>
-                        <textarea
-                          id={`${tabBaseId}-note-trend`}
-                          aria-labelledby={`${tabBaseId}-note-trend-label`}
-                          name='noteTrend'
-                          rows={3}
-                          disabled={mutations.saveConclusion.isPending}
-                          value={noteTrend}
-                          onChange={(e) => setNoteTrend(e.target.value)}
-                          placeholder='记录销量季节性、同比增长与生命周期判断（清空并保存可清除）'
-                          className='w-full rounded-md border bg-background p-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                        />
-                        <ResearchFieldQuickChips
-                          ariaLabel='趋势判断快捷标签'
-                          phrases={QUICK_TREND_NOTES}
-                          currentValue={noteTrend}
-                          disabled={mutations.saveConclusion.isPending}
-                          onToggle={setNoteTrend}
-                        />
-                      </div>
-                      <div className='space-y-1.5 text-xs'>
-                        <label
-                          id={`${tabBaseId}-note-diff-label`}
-                          htmlFor={`${tabBaseId}-note-diff`}
-                          className='block font-medium'
-                        >
-                          差异化判断
-                        </label>
-                        <textarea
-                          id={`${tabBaseId}-note-diff`}
-                          aria-labelledby={`${tabBaseId}-note-diff-label`}
-                          name='noteDiff'
-                          rows={3}
-                          disabled={mutations.saveConclusion.isPending}
-                          value={noteDiff}
-                          onChange={(e) => setNoteDiff(e.target.value)}
-                          placeholder='记录与头部竞品在功能、价格带、评论痛点上的差异化机会'
-                          className='w-full rounded-md border bg-background p-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                        />
-                        <ResearchFieldQuickChips
-                          ariaLabel='差异化判断快捷标签'
-                          phrases={QUICK_DIFF_NOTES}
-                          currentValue={noteDiff}
-                          disabled={mutations.saveConclusion.isPending}
-                          onToggle={setNoteDiff}
-                        />
-                      </div>
-                      <div className='space-y-1.5 text-xs'>
-                        <label
-                          id={`${tabBaseId}-note-summary-label`}
-                          htmlFor={`${tabBaseId}-note-summary`}
-                          className='block font-medium'
-                        >
-                          综合结论
-                        </label>
-                        <textarea
-                          id={`${tabBaseId}-note-summary`}
-                          aria-labelledby={`${tabBaseId}-note-summary-label`}
-                          name='noteSummary'
-                          rows={3}
-                          disabled={mutations.saveConclusion.isPending}
-                          value={noteSummary}
-                          onChange={(e) => setNoteSummary(e.target.value)}
-                          placeholder='总结是否立项、目标定价与下一步动作（可点击上方常用结论快捷填入）'
-                          className='w-full rounded-md border bg-background p-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                        />
-                      </div>
-                    </div>
-
-                    {statusDraft === 'STATUS_REJECTED' && detail.competitors.length > 0 && (
-                      <fieldset
-                        disabled={mutations.saveConclusion.isPending}
-                        className='space-y-2 rounded-md border border-rose-200/80 bg-rose-50/40 p-3 dark:border-rose-900/60 dark:bg-rose-950/20'
-                      >
-                        <legend className='px-1 text-xs font-medium text-rose-800 dark:text-rose-200'>
-                          顺手放弃同质竞品（仅标记调研结论为放弃，不影响初筛结论）
-                        </legend>
-                        <div className='flex flex-wrap items-center gap-2'>
-                          <Button
-                            type='button'
-                            variant='outline'
-                            size='xs'
-                            disabled={selectedRejectAsins.length === eligibleRejectAsins.size}
-                            onClick={() => setRejectCompAsins([...eligibleRejectAsins])}
-                          >
-                            全选可放弃竞品
-                          </Button>
-                          <Button
-                            type='button'
-                            variant='outline'
-                            size='xs'
-                            disabled={!eligibleRejectAsins.size}
-                            onClick={() =>
-                              setRejectCompAsins((prev) =>
-                                [...eligibleRejectAsins].filter((asin) => !prev.includes(asin))
-                              )
-                            }
-                          >
-                            反选
-                          </Button>
-                          <Button
-                            type='button'
-                            variant='ghost'
-                            size='xs'
-                            disabled={!selectedRejectAsins.length}
-                            onClick={() => setRejectCompAsins([])}
-                          >
-                            清空选择
-                          </Button>
-                          <span
-                            role='status'
-                            className='ml-auto text-xs tabular-nums text-muted-foreground'
-                          >
-                            {eligibleRejectAsins.size
-                              ? `已选 ${selectedRejectAsins.length} / ${eligibleRejectAsins.size}`
-                              : '暂无可放弃的竞品'}
-                          </span>
-                        </div>
-                        <div className='grid gap-1.5 sm:grid-cols-2'>
-                          {detail.competitors.map((comp) => {
-                            const asin = comp.product.asin;
-                            const hasOwnResearch = Boolean(comp.hasResearch);
-                            const alreadyRejected =
-                              !hasOwnResearch && comp.researchStatus === 'STATUS_REJECTED';
-                            const disabled = !eligibleRejectAsins.has(asin);
-                            const checked = selectedRejectAsins.includes(asin);
-                            const inputId = `reject-comp-${detail.record.id}-${asin}`;
-                            const labelId = `${inputId}-label`;
-                            const statusHint = hasOwnResearch
-                              ? `已有独立调研 · ${STATUS_LABELS[comp.researchStatus || 'STATUS_PENDING']}`
-                              : alreadyRejected
-                                ? '已标记放弃'
-                                : null;
-                            return (
-                              <div
-                                key={asin}
-                                className={cn(
-                                  'flex items-start gap-2 rounded border bg-background px-2.5 py-1.5 text-xs',
-                                  disabled && 'opacity-65'
-                                )}
-                              >
-                                <input
-                                  id={inputId}
-                                  type='checkbox'
-                                  name='rejectCompetitorAsins'
-                                  value={asin}
-                                  aria-labelledby={labelId}
-                                  disabled={disabled}
-                                  checked={checked}
-                                  onChange={(e) => {
-                                    const nextChecked = e.target.checked;
-                                    setRejectCompAsins((prev) =>
-                                      nextChecked
-                                        ? prev.includes(asin)
-                                          ? prev
-                                          : [...prev, asin]
-                                        : prev.filter((item) => item !== asin)
-                                    );
-                                  }}
-                                  className='mt-0.5 size-3.5 shrink-0 accent-rose-600'
-                                />
-                                <label
-                                  id={labelId}
-                                  htmlFor={inputId}
-                                  className={cn(
-                                    'min-w-0 flex-1',
-                                    disabled ? 'cursor-not-allowed' : 'cursor-pointer'
-                                  )}
-                                >
-                                  <ProductIdentity
-                                    variant='compact'
-                                    asin={asin}
-                                    marketplace={marketplace}
-                                    imageUrl={comp.product.imageUrl}
-                                    titleZh={comp.product.titleZh}
-                                    titleEn={comp.product.titleEn}
-                                    title={comp.product.title}
-                                    sellerRegion={comp.product.sellerRegion}
-                                    sellerName={comp.product.sellerName}
-                                    badges={
-                                      <>
-                                        <span className='rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground'>
-                                          {ROLE_LABELS[comp.role] || comp.role}
-                                        </span>
-                                        {statusHint ? (
-                                          <span className='text-[10px] text-muted-foreground'>
-                                            {statusHint}
-                                          </span>
-                                        ) : null}
-                                      </>
-                                    }
-                                  />
-                                </label>
+                    {/* Section 6: Audit Log Timeline */}
+                    <section className='space-y-2 rounded-lg border p-4'>
+                      <h3 className='text-sm font-semibold'>操作审计日志</h3>
+                      {allLogs.length === 0 ? (
+                        <div className='text-xs text-muted-foreground'>暂无操作记录。</div>
+                      ) : (
+                        <div className='divide-y text-xs'>
+                          {allLogs.map((log) => (
+                            <div
+                              key={log.id}
+                              className='flex flex-wrap items-center justify-between gap-2 py-2'
+                            >
+                              <div>
+                                <span className='font-medium'>
+                                  {COMMAND_LABELS[log.commandType] || log.commandType}
+                                </span>
+                                <span className='ml-2 text-muted-foreground'>
+                                  by {log.actorDisplayName} · v{log.resultVersion}
+                                </span>
                               </div>
-                            );
-                          })}
-                        </div>
-                      </fieldset>
-                    )}
-
-                    <div className='flex items-center justify-between'>
-                      <span className='text-[11px] text-muted-foreground'>
-                        {isConclusionDirty ? '有未保存的修改' : '与服务端一致'}
-                      </span>
-                      <Button
-                        type='button'
-                        size='sm'
-                        disabled={mutations.saveConclusion.isPending}
-                        onClick={() => void handleSaveConclusion()}
-                      >
-                        {mutations.saveConclusion.isPending ? (
-                          <Icons.spinner className='size-3.5 animate-spin' />
-                        ) : (
-                          <Icons.check className='size-3.5' />
-                        )}
-                        保存人工结论
-                      </Button>
-                    </div>
-                  </section>
-
-                  {/* Section 6: Audit Log Timeline */}
-                  <section className='space-y-2 rounded-lg border p-4'>
-                    <h3 className='text-sm font-semibold'>操作审计日志</h3>
-                    {allLogs.length === 0 ? (
-                      <div className='text-xs text-muted-foreground'>暂无操作记录。</div>
-                    ) : (
-                      <div className='divide-y text-xs'>
-                        {allLogs.map((log) => (
-                          <div
-                            key={log.id}
-                            className='flex flex-wrap items-center justify-between gap-2 py-2'
-                          >
-                            <div>
-                              <span className='font-medium'>
-                                {COMMAND_LABELS[log.commandType] || log.commandType}
-                              </span>
-                              <span className='ml-2 text-muted-foreground'>
-                                by {log.actorDisplayName} · v{log.resultVersion}
+                              <span className='text-[11px] text-muted-foreground'>
+                                {formatDateTimeShort(log.createdAt)}
                               </span>
                             </div>
-                            <span className='text-[11px] text-muted-foreground'>
-                              {formatDateTimeShort(log.createdAt)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {allLogs.length >= 10 && logsCursor !== '' ? (
-                      <Button
-                        type='button'
-                        variant='link'
-                        size='xs'
-                        disabled={loadingLogs}
-                        onClick={() => void handleLoadMoreLogs()}
-                        className='h-auto px-0'
-                      >
-                        {loadingLogs ? '加载中...' : '加载更多历史日志'}
-                      </Button>
-                    ) : null}
-                  </section>
-                </div>
+                          ))}
+                        </div>
+                      )}
+                      {allLogs.length >= 10 && logsCursor !== '' ? (
+                        <Button
+                          type='button'
+                          variant='link'
+                          size='xs'
+                          disabled={loadingLogs}
+                          onClick={() => void handleLoadMoreLogs()}
+                          className='h-auto px-0'
+                        >
+                          {loadingLogs ? '加载中...' : '加载更多历史日志'}
+                        </Button>
+                      ) : null}
+                    </section>
+                  </div>
+                ) : null}
               </div>
             </>
           ) : null}

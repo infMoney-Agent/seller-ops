@@ -34,7 +34,8 @@ import {
   switchPrimarySubject,
   translateResearchContent
 } from './service';
-import type { ListResearchFilters, ResearchDetail } from './types';
+import type { ListResearchFilters, ResearchDetail, ResearchDetailSection } from './types';
+import { applyCompetitorValueMetricsPatches } from './value-analysis';
 
 export const researchKeys = {
   all: (workspaceId: number) => ['research', workspaceId] as const,
@@ -50,6 +51,24 @@ export const researchKeys = {
     endMonth?: string
   ) =>
     ['research', workspaceId, 'detail', marketplace, researchId, months, endMonth || ''] as const,
+  detailSection: (
+    workspaceId: number,
+    marketplace: string,
+    researchId: string,
+    months: 12 | 24,
+    endMonth: string | undefined,
+    sectionKey: string
+  ) =>
+    [
+      'research',
+      workspaceId,
+      'detail',
+      marketplace,
+      researchId,
+      months,
+      endMonth || '',
+      sectionKey
+    ] as const,
   logs: (workspaceId: number, marketplace: string, researchId: string) =>
     ['research', workspaceId, 'logs', marketplace, researchId] as const,
   keywords: (workspaceId: number, marketplace: string, query: string) =>
@@ -80,20 +99,34 @@ export function useResearchDetail(
   marketplace: string,
   researchId: string | null,
   months: 12 | 24,
-  endMonth?: string
+  endMonth?: string,
+  options?: {
+    sections?: ResearchDetailSection[];
+    keywordSeriesMonths?: 12 | 24 | 60;
+    enabled?: boolean;
+  }
 ) {
   const session = useSellerSession();
+  const sectionsKey =
+    options?.sections && options.sections.length > 0
+      ? `${options.sections.join(',')}${options.keywordSeriesMonths ? `:${options.keywordSeriesMonths}` : ''}`
+      : '';
   return useQuery({
-    queryKey: researchKeys.detail(
-      session.workspaceId,
-      marketplace,
-      researchId || '',
-      months,
-      endMonth
-    ),
-    queryFn: ({ signal }) => getResearchDetail(marketplace, researchId!, months, endMonth, signal),
-    enabled: Boolean(researchId),
-    staleTime: 30_000
+    queryKey: sectionsKey
+      ? researchKeys.detailSection(
+          session.workspaceId,
+          marketplace,
+          researchId || '',
+          months,
+          endMonth,
+          sectionsKey
+        )
+      : researchKeys.detail(session.workspaceId, marketplace, researchId || '', months, endMonth),
+    queryFn: ({ signal }) =>
+      getResearchDetail(marketplace, researchId!, months, endMonth, signal, options),
+    enabled: Boolean(researchId) && (options?.enabled ?? true),
+    staleTime: 30_000,
+    refetchOnWindowFocus: false
   });
 }
 
@@ -183,6 +216,30 @@ export function useResearchMutations(marketplace: string, researchId: string) {
     setCompetitor: useMutation({
       mutationFn: setCompetitor,
       onSuccess: (res) => {
+        if (res.targetSelected !== undefined) {
+          const nextTargetSelected = res.targetSelected;
+          qc.setQueriesData<ResearchDetail>(
+            { queryKey: ['research', session.workspaceId, 'detail', marketplace, researchId] },
+            (prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                record: {
+                  ...prev.record,
+                  version: res.version,
+                  updatedAt: res.updatedAt ?? prev.record.updatedAt
+                },
+                targetSelected: nextTargetSelected
+              };
+            }
+          );
+          void markListsStale();
+          void qc.invalidateQueries({
+            queryKey: researchKeys.logs(session.workspaceId, marketplace, researchId),
+            refetchType: 'none'
+          });
+          return;
+        }
         // 后端已轻量返回新增/更新竞品与重算均价：直接局部合并详情缓存，避免阻塞等待全量 GetResearch 重查。
         if (res.competitor && res.comparison) {
           const nextCompetitor = res.competitor;
@@ -192,16 +249,19 @@ export function useResearchMutations(marketplace: string, researchId: string) {
             (prev) => {
               if (!prev) return prev;
               const asin = nextCompetitor.product.asin;
-              const idx = prev.competitors.findIndex((c) => c.product.asin === asin);
+              const prevComps = prev.competitors || [];
+              const idx = prevComps.findIndex((c) => c.product.asin === asin);
               const nextCompetitors =
                 idx >= 0
-                  ? prev.competitors.map((c, i) => (i === idx ? nextCompetitor : c))
-                  : [...prev.competitors, nextCompetitor];
+                  ? prevComps.map((c, i) => (i === idx ? nextCompetitor : c))
+                  : [...prevComps, nextCompetitor];
               nextCompetitors.sort((a, b) => a.sortOrder - b.sortOrder);
 
               const hasMissingComp =
                 nextCompetitors.length === 0 || nextComparison.effectivePriceCount === 0;
-              const filteredWarnings = prev.warnings.filter((w) => w !== 'missing_competitor_data');
+              const filteredWarnings = (prev.warnings || []).filter(
+                (w) => w !== 'missing_competitor_data'
+              );
               const nextWarnings = hasMissingComp
                 ? [...filteredWarnings, 'missing_competitor_data']
                 : filteredWarnings;
@@ -213,9 +273,18 @@ export function useResearchMutations(marketplace: string, researchId: string) {
                   version: res.version,
                   updatedAt: res.updatedAt ?? prev.record.updatedAt
                 },
-                competitors: nextCompetitors,
+                competitors: prev.competitors ? nextCompetitors : prev.competitors,
                 comparison: nextComparison,
-                warnings: nextWarnings
+                warnings: nextWarnings,
+                counts: prev.counts
+                  ? {
+                      ...prev.counts,
+                      competitorCount:
+                        idx >= 0
+                          ? prev.counts.competitorCount
+                          : Math.max(prev.counts.competitorCount + 1, nextCompetitors.length)
+                    }
+                  : prev.counts
               };
             }
           );
@@ -241,7 +310,18 @@ export function useResearchMutations(marketplace: string, researchId: string) {
     }),
     batchUpdateCompetitorValueMetrics: useMutation({
       mutationFn: batchUpdateCompetitorValueMetrics,
-      onSuccess: invalidateDetailAndLogs
+      onSuccess: (res, variables) => {
+        // 性价比字段由请求 patch 与服务端 skippedAsins 即可完整确定：
+        // 直接局部合并详情缓存并仅标脏日志，避免阻塞等待全量 GetResearch 与 ListAuditLogs 重查。
+        qc.setQueriesData<ResearchDetail>(
+          { queryKey: ['research', session.workspaceId, 'detail', marketplace, researchId] },
+          (prev) => (prev ? applyCompetitorValueMetricsPatches(prev, variables.items, res) : prev)
+        );
+        void qc.invalidateQueries({
+          queryKey: researchKeys.logs(session.workspaceId, marketplace, researchId),
+          refetchType: 'none'
+        });
+      }
     }),
     removeCompetitor: useMutation({
       mutationFn: removeCompetitor,

@@ -31,18 +31,20 @@ func toDomainAggregate(m model.ProductEvaluation) domain.ResearchAggregate {
 		updatedAt = *m.ResearchUpdatedAt
 	}
 	return domain.ResearchAggregate{
-		ID:              pubID,
-		WorkspaceID:     m.WorkspaceID,
-		Marketplace:     m.Marketplace,
-		TargetASIN:      m.ASIN,
-		Status:          domain.Status(m.ResearchStatus),
-		NoteTrend:       m.NoteTrend,
-		NoteDiff:        m.NoteDiff,
-		NoteSummary:     m.NoteSummary,
-		Version:         m.ResearchVersion,
-		UpdatedBy:       m.ResearchUpdatedBy,
-		LastConcludedAt: m.LastConcludedAt,
-		UpdatedAt:       updatedAt,
+		ID:                            pubID,
+		WorkspaceID:                   m.WorkspaceID,
+		Marketplace:                   m.Marketplace,
+		TargetASIN:                    m.ASIN,
+		TargetSelected:                m.TargetSelected,
+		TargetValuePriceOverrideMinor: m.TargetValuePriceOverrideMinor,
+		Status:                        domain.Status(m.ResearchStatus),
+		NoteTrend:                     m.NoteTrend,
+		NoteDiff:                      m.NoteDiff,
+		NoteSummary:                   m.NoteSummary,
+		Version:                       m.ResearchVersion,
+		UpdatedBy:                     m.ResearchUpdatedBy,
+		LastConcludedAt:               m.LastConcludedAt,
+		UpdatedAt:                     updatedAt,
 	}
 }
 
@@ -188,18 +190,20 @@ func (r *gormResearchRepo) CreateRecord(ctx context.Context, rec *domain.Researc
 				Model(&model.ProductEvaluation{}).
 				Where("id = ?", existingEval.ID).
 				UpdateColumns(map[string]any{
-					"deleted_at":          nil,
-					"has_research":        true,
-					"research_public_id":  p,
-					"research_status":     string(rec.Status),
-					"note_trend":          rec.NoteTrend,
-					"note_diff":           rec.NoteDiff,
-					"note_summary":        noteSummary,
-					"research_version":    rec.Version,
-					"research_updated_by": rec.UpdatedBy,
-					"last_concluded_at":   rec.LastConcludedAt,
-					"research_created_at": rec.UpdatedAt,
-					"research_updated_at": rec.UpdatedAt,
+					"deleted_at":                        nil,
+					"has_research":                      true,
+					"research_public_id":                p,
+					"research_status":                   string(rec.Status),
+					"note_trend":                        rec.NoteTrend,
+					"note_diff":                         rec.NoteDiff,
+					"note_summary":                      noteSummary,
+					"target_selected":                   rec.TargetSelected,
+					"target_value_price_override_minor": rec.TargetValuePriceOverrideMinor,
+					"research_version":                  rec.Version,
+					"research_updated_by":               rec.UpdatedBy,
+					"last_concluded_at":                 rec.LastConcludedAt,
+					"research_created_at":               rec.UpdatedAt,
+					"research_updated_at":               rec.UpdatedAt,
 				}).Error
 		})
 		if err != nil {
@@ -224,11 +228,13 @@ func (r *gormResearchRepo) CreateRecord(ctx context.Context, rec *domain.Researc
 			MachineResult:     "pending",
 			ManualStatus:      "pending",
 			ProfitCalcStatus:  "pending",
-			ResearchStatus:    string(rec.Status),
-			NoteTrend:         rec.NoteTrend,
-			NoteDiff:          rec.NoteDiff,
-			NoteSummary:       rec.NoteSummary,
-			ResearchVersion:   rec.Version,
+			ResearchStatus:                string(rec.Status),
+			NoteTrend:                     rec.NoteTrend,
+			NoteDiff:                      rec.NoteDiff,
+			NoteSummary:                   rec.NoteSummary,
+			TargetSelected:                rec.TargetSelected,
+			TargetValuePriceOverrideMinor: rec.TargetValuePriceOverrideMinor,
+			ResearchVersion:               rec.Version,
 			ResearchUpdatedBy: rec.UpdatedBy,
 			LastConcludedAt:   rec.LastConcludedAt,
 			ResearchCreatedAt: &ts,
@@ -252,14 +258,16 @@ func (r *gormResearchRepo) UpdateRecordVersioned(ctx context.Context, rec *domai
 		Where("workspace_id = ? AND marketplace = ? AND has_research = ? AND research_public_id = ? AND research_version = ?",
 			rec.WorkspaceID, rec.Marketplace, true, rec.ID, expectedVersion).
 		UpdateColumns(map[string]any{
-			"research_status":     string(rec.Status),
-			"note_trend":          rec.NoteTrend,
-			"note_diff":           rec.NoteDiff,
-			"note_summary":        rec.NoteSummary,
-			"research_version":    rec.Version,
-			"research_updated_by": rec.UpdatedBy,
-			"last_concluded_at":   rec.LastConcludedAt,
-			"research_updated_at": rec.UpdatedAt,
+			"research_status":                   string(rec.Status),
+			"note_trend":                        rec.NoteTrend,
+			"note_diff":                         rec.NoteDiff,
+			"note_summary":                      rec.NoteSummary,
+			"target_selected":                   rec.TargetSelected,
+			"target_value_price_override_minor": rec.TargetValuePriceOverrideMinor,
+			"research_version":                  rec.Version,
+			"research_updated_by":               rec.UpdatedBy,
+			"last_concluded_at":                 rec.LastConcludedAt,
+			"research_updated_at":               rec.UpdatedAt,
 		})
 	if res.Error != nil {
 		return translateErr(res.Error)
@@ -315,22 +323,37 @@ func (r *gormResearchRepo) SwitchTargetASIN(
 		)
 	}
 
+	// 读取新主款在旧竞品池中的纳入状态与覆盖售价（若有），切换主款后平滑延续
+	nextTargetSelected := true
+	var nextTargetPriceOverride *int64
+	var existingNewComp model.ProductEvaluationCompetitor
+	if err := r.db.WithContext(ctx).
+		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND competitor_asin = ?", wsID, marketplace, oldEval.ID, newTargetASIN).
+		First(&existingNewComp).Error; err == nil {
+		nextTargetSelected = existingNewComp.IsSelected
+		nextTargetPriceOverride = existingNewComp.ValuePriceOverrideMinor
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return translateErr(err)
+	}
+
 	// 1. 先释放旧主款行的 research_public_id 唯一约束并清空调研列（绝不触碰初筛列与 updated_at）
 	if err := r.db.WithContext(ctx).
 		Model(&model.ProductEvaluation{}).
 		Where("id = ?", oldEval.ID).
 		UpdateColumns(map[string]any{
-			"has_research":        false,
-			"research_public_id":  nil,
-			"research_status":     string(domain.StatusPending),
-			"note_trend":          "",
-			"note_diff":           "",
-			"note_summary":        "",
-			"research_version":    uint64(1),
-			"research_updated_by": "",
-			"last_concluded_at":   nil,
-			"research_created_at": nil,
-			"research_updated_at": nil,
+			"has_research":                      false,
+			"research_public_id":                nil,
+			"research_status":                   string(domain.StatusPending),
+			"note_trend":                        "",
+			"note_diff":                         "",
+			"note_summary":                      "",
+			"target_selected":                   true,
+			"target_value_price_override_minor": nil,
+			"research_version":                  uint64(1),
+			"research_updated_by":               "",
+			"last_concluded_at":                 nil,
+			"research_created_at":               nil,
+			"research_updated_at":               nil,
 		}).Error; err != nil {
 		return translateErr(err)
 	}
@@ -340,18 +363,20 @@ func (r *gormResearchRepo) SwitchTargetASIN(
 		Model(&model.ProductEvaluation{}).
 		Where("id = ?", newEval.ID).
 		UpdateColumns(map[string]any{
-			"deleted_at":          nil,
-			"has_research":        true,
-			"research_public_id":  pubID,
-			"research_status":     oldEval.ResearchStatus,
-			"note_trend":          oldEval.NoteTrend,
-			"note_diff":           oldEval.NoteDiff,
-			"note_summary":        oldEval.NoteSummary,
-			"research_version":    oldEval.ResearchVersion,
-			"research_updated_by": oldEval.ResearchUpdatedBy,
-			"last_concluded_at":   oldEval.LastConcludedAt,
-			"research_created_at": oldEval.ResearchCreatedAt,
-			"research_updated_at": oldEval.ResearchUpdatedAt,
+			"deleted_at":                        nil,
+			"has_research":                      true,
+			"research_public_id":                pubID,
+			"research_status":                   oldEval.ResearchStatus,
+			"note_trend":                        oldEval.NoteTrend,
+			"note_diff":                         oldEval.NoteDiff,
+			"note_summary":                      oldEval.NoteSummary,
+			"target_selected":                   nextTargetSelected,
+			"target_value_price_override_minor": nextTargetPriceOverride,
+			"research_version":                  oldEval.ResearchVersion,
+			"research_updated_by":               oldEval.ResearchUpdatedBy,
+			"last_concluded_at":                 oldEval.LastConcludedAt,
+			"research_created_at":               oldEval.ResearchCreatedAt,
+			"research_updated_at":               oldEval.ResearchUpdatedAt,
 		}).Error; err != nil {
 		return translateErr(err)
 	}
@@ -369,19 +394,20 @@ func (r *gormResearchRepo) SwitchTargetASIN(
 		return translateErr(err)
 	}
 	oldCompRow := model.ProductEvaluationCompetitor{
-		WorkspaceID:    wsID,
-		Marketplace:    marketplace,
-		EvaluationID:   newEval.ID,
-		CompetitorASIN: oldEval.ASIN,
-		Role:           string(oldPrimaryRole),
-		IsSelected:     oldPrimaryRole != domain.RoleSibling,
-		SortOrder:      oldPrimarySortOrder,
+		WorkspaceID:             wsID,
+		Marketplace:             marketplace,
+		EvaluationID:            newEval.ID,
+		CompetitorASIN:          oldEval.ASIN,
+		Role:                    string(oldPrimaryRole),
+		IsSelected:              oldPrimaryRole != domain.RoleSibling,
+		SortOrder:               oldPrimarySortOrder,
+		ValuePriceOverrideMinor: oldEval.TargetValuePriceOverrideMinor,
 	}
 	if err := r.db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns: []clause.Column{
 			{Name: "workspace_id"}, {Name: "marketplace"}, {Name: "evaluation_id"}, {Name: "competitor_asin"},
 		},
-		DoUpdates: clause.AssignmentColumns([]string{"role", "is_selected", "sort_order", "updated_at"}),
+		DoUpdates: clause.AssignmentColumns([]string{"role", "is_selected", "sort_order", "value_price_override_minor", "updated_at"}),
 	}).Create(&oldCompRow).Error; err != nil {
 		return translateErr(err)
 	}
@@ -1074,7 +1100,17 @@ func (r *gormAuditRepo) ListLogs(ctx context.Context, wsID uint64, marketplace s
 func (r *gormResearchRepo) WithdrawResearch(ctx context.Context, rec *domain.ResearchAggregate) error {
 	res := r.db.WithContext(ctx).Model(&model.ProductEvaluation{}).
 		Where("workspace_id = ? AND marketplace = ? AND research_public_id = ? AND research_version = ? AND has_research = ?", rec.WorkspaceID, rec.Marketplace, rec.ID, rec.Version, true).
-		UpdateColumns(map[string]any{"has_research": false, "research_public_id": nil, "research_status": string(domain.StatusPending), "note_trend": "", "note_diff": "", "note_summary": "", "last_concluded_at": nil})
+		UpdateColumns(map[string]any{
+			"has_research":                      false,
+			"research_public_id":                nil,
+			"research_status":                   string(domain.StatusPending),
+			"note_trend":                        "",
+			"note_diff":                         "",
+			"note_summary":                      "",
+			"target_selected":                   true,
+			"target_value_price_override_minor": nil,
+			"last_concluded_at":                 nil,
+		})
 	if res.Error != nil {
 		return translateErr(res.Error)
 	}

@@ -27,6 +27,7 @@ import {
   mapDomTableToProductMonthlyRows
 } from '../src/adapters/sellersprite/client.js';
 import {
+  buildSellerSpriteReviewSnapshotBatches,
   buildSellerSpriteReviewSnapshotHtml,
   collectSellerSpriteRawReviews,
   extractSellerSpriteReviewsFromJson
@@ -71,6 +72,53 @@ test('missing saved raw comments return NOT_FOUND without creating AI task',asyn
   const request=(async(url:RequestInfo|URL)=>{calls++;assert.equal(new URL(String(url)).pathname,'/v3/api/review-analysis/comment');return new Response(JSON.stringify({code:'OK',data:{items:[],total:0}}));}) as typeof fetch;
   await assert.rejects(()=>collectSellerSpriteRawReviews('B0HK4R2P9P','US',{request}),/没有创建或调用 AI/);
   assert.equal(calls,1);
+});
+
+test('buildSellerSpriteReviewSnapshotBatches splits oversized collections without truncating or dropping reviews', () => {
+  const encoder = new TextEncoder();
+  const reviews = Array.from({ length: 12 }, (_, idx) => ({
+    id: `RTESTBATCH${String(idx + 1).padStart(2, '0')}`,
+    asin: 'B0CQMF3X1X',
+    title: `Review title ${idx + 1}`,
+    body: `Body-${idx + 1}-` + '中文评论内容'.repeat(80),
+    rating: 5,
+    author: 'Tester',
+    reviewDate: '2026-01-01',
+    verified: true,
+    helpfulVotes: 2,
+    variant: 'Size: M'
+  }));
+
+  const maxBatchBytes = 4000;
+  const batches = buildSellerSpriteReviewSnapshotBatches(reviews, maxBatchBytes);
+  assert.ok(batches.length > 1, 'expected multiple batches');
+
+  const seenIds: string[] = [];
+  for (const batch of batches) {
+    assert.ok(
+      encoder.encode(batch).byteLength <= maxBatchBytes,
+      'each batch must stay within maxBatchBytes'
+    );
+    assert.match(batch, /^<!doctype html><html><body><ul id="cm_cr-review_list">.*<\/ul><\/body><\/html>$/);
+    for (const match of batch.matchAll(/<li id="(RTESTBATCH\d+)" data-hook="review">/g)) {
+      seenIds.push(match[1]);
+    }
+  }
+  assert.deepEqual(
+    seenIds,
+    reviews.map((r) => r.id)
+  );
+
+  // Single-batch fast path stays identical
+  const single = buildSellerSpriteReviewSnapshotBatches(reviews.slice(0, 2), 100_000);
+  assert.equal(single.length, 1);
+  assert.equal(single[0], buildSellerSpriteReviewSnapshotHtml(reviews.slice(0, 2)));
+
+  // Single review exceeding the batch cap still fails cleanly without truncation
+  assert.throws(
+    () => buildSellerSpriteReviewSnapshotBatches([reviews[0]], 300),
+    /单条原始评论正文超过单次导入容量上限/
+  );
 });
 import {
   isOriginAllowed,

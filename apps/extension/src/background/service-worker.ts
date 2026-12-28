@@ -60,9 +60,18 @@ async function getPendingPushes(): Promise<PendingPushItem[]> {
 }
 
 async function savePendingPushes(items: PendingPushItem[]): Promise<void> {
-  await chrome.storage.session.set({
-    [PENDING_PUSH_STORAGE_KEY]: items.slice(-10)
-  });
+  const trimmed = items.slice(-10);
+  try {
+    await chrome.storage.session.set({
+      [PENDING_PUSH_STORAGE_KEY]: trimmed
+    });
+  } catch (err) {
+    if (trimmed.length <= 1) throw err;
+    // Large multi-batch review snapshots can exceed session storage when old items accumulate.
+    await chrome.storage.session.set({
+      [PENDING_PUSH_STORAGE_KEY]: trimmed.slice(-1)
+    });
+  }
 }
 
 export async function enqueuePendingPush(item: PendingPushItem, openPreviewTab = false): Promise<void> {

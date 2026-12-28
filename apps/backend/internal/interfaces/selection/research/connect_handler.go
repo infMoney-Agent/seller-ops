@@ -497,11 +497,32 @@ func (h *ConnectHandler) GetResearch(ctx context.Context, req *connect.Request[r
 		winMonths = req.Msg.Window.Months
 		endMonth = req.Msg.Window.EndMonth
 	}
+	sections := make([]string, 0, len(req.Msg.Sections))
+	for _, s := range req.Msg.Sections {
+		switch s {
+		case researchv1.DetailSection_DETAIL_SECTION_OVERVIEW:
+			sections = append(sections, application.DetailSectionOverview)
+		case researchv1.DetailSection_DETAIL_SECTION_COMPETITORS:
+			sections = append(sections, application.DetailSectionCompetitors)
+		case researchv1.DetailSection_DETAIL_SECTION_COMPETITOR_POINTS:
+			sections = append(sections, application.DetailSectionCompetitorPoints)
+		case researchv1.DetailSection_DETAIL_SECTION_KEYWORDS:
+			sections = append(sections, application.DetailSectionKeywords)
+		case researchv1.DetailSection_DETAIL_SECTION_REVIEWS:
+			sections = append(sections, application.DetailSectionReviews)
+		case researchv1.DetailSection_DETAIL_SECTION_COST_PLANS:
+			sections = append(sections, application.DetailSectionCostPlans)
+		case researchv1.DetailSection_DETAIL_SECTION_LOGS:
+			sections = append(sections, application.DetailSectionLogs)
+		}
+	}
 	d, err := h.svc.GetResearch(ctx, actor, application.GetResearchInput{
-		Marketplace:  mkt,
-		ResearchID:   recID,
-		WindowMonths: winMonths,
-		EndMonth:     endMonth,
+		Marketplace:         mkt,
+		ResearchID:          recID,
+		WindowMonths:        winMonths,
+		EndMonth:            endMonth,
+		Sections:            sections,
+		KeywordSeriesMonths: req.Msg.KeywordSeriesMonths,
 	})
 	if err != nil {
 		return nil, toConnectError(err)
@@ -559,24 +580,37 @@ func (h *ConnectHandler) GetResearch(ctx context.Context, req *connect.Request[r
 			KeywordIds: sk.KeywordIDs,
 		}
 	}
+	var protoCounts *researchv1.DetailCounts
+	if d.Counts != nil {
+		protoCounts = &researchv1.DetailCounts{
+			KeywordCount:             d.Counts.KeywordCount,
+			CompetitorCount:          d.Counts.CompetitorCount,
+			ValueAnalysisFilledCount: d.Counts.ValueAnalysisFilledCount,
+			ReviewInsightCount:       d.Counts.ReviewInsightCount,
+			CostPlanCount:            d.Counts.CostPlanCount,
+			LogCount:                 d.Counts.LogCount,
+		}
+	}
 	return connect.NewResponse(&researchv1.GetResearchResponse{
 		Detail: &researchv1.Detail{
-			Record:          toProtoRecord(d.Record),
-			Product:         toProtoProduct(d.Product),
-			Upstream:        toProtoUpstream(d.Upstream),
-			Stats_12M:       toProtoStats(d.Stats12m),
-			Stats_24M:       toProtoStats(d.Stats24m),
-			EndMonth:        d.EndMonth,
-			Points:          pts,
-			Keywords:        kws,
-			Competitors:     comps,
-			Comparison:      toProtoComparison(d.Comparison),
-			RecentLogs:      logs,
-			Warnings:        d.Warnings,
-			CostPlans:       costPlans,
+			Record:             toProtoRecord(d.Record),
+			Product:            toProtoProduct(d.Product),
+			Upstream:           toProtoUpstream(d.Upstream),
+			Stats_12M:          toProtoStats(d.Stats12m),
+			Stats_24M:          toProtoStats(d.Stats24m),
+			EndMonth:           d.EndMonth,
+			Points:             pts,
+			Keywords:           kws,
+			Competitors:        comps,
+			Comparison:         toProtoComparison(d.Comparison),
+			RecentLogs:         logs,
+			Warnings:           d.Warnings,
+			CostPlans:          costPlans,
 			ReviewInsights:     reviewInsights,
 			SubjectKeywords:    subjectKeywords,
 			TargetValueMetrics: toProtoCompetitorValueMetrics(d.TargetValueMetrics),
+			Counts:             protoCounts,
+			TargetSelected:     d.TargetSelected,
 		},
 	}), nil
 }
@@ -649,8 +683,9 @@ func (h *ConnectHandler) SetCompetitor(ctx context.Context, req *connect.Request
 		return nil, toConnectError(err)
 	}
 	resp := &researchv1.SetCompetitorResponse{
-		Result:      toProtoMutationResult(&res.MutationResultDTO),
-		HasKeywords: res.HasKeywords,
+		Result:         toProtoMutationResult(&res.MutationResultDTO),
+		HasKeywords:    res.HasKeywords,
+		TargetSelected: res.TargetSelected,
 	}
 	if res.Competitor != nil {
 		resp.Competitor = toProtoCompetitor(*res.Competitor)

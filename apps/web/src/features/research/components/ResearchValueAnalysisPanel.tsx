@@ -41,13 +41,13 @@ import {
 } from '../value-analysis';
 
 export interface ResearchValueAnalysisPanelProps {
-  viewerKey: string;
   marketplace: string;
   researchId: string;
   targetProduct: ResearchProduct;
   targetStats?: ResearchStats;
   targetPoints?: MonthlyPoint[];
   targetValueMetrics?: CompetitorValueMetrics;
+  targetSelected: boolean;
   activeAsin?: string;
   competitors: CompetitorItem[];
   costPlans: CostPlan[];
@@ -73,9 +73,15 @@ type SortKey =
   | 'value_desc'
   | 'value_asc'
   | 'price_asc'
+  | 'price_desc'
   | 'unit_asc'
+  | 'unit_desc'
   | 'asinSales_desc'
-  | 'totalSales_desc';
+  | 'asinSales_asc'
+  | 'totalSales_desc'
+  | 'totalSales_asc';
+
+type SortColumn = 'value' | 'price' | 'unit' | 'asinSales' | 'totalSales';
 
 interface HoverTooltipState {
   kind: 'comp' | 'plan';
@@ -183,13 +189,13 @@ function saveTrialPlans(marketplace: string, researchId: string, plans: TrialPla
 }
 
 export function ResearchValueAnalysisPanel({
-  viewerKey,
   marketplace,
   researchId,
   targetProduct,
   targetStats,
   targetPoints,
   targetValueMetrics,
+  targetSelected,
   activeAsin,
   competitors,
   costPlans,
@@ -204,27 +210,6 @@ export function ResearchValueAnalysisPanel({
   const [trialPlans, setTrialPlans] = useState<TrialPlanDraft[]>(() =>
     loadTrialPlans(marketplace, researchId)
   );
-  const preferenceKey = `seller-ops:research-market-target:${viewerKey}:${marketplace}:${researchId}`;
-  const targetToggleId = useId();
-  const [includeTarget, setIncludeTarget] = useState(() => {
-    try {
-      return (
-        typeof window === 'undefined' || window.localStorage.getItem(preferenceKey) !== 'false'
-      );
-    } catch {
-      return true;
-    }
-  });
-  const [preferenceWarning, setPreferenceWarning] = useState('');
-  function changeTargetInclusion(next: boolean) {
-    setIncludeTarget(next);
-    try {
-      window.localStorage.setItem(preferenceKey, String(next));
-      setPreferenceWarning('');
-    } catch {
-      setPreferenceWarning('浏览器未能保存选择，本次查看仍然生效。');
-    }
-  }
   const [costPlanDrafts, setCostPlanDrafts] = useState<
     Record<string, { name: string; qty: number; price: number }>
   >({});
@@ -234,6 +219,7 @@ export function ResearchValueAnalysisPanel({
   const [missingOnly, setMissingOnly] = useState<boolean>(false);
   const [searchText, setSearchText] = useState<string>('');
   const [sortBy, setSortBy] = useState<SortKey>('value_desc');
+  const [sortStatus, setSortStatus] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('core');
   const [chartMode, setChartMode] = useState<ChartMode>('scatter');
   const [showChart, setShowChart] = useState<boolean>(true);
@@ -314,7 +300,7 @@ export function ResearchValueAnalysisPanel({
         stats: targetStats,
         points: targetPoints,
         valueMetrics: targetValueMetrics,
-        selected: includeTarget
+        selected: targetSelected
       }),
     [
       competitors,
@@ -323,7 +309,7 @@ export function ResearchValueAnalysisPanel({
       targetStats,
       targetPoints,
       targetValueMetrics,
-      includeTarget
+      targetSelected
     ]
   );
 
@@ -379,16 +365,48 @@ export function ResearchValueAnalysisPanel({
       : [...cohortRows];
 
     const sortFns: Record<SortKey, (a: ComputedValueRow, b: ComputedValueRow) => number> = {
-      value_desc: (a, b) => (b.valueScore ?? -1) - (a.valueScore ?? -1),
-      value_asc: (a, b) => (a.valueScore ?? 99999) - (b.valueScore ?? 99999),
-      price_asc: (a, b) => (a.price ?? 99999) - (b.price ?? 99999),
-      unit_asc: (a, b) => (a.unitPrice ?? 99999) - (b.unitPrice ?? 99999),
-      asinSales_desc: (a, b) => (b.asinSales ?? -1) - (a.asinSales ?? -1),
-      totalSales_desc: (a, b) => (b.totalSales ?? -1) - (a.totalSales ?? -1)
+      value_desc: (a, b) => (b.valueScore ?? -Infinity) - (a.valueScore ?? -Infinity),
+      value_asc: (a, b) => (a.valueScore ?? Infinity) - (b.valueScore ?? Infinity),
+      price_asc: (a, b) => (a.price ?? Infinity) - (b.price ?? Infinity),
+      price_desc: (a, b) => (b.price ?? -Infinity) - (a.price ?? -Infinity),
+      unit_asc: (a, b) => (a.unitPrice ?? Infinity) - (b.unitPrice ?? Infinity),
+      unit_desc: (a, b) => (b.unitPrice ?? -Infinity) - (a.unitPrice ?? -Infinity),
+      asinSales_desc: (a, b) => (b.asinSales ?? -Infinity) - (a.asinSales ?? -Infinity),
+      asinSales_asc: (a, b) => (a.asinSales ?? Infinity) - (b.asinSales ?? Infinity),
+      totalSales_desc: (a, b) => (b.totalSales ?? -Infinity) - (a.totalSales ?? -Infinity),
+      totalSales_asc: (a, b) => (a.totalSales ?? Infinity) - (b.totalSales ?? Infinity)
     };
     filtered.sort(sortFns[sortBy]);
     return filtered;
   }, [cohortRows, searchText, sortBy]);
+
+  const getColumnAriaSort = (col: SortColumn): 'ascending' | 'descending' | undefined => {
+    if (sortBy === `${col}_asc`) return 'ascending';
+    if (sortBy === `${col}_desc`) return 'descending';
+    return undefined;
+  };
+
+  const getColumnSortIndicator = (col: SortColumn): string => {
+    if (sortBy === `${col}_asc`) return '↑';
+    if (sortBy === `${col}_desc`) return '↓';
+    return '↕';
+  };
+
+  const handleToggleColumnSort = (col: SortColumn, label: string, defaultDir: 'asc' | 'desc') => {
+    const ascKey = `${col}_asc` as SortKey;
+    const descKey = `${col}_desc` as SortKey;
+    const nextKey: SortKey =
+      sortBy === ascKey
+        ? descKey
+        : sortBy === descKey
+          ? ascKey
+          : defaultDir === 'asc'
+            ? ascKey
+            : descKey;
+    setSortBy(nextKey);
+    const dirLabel = nextKey.endsWith('_asc') ? '升序' : '降序';
+    setSortStatus(`已按${label}${dirLabel}排序，共 ${tableRows.length} 行`);
+  };
 
   const handleAddTrialPlan = () => {
     const defaultPrice =
@@ -594,11 +612,6 @@ export function ResearchValueAnalysisPanel({
         patch.packQty = n;
       }
     } else if (field === 'price') {
-      if (row.isPrimary) {
-        clearCellDraft(cellKey);
-        clearCellError(cellKey);
-        return;
-      }
       const trimmed = rawValue.trim();
       if (!trimmed) {
         if (!row.hasPriceOverride) {
@@ -754,7 +767,7 @@ export function ResearchValueAnalysisPanel({
   // Scatter chart geometry calculation
   const scatterData = useMemo(() => {
     const active = cohortRows.filter(
-      (r) => (r.isPrimary || r.comp.selected) && r.hasQty && r.price != null && r.unitPrice != null
+      (r) => r.comp.selected && r.hasQty && r.price != null && r.unitPrice != null
     );
     if (active.length === 0) return null;
 
@@ -1180,23 +1193,6 @@ export function ResearchValueAnalysisPanel({
       <section className='space-y-2 rounded-lg border bg-card px-3.5 py-2.5'>
         <div className='flex flex-wrap items-center justify-between gap-2.5'>
           <div className='flex flex-wrap items-center gap-2 text-xs'>
-            <div className='flex items-center gap-1.5'>
-              <input
-                id={targetToggleId}
-                aria-labelledby={`${targetToggleId}-label`}
-                type='checkbox'
-                checked={includeTarget}
-                onChange={(e) => changeTargetInclusion(e.target.checked)}
-              />
-              <label
-                id={`${targetToggleId}-label`}
-                className='inline-flex min-h-11 cursor-pointer items-center font-medium'
-                htmlFor={targetToggleId}
-              >
-                将调研主款纳入市场统计
-              </label>
-            </div>
-            {preferenceWarning && <span role='status'>{preferenceWarning}</span>}
             <span className='font-semibold whitespace-nowrap text-foreground'>同规格 + 材质</span>
             <select
               aria-label='按规格筛选'
@@ -1857,9 +1853,7 @@ export function ResearchValueAnalysisPanel({
           ) : (
             /* 同规格折算价横向对比条形图 */
             (() => {
-              const active = tableRows.filter(
-                (r) => (r.isPrimary || r.comp.selected) && r.valueScore != null
-              );
+              const active = tableRows.filter((r) => r.comp.selected && r.valueScore != null);
               if (active.length === 0) {
                 return (
                   <div className='py-6 text-center text-xs text-muted-foreground'>
@@ -2015,9 +2009,13 @@ export function ResearchValueAnalysisPanel({
               <option value='value_desc'>折算价：高 → 低</option>
               <option value='value_asc'>折算价：低 → 高</option>
               <option value='price_asc'>销售总价：低 → 高</option>
+              <option value='price_desc'>销售总价：高 → 低</option>
               <option value='unit_asc'>单个价格：低 → 高</option>
+              <option value='unit_desc'>单个价格：高 → 低</option>
               <option value='asinSales_desc'>ASIN 销量：高 → 低</option>
+              <option value='asinSales_asc'>ASIN 销量：低 → 高</option>
               <option value='totalSales_desc'>总销量：高 → 低</option>
+              <option value='totalSales_asc'>总销量：低 → 高</option>
             </select>
           </div>
 
@@ -2123,6 +2121,9 @@ export function ResearchValueAnalysisPanel({
           </span>
         </div>
 
+        <p role='status' className='sr-only'>
+          {sortStatus}
+        </p>
         <div
           tabIndex={0}
           role='region'
@@ -2132,7 +2133,7 @@ export function ResearchValueAnalysisPanel({
           <table className='w-full min-w-[820px] border-separate border-spacing-0 text-left text-xs'>
             <thead className='sticky top-0 z-20 bg-muted text-muted-foreground'>
               <tr>
-                <th scope='col' className='w-10 border-b px-2.5 py-2 text-center font-medium'>
+                <th scope='col' className='w-11 border-b px-2 py-2 text-center font-medium'>
                   纳入
                 </th>
                 <th
@@ -2157,21 +2158,54 @@ export function ResearchValueAnalysisPanel({
                     </th>
                     <th
                       scope='col'
-                      className='min-w-[80px] border-b px-2 py-2 text-right font-semibold text-foreground'
+                      aria-sort={getColumnAriaSort('price')}
+                      className='min-w-[88px] border-b p-0 text-right font-semibold text-foreground'
                     >
-                      销售总价
+                      {/* ui-guard-ignore: sortable table column header trigger */}
+                      <button
+                        type='button'
+                        onClick={() => handleToggleColumnSort('price', '销售总价', 'asc')}
+                        className='inline-flex min-h-8 w-full items-center justify-end gap-1 px-2 py-2 font-semibold text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
+                      >
+                        <span>销售总价</span>
+                        <span aria-hidden='true' className='text-muted-foreground'>
+                          {getColumnSortIndicator('price')}
+                        </span>
+                      </button>
                     </th>
                     <th
                       scope='col'
-                      className='min-w-[80px] border-b px-2.5 py-2 text-right font-semibold text-foreground'
+                      aria-sort={getColumnAriaSort('unit')}
+                      className='min-w-[88px] border-b p-0 text-right font-semibold text-foreground'
                     >
-                      单个价格
+                      {/* ui-guard-ignore: sortable table column header trigger */}
+                      <button
+                        type='button'
+                        onClick={() => handleToggleColumnSort('unit', '单个价格', 'asc')}
+                        className='inline-flex min-h-8 w-full items-center justify-end gap-1 px-2.5 py-2 font-semibold text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
+                      >
+                        <span>单个价格</span>
+                        <span aria-hidden='true' className='text-muted-foreground'>
+                          {getColumnSortIndicator('unit')}
+                        </span>
+                      </button>
                     </th>
                     <th
                       scope='col'
-                      className='min-w-[104px] border-b px-2.5 py-2 text-right font-semibold text-foreground'
+                      aria-sort={getColumnAriaSort('value')}
+                      className='min-w-[112px] border-b p-0 text-right font-semibold text-foreground'
                     >
-                      折算价{activePlan ? `(${activePlan.qty}件)` : ''}
+                      {/* ui-guard-ignore: sortable table column header trigger */}
+                      <button
+                        type='button'
+                        onClick={() => handleToggleColumnSort('value', '折算价', 'desc')}
+                        className='inline-flex min-h-8 w-full items-center justify-end gap-1 px-2.5 py-2 font-semibold text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
+                      >
+                        <span>折算价{activePlan ? `(${activePlan.qty}件)` : ''}</span>
+                        <span aria-hidden='true' className='text-muted-foreground'>
+                          {getColumnSortIndicator('value')}
+                        </span>
+                      </button>
                     </th>
                     <th
                       scope='col'
@@ -2185,15 +2219,37 @@ export function ResearchValueAnalysisPanel({
                   <>
                     <th
                       scope='col'
-                      className='min-w-[74px] border-b px-2.5 py-2 text-right font-medium'
+                      aria-sort={getColumnAriaSort('totalSales')}
+                      className='min-w-[84px] border-b p-0 text-right font-medium'
                     >
-                      总销量
+                      {/* ui-guard-ignore: sortable table column header trigger */}
+                      <button
+                        type='button'
+                        onClick={() => handleToggleColumnSort('totalSales', '总销量', 'desc')}
+                        className='inline-flex min-h-8 w-full items-center justify-end gap-1 px-2.5 py-2 font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
+                      >
+                        <span>总销量</span>
+                        <span aria-hidden='true' className='text-muted-foreground'>
+                          {getColumnSortIndicator('totalSales')}
+                        </span>
+                      </button>
                     </th>
                     <th
                       scope='col'
-                      className='min-w-[80px] border-b px-2.5 py-2 text-right font-medium'
+                      aria-sort={getColumnAriaSort('asinSales')}
+                      className='min-w-[92px] border-b p-0 text-right font-medium'
                     >
-                      ASIN销量
+                      {/* ui-guard-ignore: sortable table column header trigger */}
+                      <button
+                        type='button'
+                        onClick={() => handleToggleColumnSort('asinSales', 'ASIN 销量', 'desc')}
+                        className='inline-flex min-h-8 w-full items-center justify-end gap-1 px-2.5 py-2 font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
+                      >
+                        <span>ASIN销量</span>
+                        <span aria-hidden='true' className='text-muted-foreground'>
+                          {getColumnSortIndicator('asinSales')}
+                        </span>
+                      </button>
                     </th>
                     <th
                       scope='col'
@@ -2282,26 +2338,28 @@ export function ResearchValueAnalysisPanel({
                         rowRefs.current[row.asin] = el;
                       }}
                       onClick={(e) => {
-                        if ((e.target as HTMLElement).closest('input,button,a')) return;
+                        if ((e.target as HTMLElement).closest('input,button,a,label')) return;
                         setSelectedAsin((prev) => (prev === row.asin ? null : row.asin));
                       }}
                       className={cn(
                         'cursor-pointer transition-colors hover:bg-muted/30',
-                        !row.isPrimary && !row.comp.selected && 'opacity-55',
+                        !row.comp.selected && 'opacity-55',
                         isBenchmark &&
                           !isSel &&
                           'bg-blue-50/70 hover:bg-blue-50 dark:bg-blue-950/35 dark:hover:bg-blue-950/50',
                         isSel && 'bg-primary/[0.08]'
                       )}
                     >
-                      <td className='border-b px-2.5 py-2 text-center align-middle'>
-                        {row.isPrimary ? (
-                          <span className='text-xs text-muted-foreground'>
-                            {includeTarget ? '已纳入' : '仅对照'}
-                          </span>
-                        ) : (
+                      <td className='border-b p-0 text-center align-middle'>
+                        <label
+                          className={cn(
+                            'inline-flex min-h-11 min-w-11 items-center justify-center',
+                            isUpdatingCompetitor ? 'cursor-not-allowed' : 'cursor-pointer'
+                          )}
+                        >
                           <input
                             type='checkbox'
+                            className='cursor-pointer disabled:cursor-not-allowed disabled:opacity-50'
                             aria-label={`纳入性价比分析 ${row.asin}`}
                             checked={row.comp.selected}
                             disabled={isUpdatingCompetitor}
@@ -2313,7 +2371,7 @@ export function ResearchValueAnalysisPanel({
                               )
                             }
                           />
-                        )}
+                        </label>
                       </td>
                       <th
                         scope='row'
@@ -2505,55 +2563,39 @@ export function ResearchValueAnalysisPanel({
                                   {renderCellSourceTag(qtySourceKind, 'right')}
                                 </td>
                                 <td className='border-b px-1.5 py-1.5 align-middle'>
-                                  {row.isPrimary ? (
-                                    <>
-                                      <div
-                                        className='px-1.5 py-1 text-right font-mono text-xs font-medium tabular-nums text-foreground'
-                                        title='调研主款当前售价来自商品数据'
-                                      >
-                                        {row.price != null ? row.price.toFixed(2) : '—'}
-                                      </div>
-                                      {renderCellSourceTag(priceSourceKind, 'right')}
-                                    </>
-                                  ) : (
-                                    <>
-                                      <input
-                                        type='number'
-                                        min={0}
-                                        step={0.01}
-                                        aria-label={`${row.asin} 销售总价`}
-                                        aria-invalid={cellErrors[priceKey] ? 'true' : 'false'}
-                                        aria-describedby={
-                                          cellErrors[priceKey] && tableError
-                                            ? tableErrorId
-                                            : undefined
-                                        }
-                                        value={priceVal}
-                                        disabled={Boolean(savingCells[priceKey])}
-                                        placeholder='待填'
-                                        onChange={(e) =>
-                                          handleCellDraftChange(priceKey, e.target.value)
-                                        }
-                                        onBlur={(e) =>
-                                          void handleSaveSingleCell(row, 'price', e.target.value)
-                                        }
-                                        onKeyDown={(e) => {
-                                          if (e.key === 'Enter') e.currentTarget.blur();
-                                          if (e.key === 'Escape') {
-                                            handleCancelCellDraft(priceKey);
-                                            e.currentTarget.blur();
-                                          }
-                                        }}
-                                        className={cn(
-                                          'w-full rounded border bg-transparent px-1.5 py-1 text-right font-mono text-xs font-medium tabular-nums hover:border-border focus:border-primary focus:bg-background focus:outline-none disabled:opacity-60',
-                                          cellErrors[priceKey]
-                                            ? 'border-destructive bg-destructive/5'
-                                            : 'border-transparent'
-                                        )}
-                                      />
-                                      {renderCellSourceTag(priceSourceKind, 'right')}
-                                    </>
-                                  )}
+                                  <input
+                                    type='number'
+                                    min={0}
+                                    step={0.01}
+                                    aria-label={`${row.asin} 销售总价`}
+                                    aria-invalid={cellErrors[priceKey] ? 'true' : 'false'}
+                                    aria-describedby={
+                                      cellErrors[priceKey] && tableError ? tableErrorId : undefined
+                                    }
+                                    value={priceVal}
+                                    disabled={Boolean(savingCells[priceKey])}
+                                    placeholder='待填'
+                                    onChange={(e) =>
+                                      handleCellDraftChange(priceKey, e.target.value)
+                                    }
+                                    onBlur={(e) =>
+                                      void handleSaveSingleCell(row, 'price', e.target.value)
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') e.currentTarget.blur();
+                                      if (e.key === 'Escape') {
+                                        handleCancelCellDraft(priceKey);
+                                        e.currentTarget.blur();
+                                      }
+                                    }}
+                                    className={cn(
+                                      'w-full rounded border bg-transparent px-1.5 py-1 text-right font-mono text-xs font-medium tabular-nums hover:border-border focus:border-primary focus:bg-background focus:outline-none disabled:opacity-60',
+                                      cellErrors[priceKey]
+                                        ? 'border-destructive bg-destructive/5'
+                                        : 'border-transparent'
+                                    )}
+                                  />
+                                  {renderCellSourceTag(priceSourceKind, 'right')}
                                 </td>
                               </>
                             );

@@ -136,19 +136,21 @@ type KeywordLinkRel struct {
 
 // ResearchAggregate 为命令侧领域聚合根。
 type ResearchAggregate struct {
-	Group           *ResearchGroup
-	ID              uint64
-	WorkspaceID     uint64
-	Marketplace     string
-	TargetASIN      string
-	Status          Status
-	NoteTrend       string
-	NoteDiff        string
-	NoteSummary     string
-	Version         uint64
-	UpdatedBy       string
-	LastConcludedAt *time.Time
-	UpdatedAt       time.Time
+	Group                         *ResearchGroup
+	ID                            uint64
+	WorkspaceID                   uint64
+	Marketplace                   string
+	TargetASIN                    string
+	TargetSelected                bool
+	TargetValuePriceOverrideMinor *int64
+	Status                        Status
+	NoteTrend                     string
+	NoteDiff                      string
+	NoteSummary                   string
+	Version                       uint64
+	UpdatedBy                     string
+	LastConcludedAt               *time.Time
+	UpdatedAt                     time.Time
 }
 
 // ValidateSetCompetitor 校验对标竞品设置规则。

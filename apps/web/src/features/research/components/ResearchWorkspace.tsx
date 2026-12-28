@@ -492,7 +492,11 @@ export default function ResearchWorkspace({
       setQuickError('亚马逊评论采集已停用，请使用卖家精灵扩展读取原始评论。');
       return;
     }
-    if (item.type === 'sellersprite_reviews' && item.asin && item.pageHtml) {
+    if (
+      item.type === 'sellersprite_reviews' &&
+      item.asin &&
+      (item.pageHtml || item.pageHtmlBatches?.length)
+    ) {
       setReviewImport(item);
       return;
     }
