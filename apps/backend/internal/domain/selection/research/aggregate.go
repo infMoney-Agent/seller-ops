@@ -91,6 +91,9 @@ type CompetitorValueMetrics struct {
 	OrganicKeywords     *int32
 	AdKeywords          *int32
 	RecommendedKeywords *int32
+	SpecSource          string
+	MaterialSource      string
+	PackQtySource       string
 }
 
 // IsEmpty 判断是否全为空值。

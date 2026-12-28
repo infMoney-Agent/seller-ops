@@ -681,10 +681,39 @@ func assembleCompetitorValueMetrics(p ProductFact, priceOverrideMinor *int64) *d
 	if p.Material != nil {
 		m.Material = *p.Material
 	}
+	if p.FieldProvenance != nil {
+		if m.Spec != "" {
+			if e, ok := p.FieldProvenance["size_spec"]; ok {
+				m.SpecSource = strings.TrimSpace(e.Source)
+			}
+		}
+		if m.Material != "" {
+			if e, ok := p.FieldProvenance["material"]; ok {
+				m.MaterialSource = strings.TrimSpace(e.Source)
+			}
+		}
+		if m.PackQty != nil && *m.PackQty > 0 {
+			if e, ok := p.FieldProvenance["pack_qty"]; ok {
+				m.PackQtySource = strings.TrimSpace(e.Source)
+			}
+		}
+	}
 	if m.IsEmpty() {
 		return nil
 	}
 	return m
+}
+
+func normalizeValueMetricsSource(raw *string) string {
+	if raw == nil {
+		return "manual"
+	}
+	switch strings.ToLower(strings.TrimSpace(*raw)) {
+	case "auto_extract", "csv_import", "manual":
+		return strings.ToLower(strings.TrimSpace(*raw))
+	default:
+		return "manual"
+	}
 }
 
 // BatchUpdateCompetitorValueMetrics 批量更新竞品性价比分析扩展字段（支持单行行内编辑、标题智能提取与 CSV 批量回填）。
@@ -753,6 +782,24 @@ func (s *Service) BatchUpdateCompetitorValueMetrics(ctx context.Context, actor A
 
 		updatedSet := make(map[string]bool)
 		productPatchMap := make(map[string]ProductValueFactsPatch)
+		if patch, ok := patchByASIN[rec.TargetASIN]; ok {
+			productPatchMap[rec.TargetASIN] = ProductValueFactsPatch{
+				ASIN:                rec.TargetASIN,
+				Spec:                patch.Spec,
+				Material:            patch.Material,
+				PackQty:             patch.PackQty,
+				ClearPackQty:        patch.ClearPackQty,
+				TotalSales:          patch.TotalSales,
+				FBAFeeMinor:         patch.FBAFeeMinor,
+				VariationCount:      patch.VariationCount,
+				AllTrafficKeywords:  patch.AllTrafficKeywords,
+				OrganicKeywords:     patch.OrganicKeywords,
+				AdKeywords:          patch.AdKeywords,
+				RecommendedKeywords: patch.RecommendedKeywords,
+				Source:              normalizeValueMetricsSource(patch.Source),
+			}
+			updatedSet[rec.TargetASIN] = true
+		}
 		for _, rid := range targetIDs {
 			existing, lerr := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rid)
 			if lerr != nil {
@@ -788,6 +835,7 @@ func (s *Service) BatchUpdateCompetitorValueMetrics(ctx context.Context, actor A
 					OrganicKeywords:     patch.OrganicKeywords,
 					AdKeywords:          patch.AdKeywords,
 					RecommendedKeywords: patch.RecommendedKeywords,
+					Source:              normalizeValueMetricsSource(patch.Source),
 				}
 				updatedSet[rel.CompetitorASIN] = true
 			}

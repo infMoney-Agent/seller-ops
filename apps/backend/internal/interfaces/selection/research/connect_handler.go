@@ -574,8 +574,9 @@ func (h *ConnectHandler) GetResearch(ctx context.Context, req *connect.Request[r
 			RecentLogs:      logs,
 			Warnings:        d.Warnings,
 			CostPlans:       costPlans,
-			ReviewInsights:  reviewInsights,
-			SubjectKeywords: subjectKeywords,
+			ReviewInsights:     reviewInsights,
+			SubjectKeywords:    subjectKeywords,
+			TargetValueMetrics: toProtoCompetitorValueMetrics(d.TargetValueMetrics),
 		},
 	}), nil
 }
@@ -713,6 +714,18 @@ func toProtoCompetitorValueMetrics(m *domain.CompetitorValueMetrics) *researchv1
 		v := m.Material
 		out.Material = &v
 	}
+	if m.SpecSource != "" {
+		v := m.SpecSource
+		out.SpecSource = &v
+	}
+	if m.MaterialSource != "" {
+		v := m.MaterialSource
+		out.MaterialSource = &v
+	}
+	if m.PackQtySource != "" {
+		v := m.PackQtySource
+		out.PackQtySource = &v
+	}
 	return out
 }
 
@@ -739,6 +752,7 @@ func (h *ConnectHandler) BatchUpdateCompetitorValueMetrics(ctx context.Context, 
 			OrganicKeywords:     it.OrganicKeywords,
 			AdKeywords:          it.AdKeywords,
 			RecommendedKeywords: it.RecommendedKeywords,
+			Source:              it.Source,
 		})
 	}
 	res, err := h.svc.BatchUpdateCompetitorValueMetrics(ctx, actor, application.BatchUpdateCompetitorValueMetricsInput{

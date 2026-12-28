@@ -283,6 +283,12 @@ export default function ResearchDetailDrawer({
 
   const detailQuery = useResearchDetail(marketplace, open ? researchId : null, months, endMonth);
   const detail = detailQuery.data;
+  const latestRecordVersionRef = useRef<string>('');
+  const valueMetricsQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+
+  useEffect(() => {
+    latestRecordVersionRef.current = detail?.record.version || '';
+  }, [detail?.record.id, detail?.record.version]);
 
   // React serializes hidden as a boolean. Set the enumerated value on the DOM
   // before paint; the boolean JSX attribute still provides a safe initial state.
@@ -1531,8 +1537,10 @@ export default function ResearchDetailDrawer({
     setMonthlySyncingKey(syncKey);
     try {
       const asin = trimmed.toUpperCase();
-      const profile = targetKind === 'product_monthly'
-        ? (await lookupProducts([asin], marketplace)).get(asin) : undefined;
+      const profile =
+        targetKind === 'product_monthly'
+          ? (await lookupProducts([asin], marketplace)).get(asin)
+          : undefined;
       const csvRes =
         targetKind === 'product_monthly'
           ? await fetchSellerSpriteProductMonthlyViaExtension(asin, marketplace)
@@ -1838,7 +1846,9 @@ export default function ResearchDetailDrawer({
       case 'competitors':
         return String(detail.competitors.length);
       case 'value_analysis': {
-        const filled = detail.competitors.filter((c) => (c.valueMetrics?.packQty ?? 0) > 0).length;
+        const filled =
+          ((detail.targetValueMetrics?.packQty ?? 0) > 0 ? 1 : 0) +
+          detail.competitors.filter((c) => (c.valueMetrics?.packQty ?? 0) > 0).length;
         return filled > 0 ? String(filled) : null;
       }
       case 'reviews':
@@ -3543,6 +3553,218 @@ export default function ResearchDetailDrawer({
                                 </tr>
                               </thead>
                               <tbody className='divide-y'>
+                                {(() => {
+                                  const targetStats =
+                                    chartRange === 24 ? detail.stats24m : detail.stats12m;
+                                  const isTargetBenchmark =
+                                    (activeSubject?.asin || detail.product.asin) ===
+                                    detail.product.asin;
+                                  const targetPrimaryTitle =
+                                    detail.product.titleZh ||
+                                    detail.product.title ||
+                                    detail.product.titleEn ||
+                                    '暂无标题';
+                                  const targetSecondaryEn =
+                                    detail.product.titleEn &&
+                                    detail.product.titleEn.trim() !== targetPrimaryTitle.trim()
+                                      ? detail.product.titleEn
+                                      : '';
+                                  const targetLaunchAgeMonths = computeLaunchAgeMonths(
+                                    detail.product.launchDate,
+                                    detail.endMonth
+                                  );
+                                  const targetRecordedMonthly = !detail.product.launchDate
+                                    ? findEarliestRecordedMonth(detail.points)
+                                    : null;
+                                  const targetRecordedDelta =
+                                    targetRecordedMonthly && detail.endMonth
+                                      ? diffMonths(
+                                          targetRecordedMonthly.earliestMonth,
+                                          detail.endMonth
+                                        )
+                                      : null;
+                                  const targetSuspectedRecentMonths =
+                                    targetRecordedDelta !== null && targetRecordedDelta >= 0
+                                      ? targetRecordedDelta + 1
+                                      : null;
+
+                                  return (
+                                    <tr
+                                      key={`primary-${detail.product.asin}`}
+                                      className={cn(
+                                        'transition-colors',
+                                        isTargetBenchmark
+                                          ? 'bg-blue-50/70 hover:bg-blue-50 dark:bg-blue-950/35 dark:hover:bg-blue-950/50'
+                                          : 'bg-muted/20 hover:bg-muted/35'
+                                      )}
+                                    >
+                                      <td
+                                        className='px-2.5 py-2 align-middle text-center text-[11px] text-muted-foreground'
+                                        title='调研主款不计入竞品均价'
+                                      >
+                                        主款
+                                      </td>
+                                      <th
+                                        scope='row'
+                                        aria-label={`调研主款 ${detail.product.asin}`}
+                                        className='px-2.5 py-2 text-left align-top font-normal'
+                                      >
+                                        <div className='flex min-h-[78px] items-start gap-2.5'>
+                                          <div className='flex w-14 shrink-0 flex-col items-center gap-1'>
+                                            <ProductImagePreview
+                                              asin={detail.product.asin}
+                                              imageUrl={
+                                                detail.product.imageUrl || detail.upstream.imageUrl
+                                              }
+                                              title={targetPrimaryTitle}
+                                              size={52}
+                                              className='size-[52px] rounded-md p-0.5'
+                                              triggerClassName='rounded-md'
+                                              placeholderClassName='size-[52px] rounded-md'
+                                              fallbackIconClassName='size-4'
+                                            />
+                                          </div>
+                                          <div className='min-w-0 flex-1 space-y-0.5'>
+                                            <div className='flex flex-wrap items-center gap-1.5 font-mono font-medium'>
+                                              <span>{detail.product.asin}</span>
+                                              <AsinTools
+                                                asin={detail.product.asin}
+                                                marketplace={marketplace}
+                                              />
+                                              <SellerRegionBadge
+                                                sellerRegion={detail.product.sellerRegion}
+                                                sellerName={detail.product.sellerName}
+                                              />
+                                              <span className='rounded bg-slate-800 px-1.5 py-0.5 font-sans text-[10px] font-medium text-white dark:bg-slate-200 dark:text-slate-900'>
+                                                调研主款
+                                              </span>
+                                              {isTargetBenchmark ? (
+                                                <span className='rounded bg-blue-600 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white'>
+                                                  对比基准
+                                                </span>
+                                              ) : null}
+                                              {detail.product.launchDate ? (
+                                                targetLaunchAgeMonths !== null &&
+                                                targetLaunchAgeMonths <= 6 ? (
+                                                  <span
+                                                    className='rounded bg-emerald-500/15 px-1 py-0.5 font-sans text-[10px] font-medium text-emerald-700 dark:text-emerald-300'
+                                                    title={`上架日期：${detail.product.launchDate}`}
+                                                  >
+                                                    新品 · 上架 {targetLaunchAgeMonths} 月
+                                                  </span>
+                                                ) : (
+                                                  <span
+                                                    className='rounded bg-muted px-1 py-0.5 font-sans text-[10px] text-muted-foreground'
+                                                    title={`上架日期：${detail.product.launchDate}`}
+                                                  >
+                                                    上架 {detail.product.launchDate.slice(0, 7)}
+                                                  </span>
+                                                )
+                                              ) : targetSuspectedRecentMonths !== null &&
+                                                targetSuspectedRecentMonths <= 3 ? (
+                                                <span
+                                                  className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] font-medium text-amber-800 dark:text-amber-300'
+                                                  title={`缺少上架日期，最早月度记录为 ${targetRecordedMonthly?.earliestMonth}${targetRecordedMonthly?.hasAnySales ? '' : '（目前仅有价格记录）'}`}
+                                                >
+                                                  疑似新品 · 仅近 {targetSuspectedRecentMonths}{' '}
+                                                  月有记录
+                                                </span>
+                                              ) : (
+                                                <span className='rounded bg-muted px-1 py-0.5 font-sans text-[10px] text-muted-foreground'>
+                                                  缺上架日期
+                                                </span>
+                                              )}
+                                            </div>
+                                            <div
+                                              className='line-clamp-2 max-w-[230px] text-[11px] leading-4 text-muted-foreground'
+                                              title={targetPrimaryTitle}
+                                            >
+                                              {targetPrimaryTitle}
+                                            </div>
+                                            {targetSecondaryEn ? (
+                                              <div
+                                                className='line-clamp-2 max-w-[230px] text-[10px] leading-[14px] text-muted-foreground/80'
+                                                title={targetSecondaryEn}
+                                              >
+                                                {targetSecondaryEn}
+                                              </div>
+                                            ) : null}
+                                          </div>
+                                        </div>
+                                      </th>
+                                      <td className='px-2.5 py-2'>
+                                        <span className='inline-flex rounded bg-slate-800 px-1.5 py-0.5 text-[11px] font-medium text-white dark:bg-slate-200 dark:text-slate-900'>
+                                          调研主款
+                                        </span>
+                                      </td>
+                                      <td className='px-2.5 py-2'>
+                                        <div>{formatMinorUSD(detail.product.priceMinor)}</div>
+                                        <div className='text-[10px] text-muted-foreground'>
+                                          {formatDateTimeShort(detail.product.priceAsOf)}
+                                        </div>
+                                      </td>
+                                      <td className='px-2.5 py-2'>
+                                        {formatRating(detail.product.ratingHundredths)} /{' '}
+                                        {formatInteger(detail.product.reviewCount)}
+                                      </td>
+                                      <td className='px-2.5 py-2'>
+                                        {targetStats.avgMonthlySalesLowerBound ? '≥ ' : ''}
+                                        {formatInteger(targetStats.avgMonthlySales)}
+                                      </td>
+                                      <td className='px-2.5 py-2'>
+                                        <span
+                                          title={salesTrendHint(targetStats, detail.points || [])}
+                                        >
+                                          {salesTrendLabel(targetStats)}
+                                          <span className='block text-xs'>
+                                            {recentSalesLabel(targetStats)}
+                                          </span>
+                                          <span className='block text-xs text-muted-foreground'>
+                                            {salesFeatures(targetStats)}
+                                          </span>
+                                          <span className='block text-xs text-muted-foreground'>
+                                            {salesChangeLabel(targetStats)}
+                                          </span>
+                                        </span>
+                                      </td>
+                                      <td className='px-2.5 py-2'>
+                                        <div className='flex flex-wrap items-center gap-2'>
+                                          {isTargetBenchmark ? (
+                                            <span className='rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary'>
+                                              当前主体
+                                            </span>
+                                          ) : (
+                                            <Button
+                                              type='button'
+                                              variant='link'
+                                              size='xs'
+                                              onClick={() => {
+                                                setActiveAsin(detail.product.asin);
+                                                selectTab('overview');
+                                              }}
+                                              className='h-auto p-0 text-xs font-normal'
+                                            >
+                                              切为主体
+                                            </Button>
+                                          )}
+                                          <ExtensionSlot
+                                            slot='research-product-profile'
+                                            variant='link'
+                                            asin={detail.product.asin}
+                                            marketplace={marketplace}
+                                            researchId={detail.record.id}
+                                            label='获取商品数据'
+                                            busy={fetchingProduct(detail.product.asin)}
+                                            disabled={productBusy}
+                                            onAction={() =>
+                                              chooseProductSource(detail.product.asin)
+                                            }
+                                          />
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                })()}
                                 {competitorGroups.length === 0 ? (
                                   <tr>
                                     <td
@@ -3608,7 +3830,8 @@ export default function ResearchDetailDrawer({
                                           className={cn(
                                             'hover:bg-muted/30',
                                             opts.isExpandedSibling && 'bg-muted/20',
-                                            isCurrentSubject && 'bg-primary/[0.04]'
+                                            isCurrentSubject &&
+                                              'bg-blue-50/70 hover:bg-blue-50 dark:bg-blue-950/35 dark:hover:bg-blue-950/50'
                                           )}
                                         >
                                           <td
@@ -3677,6 +3900,11 @@ export default function ResearchDetailDrawer({
                                                     sellerRegion={comp.product.sellerRegion}
                                                     sellerName={comp.product.sellerName}
                                                   />
+                                                  {isCurrentSubject ? (
+                                                    <span className='rounded bg-blue-600 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white'>
+                                                      对比基准
+                                                    </span>
+                                                  ) : null}
                                                   {sameParent ? (
                                                     <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-300'>
                                                       同父ASIN
@@ -3918,24 +4146,41 @@ export default function ResearchDetailDrawer({
                     marketplace={marketplace}
                     researchId={detail.record.id}
                     targetProduct={detail.product}
+                    targetStats={chartRange === 24 ? detail.stats24m : detail.stats12m}
+                    targetPoints={detail.points}
+                    targetValueMetrics={detail.targetValueMetrics}
+                    activeAsin={activeSubject?.asin || detail.record.targetAsin}
                     competitors={detail.competitors}
                     costPlans={detail.costPlans || []}
                     isSavingMetrics={mutations.batchUpdateCompetitorValueMetrics.isPending}
                     isSavingCostPlan={mutations.saveCostPlan.isPending}
                     isUpdatingCompetitor={mutations.setCompetitor.isPending}
-                    onBatchUpdateValueMetrics={async (items) => {
-                      setActionError('');
-                      const res = await mutations.batchUpdateCompetitorValueMetrics.mutateAsync({
-                        marketplace,
-                        researchId: detail.record.id,
-                        expectedVersion: detail.record.version,
-                        operationId: newOperationId(),
-                        items
-                      });
-                      return {
-                        updatedCount: res.updatedCount,
-                        skippedAsins: res.skippedAsins || []
+                    onBatchUpdateValueMetrics={(items) => {
+                      const run = async () => {
+                        setActionError('');
+                        const expectedVersion =
+                          latestRecordVersionRef.current || detail.record.version;
+                        const res = await mutations.batchUpdateCompetitorValueMetrics.mutateAsync({
+                          marketplace,
+                          researchId: detail.record.id,
+                          expectedVersion,
+                          operationId: newOperationId(),
+                          items
+                        });
+                        if (res.result?.version) {
+                          latestRecordVersionRef.current = res.result.version;
+                        }
+                        return {
+                          updatedCount: res.updatedCount,
+                          skippedAsins: res.skippedAsins || []
+                        };
                       };
+                      const queued = valueMetricsQueueRef.current.then(run, run);
+                      valueMetricsQueueRef.current = queued.then(
+                        () => undefined,
+                        () => undefined
+                      );
+                      return queued;
                     }}
                     onToggleCompetitorSelected={handleToggleCompetitorSelected}
                     onSaveCostPlan={async ({ planId, input }) => {
@@ -4445,20 +4690,29 @@ export default function ResearchDetailDrawer({
       >
         <div className='mb-3 flex items-center justify-between gap-2'>
           <h3 id={sourceTitleId} className='text-base font-semibold'>
-            获取商品数据 <span className='font-mono text-sm text-muted-foreground'>{sourceAsin}</span>
+            获取商品数据{' '}
+            <span className='font-mono text-sm text-muted-foreground'>{sourceAsin}</span>
           </h3>
-          <Button type='button' size='icon-sm' variant='ghost' aria-label='取消获取'
-            onClick={() => sourceDialogRef.current?.close()}>
+          <Button
+            type='button'
+            size='icon-sm'
+            variant='ghost'
+            aria-label='取消获取'
+            onClick={() => sourceDialogRef.current?.close()}
+          >
             <Icons.close className='size-4' />
           </Button>
         </div>
-        <ResearchProductSources disabled={productBusy} onChoose={source => {
-          const asin = sourceAsin;
-          if (!asin || productBusy || !sourceDialogRef.current?.open) return;
-          sourceDialogRef.current.close();
-          if (source === 'amazon') void handleFetchAmazonProduct(asin);
-          else void handleSyncSellerSpriteMonthly('product_monthly', asin);
-        }} />
+        <ResearchProductSources
+          disabled={productBusy}
+          onChoose={(source) => {
+            const asin = sourceAsin;
+            if (!asin || productBusy || !sourceDialogRef.current?.open) return;
+            sourceDialogRef.current.close();
+            if (source === 'amazon') void handleFetchAmazonProduct(asin);
+            else void handleSyncSellerSpriteMonthly('product_monthly', asin);
+          }}
+        />
       </dialog>
       <dialog
         ref={switchPrimaryDialogRef}
