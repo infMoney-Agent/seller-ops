@@ -3455,24 +3455,31 @@ func (x *BatchSetCompetitorsResponse) GetSkippedAsins() []string {
 }
 
 type CompetitorValueMetricsPatch struct {
-	state               protoimpl.MessageState `protogen:"open.v1"`
-	Asin                string                 `protobuf:"bytes,1,opt,name=asin,proto3" json:"asin,omitempty"`
-	Spec                *string                `protobuf:"bytes,2,opt,name=spec,proto3,oneof" json:"spec,omitempty"`
-	Material            *string                `protobuf:"bytes,3,opt,name=material,proto3,oneof" json:"material,omitempty"`
-	PackQty             *int32                 `protobuf:"varint,4,opt,name=pack_qty,json=packQty,proto3,oneof" json:"pack_qty,omitempty"`
-	ClearPackQty        bool                   `protobuf:"varint,5,opt,name=clear_pack_qty,json=clearPackQty,proto3" json:"clear_pack_qty,omitempty"`
-	PriceOverrideMinor  *int64                 `protobuf:"varint,6,opt,name=price_override_minor,json=priceOverrideMinor,proto3,oneof" json:"price_override_minor,omitempty"`
-	ClearPriceOverride  bool                   `protobuf:"varint,7,opt,name=clear_price_override,json=clearPriceOverride,proto3" json:"clear_price_override,omitempty"`
-	TotalSales          *int64                 `protobuf:"varint,8,opt,name=total_sales,json=totalSales,proto3,oneof" json:"total_sales,omitempty"`
-	FbaFeeMinor         *int64                 `protobuf:"varint,9,opt,name=fba_fee_minor,json=fbaFeeMinor,proto3,oneof" json:"fba_fee_minor,omitempty"`
-	VariationCount      *int32                 `protobuf:"varint,10,opt,name=variation_count,json=variationCount,proto3,oneof" json:"variation_count,omitempty"`
-	AllTrafficKeywords  *int32                 `protobuf:"varint,11,opt,name=all_traffic_keywords,json=allTrafficKeywords,proto3,oneof" json:"all_traffic_keywords,omitempty"`
-	OrganicKeywords     *int32                 `protobuf:"varint,12,opt,name=organic_keywords,json=organicKeywords,proto3,oneof" json:"organic_keywords,omitempty"`
-	AdKeywords          *int32                 `protobuf:"varint,13,opt,name=ad_keywords,json=adKeywords,proto3,oneof" json:"ad_keywords,omitempty"`
-	RecommendedKeywords *int32                 `protobuf:"varint,14,opt,name=recommended_keywords,json=recommendedKeywords,proto3,oneof" json:"recommended_keywords,omitempty"`
-	Source              *string                `protobuf:"bytes,15,opt,name=source,proto3,oneof" json:"source,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"open.v1"`
+	Asin                     string                 `protobuf:"bytes,1,opt,name=asin,proto3" json:"asin,omitempty"`
+	Spec                     *string                `protobuf:"bytes,2,opt,name=spec,proto3,oneof" json:"spec,omitempty"`
+	Material                 *string                `protobuf:"bytes,3,opt,name=material,proto3,oneof" json:"material,omitempty"`
+	PackQty                  *int32                 `protobuf:"varint,4,opt,name=pack_qty,json=packQty,proto3,oneof" json:"pack_qty,omitempty"`
+	ClearPackQty             bool                   `protobuf:"varint,5,opt,name=clear_pack_qty,json=clearPackQty,proto3" json:"clear_pack_qty,omitempty"`
+	PriceOverrideMinor       *int64                 `protobuf:"varint,6,opt,name=price_override_minor,json=priceOverrideMinor,proto3,oneof" json:"price_override_minor,omitempty"`
+	ClearPriceOverride       bool                   `protobuf:"varint,7,opt,name=clear_price_override,json=clearPriceOverride,proto3" json:"clear_price_override,omitempty"`
+	TotalSales               *int64                 `protobuf:"varint,8,opt,name=total_sales,json=totalSales,proto3,oneof" json:"total_sales,omitempty"`
+	FbaFeeMinor              *int64                 `protobuf:"varint,9,opt,name=fba_fee_minor,json=fbaFeeMinor,proto3,oneof" json:"fba_fee_minor,omitempty"`
+	VariationCount           *int32                 `protobuf:"varint,10,opt,name=variation_count,json=variationCount,proto3,oneof" json:"variation_count,omitempty"`
+	AllTrafficKeywords       *int32                 `protobuf:"varint,11,opt,name=all_traffic_keywords,json=allTrafficKeywords,proto3,oneof" json:"all_traffic_keywords,omitempty"`
+	OrganicKeywords          *int32                 `protobuf:"varint,12,opt,name=organic_keywords,json=organicKeywords,proto3,oneof" json:"organic_keywords,omitempty"`
+	AdKeywords               *int32                 `protobuf:"varint,13,opt,name=ad_keywords,json=adKeywords,proto3,oneof" json:"ad_keywords,omitempty"`
+	RecommendedKeywords      *int32                 `protobuf:"varint,14,opt,name=recommended_keywords,json=recommendedKeywords,proto3,oneof" json:"recommended_keywords,omitempty"`
+	Source                   *string                `protobuf:"bytes,15,opt,name=source,proto3,oneof" json:"source,omitempty"`
+	ClearTotalSales          bool                   `protobuf:"varint,16,opt,name=clear_total_sales,json=clearTotalSales,proto3" json:"clear_total_sales,omitempty"`
+	ClearFbaFee              bool                   `protobuf:"varint,17,opt,name=clear_fba_fee,json=clearFbaFee,proto3" json:"clear_fba_fee,omitempty"`
+	ClearVariationCount      bool                   `protobuf:"varint,18,opt,name=clear_variation_count,json=clearVariationCount,proto3" json:"clear_variation_count,omitempty"`
+	ClearAllTrafficKeywords  bool                   `protobuf:"varint,19,opt,name=clear_all_traffic_keywords,json=clearAllTrafficKeywords,proto3" json:"clear_all_traffic_keywords,omitempty"`
+	ClearOrganicKeywords     bool                   `protobuf:"varint,20,opt,name=clear_organic_keywords,json=clearOrganicKeywords,proto3" json:"clear_organic_keywords,omitempty"`
+	ClearAdKeywords          bool                   `protobuf:"varint,21,opt,name=clear_ad_keywords,json=clearAdKeywords,proto3" json:"clear_ad_keywords,omitempty"`
+	ClearRecommendedKeywords bool                   `protobuf:"varint,22,opt,name=clear_recommended_keywords,json=clearRecommendedKeywords,proto3" json:"clear_recommended_keywords,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *CompetitorValueMetricsPatch) Reset() {
@@ -3608,6 +3615,55 @@ func (x *CompetitorValueMetricsPatch) GetSource() string {
 		return *x.Source
 	}
 	return ""
+}
+
+func (x *CompetitorValueMetricsPatch) GetClearTotalSales() bool {
+	if x != nil {
+		return x.ClearTotalSales
+	}
+	return false
+}
+
+func (x *CompetitorValueMetricsPatch) GetClearFbaFee() bool {
+	if x != nil {
+		return x.ClearFbaFee
+	}
+	return false
+}
+
+func (x *CompetitorValueMetricsPatch) GetClearVariationCount() bool {
+	if x != nil {
+		return x.ClearVariationCount
+	}
+	return false
+}
+
+func (x *CompetitorValueMetricsPatch) GetClearAllTrafficKeywords() bool {
+	if x != nil {
+		return x.ClearAllTrafficKeywords
+	}
+	return false
+}
+
+func (x *CompetitorValueMetricsPatch) GetClearOrganicKeywords() bool {
+	if x != nil {
+		return x.ClearOrganicKeywords
+	}
+	return false
+}
+
+func (x *CompetitorValueMetricsPatch) GetClearAdKeywords() bool {
+	if x != nil {
+		return x.ClearAdKeywords
+	}
+	return false
+}
+
+func (x *CompetitorValueMetricsPatch) GetClearRecommendedKeywords() bool {
+	if x != nil {
+		return x.ClearRecommendedKeywords
+	}
+	return false
 }
 
 type BatchUpdateCompetitorValueMetricsRequest struct {
@@ -10401,7 +10457,7 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\vadded_count\x18\x02 \x01(\x05R\n" +
 	"addedCount\x12#\n" +
 	"\rupdated_count\x18\x03 \x01(\x05R\fupdatedCount\x12#\n" +
-	"\rskipped_asins\x18\x04 \x03(\tR\fskippedAsins\"\xcd\x06\n" +
+	"\rskipped_asins\x18\x04 \x03(\tR\fskippedAsins\"\xae\t\n" +
 	"\x1bCompetitorValueMetricsPatch\x12\x12\n" +
 	"\x04asin\x18\x01 \x01(\tR\x04asin\x12\x17\n" +
 	"\x04spec\x18\x02 \x01(\tH\x00R\x04spec\x88\x01\x01\x12\x1f\n" +
@@ -10421,7 +10477,14 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"adKeywords\x88\x01\x01\x126\n" +
 	"\x14recommended_keywords\x18\x0e \x01(\x05H\n" +
 	"R\x13recommendedKeywords\x88\x01\x01\x12\x1b\n" +
-	"\x06source\x18\x0f \x01(\tH\vR\x06source\x88\x01\x01B\a\n" +
+	"\x06source\x18\x0f \x01(\tH\vR\x06source\x88\x01\x01\x12*\n" +
+	"\x11clear_total_sales\x18\x10 \x01(\bR\x0fclearTotalSales\x12\"\n" +
+	"\rclear_fba_fee\x18\x11 \x01(\bR\vclearFbaFee\x122\n" +
+	"\x15clear_variation_count\x18\x12 \x01(\bR\x13clearVariationCount\x12;\n" +
+	"\x1aclear_all_traffic_keywords\x18\x13 \x01(\bR\x17clearAllTrafficKeywords\x124\n" +
+	"\x16clear_organic_keywords\x18\x14 \x01(\bR\x14clearOrganicKeywords\x12*\n" +
+	"\x11clear_ad_keywords\x18\x15 \x01(\bR\x0fclearAdKeywords\x12<\n" +
+	"\x1aclear_recommended_keywords\x18\x16 \x01(\bR\x18clearRecommendedKeywordsB\a\n" +
 	"\x05_specB\v\n" +
 	"\t_materialB\v\n" +
 	"\t_pack_qtyB\x17\n" +

@@ -43,6 +43,20 @@ func (r *memResearchRepo) ListKeywordLinksByASINs(_ context.Context, _ uint64, _
 	return out, nil
 }
 
+func (r *memResearchRepo) CountDistinctKeywordsByASINs(_ context.Context, _ uint64, _ string, asins []string) (int32, error) {
+	seen := map[uint64]struct{}{}
+	for _, a := range asins {
+		for _, l := range r.kwLinksByASIN[a] {
+			seen[l.KeywordID] = struct{}{}
+		}
+	}
+	return int32(len(seen)), nil
+}
+
+func (r *memResearchRepo) CountCostPlans(_ context.Context, _ uint64, _ string, _ uint64) (int32, error) {
+	return 0, nil
+}
+
 func (r *memResearchRepo) GetByID(_ context.Context, wsID uint64, marketplace string, id uint64) (*domain.ResearchAggregate, error) {
 	if r.rec != nil && r.rec.WorkspaceID == wsID && r.rec.Marketplace == marketplace && r.rec.ID == id {
 		return r.rec, nil
@@ -125,6 +139,10 @@ func (f *memFactRepo) GetProductsByASINs(_ context.Context, _ uint64, _ string, 
 		}
 	}
 	return out, nil
+}
+
+func (f *memFactRepo) GetProductsLiteByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (map[string]ProductFact, error) {
+	return f.GetProductsByASINs(ctx, wsID, marketplace, asins)
 }
 
 func (f *memFactRepo) LockProductsByASINs(_ context.Context, _ uint64, _ string, asins []string) (map[string]ProductFact, error) {

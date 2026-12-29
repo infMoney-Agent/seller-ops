@@ -200,6 +200,7 @@ type parsedRowPayload struct {
 	StatMonth           string          `json:"stat_month"`
 	Source              string          `json:"source"`
 	SourceAsOf          *time.Time      `json:"source_as_of"`
+	Existing            map[string]any  `json:"existing"`
 	Fields              map[string]any  `json:"fields"`
 	Cleared             map[string]bool `json:"cleared"`
 }
@@ -299,6 +300,7 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 			}
 			// Re-read the effective date after locking. Library imports can change
 			// listing_period independently of fact_revision.
+			var traffic []ProductValueFactsPatch
 			var displayed map[string]ProductFact
 			for _, r := range profiles {
 				if isNoWriteRow(r.Action) {
@@ -329,6 +331,15 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 				if r.BaseRevision != nil && (!exists || cur.Revision != *r.BaseRevision) {
 					return domain.Aborted(domain.ReasonPreviewStale, "数据在预览后已变化，请重新预览", nil)
 				}
+				if p.SellerSpriteProfile {
+					patch, changed, stale := trafficPatch(p, cur)
+					if stale {
+						return domain.Aborted(domain.ReasonPreviewStale, "流量词在预览后已变化，请重新预览", nil)
+					}
+					if changed {
+						traffic = append(traffic, patch)
+					}
+				}
 				fact := cur
 				isNew := !exists
 				if isNew {
@@ -355,7 +366,11 @@ func (s *Service) CommitImport(ctx context.Context, actor Actor, marketplace str
 					updated++
 				}
 			}
-
+			if len(traffic) > 0 {
+				if err := st.Facts.PatchProductValueFacts(ctx, actor.WorkspaceID, spec.Code, spec.Currency, traffic, now); err != nil {
+					return err
+				}
+			}
 		}
 		switch batch.Kind {
 		case ImportKindProductProfile:

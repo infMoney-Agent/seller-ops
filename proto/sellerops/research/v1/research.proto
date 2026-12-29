@@ -442,6 +442,13 @@ message CompetitorValueMetricsPatch {
   optional int32 ad_keywords = 13;
   optional int32 recommended_keywords = 14;
   optional string source = 15;
+  bool clear_total_sales = 16;
+  bool clear_fba_fee = 17;
+  bool clear_variation_count = 18;
+  bool clear_all_traffic_keywords = 19;
+  bool clear_organic_keywords = 20;
+  bool clear_ad_keywords = 21;
+  bool clear_recommended_keywords = 22;
 }
 
 message BatchUpdateCompetitorValueMetricsRequest {

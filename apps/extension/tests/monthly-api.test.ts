@@ -60,18 +60,32 @@ test('monthly APIs keep parent metrics separate, merge months and preserve null/
   assert.throws(() => parseMonthlyApiResponses(asin, parent, { data: { asin, trend: [child.data.trend[0], child.data.trend[0]] } }), /重复/);
 });
 
-test('monthly sync uses exactly two APIs and opens no tab, including on failure', async () => {
+test('product sync includes exact-ASIN traffic counts and opens no tab, including on failure', async () => {
   const originalFetch = globalThis.fetch;
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   try {
     globalThis.fetch = async (input, init) => {
       calls.push({ url: String(input), init });
+      if (String(input).includes('/relation/ta/source')) return Response.json({
+        code: 'OK', success: true, data: { pager: { total: 2, items: [
+          { asin: 'B08FSVQ24P', marketId: 1, keywords: 379 },
+          { asin, marketId: 1, keywords: 572, liked: true, badgeLabels: ['SEARCH','AD','OFFICIAL'],
+            badgeDetails: { SEARCH: ['NATURAL_SEARCHING'], AD: ['ADS'], OFFICIAL: ['AMAZON_CHOICE'] },
+            counter: { ADS: 35, AMAZON_CHOICE: 18, NATURAL_SEARCHING: 552 } }
+        ] } }
+      });
       return new Response(JSON.stringify(calls.length % 2 === 1 ? parent : child), { status: 200 });
     };
     const result = await fetchSellerSpriteProductMonthly(asin, 'US');
     assert.equal(result.strategy, 'fetch');
-    assert.deepEqual(result.productData,{parent:parent.data,child:child.data});
-    assert.equal(calls.length, 2);
+    assert.deepEqual(result.productData, {parent:parent.data, child:{...child.data, trafficSource:{
+      asin, marketId:1, keywords:572, organicKeywords:552, adKeywords:35, recommendedKeywords:18,
+      counter:{ ADS:35, AMAZON_CHOICE:18, NATURAL_SEARCHING:552 }
+    }}});
+    assert.equal(calls.length, 3);
+    assert.equal(calls[2].url, 'https://www.sellersprite.com/v3/api/relation/ta/source?keywordOrAsin=' + asin + '&market=COM&pageNo=1&pageSize=20&order=1&desc=true&month=');
+    assert.equal(calls[2].init?.credentials, 'include');
+    assert.equal(calls[2].init?.method, 'GET');
     assert.equal(calls[0].init?.body, `asin=${asin}&marketId=1`);
     assert.equal(calls[0].init?.credentials, 'include');
     assert.match(calls[1].url, /amz-unit-trend\/1\/B0BYVK91KG$/);
@@ -259,11 +273,14 @@ test('network retry reuses valid parent once and releases it on success', async 
       parentCalls++;
       return Response.json(parent);
     }
+    if (url.includes('/relation/ta/source')) throw new TypeError('offline');
     if (++childCalls === 1) throw new TypeError('offline');
     return Response.json(child);
   });
   await assert.rejects(fetchSellerSpriteProductMonthly(asin, 'US'), /网络/);
-  await fetchSellerSpriteProductMonthly(asin, 'US');
+  const recovered = await fetchSellerSpriteProductMonthly(asin, 'US');
+  assert.equal(recovered.productData?.child.trafficUnavailable, true);
+  assert.equal(recovered.productData?.child.trafficSource, undefined);
   assert.equal(parentCalls, 1);
   assert.equal(childCalls, 2);
   await fetchSellerSpriteProductMonthly(asin, 'US');
@@ -277,4 +294,40 @@ test('only two verified empty series are no data', () => {
   assert.throws(() => parseMonthlyApiResponses(asin, parent, emptyChild), /子体月度数据为空/);
   assert.throws(() => parseMonthlyApiResponses(asin, emptyParent, child), /父体月度数据为空/);
   assert.throws(() => parseMonthlyApiResponses(asin, emptyParent, {}), /响应结构无效/);
+});
+test('traffic follows pagination only for the requested US variant and keeps real zeroes', async t => {
+  const item = { asin, marketId: 1, keywords: 20, badgeLabels: ['AD'],
+    badgeDetails: { AD: ['ADS', 'VIDEO', 'ADS'] }, counter: { ADS: 7, VIDEO: 2 } };
+  const pages: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.includes('chart-monthly')) return Response.json(parent);
+    if (url.includes('amz-unit-trend')) return Response.json(child);
+    const page = new URL(url).searchParams.get('pageNo')!;
+    pages.push(page);
+    const items = page === '1' ? [{...item, marketId:3}, {...item, asin:'B08FSVQ24P'}] : [item];
+    return Response.json({code:'OK', data:{pager:{total:21, items}}});
+  });
+  const result = await fetchSellerSpriteProductMonthly(asin,'US');
+  assert.deepEqual(pages, ['1','2']);
+  assert.deepEqual(result.productData?.child.trafficSource, {
+    asin, marketId:1, keywords:20, counter:item.counter, organicKeywords:0, adKeywords:9, recommendedKeywords:0
+  });
+});
+
+test('missing, ambiguous or invalid traffic never replaces product or monthly data', async t => {
+  const item = {asin, marketId:1, keywords:4, counter:{ADS:2}};
+  let items: unknown[] = [];
+  t.mock.method(globalThis,'fetch',async (url:string) => {
+    if (url.includes('chart-monthly')) return Response.json(parent);
+    if (url.includes('amz-unit-trend')) return Response.json(child);
+    return Response.json({code:'OK',data:{pager:{items}}});
+  });
+  for (items of [[], [item,item], [{...item,asin:'B08FSVQ24P'}], [{...item,marketId:2}],
+    [{...item,keywords:-1}], [{...item,keywords:null}], [{...item,counter:{ADS:9}}]]) {
+    const result = await fetchSellerSpriteProductMonthly(asin,'US');
+    assert.equal(result.productData?.child.trafficSource, undefined);
+    assert.equal(result.productData?.child.trafficUnavailable,true);
+    assert.deepEqual(result.productData?.parent,parent.data);
+    assert.ok(result.rowCount > 0);
+  }
 });

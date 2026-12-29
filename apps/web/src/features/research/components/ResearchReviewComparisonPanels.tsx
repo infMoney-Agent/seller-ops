@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import ExtensionSlot from '@/components/ExtensionSlot';
 import { Icons } from '@/components/icons';
 import ProductIdentity from '@/components/product/ProductIdentity';
@@ -1381,6 +1381,236 @@ interface QuotesProps {
   onDelete: (item: ReviewInsight) => void;
 }
 
+const QUOTES_PAGE_SIZE = 50;
+const QUOTES_ABOVE_FOLD_COUNT = 8;
+
+interface QuoteCardProps {
+  item: ReviewInsight;
+  summary?: ProductReviewSummary;
+  isOpen: boolean;
+  isHighlighted: boolean;
+  isDeleting: boolean;
+  deferOffscreen: boolean;
+  onToggleExpand: (id: string, open: boolean) => void;
+  onEdit: (item: ReviewInsight, overrideType?: ReviewInsightType) => void;
+  onDelete: (item: ReviewInsight) => void;
+}
+
+const ReviewQuoteCard = memo(function ReviewQuoteCard({
+  item,
+  summary,
+  isOpen,
+  isHighlighted,
+  isDeleting,
+  deferOffscreen,
+  onToggleExpand,
+  onEdit,
+  onDelete
+}: QuoteCardProps) {
+  const isPain = item.insightType === 'pain_point';
+  const isDelight = item.insightType === 'delight_point';
+  const isRawReview = !isPain && !isDelight;
+  const headline = !isRawReview
+    ? item.tag
+    : item.reviewTitleZh || item.reviewTitle || '原始买家评论';
+  const previewText = item.sampleQuoteZh || item.sampleQuote || item.actionAdvice || '暂无正文摘录';
+
+  return (
+    <div
+      id={`review-item-${item.id}`}
+      className={cn(
+        'rounded-xl border text-xs transition-colors',
+        deferOffscreen && '[content-visibility:auto] [contain-intrinsic-size:auto_none_auto_96px]',
+        isHighlighted && 'ring-2 ring-indigo-500 ring-offset-2 ring-offset-background',
+        isPain
+          ? 'border-rose-500/25 bg-rose-500/[0.02]'
+          : isDelight
+            ? 'border-emerald-500/25 bg-emerald-500/[0.02]'
+            : 'border-border/75 bg-card'
+      )}
+    >
+      <div className='flex flex-wrap items-center justify-between gap-2 border-b border-border/40 px-3 py-2'>
+        <div className='flex flex-wrap items-center gap-1.5'>
+          <span
+            className={cn(
+              'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold',
+              isPain
+                ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                : isDelight
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-blue-500/12 text-blue-700 dark:text-blue-300'
+            )}
+          >
+            {isPain ? (
+              <Icons.ecomThumbsDown className='size-3' />
+            ) : isDelight ? (
+              <Icons.ecomThumbsUp className='size-3' />
+            ) : null}
+            {isPain ? '差评痛点' : isDelight ? '好评爽点' : '普通评论'}
+          </span>
+          <ProductBadge summary={summary} />
+          {item.rating !== undefined && item.rating >= 1 && item.rating <= 5 ? (
+            <span className='rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-300'>
+              {item.rating}★
+            </span>
+          ) : null}
+          {item.verifiedPurchase === true ? (
+            <span className='rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300'>
+              VP
+            </span>
+          ) : null}
+          {item.source === 'llm' ? (
+            <span className='inline-flex items-center gap-0.5 rounded-full bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300'>
+              <Icons.sparkles className='size-2.5' />
+              AI
+            </span>
+          ) : null}
+          {!isRawReview ? (
+            <span
+              className={cn(
+                'font-bold tabular-nums',
+                isPain
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-emerald-600 dark:text-emerald-400'
+              )}
+            >
+              {item.mentionRatioPct.toFixed(1)}%
+              {item.mentionCount > 0 ? ` (${item.mentionCount}条)` : ''}
+            </span>
+          ) : null}
+        </div>
+
+        {/* Quick actions outside <summary> so clicking them never toggles disclosure */}
+        <div className='flex shrink-0 items-center gap-2'>
+          {isRawReview ? (
+            <>
+              <button
+                type='button'
+                onClick={() => onEdit(item, 'pain_point')}
+                className='text-[11px] text-rose-600 hover:underline dark:text-rose-400'
+              >
+                设为痛点
+              </button>
+              <button
+                type='button'
+                onClick={() => onEdit(item, 'delight_point')}
+                className='text-[11px] text-emerald-600 hover:underline dark:text-emerald-400'
+              >
+                设为爽点
+              </button>
+            </>
+          ) : null}
+          <button
+            type='button'
+            onClick={() => onEdit(item)}
+            className='text-[11px] text-muted-foreground hover:text-foreground hover:underline'
+          >
+            编辑
+          </button>
+          <button
+            type='button'
+            disabled={isDeleting}
+            onClick={() => onDelete(item)}
+            className='text-[11px] text-destructive hover:underline disabled:opacity-50'
+          >
+            删除
+          </button>
+        </div>
+      </div>
+
+      <details
+        open={isOpen}
+        onToggle={(e) => {
+          const nextOpen = (e.currentTarget as HTMLDetailsElement).open;
+          if (nextOpen !== isOpen) {
+            onToggleExpand(item.id, nextOpen);
+          }
+        }}
+      >
+        <summary className='flex cursor-pointer list-none items-start gap-2 px-3 py-2.5 hover:bg-muted/25 [&::-webkit-details-marker]:hidden'>
+          <Icons.chevronRight
+            className={cn(
+              'mt-0.5 size-3.5 shrink-0 text-muted-foreground transition-transform',
+              isOpen && 'rotate-90'
+            )}
+          />
+          <div className='min-w-0 flex-1 space-y-0.5'>
+            <div className='font-semibold text-foreground'>{headline}</div>
+            {!isOpen ? (
+              <div className='truncate text-[11px] text-muted-foreground'>{previewText}</div>
+            ) : null}
+          </div>
+          <span className='shrink-0 text-[11px] text-muted-foreground'>
+            {isOpen ? '收起' : '展开原文'}
+          </span>
+        </summary>
+
+        {isOpen ? (
+          <div className='space-y-2.5 border-t border-border/40 px-3 py-3 pl-8'>
+            {isRawReview && item.reviewTitle && item.reviewTitleZh ? (
+              <div lang='en' className='text-[11px] text-muted-foreground'>
+                英文标题：{item.reviewTitle}
+              </div>
+            ) : null}
+
+            {item.authorName || item.reviewDate || item.reviewUrl ? (
+              <div className='flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-muted-foreground'>
+                {item.authorName ? <span>作者：{item.authorName}</span> : null}
+                {item.reviewDate ? <span>日期：{item.reviewDate}</span> : null}
+                {item.helpfulVotes !== undefined && item.helpfulVotes > 0 ? (
+                  <span>{item.helpfulVotes} 人觉得有用</span>
+                ) : null}
+                {item.reviewUrl ? (
+                  <a
+                    href={item.reviewUrl}
+                    target='_blank'
+                    rel='noreferrer'
+                    className='inline-flex items-center gap-0.5 text-primary hover:underline'
+                  >
+                    查看亚马逊原文
+                    <Icons.externalLink className='size-3' />
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
+
+            {item.sampleQuote || item.sampleQuoteZh ? (
+              <blockquote className='space-y-1.5 rounded-lg border-l-2 border-muted-foreground/40 bg-background/80 px-3 py-2 text-[11.5px]'>
+                {item.sampleQuoteZh ? (
+                  <p className='leading-relaxed text-foreground'>{item.sampleQuoteZh}</p>
+                ) : null}
+                {item.sampleQuote ? (
+                  <p
+                    lang='en'
+                    className={cn(
+                      'italic leading-relaxed text-muted-foreground',
+                      item.sampleQuoteZh ? 'border-t border-border/50 pt-1.5 text-[11px]' : ''
+                    )}
+                  >
+                    “{item.sampleQuote}”
+                  </p>
+                ) : null}
+              </blockquote>
+            ) : null}
+
+            {item.actionAdvice ? (
+              <div className='flex items-start gap-1.5 rounded-lg border border-amber-500/25 bg-amber-500/[0.05] px-3 py-2 text-[11.5px]'>
+                <Icons.ecomLightbulb className='mt-0.5 size-3.5 shrink-0 text-amber-500' />
+                <div>
+                  <span className='font-semibold text-foreground'>
+                    {isPain ? '改进切入点：' : '核心卖点建议：'}
+                  </span>
+                  <span className='text-muted-foreground'>{item.actionAdvice}</span>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </details>
+    </div>
+  );
+});
+
 export function ReviewQuotesPanel({
   insights,
   summaries,
@@ -1401,12 +1631,16 @@ export function ReviewQuotesPanel({
   onEdit,
   onDelete
 }: QuotesProps) {
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const deferredKeyword = useDeferredValue(keywordFilter);
+
   const counts = useMemo(() => {
     let pain = 0;
     let delight = 0;
     let review = 0;
+    const upperAsin = asinFilter ? asinFilter.toUpperCase() : '';
     for (const r of insights) {
-      if (asinFilter && (r.competitorAsin || '').toUpperCase() !== asinFilter.toUpperCase()) {
+      if (upperAsin && (r.competitorAsin || '').toUpperCase() !== upperAsin) {
         continue;
       }
       if (r.insightType === 'pain_point') pain++;
@@ -1417,31 +1651,123 @@ export function ReviewQuotesPanel({
   }, [insights, asinFilter]);
 
   const visibleItems = useMemo(() => {
-    const kw = keywordFilter.trim().toLowerCase();
+    const kw = deferredKeyword.trim().toLowerCase();
+    const upperAsin = asinFilter ? asinFilter.toUpperCase() : '';
     return insights.filter((r) => {
       if (typeFilter !== 'all' && r.insightType !== typeFilter) return false;
-      if (asinFilter && (r.competitorAsin || '').toUpperCase() !== asinFilter.toUpperCase()) {
+      if (upperAsin && (r.competitorAsin || '').toUpperCase() !== upperAsin) {
         return false;
       }
       if (ratingFilter >= 1 && ratingFilter <= 5 && r.rating !== ratingFilter) {
         return false;
       }
       if (kw) {
-        const hay =
-          `${r.reviewTitle || ''} ${r.reviewTitleZh || ''} ${r.sampleQuote || ''} ${r.sampleQuoteZh || ''} ${r.tag || ''} ${r.actionAdvice || ''} ${r.authorName || ''} ${r.competitorAsin || ''}`.toLowerCase();
-        if (!hay.includes(kw)) return false;
+        if (
+          !(r.reviewTitle && r.reviewTitle.toLowerCase().includes(kw)) &&
+          !(r.reviewTitleZh && r.reviewTitleZh.toLowerCase().includes(kw)) &&
+          !(r.sampleQuote && r.sampleQuote.toLowerCase().includes(kw)) &&
+          !(r.sampleQuoteZh && r.sampleQuoteZh.toLowerCase().includes(kw)) &&
+          !(r.tag && r.tag.toLowerCase().includes(kw)) &&
+          !(r.actionAdvice && r.actionAdvice.toLowerCase().includes(kw)) &&
+          !(r.authorName && r.authorName.toLowerCase().includes(kw)) &&
+          !(r.competitorAsin && r.competitorAsin.toLowerCase().includes(kw))
+        ) {
+          return false;
+        }
       }
       return true;
     });
-  }, [insights, typeFilter, asinFilter, ratingFilter, keywordFilter]);
+  }, [insights, typeFilter, asinFilter, ratingFilter, deferredKeyword]);
 
-  const visibleIds = useMemo(() => visibleItems.map((i) => i.id), [visibleItems]);
-  const allExpanded = visibleIds.length > 0 && visibleIds.every((id) => Boolean(expandedIds[id]));
+  const totalPages = Math.max(1, Math.ceil(visibleItems.length / QUOTES_PAGE_SIZE));
+
+  const [page, setPage] = useState(() => {
+    if (!highlightedReviewId) return 1;
+    const idx = visibleItems.findIndex((i) => i.id === highlightedReviewId);
+    return idx >= 0 ? Math.floor(idx / QUOTES_PAGE_SIZE) + 1 : 1;
+  });
+
+  const filterKey = `${typeFilter}|${asinFilter}|${ratingFilter}|${deferredKeyword}`;
+  const prevFilterKeyRef = useRef(filterKey);
+  const lastHandledHighlightRef = useRef<string | null>(highlightedReviewId);
+
+  useEffect(() => {
+    if (!highlightedReviewId) {
+      lastHandledHighlightRef.current = null;
+      if (prevFilterKeyRef.current !== filterKey) {
+        prevFilterKeyRef.current = filterKey;
+        setPage(1);
+      }
+      return;
+    }
+
+    if (lastHandledHighlightRef.current !== highlightedReviewId) {
+      lastHandledHighlightRef.current = highlightedReviewId;
+      prevFilterKeyRef.current = filterKey;
+      const idx = visibleItems.findIndex((i) => i.id === highlightedReviewId);
+      if (idx >= 0) {
+        setPage(Math.floor(idx / QUOTES_PAGE_SIZE) + 1);
+      }
+      return;
+    }
+
+    if (prevFilterKeyRef.current !== filterKey) {
+      prevFilterKeyRef.current = filterKey;
+      setPage(1);
+    }
+  }, [filterKey, highlightedReviewId, visibleItems]);
+
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const startIndex = (safePage - 1) * QUOTES_PAGE_SIZE;
+  const endIndex = Math.min(startIndex + QUOTES_PAGE_SIZE, visibleItems.length);
+
+  const pagedItems = useMemo(
+    () => visibleItems.slice(startIndex, endIndex),
+    [visibleItems, startIndex, endIndex]
+  );
+
+  const lastScrolledHighlightRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!highlightedReviewId) {
+      lastScrolledHighlightRef.current = null;
+      return;
+    }
+    if (lastScrolledHighlightRef.current === highlightedReviewId) return;
+    const rafId = window.requestAnimationFrame(() => {
+      const el = document.getElementById(`review-item-${highlightedReviewId}`);
+      if (!el) return;
+      lastScrolledHighlightRef.current = highlightedReviewId;
+      const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({
+        behavior: prefersReduced ? 'auto' : 'smooth',
+        block: 'center'
+      });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [highlightedReviewId, safePage]);
+
+  const pagedIds = useMemo(() => pagedItems.map((i) => i.id), [pagedItems]);
+  const allPageExpanded = pagedIds.length > 0 && pagedIds.every((id) => Boolean(expandedIds[id]));
+
+  const handleChangePage = (nextPage: number) => {
+    const clamped = Math.min(Math.max(1, nextPage), totalPages);
+    setPage(clamped);
+    window.requestAnimationFrame(() => {
+      const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      toolbarRef.current?.scrollIntoView({
+        behavior: prefersReduced ? 'auto' : 'smooth',
+        block: 'nearest'
+      });
+    });
+  };
 
   return (
     <div className='space-y-3'>
-      {/* Filter + Search + Expand All toolbar */}
-      <div className='flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/15 p-3 text-xs'>
+      {/* Filter + Search + Expand Page toolbar */}
+      <div
+        ref={toolbarRef}
+        className='flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/15 p-3 text-xs'
+      >
         <div className='inline-flex flex-wrap rounded-lg border bg-background p-0.5'>
           {(
             [
@@ -1508,237 +1834,100 @@ export function ReviewQuotesPanel({
             />
           </div>
 
-          {visibleIds.length > 0 ? (
-            <button
+          {pagedIds.length > 0 ? (
+            <Button
               type='button'
-              aria-expanded={allExpanded}
-              onClick={() => onToggleExpandAll(!allExpanded, visibleIds)}
-              className='h-7 rounded-md border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted'
+              variant='outline'
+              size='xs'
+              aria-expanded={allPageExpanded}
+              onClick={() => onToggleExpandAll(!allPageExpanded, pagedIds)}
             >
-              {allExpanded ? '全部收起' : '全部展开'}
-            </button>
+              {totalPages > 1
+                ? allPageExpanded
+                  ? '收起本页'
+                  : '展开本页'
+                : allPageExpanded
+                  ? '全部收起'
+                  : '全部展开'}
+            </Button>
           ) : null}
         </div>
       </div>
 
-      {/* Accordion list using native <details>/<summary> */}
+      {/* Accordion list using native <details>/<summary>, paginated for large review pools */}
       {visibleItems.length === 0 ? (
         <div className='rounded-xl border border-dashed bg-muted/10 px-4 py-8 text-center text-xs text-muted-foreground'>
           当前筛选条件下暂无匹配的评论引文。
         </div>
       ) : (
-        <div className='space-y-2'>
-          {visibleItems.map((item) => {
-            const isPain = item.insightType === 'pain_point';
-            const isDelight = item.insightType === 'delight_point';
-            const isRawReview = !isPain && !isDelight;
-            const summary = summaryMap.get((item.competitorAsin || '').toUpperCase());
-            const isOpen = Boolean(expandedIds[item.id]);
-            const headline = !isRawReview
-              ? item.tag
-              : item.reviewTitleZh || item.reviewTitle || '原始买家评论';
-            const previewText =
-              item.sampleQuoteZh || item.sampleQuote || item.actionAdvice || '暂无正文摘录';
-
-            return (
-              <div
+        <>
+          <div className='space-y-2'>
+            {pagedItems.map((item, idx) => (
+              <ReviewQuoteCard
                 key={item.id}
-                id={`review-item-${item.id}`}
-                className={cn(
-                  'rounded-xl border text-xs transition-colors',
-                  highlightedReviewId === item.id &&
-                    'ring-2 ring-indigo-500 ring-offset-2 ring-offset-background',
-                  isPain
-                    ? 'border-rose-500/25 bg-rose-500/[0.02]'
-                    : isDelight
-                      ? 'border-emerald-500/25 bg-emerald-500/[0.02]'
-                      : 'border-border/75 bg-card'
-                )}
-              >
-                <div className='flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-border/40'>
-                  <div className='flex flex-wrap items-center gap-1.5'>
-                    <span
-                      className={cn(
-                        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold',
-                        isPain
-                          ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                          : isDelight
-                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                            : 'bg-blue-500/12 text-blue-700 dark:text-blue-300'
-                      )}
-                    >
-                      {isPain ? (
-                        <Icons.ecomThumbsDown className='size-3' />
-                      ) : isDelight ? (
-                        <Icons.ecomThumbsUp className='size-3' />
-                      ) : null}
-                      {isPain ? '差评痛点' : isDelight ? '好评爽点' : '普通评论'}
-                    </span>
-                    <ProductBadge summary={summary} />
-                    {item.rating !== undefined && item.rating >= 1 && item.rating <= 5 ? (
-                      <span className='rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-300'>
-                        {item.rating}★
-                      </span>
-                    ) : null}
-                    {item.verifiedPurchase === true ? (
-                      <span className='rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300'>
-                        VP
-                      </span>
-                    ) : null}
-                    {item.source === 'llm' ? (
-                      <span className='inline-flex items-center gap-0.5 rounded-full bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300'>
-                        <Icons.sparkles className='size-2.5' />
-                        AI
-                      </span>
-                    ) : null}
-                    {!isRawReview ? (
-                      <span
-                        className={cn(
-                          'font-bold tabular-nums',
-                          isPain
-                            ? 'text-rose-600 dark:text-rose-400'
-                            : 'text-emerald-600 dark:text-emerald-400'
-                        )}
-                      >
-                        {item.mentionRatioPct.toFixed(1)}%
-                        {item.mentionCount > 0 ? ` (${item.mentionCount}条)` : ''}
-                      </span>
-                    ) : null}
-                  </div>
+                item={item}
+                summary={summaryMap.get((item.competitorAsin || '').toUpperCase())}
+                isOpen={Boolean(expandedIds[item.id])}
+                isHighlighted={highlightedReviewId === item.id}
+                isDeleting={isDeleting}
+                deferOffscreen={idx >= QUOTES_ABOVE_FOLD_COUNT}
+                onToggleExpand={onToggleExpand}
+                onEdit={onEdit}
+                onDelete={onDelete}
+              />
+            ))}
+          </div>
 
-                  {/* Quick actions outside <summary> so clicking them never toggles disclosure */}
-                  <div className='flex shrink-0 items-center gap-2'>
-                    {isRawReview ? (
-                      <>
-                        <button
-                          type='button'
-                          onClick={() => onEdit(item, 'pain_point')}
-                          className='text-[11px] text-rose-600 hover:underline dark:text-rose-400'
-                        >
-                          设为痛点
-                        </button>
-                        <button
-                          type='button'
-                          onClick={() => onEdit(item, 'delight_point')}
-                          className='text-[11px] text-emerald-600 hover:underline dark:text-emerald-400'
-                        >
-                          设为爽点
-                        </button>
-                      </>
-                    ) : null}
-                    <button
-                      type='button'
-                      onClick={() => onEdit(item)}
-                      className='text-[11px] text-muted-foreground hover:text-foreground hover:underline'
-                    >
-                      编辑
-                    </button>
-                    <button
-                      type='button'
-                      disabled={isDeleting}
-                      onClick={() => onDelete(item)}
-                      className='text-[11px] text-destructive hover:underline disabled:opacity-50'
-                    >
-                      删除
-                    </button>
-                  </div>
-                </div>
-
-                <details
-                  open={isOpen}
-                  onToggle={(e) => {
-                    const nextOpen = (e.currentTarget as HTMLDetailsElement).open;
-                    if (nextOpen !== isOpen) {
-                      onToggleExpand(item.id, nextOpen);
-                    }
-                  }}
+          {totalPages > 1 ? (
+            <nav
+              aria-label='评论引文分页导航'
+              className='flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/15 px-3 py-2 text-xs'
+            >
+              <span className='text-muted-foreground tabular-nums'>
+                第 {startIndex + 1}–{endIndex} 条，共 {visibleItems.length} 条 · 第 {safePage} /{' '}
+                {totalPages} 页
+              </span>
+              <div className='flex items-center gap-1.5'>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='xs'
+                  disabled={safePage <= 1}
+                  onClick={() => handleChangePage(1)}
                 >
-                  <summary className='flex cursor-pointer list-none items-start gap-2 px-3 py-2.5 hover:bg-muted/25 [&::-webkit-details-marker]:hidden'>
-                    <Icons.chevronRight
-                      className={cn(
-                        'mt-0.5 size-3.5 shrink-0 text-muted-foreground transition-transform',
-                        isOpen && 'rotate-90'
-                      )}
-                    />
-                    <div className='min-w-0 flex-1 space-y-0.5'>
-                      <div className='font-semibold text-foreground'>{headline}</div>
-                      {!isOpen ? (
-                        <div className='truncate text-[11px] text-muted-foreground'>
-                          {previewText}
-                        </div>
-                      ) : null}
-                    </div>
-                    <span className='shrink-0 text-[11px] text-muted-foreground'>
-                      {isOpen ? '收起' : '展开原文'}
-                    </span>
-                  </summary>
-
-                  <div className='space-y-2.5 border-t border-border/40 px-3 py-3 pl-8'>
-                    {isRawReview && item.reviewTitle && item.reviewTitleZh ? (
-                      <div lang='en' className='text-[11px] text-muted-foreground'>
-                        英文标题：{item.reviewTitle}
-                      </div>
-                    ) : null}
-
-                    {item.authorName || item.reviewDate || item.reviewUrl ? (
-                      <div className='flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-muted-foreground'>
-                        {item.authorName ? <span>作者：{item.authorName}</span> : null}
-                        {item.reviewDate ? <span>日期：{item.reviewDate}</span> : null}
-                        {item.helpfulVotes !== undefined && item.helpfulVotes > 0 ? (
-                          <span>{item.helpfulVotes} 人觉得有用</span>
-                        ) : null}
-                        {item.reviewUrl ? (
-                          <a
-                            href={item.reviewUrl}
-                            target='_blank'
-                            rel='noreferrer'
-                            className='inline-flex items-center gap-0.5 text-primary hover:underline'
-                          >
-                            查看亚马逊原文
-                            <Icons.externalLink className='size-3' />
-                          </a>
-                        ) : null}
-                      </div>
-                    ) : null}
-
-                    {item.sampleQuote || item.sampleQuoteZh ? (
-                      <blockquote className='space-y-1.5 rounded-lg border-l-2 border-muted-foreground/40 bg-background/80 px-3 py-2 text-[11.5px]'>
-                        {item.sampleQuoteZh ? (
-                          <p className='leading-relaxed text-foreground'>{item.sampleQuoteZh}</p>
-                        ) : null}
-                        {item.sampleQuote ? (
-                          <p
-                            lang='en'
-                            className={cn(
-                              'italic leading-relaxed text-muted-foreground',
-                              item.sampleQuoteZh
-                                ? 'border-t border-border/50 pt-1.5 text-[11px]'
-                                : ''
-                            )}
-                          >
-                            “{item.sampleQuote}”
-                          </p>
-                        ) : null}
-                      </blockquote>
-                    ) : null}
-
-                    {item.actionAdvice ? (
-                      <div className='flex items-start gap-1.5 rounded-lg border border-amber-500/25 bg-amber-500/[0.05] px-3 py-2 text-[11.5px]'>
-                        <Icons.ecomLightbulb className='mt-0.5 size-3.5 shrink-0 text-amber-500' />
-                        <div>
-                          <span className='font-semibold text-foreground'>
-                            {isPain ? '改进切入点：' : '核心卖点建议：'}
-                          </span>
-                          <span className='text-muted-foreground'>{item.actionAdvice}</span>
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                </details>
+                  首页
+                </Button>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='xs'
+                  disabled={safePage <= 1}
+                  onClick={() => handleChangePage(safePage - 1)}
+                >
+                  上一页
+                </Button>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='xs'
+                  disabled={safePage >= totalPages}
+                  onClick={() => handleChangePage(safePage + 1)}
+                >
+                  下一页
+                </Button>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='xs'
+                  disabled={safePage >= totalPages}
+                  onClick={() => handleChangePage(totalPages)}
+                >
+                  末页
+                </Button>
               </div>
-            );
-          })}
-        </div>
+            </nav>
+          ) : null}
+        </>
       )}
     </div>
   );

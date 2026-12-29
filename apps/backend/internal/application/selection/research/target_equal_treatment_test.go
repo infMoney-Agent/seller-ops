@@ -150,13 +150,20 @@ func TestBatchUpdateValueMetricsTargetASINEqualTreatment(t *testing.T) {
 		t.Fatalf("expected all product value facts patched for target, got %+v", facts.patches)
 	}
 
-	// Clear price override
+	// Clear price override and ops/traffic keyword fields
 	res2, err := svc.BatchUpdateCompetitorValueMetrics(context.Background(), actor, BatchUpdateCompetitorValueMetricsInput{
 		Meta: MutationMetaInput{Marketplace: "US", ResearchID: 11, ExpectedVersion: 2, OperationID: "op-vm-target-2"},
 		Items: []CompetitorValueMetricsPatchItem{
 			{
-				ASIN:               "B0PRIMARY2",
-				ClearPriceOverride: true,
+				ASIN:                     "B0PRIMARY2",
+				ClearPriceOverride:       true,
+				ClearTotalSales:          true,
+				ClearFBAFee:              true,
+				ClearVariationCount:      true,
+				ClearAllTrafficKeywords:  true,
+				ClearOrganicKeywords:     true,
+				ClearAdKeywords:          true,
+				ClearRecommendedKeywords: true,
 			},
 		},
 	})
@@ -165,5 +172,25 @@ func TestBatchUpdateValueMetricsTargetASINEqualTreatment(t *testing.T) {
 	}
 	if res2.UpdatedCount != 1 || repo.rec.TargetValuePriceOverrideMinor != nil {
 		t.Fatalf("expected TargetValuePriceOverrideMinor cleared, got %v", repo.rec.TargetValuePriceOverrideMinor)
+	}
+	lastPatch := facts.patches[len(facts.patches)-1]
+	if !lastPatch.ClearTotalSales || !lastPatch.ClearFBAFee || !lastPatch.ClearVariationCount ||
+		!lastPatch.ClearAllTrafficKeywords || !lastPatch.ClearOrganicKeywords ||
+		!lastPatch.ClearAdKeywords || !lastPatch.ClearRecommendedKeywords {
+		t.Fatalf("expected all ops/traffic clear flags forwarded, got %+v", lastPatch)
+	}
+
+	// Reject negative traffic keywords
+	negKw := int32(-1)
+	if _, err := svc.BatchUpdateCompetitorValueMetrics(context.Background(), actor, BatchUpdateCompetitorValueMetricsInput{
+		Meta: MutationMetaInput{Marketplace: "US", ResearchID: 11, ExpectedVersion: 3, OperationID: "op-vm-target-neg"},
+		Items: []CompetitorValueMetricsPatchItem{
+			{
+				ASIN:               "B0PRIMARY2",
+				AllTrafficKeywords: &negKw,
+			},
+		},
+	}); err == nil {
+		t.Fatalf("expected negative all_traffic_keywords to be rejected")
 	}
 }

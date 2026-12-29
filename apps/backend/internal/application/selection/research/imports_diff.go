@@ -76,6 +76,15 @@ func classifyProductDiff(cur ProductFact, fields map[string]any, source string, 
 	checkField("fulfillment", derefStrPtr(cur.Fulfillment), cur.Fulfillment != nil)
 	checkField("rating", derefInt16Ptr(cur.RatingHundredths), cur.RatingHundredths != nil)
 	checkField("review_count", derefInt64Ptr(cur.ReviewCount), cur.ReviewCount != nil)
+	for field, old := range trafficFields(cur) {
+		if next, provided := fields[field]; provided && !equalAny(derefInt32Ptr(old), next, old != nil) {
+			changed = true
+			// Value analysis also allows manual edits without field provenance.
+			if old != nil {
+				issues = append(issues, "VALUE_CONFLICT:"+field)
+			}
+		}
+	}
 	if _, ok := fields["price_as_of"]; ok {
 		changed = true
 	}
@@ -120,6 +129,11 @@ func snapshotProductExistingFields(cur ProductFact) map[string]any {
 	}
 	if cur.ReviewCount != nil {
 		out["review_count"] = *cur.ReviewCount
+	}
+	for field, n := range trafficFields(cur) {
+		if n != nil {
+			out[field] = *n
+		}
 	}
 	return out
 }

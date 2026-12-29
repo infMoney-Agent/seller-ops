@@ -660,15 +660,48 @@ function mergeCompetitorValueMetrics(
   } else if (patch.priceOverrideMinor !== undefined) {
     next.priceOverrideMinor = patch.priceOverrideMinor;
   }
-  if (patch.totalSales !== undefined) next.totalSales = patch.totalSales;
-  if (patch.fbaFeeMinor !== undefined) next.fbaFeeMinor = patch.fbaFeeMinor;
-  if (patch.variationCount !== undefined) next.variationCount = patch.variationCount;
-  if (patch.allTrafficKeywords !== undefined) {
+  if (patch.clearTotalSales) {
+    delete next.totalSales;
+  } else if (patch.totalSales !== undefined) {
+    const n = Number(patch.totalSales);
+    if (Number.isFinite(n) && n <= 0) {
+      delete next.totalSales;
+    } else {
+      next.totalSales = patch.totalSales;
+    }
+  }
+  if (patch.clearFbaFee) {
+    delete next.fbaFeeMinor;
+  } else if (patch.fbaFeeMinor !== undefined) {
+    next.fbaFeeMinor = patch.fbaFeeMinor;
+  }
+  if (patch.clearVariationCount) {
+    delete next.variationCount;
+  } else if (patch.variationCount !== undefined) {
+    if (patch.variationCount <= 0) {
+      delete next.variationCount;
+    } else {
+      next.variationCount = patch.variationCount;
+    }
+  }
+  if (patch.clearAllTrafficKeywords) {
+    delete next.allTrafficKeywords;
+  } else if (patch.allTrafficKeywords !== undefined) {
     next.allTrafficKeywords = patch.allTrafficKeywords;
   }
-  if (patch.organicKeywords !== undefined) next.organicKeywords = patch.organicKeywords;
-  if (patch.adKeywords !== undefined) next.adKeywords = patch.adKeywords;
-  if (patch.recommendedKeywords !== undefined) {
+  if (patch.clearOrganicKeywords) {
+    delete next.organicKeywords;
+  } else if (patch.organicKeywords !== undefined) {
+    next.organicKeywords = patch.organicKeywords;
+  }
+  if (patch.clearAdKeywords) {
+    delete next.adKeywords;
+  } else if (patch.adKeywords !== undefined) {
+    next.adKeywords = patch.adKeywords;
+  }
+  if (patch.clearRecommendedKeywords) {
+    delete next.recommendedKeywords;
+  } else if (patch.recommendedKeywords !== undefined) {
     next.recommendedKeywords = patch.recommendedKeywords;
   }
 

@@ -259,13 +259,16 @@ type productFactSelectRow struct {
 	SellerNameRaw   *string `gorm:"column:seller_name_raw"`
 }
 
-const productFactSelectCols = `id, updated_at, workspace_id, marketplace, asin, in_screening, has_research_fact,
+const productFactLiteSelectCols = `id, updated_at, workspace_id, marketplace, asin, in_screening, has_research_fact,
 	parent_asin, child_count, title_zh, title_en, image_url, listing_period, latest_price, currency, latest_sales,
 	rating, review_count, size_spec, material, pack_qty, fba_fee_minor,
 	all_traffic_keywords, organic_keywords, ad_keywords, recommended_keywords,
 	research_parent_asin, research_title, research_currency, price_minor, price_as_of, fulfillment, launch_date,
 	rating_hundredths, research_review_count, fact_source, fact_source_as_of, fact_import_batch_id, fact_revision,
-	field_provenance, research_updated_at,
+	research_updated_at`
+
+const productFactSelectCols = productFactLiteSelectCols + `,
+	field_provenance,
 	NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data, '$.seller_region')), 'null') AS seller_region_raw,
 	NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data, '$.seller_name')), 'null') AS seller_name_raw`
 
@@ -389,25 +392,39 @@ func (r *gormFactRepo) PatchProductValueFacts(ctx context.Context, wsID uint64, 
 		} else if p.PackQty != nil {
 			cols["pack_qty"] = int(*p.PackQty)
 		}
-		if p.TotalSales != nil && *p.TotalSales >= 0 {
+		if p.ClearTotalSales {
+			cols["latest_sales"] = 0
+		} else if p.TotalSales != nil && *p.TotalSales >= 0 {
 			cols["latest_sales"] = int(*p.TotalSales)
 		}
-		if p.FBAFeeMinor != nil {
+		if p.ClearFBAFee {
+			cols["fba_fee_minor"] = nil
+		} else if p.FBAFeeMinor != nil {
 			cols["fba_fee_minor"] = *p.FBAFeeMinor
 		}
-		if p.VariationCount != nil && *p.VariationCount >= 0 {
+		if p.ClearVariationCount {
+			cols["child_count"] = 0
+		} else if p.VariationCount != nil && *p.VariationCount >= 0 {
 			cols["child_count"] = int(*p.VariationCount)
 		}
-		if p.AllTrafficKeywords != nil {
+		if p.ClearAllTrafficKeywords {
+			cols["all_traffic_keywords"] = nil
+		} else if p.AllTrafficKeywords != nil {
 			cols["all_traffic_keywords"] = *p.AllTrafficKeywords
 		}
-		if p.OrganicKeywords != nil {
+		if p.ClearOrganicKeywords {
+			cols["organic_keywords"] = nil
+		} else if p.OrganicKeywords != nil {
 			cols["organic_keywords"] = *p.OrganicKeywords
 		}
-		if p.AdKeywords != nil {
+		if p.ClearAdKeywords {
+			cols["ad_keywords"] = nil
+		} else if p.AdKeywords != nil {
 			cols["ad_keywords"] = *p.AdKeywords
 		}
-		if p.RecommendedKeywords != nil {
+		if p.ClearRecommendedKeywords {
+			cols["recommended_keywords"] = nil
+		} else if p.RecommendedKeywords != nil {
 			cols["recommended_keywords"] = *p.RecommendedKeywords
 		}
 		if len(cols) == 0 {
@@ -589,6 +606,141 @@ func (r *gormFactRepo) PatchProductValueFacts(ctx context.Context, wsID uint64, 
 	return nil
 }
 
+func mapProductFactRow(wsID uint64, marketplace string, m model.Product, sellerRegionRaw, sellerNameRaw *string) (md.ProductFact, bool) {
+	hasScreeningFallback := marketplace == "US" && m.InScreening
+	if !m.HasResearchFact && !hasScreeningFallback {
+		return md.ProductFact{}, false
+	}
+	sellerRegion := trimOptionalString(sellerRegionRaw)
+	sellerName := trimOptionalString(sellerNameRaw)
+	var pf md.ProductFact
+	if m.HasResearchFact {
+		pf = toProductFact(m)
+		if pf.SellerRegion == nil {
+			pf.SellerRegion = sellerRegion
+		}
+		if pf.SellerName == nil {
+			pf.SellerName = sellerName
+		}
+	} else {
+		var packQtyPtr *int32
+		if m.PackQty != nil && *m.PackQty > 0 {
+			v := int32(*m.PackQty)
+			packQtyPtr = &v
+		}
+		var totalSalesPtr *int64
+		if m.LatestSales > 0 {
+			v := int64(m.LatestSales)
+			totalSalesPtr = &v
+		}
+		var variationCountPtr *int32
+		if m.ChildCount > 0 {
+			v := int32(m.ChildCount)
+			variationCountPtr = &v
+		}
+		pf = md.ProductFact{
+			WorkspaceID:         wsID,
+			Marketplace:         marketplace,
+			ASIN:                m.ASIN,
+			Currency:            "USD",
+			Source:              "screening",
+			SellerRegion:        sellerRegion,
+			SellerName:          sellerName,
+			SizeSpec:            trimOptionalString(m.SizeSpec),
+			Material:            trimOptionalString(m.Material),
+			PackQty:             packQtyPtr,
+			TotalSales:          totalSalesPtr,
+			FBAFeeMinor:         m.FBAFeeMinor,
+			VariationCount:      variationCountPtr,
+			AllTrafficKeywords:  m.AllTrafficKeywords,
+			OrganicKeywords:     m.OrganicKeywords,
+			AdKeywords:          m.AdKeywords,
+			RecommendedKeywords: m.RecommendedKeywords,
+			UpdatedAt:           m.UpdatedAt,
+		}
+	}
+	// 只读复用 US 初筛基础信息（仅补齐调研事实中未填写的字段，绝不覆盖已导入的调研数据）
+	if hasScreeningFallback {
+		if pf.TitleZh == nil || strings.TrimSpace(*pf.TitleZh) == "" {
+			if tz := strings.TrimSpace(m.TitleZh); tz != "" {
+				pf.TitleZh = &tz
+			}
+		}
+		if pf.TitleEn == nil || strings.TrimSpace(*pf.TitleEn) == "" {
+			if te := strings.TrimSpace(m.TitleEn); te != "" {
+				pf.TitleEn = &te
+			}
+		}
+		if pf.Title == nil || strings.TrimSpace(*pf.Title) == "" {
+			title := strings.TrimSpace(m.TitleZh)
+			if title == "" {
+				title = strings.TrimSpace(m.TitleEn)
+			}
+			if title != "" {
+				pf.Title = &title
+			}
+		}
+		if (pf.ImageURL == nil || strings.TrimSpace(*pf.ImageURL) == "") && strings.TrimSpace(m.ImageURL) != "" {
+			img := strings.TrimSpace(m.ImageURL)
+			pf.ImageURL = &img
+		}
+		if pf.SellerRegion == nil && pf.SellerName == nil {
+			pf.SellerRegion, pf.SellerName = sellerRegion, sellerName
+		}
+		if (pf.ParentASIN == nil || strings.TrimSpace(*pf.ParentASIN) == "") && strings.TrimSpace(m.ParentASIN) != "" {
+			pa := strings.TrimSpace(m.ParentASIN)
+			pf.ParentASIN = &pa
+		}
+		if pf.PriceMinor == nil && m.LatestPrice > 0 {
+			if minor, ok := decimalFloatToMinor(m.LatestPrice); ok && minor > 0 {
+				pf.PriceMinor = &minor
+				if pf.PriceAsOf == nil {
+					ts := m.UpdatedAt.UTC()
+					pf.PriceAsOf = &ts
+				}
+			}
+		}
+		if pf.RatingHundredths == nil && m.Rating > 0 {
+			if minor, ok := decimalFloatToMinor(m.Rating); ok && minor > 0 {
+				rh := int16(minor)
+				pf.RatingHundredths = &rh
+			}
+		}
+		if pf.ReviewCount == nil && m.ReviewCount > 0 {
+			rc := int64(m.ReviewCount)
+			pf.ReviewCount = &rc
+		}
+		if pf.LaunchDate == nil && strings.TrimSpace(m.ListingPeriod) != "" {
+			if parsed, ok := parseFlexibleLaunchDate(m.ListingPeriod); ok {
+				pf.LaunchDate = &parsed
+			}
+		}
+	}
+	return pf, true
+}
+
+// GetProductsLiteByASINs 获取商品轻量结构化事实数据（纯结构化列，零 JSON_EXTRACT / source_data 溢出页 IO）。
+// 适用于列表全量筛选、竞品均价汇总、概览计数等不展示 seller_region / seller_name / field_provenance 的路径。
+func (r *gormFactRepo) GetProductsLiteByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (map[string]md.ProductFact, error) {
+	out := make(map[string]md.ProductFact, len(asins))
+	for _, chunk := range chunkStrings(asins, batchChunkSize) {
+		var rows []model.Product
+		if err := r.db.WithContext(ctx).
+			Model(&model.Product{}).
+			Select(productFactLiteSelectCols).
+			Where("workspace_id = ? AND marketplace = ? AND asin IN ? AND deleted_at IS NULL", wsID, marketplace, chunk).
+			Find(&rows).Error; err != nil {
+			return nil, translateErr(err)
+		}
+		for _, m := range rows {
+			if pf, ok := mapProductFactRow(wsID, marketplace, m, nil, nil); ok {
+				out[m.ASIN] = pf
+			}
+		}
+	}
+	return out, nil
+}
+
 // GetProductsByASINs 获取商品事实数据（保留调研列优先、仅 US 初筛列只读补缺语义，不互相覆盖）。
 // 显式排除 source_data / profit_source_data 大 JSON 列，仅提取 seller_region / seller_name 两个标量字段。
 func (r *gormFactRepo) GetProductsByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (map[string]md.ProductFact, error) {
@@ -603,117 +755,9 @@ func (r *gormFactRepo) GetProductsByASINs(ctx context.Context, wsID uint64, mark
 			return nil, translateErr(err)
 		}
 		for _, row := range rows {
-			m := row.Product
-			hasScreeningFallback := marketplace == "US" && m.InScreening
-			if !m.HasResearchFact && !hasScreeningFallback {
-				continue
+			if pf, ok := mapProductFactRow(wsID, marketplace, row.Product, row.SellerRegionRaw, row.SellerNameRaw); ok {
+				out[row.Product.ASIN] = pf
 			}
-			sellerRegion := trimOptionalString(row.SellerRegionRaw)
-			sellerName := trimOptionalString(row.SellerNameRaw)
-			var pf md.ProductFact
-			if m.HasResearchFact {
-				pf = toProductFact(m)
-				if pf.SellerRegion == nil {
-					pf.SellerRegion = sellerRegion
-				}
-				if pf.SellerName == nil {
-					pf.SellerName = sellerName
-				}
-			} else {
-				var packQtyPtr *int32
-				if m.PackQty != nil && *m.PackQty > 0 {
-					v := int32(*m.PackQty)
-					packQtyPtr = &v
-				}
-				var totalSalesPtr *int64
-				if m.LatestSales > 0 {
-					v := int64(m.LatestSales)
-					totalSalesPtr = &v
-				}
-				var variationCountPtr *int32
-				if m.ChildCount > 0 {
-					v := int32(m.ChildCount)
-					variationCountPtr = &v
-				}
-				pf = md.ProductFact{
-					WorkspaceID:         wsID,
-					Marketplace:         marketplace,
-					ASIN:                m.ASIN,
-					Currency:            "USD",
-					Source:              "screening",
-					SellerRegion:        sellerRegion,
-					SellerName:          sellerName,
-					SizeSpec:            trimOptionalString(m.SizeSpec),
-					Material:            trimOptionalString(m.Material),
-					PackQty:             packQtyPtr,
-					TotalSales:          totalSalesPtr,
-					FBAFeeMinor:         m.FBAFeeMinor,
-					VariationCount:      variationCountPtr,
-					AllTrafficKeywords:  m.AllTrafficKeywords,
-					OrganicKeywords:     m.OrganicKeywords,
-					AdKeywords:          m.AdKeywords,
-					RecommendedKeywords: m.RecommendedKeywords,
-					UpdatedAt:           m.UpdatedAt,
-				}
-			}
-			// 只读复用 US 初筛基础信息（仅补齐调研事实中未填写的字段，绝不覆盖已导入的调研数据）
-			if hasScreeningFallback {
-				if pf.TitleZh == nil || strings.TrimSpace(*pf.TitleZh) == "" {
-					if tz := strings.TrimSpace(m.TitleZh); tz != "" {
-						pf.TitleZh = &tz
-					}
-				}
-				if pf.TitleEn == nil || strings.TrimSpace(*pf.TitleEn) == "" {
-					if te := strings.TrimSpace(m.TitleEn); te != "" {
-						pf.TitleEn = &te
-					}
-				}
-				if pf.Title == nil || strings.TrimSpace(*pf.Title) == "" {
-					title := strings.TrimSpace(m.TitleZh)
-					if title == "" {
-						title = strings.TrimSpace(m.TitleEn)
-					}
-					if title != "" {
-						pf.Title = &title
-					}
-				}
-				if (pf.ImageURL == nil || strings.TrimSpace(*pf.ImageURL) == "") && strings.TrimSpace(m.ImageURL) != "" {
-					img := strings.TrimSpace(m.ImageURL)
-					pf.ImageURL = &img
-				}
-				if pf.SellerRegion == nil && pf.SellerName == nil {
-					pf.SellerRegion, pf.SellerName = sellerRegion, sellerName
-				}
-				if (pf.ParentASIN == nil || strings.TrimSpace(*pf.ParentASIN) == "") && strings.TrimSpace(m.ParentASIN) != "" {
-					pa := strings.TrimSpace(m.ParentASIN)
-					pf.ParentASIN = &pa
-				}
-				if pf.PriceMinor == nil && m.LatestPrice > 0 {
-					if minor, ok := decimalFloatToMinor(m.LatestPrice); ok && minor > 0 {
-						pf.PriceMinor = &minor
-						if pf.PriceAsOf == nil {
-							ts := m.UpdatedAt.UTC()
-							pf.PriceAsOf = &ts
-						}
-					}
-				}
-				if pf.RatingHundredths == nil && m.Rating > 0 {
-					if minor, ok := decimalFloatToMinor(m.Rating); ok && minor > 0 {
-						rh := int16(minor)
-						pf.RatingHundredths = &rh
-					}
-				}
-				if pf.ReviewCount == nil && m.ReviewCount > 0 {
-					rc := int64(m.ReviewCount)
-					pf.ReviewCount = &rc
-				}
-				if pf.LaunchDate == nil && strings.TrimSpace(m.ListingPeriod) != "" {
-					if parsed, ok := parseFlexibleLaunchDate(m.ListingPeriod); ok {
-						pf.LaunchDate = &parsed
-					}
-				}
-			}
-			out[m.ASIN] = pf
 		}
 	}
 	return out, nil

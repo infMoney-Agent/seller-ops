@@ -188,6 +188,154 @@ function saveTrialPlans(marketplace: string, researchId: string, plans: TrialPla
   }
 }
 
+interface MultiSelectFilterDropdownProps {
+  label: string;
+  allLabel: string;
+  options: Array<[string, number]>;
+  selected: string[];
+  totalCount: number;
+  onToggle: (value: string) => void;
+  onClear: () => void;
+}
+
+function MultiSelectFilterDropdown({
+  label,
+  allLabel,
+  options,
+  selected,
+  totalCount,
+  onToggle,
+  onClear
+}: MultiSelectFilterDropdownProps) {
+  const [open, setOpen] = useState(false);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const baseId = useId();
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (detailsRef.current && !detailsRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+        detailsRef.current?.querySelector('summary')?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, [open]);
+
+  const countMap = useMemo(() => new Map(options), [options]);
+  const triggerText =
+    selected.length === 0
+      ? `${allLabel} (${totalCount})`
+      : selected.length === 1
+        ? `${selected[0]} (${countMap.get(selected[0]) ?? 0})`
+        : `${label}已选 ${selected.length} 项`;
+
+  return (
+    <details
+      ref={detailsRef}
+      open={open}
+      onToggle={(e) => {
+        const nextOpen = (e.currentTarget as HTMLDetailsElement).open;
+        if (nextOpen !== open) setOpen(nextOpen);
+      }}
+      className='relative'
+    >
+      <summary
+        aria-label={`按${label}多选筛选`}
+        title={selected.length > 0 ? selected.join('、') : allLabel}
+        className={cn(
+          'inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors select-none [&::-webkit-details-marker]:hidden',
+          selected.length > 0
+            ? 'border-primary/60 bg-primary/[0.06] font-medium text-foreground'
+            : 'bg-background text-foreground hover:bg-muted/40'
+        )}
+      >
+        <span className='max-w-44 truncate'>{triggerText}</span>
+        <Icons.chevronDown
+          className={cn(
+            'size-3.5 shrink-0 text-muted-foreground transition-transform',
+            open && 'rotate-180'
+          )}
+        />
+      </summary>
+
+      {open ? (
+        <div className='absolute left-0 top-full z-30 mt-1 w-60 rounded-lg border bg-popover p-2 text-xs text-popover-foreground shadow-md'>
+          <div className='mb-1.5 flex items-center justify-between border-b border-border/60 pb-1.5 text-[11px] text-muted-foreground'>
+            <span>
+              {selected.length > 0
+                ? `已选 ${selected.length} 项${label}`
+                : `选择${label}（可多选）`}
+            </span>
+            {selected.length > 0 ? (
+              <Button
+                type='button'
+                variant='ghost'
+                size='xs'
+                className='h-5 px-1.5 text-[11px]'
+                onClick={() => onClear()}
+              >
+                清空
+              </Button>
+            ) : null}
+          </div>
+
+          {options.length === 0 ? (
+            <div className='px-1.5 py-2 text-[11px] text-muted-foreground'>暂无可筛选{label}</div>
+          ) : (
+            <div className='max-h-56 space-y-0.5 overflow-y-auto pr-0.5'>
+              {options.map(([opt, cnt], idx) => {
+                const checked = selectedSet.has(opt);
+                const optId = `${baseId}-opt-${idx}`;
+                return (
+                  <label
+                    key={opt}
+                    htmlFor={optId}
+                    className={cn(
+                      'flex cursor-pointer items-center justify-between gap-2 rounded-md px-1.5 py-1 transition-colors',
+                      checked ? 'bg-primary/10 text-foreground' : 'hover:bg-muted/60'
+                    )}
+                  >
+                    <span className='flex min-w-0 items-center gap-1.5'>
+                      <input
+                        id={optId}
+                        type='checkbox'
+                        aria-labelledby={`${optId}-label`}
+                        checked={checked}
+                        onChange={() => onToggle(opt)}
+                        className='size-3.5 shrink-0 accent-primary'
+                      />
+                      <span id={`${optId}-label`} className='truncate' title={opt}>
+                        {opt}
+                      </span>
+                    </span>
+                    <span className='shrink-0 text-[11px] text-muted-foreground tabular-nums'>
+                      ({cnt})
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : null}
+    </details>
+  );
+}
+
 export function ResearchValueAnalysisPanel({
   marketplace,
   researchId,
@@ -214,8 +362,9 @@ export function ResearchValueAnalysisPanel({
     Record<string, { name: string; qty: number; price: number }>
   >({});
   const [activePlanId, setActivePlanId] = useState<string>('');
-  const [specFilter, setSpecFilter] = useState<string>('');
-  const [materialFilter, setMaterialFilter] = useState<string>('');
+  const [selectedSpecs, setSelectedSpecs] = useState<string[]>([]);
+  const [selectedMaterials, setSelectedMaterials] = useState<string[]>([]);
+  const [selectedCombos, setSelectedCombos] = useState<string[]>([]);
   const [missingOnly, setMissingOnly] = useState<boolean>(false);
   const [searchText, setSearchText] = useState<string>('');
   const [sortBy, setSortBy] = useState<SortKey>('value_desc');
@@ -248,8 +397,9 @@ export function ResearchValueAnalysisPanel({
     setTrialPlans(loadTrialPlans(marketplace, researchId));
     setCostPlanDrafts({});
     setActivePlanId('');
-    setSpecFilter('');
-    setMaterialFilter('');
+    setSelectedSpecs([]);
+    setSelectedMaterials([]);
+    setSelectedCombos([]);
     setMissingOnly(false);
     setSearchText('');
     setSelectedAsin(null);
@@ -336,15 +486,85 @@ export function ResearchValueAnalysisPanel({
     };
   }, [allComputedRows]);
 
+  // Drop stale selections automatically if inline edits remove an option value
+  const effectiveSelectedSpecs = useMemo(() => {
+    if (selectedSpecs.length === 0) return [];
+    const valid = new Set(specCounts.map(([s]) => s));
+    return selectedSpecs.filter((s) => valid.has(s));
+  }, [selectedSpecs, specCounts]);
+
+  const effectiveSelectedMaterials = useMemo(() => {
+    if (selectedMaterials.length === 0) return [];
+    const valid = new Set(materialCounts.map(([m]) => m));
+    return selectedMaterials.filter((m) => valid.has(m));
+  }, [selectedMaterials, materialCounts]);
+
+  const effectiveSelectedCombos = useMemo(() => {
+    if (selectedCombos.length === 0) return [];
+    const valid = new Set(comboCounts.map(([c]) => c));
+    return selectedCombos.filter((c) => valid.has(c));
+  }, [selectedCombos, comboCounts]);
+
   // Cohort-filtered rows (drives plans win rate, baseline strip, chart, and table)
   const cohortRows = useMemo(() => {
+    const specSet = effectiveSelectedSpecs.length > 0 ? new Set(effectiveSelectedSpecs) : null;
+    const matSet =
+      effectiveSelectedMaterials.length > 0 ? new Set(effectiveSelectedMaterials) : null;
+    const comboSet = effectiveSelectedCombos.length > 0 ? new Set(effectiveSelectedCombos) : null;
     return allComputedRows.filter((r) => {
       if (missingOnly && r.hasQty) return false;
-      if (specFilter && r.spec !== specFilter) return false;
-      if (materialFilter && r.material !== materialFilter) return false;
+      if (comboSet) {
+        return comboSet.has(`${r.spec}|||${r.material}`);
+      }
+      if (specSet && !specSet.has(r.spec)) return false;
+      if (matSet && !matSet.has(r.material)) return false;
       return true;
     });
-  }, [allComputedRows, missingOnly, specFilter, materialFilter]);
+  }, [
+    allComputedRows,
+    missingOnly,
+    effectiveSelectedSpecs,
+    effectiveSelectedMaterials,
+    effectiveSelectedCombos
+  ]);
+
+  const hasCohortFilter =
+    effectiveSelectedSpecs.length > 0 ||
+    effectiveSelectedMaterials.length > 0 ||
+    effectiveSelectedCombos.length > 0 ||
+    missingOnly;
+
+  const clearCohortFilters = () => {
+    setSelectedSpecs([]);
+    setSelectedMaterials([]);
+    setSelectedCombos([]);
+    setMissingOnly(false);
+  };
+
+  const toggleSpecFilter = (spec: string) => {
+    setMissingOnly(false);
+    setSelectedCombos([]);
+    setSelectedSpecs((prev) =>
+      prev.includes(spec) ? prev.filter((item) => item !== spec) : [...prev, spec]
+    );
+  };
+
+  const toggleMaterialFilter = (material: string) => {
+    setMissingOnly(false);
+    setSelectedCombos([]);
+    setSelectedMaterials((prev) =>
+      prev.includes(material) ? prev.filter((item) => item !== material) : [...prev, material]
+    );
+  };
+
+  const toggleComboFilter = (comboKey: string) => {
+    setMissingOnly(false);
+    setSelectedSpecs([]);
+    setSelectedMaterials([]);
+    setSelectedCombos((prev) =>
+      prev.includes(comboKey) ? prev.filter((item) => item !== comboKey) : [...prev, comboKey]
+    );
+  };
 
   const market = useMemo<MarketValueStats | null>(
     () => computeMarketValueStats(cohortRows),
@@ -549,9 +769,22 @@ export function ResearchValueAnalysisPanel({
     clearCellError(cellKey);
   };
 
+  type EditableCellField =
+    | 'spec'
+    | 'material'
+    | 'qty'
+    | 'price'
+    | 'totalSales'
+    | 'fbaFee'
+    | 'variationCount'
+    | 'allTrafficKeywords'
+    | 'organicKeywords'
+    | 'adKeywords'
+    | 'recommendedKeywords';
+
   const handleSaveSingleCell = async (
     row: ComputedValueRow,
-    field: 'spec' | 'material' | 'qty' | 'price',
+    field: EditableCellField,
     rawValue: string
   ) => {
     const cellKey = `${row.asin}:${field}`;
@@ -632,6 +865,157 @@ export function ResearchValueAnalysisPanel({
           return;
         }
         patch.priceOverrideMinor = usdToMinor(n);
+      }
+    } else if (field === 'totalSales') {
+      const trimmed = rawValue.replace(/,/g, '').trim();
+      if (!trimmed) {
+        if (row.totalSales == null) {
+          clearCellDraft(cellKey);
+          clearCellError(cellKey);
+          return;
+        }
+        patch.clearTotalSales = true;
+      } else {
+        if (!/^\d+$/.test(trimmed)) {
+          failCell(`${row.asin} 总销量必须为正整数（已恢复原值）。`, true);
+          return;
+        }
+        const n = Number(trimmed);
+        if (!Number.isSafeInteger(n) || n <= 0) {
+          failCell(`${row.asin} 总销量必须为正整数（已恢复原值）。`, true);
+          return;
+        }
+        if (n === row.totalSales) {
+          clearCellDraft(cellKey);
+          clearCellError(cellKey);
+          return;
+        }
+        patch.totalSales = String(n);
+      }
+    } else if (field === 'fbaFee') {
+      const trimmed = rawValue.replace(/[$,\s]/g, '').trim();
+      if (!trimmed) {
+        if (row.fbaFee == null) {
+          clearCellDraft(cellKey);
+          clearCellError(cellKey);
+          return;
+        }
+        patch.clearFbaFee = true;
+      } else {
+        const n = Number(trimmed);
+        if (!Number.isFinite(n) || n < 0) {
+          failCell(`${row.asin} FBA 费用格式无效（已恢复原值）。`, true);
+          return;
+        }
+        if (row.fbaFee != null && Math.abs(n - row.fbaFee) < 0.001) {
+          clearCellDraft(cellKey);
+          clearCellError(cellKey);
+          return;
+        }
+        patch.fbaFeeMinor = usdToMinor(n);
+      }
+    } else if (field === 'variationCount') {
+      const trimmed = rawValue.replace(/,/g, '').trim();
+      if (!trimmed) {
+        if (row.variationCount == null) {
+          clearCellDraft(cellKey);
+          clearCellError(cellKey);
+          return;
+        }
+        patch.clearVariationCount = true;
+      } else {
+        if (!/^\d+$/.test(trimmed)) {
+          failCell(`${row.asin} 变体数必须为正整数（已恢复原值）。`, true);
+          return;
+        }
+        const n = Number(trimmed);
+        if (!Number.isSafeInteger(n) || n <= 0 || n > 2147483647) {
+          failCell(`${row.asin} 变体数必须为正整数（已恢复原值）。`, true);
+          return;
+        }
+        if (n === row.variationCount) {
+          clearCellDraft(cellKey);
+          clearCellError(cellKey);
+          return;
+        }
+        patch.variationCount = n;
+      }
+    } else {
+      const kwMeta: Record<
+        'allTrafficKeywords' | 'organicKeywords' | 'adKeywords' | 'recommendedKeywords',
+        {
+          label: string;
+          current: number | null;
+          setVal: (n: number) => void;
+          setClear: () => void;
+        }
+      > = {
+        allTrafficKeywords: {
+          label: '全部流量词',
+          current: row.allTrafficKeywords,
+          setVal: (n) => {
+            patch.allTrafficKeywords = n;
+          },
+          setClear: () => {
+            patch.clearAllTrafficKeywords = true;
+          }
+        },
+        organicKeywords: {
+          label: '自然搜索词',
+          current: row.organicKeywords,
+          setVal: (n) => {
+            patch.organicKeywords = n;
+          },
+          setClear: () => {
+            patch.clearOrganicKeywords = true;
+          }
+        },
+        adKeywords: {
+          label: '广告流量词',
+          current: row.adKeywords,
+          setVal: (n) => {
+            patch.adKeywords = n;
+          },
+          setClear: () => {
+            patch.clearAdKeywords = true;
+          }
+        },
+        recommendedKeywords: {
+          label: '搜索推荐词',
+          current: row.recommendedKeywords,
+          setVal: (n) => {
+            patch.recommendedKeywords = n;
+          },
+          setClear: () => {
+            patch.clearRecommendedKeywords = true;
+          }
+        }
+      };
+      const meta = kwMeta[field];
+      const trimmed = rawValue.replace(/,/g, '').trim();
+      if (!trimmed) {
+        if (meta.current == null) {
+          clearCellDraft(cellKey);
+          clearCellError(cellKey);
+          return;
+        }
+        meta.setClear();
+      } else {
+        if (!/^\d+$/.test(trimmed)) {
+          failCell(`${row.asin} ${meta.label}必须为非负整数（已恢复原值）。`, true);
+          return;
+        }
+        const n = Number(trimmed);
+        if (!Number.isSafeInteger(n) || n < 0 || n > 2147483647) {
+          failCell(`${row.asin} ${meta.label}必须为非负整数（已恢复原值）。`, true);
+          return;
+        }
+        if (n === meta.current) {
+          clearCellDraft(cellKey);
+          clearCellError(cellKey);
+          return;
+        }
+        meta.setVal(n);
       }
     }
 
@@ -1194,49 +1578,26 @@ export function ResearchValueAnalysisPanel({
         <div className='flex flex-wrap items-center justify-between gap-2.5'>
           <div className='flex flex-wrap items-center gap-2 text-xs'>
             <span className='font-semibold whitespace-nowrap text-foreground'>同规格 + 材质</span>
-            <select
-              aria-label='按规格筛选'
-              value={specFilter}
-              onChange={(e) => {
-                setMissingOnly(false);
-                setSpecFilter(e.target.value);
-              }}
-              className='rounded-md border bg-background px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none'
-            >
-              <option value=''>全部规格 ({allComputedRows.length})</option>
-              {specCounts.map(([spec, cnt]) => (
-                <option key={spec} value={spec}>
-                  {spec} ({cnt})
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label='按材质筛选'
-              value={materialFilter}
-              onChange={(e) => {
-                setMissingOnly(false);
-                setMaterialFilter(e.target.value);
-              }}
-              className='rounded-md border bg-background px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none'
-            >
-              <option value=''>全部材质 ({allComputedRows.length})</option>
-              {materialCounts.map(([mat, cnt]) => (
-                <option key={mat} value={mat}>
-                  {mat} ({cnt})
-                </option>
-              ))}
-            </select>
-            {specFilter || materialFilter || missingOnly ? (
-              <Button
-                type='button'
-                variant='ghost'
-                size='xs'
-                onClick={() => {
-                  setSpecFilter('');
-                  setMaterialFilter('');
-                  setMissingOnly(false);
-                }}
-              >
+            <MultiSelectFilterDropdown
+              label='规格'
+              allLabel='全部规格'
+              options={specCounts}
+              selected={effectiveSelectedSpecs}
+              totalCount={allComputedRows.length}
+              onToggle={toggleSpecFilter}
+              onClear={() => setSelectedSpecs([])}
+            />
+            <MultiSelectFilterDropdown
+              label='材质'
+              allLabel='全部材质'
+              options={materialCounts}
+              selected={effectiveSelectedMaterials}
+              totalCount={allComputedRows.length}
+              onToggle={toggleMaterialFilter}
+              onClear={() => setSelectedMaterials([])}
+            />
+            {hasCohortFilter ? (
+              <Button type='button' variant='ghost' size='xs' onClick={clearCohortFilters}>
                 清除筛选
               </Button>
             ) : null}
@@ -1249,8 +1610,9 @@ export function ResearchValueAnalysisPanel({
                   const next = !missingOnly;
                   setMissingOnly(next);
                   if (next) {
-                    setSpecFilter('');
-                    setMaterialFilter('');
+                    setSelectedSpecs([]);
+                    setSelectedMaterials([]);
+                    setSelectedCombos([]);
                   }
                 }}
                 className='border-amber-500/40 text-amber-700 dark:text-amber-300'
@@ -1304,35 +1666,29 @@ export function ResearchValueAnalysisPanel({
 
         {comboCounts.length > 0 ? (
           <div className='flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2 text-xs'>
-            <span className='text-[11px] text-muted-foreground'>快捷分组：</span>
+            <span className='text-[11px] text-muted-foreground'>快捷分组（可多选）：</span>
             <Button
               type='button'
-              variant={!specFilter && !materialFilter && !missingOnly ? 'default' : 'outline'}
+              variant={!hasCohortFilter ? 'default' : 'outline'}
               size='xs'
+              aria-pressed={!hasCohortFilter}
               className='h-6 rounded-full px-2.5 text-[11px]'
-              onClick={() => {
-                setMissingOnly(false);
-                setSpecFilter('');
-                setMaterialFilter('');
-              }}
+              onClick={clearCohortFilters}
             >
               全部 ({allComputedRows.length})
             </Button>
             {comboCounts.map(([key, cnt]) => {
               const [s, m] = key.split('|||');
-              const selected = !missingOnly && specFilter === s && materialFilter === m;
+              const selected = !missingOnly && effectiveSelectedCombos.includes(key);
               return (
                 <Button
                   key={key}
                   type='button'
                   variant={selected ? 'default' : 'outline'}
                   size='xs'
+                  aria-pressed={selected}
                   className='h-6 rounded-full px-2.5 text-[11px]'
-                  onClick={() => {
-                    setMissingOnly(false);
-                    setSpecFilter(s);
-                    setMaterialFilter(m);
-                  }}
+                  onClick={() => toggleComboFilter(key)}
                 >
                   {s} · {m} ({cnt})
                 </Button>
@@ -2630,49 +2986,136 @@ export function ResearchValueAnalysisPanel({
                         </>
                       ) : null}
 
-                      {showOpsCols ? (
-                        <>
-                          <td className='border-b px-2.5 py-2 text-right align-middle font-mono tabular-nums'>
-                            {fmtInt(row.totalSales)}
-                          </td>
-                          <td className='border-b px-2.5 py-2 text-right align-middle font-mono font-medium tabular-nums'>
-                            {fmtInt(row.asinSales)}
-                          </td>
-                          <td className='border-b px-2.5 py-2 text-right align-middle font-mono tabular-nums'>
-                            {fmtUsd(row.fbaFee)}
-                          </td>
-                          <td className='border-b px-2.5 py-2 text-right align-middle font-mono tabular-nums'>
-                            {row.variationCount ?? '—'}
-                          </td>
-                          <td className='border-b px-2.5 py-2 align-middle font-mono whitespace-nowrap text-muted-foreground tabular-nums'>
-                            {row.launchDate || '—'}
-                          </td>
-                          <td className='border-b px-2.5 py-2 text-right align-middle font-mono tabular-nums'>
-                            {fmtInt(row.allTrafficKeywords)}
-                          </td>
-                          <td className='border-b px-2.5 py-2 text-right align-middle font-mono tabular-nums'>
-                            {fmtInt(row.organicKeywords)}
-                          </td>
-                          <td className='border-b px-2.5 py-2 text-right align-middle font-mono tabular-nums'>
-                            {fmtInt(row.adKeywords)}
-                          </td>
-                          <td className='border-b px-2.5 py-2 text-right align-middle font-mono text-muted-foreground tabular-nums'>
-                            {fmtInt(row.recommendedKeywords)}
-                          </td>
-                        </>
-                      ) : (
-                        <>
-                          <td className='border-b px-2.5 py-2 text-right align-middle font-mono font-medium tabular-nums'>
-                            {fmtInt(row.asinSales)}
-                          </td>
-                          <td className='border-b px-2.5 py-2 text-right align-middle font-mono text-muted-foreground tabular-nums'>
-                            {fmtUsd(row.fbaFee)}
-                          </td>
-                          <td className='border-b px-2.5 py-2 align-middle font-mono whitespace-nowrap text-muted-foreground tabular-nums'>
-                            {row.launchDate || '—'}
-                          </td>
-                        </>
-                      )}
+                      {(() => {
+                        const renderNumericCell = (
+                          field:
+                            | 'totalSales'
+                            | 'fbaFee'
+                            | 'variationCount'
+                            | 'allTrafficKeywords'
+                            | 'organicKeywords'
+                            | 'adKeywords'
+                            | 'recommendedKeywords',
+                          label: string,
+                          displayValue: string,
+                          options?: {
+                            inputMode?: 'numeric' | 'decimal';
+                            placeholder?: string;
+                            muted?: boolean;
+                          }
+                        ) => {
+                          const cellKey = `${row.asin}:${field}`;
+                          const val = cellKey in cellDrafts ? cellDrafts[cellKey] : displayValue;
+                          return (
+                            <td className='border-b px-1.5 py-1.5 align-middle'>
+                              <input
+                                type='text'
+                                inputMode={options?.inputMode ?? 'numeric'}
+                                enterKeyHint='done'
+                                autoComplete='off'
+                                spellCheck={false}
+                                aria-label={`${row.asin} ${label}`}
+                                aria-invalid={cellErrors[cellKey] ? 'true' : 'false'}
+                                aria-describedby={
+                                  cellErrors[cellKey] && tableError ? tableErrorId : undefined
+                                }
+                                value={val}
+                                disabled={Boolean(savingCells[cellKey])}
+                                placeholder={options?.placeholder ?? '—'}
+                                onChange={(e) => handleCellDraftChange(cellKey, e.target.value)}
+                                onBlur={(e) =>
+                                  void handleSaveSingleCell(row, field, e.target.value)
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                    e.currentTarget.blur();
+                                  }
+                                  if (e.key === 'Escape') {
+                                    handleCancelCellDraft(cellKey);
+                                    e.currentTarget.blur();
+                                  }
+                                }}
+                                className={cn(
+                                  'w-full rounded border bg-transparent px-1.5 py-1 text-right font-mono text-xs tabular-nums placeholder:text-muted-foreground/60 hover:border-border focus:border-primary focus:bg-background focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-ring disabled:opacity-60',
+                                  options?.muted && 'text-muted-foreground focus:text-foreground',
+                                  cellErrors[cellKey]
+                                    ? 'border-destructive bg-destructive/5'
+                                    : 'border-transparent'
+                                )}
+                              />
+                            </td>
+                          );
+                        };
+
+                        if (showOpsCols) {
+                          return (
+                            <>
+                              {renderNumericCell(
+                                'totalSales',
+                                '总销量',
+                                row.totalSales != null ? String(Math.round(row.totalSales)) : ''
+                              )}
+                              <td className='border-b px-2.5 py-2 text-right align-middle font-mono font-medium tabular-nums'>
+                                {fmtInt(row.asinSales)}
+                              </td>
+                              {renderNumericCell(
+                                'fbaFee',
+                                'FBA 费用',
+                                row.fbaFee != null ? row.fbaFee.toFixed(2) : '',
+                                { inputMode: 'decimal' }
+                              )}
+                              {renderNumericCell(
+                                'variationCount',
+                                '变体数',
+                                row.variationCount != null ? String(row.variationCount) : ''
+                              )}
+                              <td className='border-b px-2.5 py-2 align-middle font-mono whitespace-nowrap text-muted-foreground tabular-nums'>
+                                {row.launchDate || '—'}
+                              </td>
+                              {renderNumericCell(
+                                'allTrafficKeywords',
+                                '全部流量词',
+                                row.allTrafficKeywords != null ? String(row.allTrafficKeywords) : ''
+                              )}
+                              {renderNumericCell(
+                                'organicKeywords',
+                                '自然搜索词',
+                                row.organicKeywords != null ? String(row.organicKeywords) : ''
+                              )}
+                              {renderNumericCell(
+                                'adKeywords',
+                                '广告流量词',
+                                row.adKeywords != null ? String(row.adKeywords) : ''
+                              )}
+                              {renderNumericCell(
+                                'recommendedKeywords',
+                                '搜索推荐词',
+                                row.recommendedKeywords != null
+                                  ? String(row.recommendedKeywords)
+                                  : '',
+                                { muted: true }
+                              )}
+                            </>
+                          );
+                        }
+
+                        return (
+                          <>
+                            <td className='border-b px-2.5 py-2 text-right align-middle font-mono font-medium tabular-nums'>
+                              {fmtInt(row.asinSales)}
+                            </td>
+                            {renderNumericCell(
+                              'fbaFee',
+                              'FBA 费用',
+                              row.fbaFee != null ? row.fbaFee.toFixed(2) : '',
+                              { inputMode: 'decimal', muted: true }
+                            )}
+                            <td className='border-b px-2.5 py-2 align-middle font-mono whitespace-nowrap text-muted-foreground tabular-nums'>
+                              {row.launchDate || '—'}
+                            </td>
+                          </>
+                        );
+                      })()}
                     </tr>
                   );
                 })

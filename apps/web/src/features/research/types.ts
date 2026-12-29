@@ -163,12 +163,19 @@ export interface CompetitorValueMetricsPatch {
   priceOverrideMinor?: string;
   clearPriceOverride?: boolean;
   totalSales?: string;
+  clearTotalSales?: boolean;
   fbaFeeMinor?: string;
+  clearFbaFee?: boolean;
   variationCount?: number;
+  clearVariationCount?: boolean;
   allTrafficKeywords?: number;
+  clearAllTrafficKeywords?: boolean;
   organicKeywords?: number;
+  clearOrganicKeywords?: boolean;
   adKeywords?: number;
+  clearAdKeywords?: boolean;
   recommendedKeywords?: number;
+  clearRecommendedKeywords?: boolean;
   source?: ValueMetricFieldSource;
 }
 
