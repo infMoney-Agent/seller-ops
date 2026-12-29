@@ -936,7 +936,12 @@ function SellerSpriteSnapshot({ asin, json }: { asin: string; json: string }) {
   }
   if (!snapshot) return null;
   const listing = snapshot.listing;
+  const traffic = snapshot.child?.trafficSource as Record<string, unknown> | undefined;
   const extras = [
+    ['全部流量词', traffic?.keywords],
+    ['自然搜索词', traffic?.organicKeywords],
+    ['广告流量词（分项合计）', traffic?.adKeywords],
+    ['搜索推荐词（分项合计）', traffic?.recommendedKeywords],
     ['品牌', listing?.brand],
     ['变体数', listing?.variations],
     ['FBA 费用（美元）', listing?.fba],
@@ -950,6 +955,7 @@ function SellerSpriteSnapshot({ asin, json }: { asin: string; json: string }) {
     >
       <summary className='cursor-pointer py-1 text-foreground'>
         查看卖家精灵返回数据（随批次保存）
+        {snapshot.child?.trafficUnavailable === true ? ' · 未获取到流量词，保留原值' : null}
       </summary>
       {expanded ? (
         <div className='space-y-2'>
@@ -962,6 +968,9 @@ function SellerSpriteSnapshot({ asin, json }: { asin: string; json: string }) {
                 </div>
               ))}
             </dl>
+          ) : null}
+          {traffic ? (
+            <p>广告和推荐分别按来源分项相加，同一个词可能重复。全部流量词取卖家精灵返回的总数。</p>
           ) : null}
           <p>仅预览上方列出的字段变更。其余返回值供核对，不覆盖商品库或月度指标。</p>
           <pre

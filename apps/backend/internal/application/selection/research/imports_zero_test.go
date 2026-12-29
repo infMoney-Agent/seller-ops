@@ -40,6 +40,10 @@ func (r *memImportFactRepo) GetProductsByASINs(_ context.Context, _ uint64, _ st
 	return out, nil
 }
 
+func (r *memImportFactRepo) GetProductsLiteByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (map[string]ProductFact, error) {
+	return r.GetProductsByASINs(ctx, wsID, marketplace, asins)
+}
+
 func (r *memImportFactRepo) LockProductsByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (map[string]ProductFact, error) {
 	return r.GetProductsByASINs(ctx, wsID, marketplace, asins)
 }

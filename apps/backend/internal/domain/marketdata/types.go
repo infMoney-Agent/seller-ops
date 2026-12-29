@@ -107,14 +107,21 @@ type ProductValueFactsPatch struct {
 	Material            *string
 	PackQty             *int32
 	ClearPackQty        bool
-	TotalSales          *int64
-	FBAFeeMinor         *int64
-	VariationCount      *int32
-	AllTrafficKeywords  *int32
-	OrganicKeywords     *int32
-	AdKeywords          *int32
-	RecommendedKeywords *int32
-	Source              string
+	TotalSales               *int64
+	ClearTotalSales          bool
+	FBAFeeMinor              *int64
+	ClearFBAFee              bool
+	VariationCount           *int32
+	ClearVariationCount      bool
+	AllTrafficKeywords       *int32
+	ClearAllTrafficKeywords  bool
+	OrganicKeywords          *int32
+	ClearOrganicKeywords     bool
+	AdKeywords               *int32
+	ClearAdKeywords          bool
+	RecommendedKeywords      *int32
+	ClearRecommendedKeywords bool
+	Source                   string
 }
 
 // ProductMonthlyKey 唯一标识一条商品月度事实记录。

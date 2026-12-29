@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -354,6 +355,15 @@ export function ResearchReviewSection({
     setAnalysisDrawerOpen(true);
   };
 
+  const highlightTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
   const jumpToQuoteItem = (reviewId: string) => {
     setActiveTab('quotes');
     setFilter('all');
@@ -362,14 +372,26 @@ export function ResearchReviewSection({
     setKeywordFilter('');
     setExpandedQuoteIds((prev) => ({ ...prev, [reviewId]: true }));
     setHighlightedReviewId(reviewId);
-    window.setTimeout(() => {
-      const el = document.getElementById(`review-item-${reviewId}`);
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 60);
-    window.setTimeout(() => {
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      highlightTimerRef.current = null;
       setHighlightedReviewId((prev) => (prev === reviewId ? null : prev));
     }, 3500);
   };
+
+  const handleToggleQuoteExpand = useCallback((id: string, open: boolean) => {
+    setExpandedQuoteIds((prev) => (prev[id] === open ? prev : { ...prev, [id]: open }));
+  }, []);
+
+  const handleToggleQuoteExpandAll = useCallback((expand: boolean, ids: string[]) => {
+    setExpandedQuoteIds((prev) => {
+      const next = { ...prev };
+      for (const id of ids) next[id] = expand;
+      return next;
+    });
+  }, []);
 
   const handleTabKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const idx = WORKSPACE_TABS.findIndex((t) => t.id === activeTab);
@@ -765,6 +787,21 @@ export function ResearchReviewSection({
       });
     }
   };
+
+  const openEditFormRef = useRef(openEditForm);
+  const handleDeleteRef = useRef(handleDelete);
+  useEffect(() => {
+    openEditFormRef.current = openEditForm;
+    handleDeleteRef.current = handleDelete;
+  });
+
+  const stableQuoteEdit = useCallback((item: ReviewInsight, overrideType?: ReviewInsightType) => {
+    openEditFormRef.current(item, overrideType);
+  }, []);
+
+  const stableQuoteDelete = useCallback((item: ReviewInsight) => {
+    void handleDeleteRef.current(item);
+  }, []);
 
   const [translateProgress, setTranslateProgress] = useState<{
     running: boolean;
@@ -1689,18 +1726,10 @@ export function ResearchReviewSection({
               onChangeAsinFilter={setAsinFilter}
               onChangeRatingFilter={setRatingFilter}
               onChangeKeywordFilter={setKeywordFilter}
-              onToggleExpand={(id, open) =>
-                setExpandedQuoteIds((prev) => ({ ...prev, [id]: open }))
-              }
-              onToggleExpandAll={(expand, ids) => {
-                setExpandedQuoteIds((prev) => {
-                  const next = { ...prev };
-                  for (const id of ids) next[id] = expand;
-                  return next;
-                });
-              }}
-              onEdit={(item, overrideType) => openEditForm(item, overrideType)}
-              onDelete={(item) => void handleDelete(item)}
+              onToggleExpand={handleToggleQuoteExpand}
+              onToggleExpandAll={handleToggleQuoteExpandAll}
+              onEdit={stableQuoteEdit}
+              onDelete={stableQuoteDelete}
             />
           ) : null}
         </div>

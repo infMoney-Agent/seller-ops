@@ -315,9 +315,20 @@ func (r *gormResearchRepo) ListReviewSummaries(
 		AnalyzedReviewCount int32     `gorm:"column:analyzed_review_count"`
 		CreatedAt           time.Time `gorm:"column:created_at"`
 	}
-	type analysisPayloadRow struct {
-		ID         uint64         `gorm:"column:id"`
-		ResultJSON datatypes.JSON `gorm:"column:result_json"`
+	type analysisSummaryRow struct {
+		ID              uint64         `gorm:"column:id"`
+		Overview        string         `gorm:"column:overview"`
+		PainCount       int32          `gorm:"column:pain_count"`
+		DelightCount    int32          `gorm:"column:delight_count"`
+		PainTagsJSON    datatypes.JSON `gorm:"column:pain_tags_json"`
+		DelightTagsJSON datatypes.JSON `gorm:"column:delight_tags_json"`
+	}
+	type analysisSummaryPayload struct {
+		Overview     string
+		PainCount    int32
+		DelightCount int32
+		PainTags     []string
+		DelightTags  []string
 	}
 
 	type accState struct {
@@ -453,32 +464,11 @@ func (r *gormResearchRepo) ListReviewSummaries(
 			bestAnalysisIDs = append(bestAnalysisIDs, st.bestSucceeded.ID)
 		}
 	}
-	payloadByID := make(map[uint64]application.ReviewAnalysisResultPayload, len(bestAnalysisIDs))
-	for _, chunk := range chunkUint64s(bestAnalysisIDs, batchChunkSize) {
-		var rows []analysisPayloadRow
-		if err := r.db.WithContext(ctx).
-			Model(&model.ProductEvaluationReviewAnalysis{}).
-			Select("id, result_json").
-			Where("workspace_id = ? AND marketplace = ? AND id IN ?", wsID, marketplace, chunk).
-			Scan(&rows).Error; err != nil {
-			return nil, translateErr(err)
-		}
-		for _, row := range rows {
-			if len(row.ResultJSON) == 0 {
-				continue
-			}
-			var payload application.ReviewAnalysisResultPayload
-			if err := json.Unmarshal(row.ResultJSON, &payload); err == nil {
-				payloadByID[row.ID] = payload
-			}
-		}
-	}
-
-	collectCandidateTags := func(candidates []application.ReviewAnalysisCandidateDTO) []string {
+	collectTags := func(rawTags []string) []string {
 		seen := map[string]bool{}
 		tags := make([]string, 0, maxSummaryHighlightTags)
-		for _, c := range candidates {
-			tag := strings.TrimSpace(c.Tag)
+		for _, raw := range rawTags {
+			tag := strings.TrimSpace(raw)
 			if tag == "" {
 				continue
 			}
@@ -494,6 +484,42 @@ func (r *gormResearchRepo) ListReviewSummaries(
 		}
 		return tags
 	}
+	parseTagArray := func(raw datatypes.JSON) []string {
+		if len(raw) == 0 {
+			return nil
+		}
+		var tags []string
+		if err := json.Unmarshal(raw, &tags); err != nil {
+			return nil
+		}
+		return collectTags(tags)
+	}
+
+	payloadByID := make(map[uint64]analysisSummaryPayload, len(bestAnalysisIDs))
+	for _, chunk := range chunkUint64s(bestAnalysisIDs, batchChunkSize) {
+		var rows []analysisSummaryRow
+		if err := r.db.WithContext(ctx).
+			Model(&model.ProductEvaluationReviewAnalysis{}).
+			Select(`id,
+				COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(result_json, '$.summary.overview')), 'null'), '') AS overview,
+				CASE WHEN JSON_TYPE(JSON_EXTRACT(result_json, '$.pain_points')) = 'ARRAY' THEN JSON_LENGTH(result_json, '$.pain_points') ELSE 0 END AS pain_count,
+				CASE WHEN JSON_TYPE(JSON_EXTRACT(result_json, '$.delight_points')) = 'ARRAY' THEN JSON_LENGTH(result_json, '$.delight_points') ELSE 0 END AS delight_count,
+				JSON_EXTRACT(result_json, '$.pain_points[*].tag') AS pain_tags_json,
+				JSON_EXTRACT(result_json, '$.delight_points[*].tag') AS delight_tags_json`).
+			Where("workspace_id = ? AND marketplace = ? AND id IN ?", wsID, marketplace, chunk).
+			Scan(&rows).Error; err != nil {
+			return nil, translateErr(err)
+		}
+		for _, row := range rows {
+			payloadByID[row.ID] = analysisSummaryPayload{
+				Overview:     strings.TrimSpace(row.Overview),
+				PainCount:    row.PainCount,
+				DelightCount: row.DelightCount,
+				PainTags:     parseTagArray(row.PainTagsJSON),
+				DelightTags:  parseTagArray(row.DelightTagsJSON),
+			}
+		}
+	}
 
 	for pubID, st := range states {
 		st.summary.ReviewedASINCount = int32(len(st.reviewedASINs))
@@ -507,7 +533,7 @@ func (r *gormResearchRepo) ListReviewSummaries(
 			st.summary.LatestAnalysisStatus = st.latestAny.Status
 		}
 
-		var aiPayload *application.ReviewAnalysisResultPayload
+		var aiPayload *analysisSummaryPayload
 		if st.bestSucceeded != nil {
 			st.summary.AnalyzedReviewCount = st.bestSucceeded.AnalyzedReviewCount
 			ts := st.bestSucceeded.CreatedAt
@@ -515,24 +541,24 @@ func (r *gormResearchRepo) ListReviewSummaries(
 			if p, ok := payloadByID[st.bestSucceeded.ID]; ok {
 				pCopy := p
 				aiPayload = &pCopy
-				st.summary.AnalysisOverview = strings.TrimSpace(p.Summary.Overview)
+				st.summary.AnalysisOverview = p.Overview
 			}
 		}
 
 		if st.manualPainCount > 0 {
 			st.summary.PainPointCount = st.manualPainCount
 			st.summary.TopPainPoints = st.manualPainTags
-		} else if aiPayload != nil && len(aiPayload.PainPoints) > 0 {
-			st.summary.PainPointCount = int32(len(aiPayload.PainPoints))
-			st.summary.TopPainPoints = collectCandidateTags(aiPayload.PainPoints)
+		} else if aiPayload != nil && aiPayload.PainCount > 0 {
+			st.summary.PainPointCount = aiPayload.PainCount
+			st.summary.TopPainPoints = aiPayload.PainTags
 		}
 
 		if st.manualDelightCount > 0 {
 			st.summary.DelightPointCount = st.manualDelightCount
 			st.summary.TopDelightPoints = st.manualDelightTags
-		} else if aiPayload != nil && len(aiPayload.DelightPoints) > 0 {
-			st.summary.DelightPointCount = int32(len(aiPayload.DelightPoints))
-			st.summary.TopDelightPoints = collectCandidateTags(aiPayload.DelightPoints)
+		} else if aiPayload != nil && aiPayload.DelightCount > 0 {
+			st.summary.DelightPointCount = aiPayload.DelightCount
+			st.summary.TopDelightPoints = aiPayload.DelightTags
 		}
 
 		out[pubID] = st.summary

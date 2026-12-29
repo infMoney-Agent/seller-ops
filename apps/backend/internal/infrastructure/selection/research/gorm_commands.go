@@ -822,6 +822,53 @@ func (r *gormResearchRepo) ListKeywordLinksByASINs(ctx context.Context, wsID uin
 	return out, nil
 }
 
+// CountDistinctKeywordsByASINs 轻量统计主体 ASIN 集合关联的去重关键词总数，避免概览页拉取全部关联行。
+func (r *gormResearchRepo) CountDistinctKeywordsByASINs(ctx context.Context, wsID uint64, marketplace string, asins []string) (int32, error) {
+	if len(asins) == 0 {
+		return 0, nil
+	}
+	evalIDs := make([]uint64, 0, len(asins))
+	for _, chunk := range chunkStrings(asins, batchChunkSize) {
+		var ids []uint64
+		if err := r.db.WithContext(ctx).
+			Model(&model.ProductEvaluation{}).
+			Where("workspace_id = ? AND marketplace = ? AND asin IN ?", wsID, marketplace, chunk).
+			Pluck("id", &ids).Error; err != nil {
+			return 0, translateErr(err)
+		}
+		evalIDs = append(evalIDs, ids...)
+	}
+	if len(evalIDs) == 0 {
+		return 0, nil
+	}
+	if len(evalIDs) <= batchChunkSize {
+		var count int64
+		if err := r.db.WithContext(ctx).
+			Model(&model.ProductEvaluationKeyword{}).
+			Where("workspace_id = ? AND marketplace = ? AND evaluation_id IN ?", wsID, marketplace, evalIDs).
+			Distinct("keyword_id").
+			Count(&count).Error; err != nil {
+			return 0, translateErr(err)
+		}
+		return int32(count), nil
+	}
+	seen := make(map[uint64]struct{})
+	for _, chunk := range chunkUint64s(evalIDs, batchChunkSize) {
+		var kwIDs []uint64
+		if err := r.db.WithContext(ctx).
+			Model(&model.ProductEvaluationKeyword{}).
+			Where("workspace_id = ? AND marketplace = ? AND evaluation_id IN ?", wsID, marketplace, chunk).
+			Distinct("keyword_id").
+			Pluck("keyword_id", &kwIDs).Error; err != nil {
+			return 0, translateErr(err)
+		}
+		for _, id := range kwIDs {
+			seen[id] = struct{}{}
+		}
+	}
+	return int32(len(seen)), nil
+}
+
 // ensureEvaluationIDForASIN 确保指定 ASIN 存在 product_evaluations 锚点行（不开启 in_screening / has_research）。
 func (r *gormResearchRepo) ensureEvaluationIDForASIN(ctx context.Context, wsID uint64, marketplace, currency, asin string, now time.Time) (uint64, error) {
 	var prod model.Product

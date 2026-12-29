@@ -192,6 +192,26 @@ export function useResearchMutations(marketplace: string, researchId: string) {
   const session = useSellerSession();
   const qc = useQueryClient();
 
+  const invalidateDetailSections = (sections: ResearchDetailSection[]) => {
+    const targetSet = new Set<string>(sections);
+    return Promise.all([
+      qc.invalidateQueries({
+        queryKey: ['research', session.workspaceId, 'detail', marketplace, researchId],
+        predicate: (query) => {
+          if (query.queryKey.length <= 7) return true;
+          const rawSection = String(query.queryKey[7] || '');
+          const sectionParts = rawSection.split(':')[0]?.split(',') ?? [];
+          return sectionParts.some((part) => targetSet.has(part));
+        }
+      }),
+      targetSet.has('logs')
+        ? qc.invalidateQueries({
+            queryKey: researchKeys.logs(session.workspaceId, marketplace, researchId)
+          })
+        : Promise.resolve()
+    ]);
+  };
+
   const invalidateDetailAndLogs = () =>
     Promise.all([
       qc.invalidateQueries({
@@ -222,6 +242,8 @@ export function useResearchMutations(marketplace: string, researchId: string) {
   };
 
   const invalidateRecord = () => Promise.all([invalidateDetailAndLogs(), markListsStale()]);
+  const invalidateSectionsAndMarkLists = (sections: ResearchDetailSection[]) =>
+    Promise.all([invalidateDetailSections(sections), markListsStale()]);
 
   return {
     setCompetitor: useMutation({
@@ -305,11 +327,9 @@ export function useResearchMutations(marketplace: string, researchId: string) {
           );
           void markListsStale();
           markLogsStale();
-          // 仅当该竞品在库中已有关键词关联时，后台非阻塞补齐关键词池。
+          // 仅当该竞品在库中已有关键词关联时，后台非阻塞补齐关键词池与概览计数（不重拉 60 个月竞品时序）。
           if (res.hasKeywords) {
-            void qc.invalidateQueries({
-              queryKey: ['research', session.workspaceId, 'detail', marketplace, researchId]
-            });
+            void invalidateDetailSections(['overview', 'keywords']);
           }
           return;
         }
@@ -357,25 +377,25 @@ export function useResearchMutations(marketplace: string, researchId: string) {
     }),
     attachKeyword: useMutation({
       mutationFn: attachKeyword,
-      onSuccess: invalidateDetailAndLogs
+      onSuccess: () => invalidateSectionsAndMarkLists(['overview', 'keywords', 'logs'])
     }),
     removeKeyword: useMutation({
       mutationFn: removeKeyword,
-      onSuccess: invalidateDetailAndLogs
+      onSuccess: () => invalidateSectionsAndMarkLists(['overview', 'keywords', 'logs'])
     }),
     setKeywordVisibility: useMutation({
       mutationFn: setKeywordVisibility,
-      onSuccess: invalidateDetailAndLogs
+      onSuccess: () => invalidateSectionsAndMarkLists(['overview', 'keywords', 'logs'])
     }),
     reorderKeywords: useMutation({
       mutationFn: reorderKeywords,
-      onSuccess: invalidateDetailAndLogs
+      onSuccess: () => invalidateSectionsAndMarkLists(['overview', 'keywords', 'logs'])
     }),
     saveConclusion: useMutation({
       mutationFn: saveConclusion,
       onSuccess: async () => {
         await Promise.all([
-          invalidateRecord(),
+          invalidateSectionsAndMarkLists(['overview', 'logs']),
           qc.invalidateQueries({
             queryKey: ['research', session.workspaceId, 'detail'],
             refetchType: 'none'
@@ -390,23 +410,23 @@ export function useResearchMutations(marketplace: string, researchId: string) {
     }),
     saveCostPlan: useMutation({
       mutationFn: saveCostPlan,
-      onSuccess: invalidateDetailAndLogs
+      onSuccess: () => invalidateSectionsAndMarkLists(['overview', 'cost_plans', 'logs'])
     }),
     deleteCostPlan: useMutation({
       mutationFn: deleteCostPlan,
-      onSuccess: invalidateDetailAndLogs
+      onSuccess: () => invalidateSectionsAndMarkLists(['overview', 'cost_plans', 'logs'])
     }),
     setActiveCostPlan: useMutation({
       mutationFn: setActiveCostPlan,
-      onSuccess: invalidateDetailAndLogs
+      onSuccess: () => invalidateSectionsAndMarkLists(['overview', 'cost_plans', 'logs'])
     }),
     saveReviewInsight: useMutation({
       mutationFn: saveReviewInsight,
-      onSuccess: invalidateRecord
+      onSuccess: () => invalidateSectionsAndMarkLists(['overview', 'reviews', 'logs'])
     }),
     deleteReviewInsight: useMutation({
       mutationFn: deleteReviewInsight,
-      onSuccess: invalidateRecord
+      onSuccess: () => invalidateSectionsAndMarkLists(['overview', 'reviews', 'logs'])
     }),
     fetchProductFromAmazon: useMutation({
       mutationFn: fetchResearchProductFromAmazon,
@@ -418,11 +438,11 @@ export function useResearchMutations(marketplace: string, researchId: string) {
     }),
     fetchReviewsFromAmazon: useMutation({
       mutationFn: fetchResearchReviewsFromAmazon,
-      onSuccess: invalidateRecord
+      onSuccess: () => invalidateSectionsAndMarkLists(['overview', 'reviews', 'logs'])
     }),
     confirmAmazonReviewDiffs: useMutation({
       mutationFn: confirmResearchAmazonReviewDiffs,
-      onSuccess: invalidateRecord
+      onSuccess: () => invalidateSectionsAndMarkLists(['overview', 'reviews', 'logs'])
     }),
     translateContent: useMutation({
       mutationFn: translateResearchContent,
@@ -448,7 +468,7 @@ export function useResearchMutations(marketplace: string, researchId: string) {
       mutationFn: applyReviewAnalysisInsights,
       onSuccess: async () => {
         await Promise.all([
-          invalidateRecord(),
+          invalidateSectionsAndMarkLists(['overview', 'reviews', 'logs']),
           qc.invalidateQueries({
             queryKey: ['research', session.workspaceId, 'review-analysis', marketplace, researchId]
           })

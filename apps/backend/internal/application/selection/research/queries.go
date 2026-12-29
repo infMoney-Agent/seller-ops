@@ -106,7 +106,7 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 		for id, rels := range grouped {
 			compsByRec[id] = rels
 		}
-		productsByASIN, err := rs.Facts.GetProductsByASINs(ctx, actor.WorkspaceID, spec.Code, targetASINs)
+		productsByASIN, err := rs.Facts.GetProductsLiteByASINs(ctx, actor.WorkspaceID, spec.Code, targetASINs)
 		if err != nil {
 			return err
 		}
@@ -233,7 +233,7 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 			}
 
 			if len(missingCompASINs) > 0 {
-				compProducts, err := rs.Facts.GetProductsByASINs(ctx, actor.WorkspaceID, spec.Code, missingCompASINs)
+				compProducts, err := rs.Facts.GetProductsLiteByASINs(ctx, actor.WorkspaceID, spec.Code, missingCompASINs)
 				if err != nil {
 					return err
 				}
@@ -552,7 +552,7 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 		var sourceASINsByKW map[uint64][]string
 		var subjectKeywords []SubjectKeywordsDTO
 		var kwTotalCount int32
-		if wantOverview || wantKeywords {
+		if wantKeywords {
 			kwLinksByASIN, err := rs.Research.ListKeywordLinksByASINs(ctx, actor.WorkspaceID, spec.Code, allASINs)
 			if err != nil {
 				return err
@@ -582,13 +582,31 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 				})
 			}
 			kwTotalCount = int32(len(kwLinks))
+		} else if wantOverview {
+			kwTotalCount, err = rs.Research.CountDistinctKeywordsByASINs(ctx, actor.WorkspaceID, spec.Code, allASINs)
+			if err != nil {
+				return err
+			}
 		}
 
 		var products map[string]ProductFact
-		if wantOverview || wantCompetitors {
+		if wantCompetitors {
 			products, err = rs.Facts.GetProductsByASINs(ctx, actor.WorkspaceID, spec.Code, allASINs)
 			if err != nil {
 				return err
+			}
+		} else if wantOverview {
+			// 概览首屏仅需竞品价格与包装数量（纯结构化列），仅对主款 1 条补查完整事实（含 seller_region / field_provenance）。
+			products, err = rs.Facts.GetProductsLiteByASINs(ctx, actor.WorkspaceID, spec.Code, allASINs)
+			if err != nil {
+				return err
+			}
+			targetFull, err := rs.Facts.GetProductsByASINs(ctx, actor.WorkspaceID, spec.Code, []string{rec.TargetASIN})
+			if err != nil {
+				return err
+			}
+			if tp, ok := targetFull[rec.TargetASIN]; ok {
+				products[rec.TargetASIN] = tp
 			}
 		}
 
@@ -774,14 +792,17 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 
 		var costPlans []CostPlanDTO
 		var costPlanCount int32
-		if wantCostPlans || wantOverview {
+		if wantCostPlans {
 			loadedPlans, err := rs.Research.ListCostPlans(ctx, actor.WorkspaceID, spec.Code, rec.ID)
 			if err != nil {
 				return err
 			}
 			costPlanCount = int32(len(loadedPlans))
-			if wantCostPlans {
-				costPlans = loadedPlans
+			costPlans = loadedPlans
+		} else if wantOverview {
+			costPlanCount, err = rs.Research.CountCostPlans(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+			if err != nil {
+				return err
 			}
 		}
 

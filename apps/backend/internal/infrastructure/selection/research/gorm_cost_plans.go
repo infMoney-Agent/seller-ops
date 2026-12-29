@@ -41,6 +41,25 @@ func costPlanRowToDTO(row model.ProfitCalculation) (application.CostPlanDTO, err
 	}, nil
 }
 
+// CountCostPlans 轻量统计当前调研下的成本方案数量，不读取与反序列化方案 JSON。
+func (r *gormResearchRepo) CountCostPlans(ctx context.Context, wsID uint64, marketplace string, researchID uint64) (int32, error) {
+	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	if err != nil {
+		return 0, translateErr(err)
+	}
+	if !found {
+		return 0, nil
+	}
+	var count int64
+	if err := r.db.WithContext(ctx).
+		Model(&model.ProfitCalculation{}).
+		Where("workspace_id = ? AND marketplace = ? AND calc_kind = ? AND evaluation_id = ? AND cost_plan_public_id IS NOT NULL", wsID, marketplace, model.CalcKindResearchCostPlan, eval.ID).
+		Count(&count).Error; err != nil {
+		return 0, translateErr(err)
+	}
+	return int32(count), nil
+}
+
 // ListCostPlans 查询列表：成本方案列表。
 func (r *gormResearchRepo) ListCostPlans(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]application.CostPlanDTO, error) {
 	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)

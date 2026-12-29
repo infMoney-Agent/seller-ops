@@ -103,6 +103,20 @@ export function minorToUsd(minor?: string | null): number | null {
   return n / 100;
 }
 
+// 仅空白输入表示清除。校验千分位后再去掉格式，防止单独的分隔符触发清空。
+export function normalizeMetricInput(raw: string, currency = false): string | null {
+  const text = raw.trim();
+  if (!text) return '';
+  const value = currency ? text.replace(/^\$\s*/, '') : text;
+  const pattern = currency
+    ? /^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{0,2})?|\.\d{1,2})$/
+    : /^(?:\d+|\d{1,3}(?:,\d{3})+)$/;
+  if (!pattern.test(value)) return null;
+  const normalized = value.replaceAll(',', '');
+  if (currency && !Number.isSafeInteger(Math.round(Number(normalized) * 100))) return null;
+  return normalized;
+}
+
 export function usdToMinor(usd: number): string {
   return String(Math.round(usd * 100));
 }
@@ -660,15 +674,48 @@ function mergeCompetitorValueMetrics(
   } else if (patch.priceOverrideMinor !== undefined) {
     next.priceOverrideMinor = patch.priceOverrideMinor;
   }
-  if (patch.totalSales !== undefined) next.totalSales = patch.totalSales;
-  if (patch.fbaFeeMinor !== undefined) next.fbaFeeMinor = patch.fbaFeeMinor;
-  if (patch.variationCount !== undefined) next.variationCount = patch.variationCount;
-  if (patch.allTrafficKeywords !== undefined) {
+  if (patch.clearTotalSales) {
+    delete next.totalSales;
+  } else if (patch.totalSales !== undefined) {
+    const n = Number(patch.totalSales);
+    if (Number.isFinite(n) && n <= 0) {
+      delete next.totalSales;
+    } else {
+      next.totalSales = patch.totalSales;
+    }
+  }
+  if (patch.clearFbaFee) {
+    delete next.fbaFeeMinor;
+  } else if (patch.fbaFeeMinor !== undefined) {
+    next.fbaFeeMinor = patch.fbaFeeMinor;
+  }
+  if (patch.clearVariationCount) {
+    delete next.variationCount;
+  } else if (patch.variationCount !== undefined) {
+    if (patch.variationCount <= 0) {
+      delete next.variationCount;
+    } else {
+      next.variationCount = patch.variationCount;
+    }
+  }
+  if (patch.clearAllTrafficKeywords) {
+    delete next.allTrafficKeywords;
+  } else if (patch.allTrafficKeywords !== undefined) {
     next.allTrafficKeywords = patch.allTrafficKeywords;
   }
-  if (patch.organicKeywords !== undefined) next.organicKeywords = patch.organicKeywords;
-  if (patch.adKeywords !== undefined) next.adKeywords = patch.adKeywords;
-  if (patch.recommendedKeywords !== undefined) {
+  if (patch.clearOrganicKeywords) {
+    delete next.organicKeywords;
+  } else if (patch.organicKeywords !== undefined) {
+    next.organicKeywords = patch.organicKeywords;
+  }
+  if (patch.clearAdKeywords) {
+    delete next.adKeywords;
+  } else if (patch.adKeywords !== undefined) {
+    next.adKeywords = patch.adKeywords;
+  }
+  if (patch.clearRecommendedKeywords) {
+    delete next.recommendedKeywords;
+  } else if (patch.recommendedKeywords !== undefined) {
     next.recommendedKeywords = patch.recommendedKeywords;
   }
 
