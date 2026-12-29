@@ -773,6 +773,27 @@ func (s *Service) BatchUpdateCompetitorValueMetrics(ctx context.Context, actor A
 		if cp.PriceOverrideMinor != nil && *cp.PriceOverrideMinor < 0 {
 			return nil, domain.InvalidArgument("覆盖售价不能为负数", domain.FieldViolation{Field: fmt.Sprintf("items[%d].price_override_minor", i), Description: "必须 >= 0"})
 		}
+		if cp.TotalSales != nil && *cp.TotalSales < 0 {
+			return nil, domain.InvalidArgument("总销量不能为负数", domain.FieldViolation{Field: fmt.Sprintf("items[%d].total_sales", i), Description: "必须 >= 0"})
+		}
+		if cp.FBAFeeMinor != nil && *cp.FBAFeeMinor < 0 {
+			return nil, domain.InvalidArgument("FBA 费用不能为负数", domain.FieldViolation{Field: fmt.Sprintf("items[%d].fba_fee_minor", i), Description: "必须 >= 0"})
+		}
+		if cp.VariationCount != nil && *cp.VariationCount < 0 {
+			return nil, domain.InvalidArgument("变体数不能为负数", domain.FieldViolation{Field: fmt.Sprintf("items[%d].variation_count", i), Description: "必须 >= 0"})
+		}
+		if cp.AllTrafficKeywords != nil && *cp.AllTrafficKeywords < 0 {
+			return nil, domain.InvalidArgument("全部流量词不能为负数", domain.FieldViolation{Field: fmt.Sprintf("items[%d].all_traffic_keywords", i), Description: "必须 >= 0"})
+		}
+		if cp.OrganicKeywords != nil && *cp.OrganicKeywords < 0 {
+			return nil, domain.InvalidArgument("自然搜索词不能为负数", domain.FieldViolation{Field: fmt.Sprintf("items[%d].organic_keywords", i), Description: "必须 >= 0"})
+		}
+		if cp.AdKeywords != nil && *cp.AdKeywords < 0 {
+			return nil, domain.InvalidArgument("广告流量词不能为负数", domain.FieldViolation{Field: fmt.Sprintf("items[%d].ad_keywords", i), Description: "必须 >= 0"})
+		}
+		if cp.RecommendedKeywords != nil && *cp.RecommendedKeywords < 0 {
+			return nil, domain.InvalidArgument("搜索推荐词不能为负数", domain.FieldViolation{Field: fmt.Sprintf("items[%d].recommended_keywords", i), Description: "必须 >= 0"})
+		}
 		normalized = append(normalized, cp)
 	}
 
@@ -813,14 +834,21 @@ func (s *Service) BatchUpdateCompetitorValueMetrics(ctx context.Context, actor A
 				Material:            patch.Material,
 				PackQty:             patch.PackQty,
 				ClearPackQty:        patch.ClearPackQty,
-				TotalSales:          patch.TotalSales,
-				FBAFeeMinor:         patch.FBAFeeMinor,
-				VariationCount:      patch.VariationCount,
-				AllTrafficKeywords:  patch.AllTrafficKeywords,
-				OrganicKeywords:     patch.OrganicKeywords,
-				AdKeywords:          patch.AdKeywords,
-				RecommendedKeywords: patch.RecommendedKeywords,
-				Source:              normalizeValueMetricsSource(patch.Source),
+				TotalSales:               patch.TotalSales,
+				ClearTotalSales:          patch.ClearTotalSales,
+				FBAFeeMinor:              patch.FBAFeeMinor,
+				ClearFBAFee:              patch.ClearFBAFee,
+				VariationCount:           patch.VariationCount,
+				ClearVariationCount:      patch.ClearVariationCount,
+				AllTrafficKeywords:       patch.AllTrafficKeywords,
+				ClearAllTrafficKeywords:  patch.ClearAllTrafficKeywords,
+				OrganicKeywords:          patch.OrganicKeywords,
+				ClearOrganicKeywords:     patch.ClearOrganicKeywords,
+				AdKeywords:               patch.AdKeywords,
+				ClearAdKeywords:          patch.ClearAdKeywords,
+				RecommendedKeywords:      patch.RecommendedKeywords,
+				ClearRecommendedKeywords: patch.ClearRecommendedKeywords,
+				Source:                   normalizeValueMetricsSource(patch.Source),
 			}
 			updatedSet[rec.TargetASIN] = true
 		}
@@ -852,14 +880,21 @@ func (s *Service) BatchUpdateCompetitorValueMetrics(ctx context.Context, actor A
 					Material:            patch.Material,
 					PackQty:             patch.PackQty,
 					ClearPackQty:        patch.ClearPackQty,
-					TotalSales:          patch.TotalSales,
-					FBAFeeMinor:         patch.FBAFeeMinor,
-					VariationCount:      patch.VariationCount,
-					AllTrafficKeywords:  patch.AllTrafficKeywords,
-					OrganicKeywords:     patch.OrganicKeywords,
-					AdKeywords:          patch.AdKeywords,
-					RecommendedKeywords: patch.RecommendedKeywords,
-					Source:              normalizeValueMetricsSource(patch.Source),
+					TotalSales:               patch.TotalSales,
+					ClearTotalSales:          patch.ClearTotalSales,
+					FBAFeeMinor:              patch.FBAFeeMinor,
+					ClearFBAFee:              patch.ClearFBAFee,
+					VariationCount:           patch.VariationCount,
+					ClearVariationCount:      patch.ClearVariationCount,
+					AllTrafficKeywords:       patch.AllTrafficKeywords,
+					ClearAllTrafficKeywords:  patch.ClearAllTrafficKeywords,
+					OrganicKeywords:          patch.OrganicKeywords,
+					ClearOrganicKeywords:     patch.ClearOrganicKeywords,
+					AdKeywords:               patch.AdKeywords,
+					ClearAdKeywords:          patch.ClearAdKeywords,
+					RecommendedKeywords:      patch.RecommendedKeywords,
+					ClearRecommendedKeywords: patch.ClearRecommendedKeywords,
+					Source:                   normalizeValueMetricsSource(patch.Source),
 				}
 				updatedSet[rel.CompetitorASIN] = true
 			}

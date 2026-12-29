@@ -409,7 +409,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 			}
 			if in.Kind == ImportKindProductMonthly {
 				if raw, _ := cellValue(r, in.Table.ColumnMap, "sellersprite_snapshot"); raw != "" {
-					if validSellerSpriteSnapshot(raw, c.asin) {
+					if validSellerSpriteSnapshot(raw, c.asin) && addTrafficFields(json.RawMessage(raw), c.asin, c.fields) {
 						c.snapshot = json.RawMessage(raw)
 					} else {
 						c.isError = true
@@ -848,7 +848,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor Actor, in PreviewImpo
 	}, nil
 }
 
-// validSellerSpriteSnapshot 仅允许当前美国站 ASIN 的三类商品响应作为批次附件，不参与商品列更新。
+// validSellerSpriteSnapshot 仅允许当前美国站 ASIN 的三类商品响应作为批次附件，流量词单独校验后进入预览。
 func validSellerSpriteSnapshot(raw, asin string) bool {
 	var sources map[string]json.RawMessage
 	if json.Unmarshal([]byte(raw), &sources) != nil || len(sources) == 0 {

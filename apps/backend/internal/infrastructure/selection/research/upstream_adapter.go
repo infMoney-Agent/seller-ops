@@ -39,11 +39,13 @@ func (a *gormUpstreamAdapter) GetByASINs(ctx context.Context, wsID uint64, asins
 		CategoryZh       string
 		MainCategory     string
 	}
+	var missingCatIDs []uint64
+	missingCatZhByID := map[uint64]string{}
 	for _, chunk := range chunkStrings(asins, batchChunkSize) {
 		var items []upstreamRow
 		if err := a.db.WithContext(ctx).
 			Scopes(gormrepo.ScreeningJoinedFrom(wsID)).
-			Select("products.id, products.asin, products.image_url, products.category_zh, product_evaluations.manual_status, product_evaluations.profit_calc_status, product_evaluations.latest_calc_id, product_evaluations.profit_margin, product_evaluations.estimated_profit, CASE WHEN products.category_path <> '' THEN products.category_path ELSE COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(products.source_data,'$.category_path')),'null'),'') END AS category_path, CASE WHEN products.category_path <> '' THEN '' ELSE COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(products.source_data,'$.main_category')),'null'),'') END AS main_category").
+			Select("products.id, products.asin, products.image_url, products.category_zh, product_evaluations.manual_status, product_evaluations.profit_calc_status, product_evaluations.latest_calc_id, product_evaluations.profit_margin, product_evaluations.estimated_profit, products.category_path").
 			Where("products.asin IN ?", chunk).
 			Scan(&items).Error; err != nil {
 			return nil, err
@@ -51,7 +53,11 @@ func (a *gormUpstreamAdapter) GetByASINs(ctx context.Context, wsID uint64, asins
 		for _, it := range items {
 			summary := application.UpstreamSummary{
 				Matched:      true,
-				CategoryPath: splitUpstreamCategoryPath(it.CategoryPath, it.MainCategory, it.CategoryZh),
+				CategoryPath: splitUpstreamCategoryPath(it.CategoryPath, "", it.CategoryZh),
+			}
+			if strings.TrimSpace(it.CategoryPath) == "" {
+				missingCatIDs = append(missingCatIDs, it.ID)
+				missingCatZhByID[it.ID] = it.CategoryZh
 			}
 			if it.ImageURL != "" {
 				imageURL := it.ImageURL
@@ -76,6 +82,35 @@ func (a *gormUpstreamAdapter) GetByASINs(ctx context.Context, wsID uint64, asins
 			out[it.ASIN] = summary
 			itemIDs = append(itemIDs, it.ID)
 			asinByItemID[it.ID] = it.ASIN
+		}
+	}
+
+	// 仅对结构化 category_path 为空的极少数历史行按 ID 批量兜底补查 source_data，避免主查询触发大 JSON 溢出页 IO。
+	if len(missingCatIDs) > 0 {
+		type fallbackCatRow struct {
+			ID           uint64
+			CategoryPath string
+			MainCategory string
+		}
+		for _, chunk := range chunkUint64s(missingCatIDs, batchChunkSize) {
+			var fbRows []fallbackCatRow
+			if err := a.db.WithContext(ctx).
+				Table("products").
+				Select("id, COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.category_path')),'null'),'') AS category_path, COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.main_category')),'null'),'') AS main_category").
+				Where("workspace_id = ? AND marketplace = ? AND in_screening = ? AND deleted_at IS NULL AND id IN ?", wsID, "US", true, chunk).
+				Scan(&fbRows).Error; err != nil {
+				return nil, err
+			}
+			for _, fb := range fbRows {
+				asin := asinByItemID[fb.ID]
+				if asin == "" {
+					continue
+				}
+				if summary, ok := out[asin]; ok {
+					summary.CategoryPath = splitUpstreamCategoryPath(fb.CategoryPath, fb.MainCategory, missingCatZhByID[fb.ID])
+					out[asin] = summary
+				}
+			}
 		}
 	}
 

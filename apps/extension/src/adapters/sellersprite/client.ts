@@ -1,3 +1,4 @@
+import { fetchTrafficSource } from './traffic-source.js';
 import { productData } from './product-data.js';
 import { MonthlyItemError, parseParentMonths, mergeChildMonths } from './monthly-api.js';
 import { normalizePositivePrice } from './money.js';
@@ -542,6 +543,18 @@ export async function fetchSellerSpriteProductMonthly(
   }
 
   const built = buildProductMonthlyCsv(rows);
+  // Keep the existing child snapshot envelope so older web/import versions
+  // can still preview the monthly data and retain the optional counts.
+  const child = productData((unitJson as {data: Record<string,unknown>}).data);
+  const traffic = await fetchTrafficSource(asin, parseSellerSpriteResponse).catch(() => undefined);
+  if (traffic) {
+    child.trafficSource = traffic;
+    diag.push(`流量来源：全部流量词 ${traffic.keywords}`);
+  } else {
+    delete child.trafficSource;
+    child.trafficUnavailable = true;
+    diag.push('流量来源：未获取到当前 ASIN 的流量词，保留原值');
+  }
   const capturedAt = new Date().toISOString();
   return {
     kind: 'product_monthly',
@@ -554,7 +567,7 @@ export async function fetchSellerSpriteProductMonthly(
     capturedAt,
     productData: {
       parent: productData((chartJson as {data: Record<string,unknown>}).data),
-      child: productData((unitJson as {data: Record<string,unknown>}).data)
+      child
     },
     apiResponses: buildProductMonthlyApiCapture(asin, chartJson, unitJson, diag, capturedAt)
   };

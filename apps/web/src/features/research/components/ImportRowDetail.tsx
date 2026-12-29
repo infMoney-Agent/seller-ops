@@ -18,6 +18,10 @@ const FIELD_LABELS: Record<string, string> = {
   launch_date: '上架日期',
   rating: '评分',
   review_count: '评论数',
+  all_traffic_keywords: '全部流量词',
+  organic_keywords: '自然搜索词',
+  ad_keywords: '广告流量词（分项合计）',
+  recommended_keywords: '搜索推荐词（分项合计）',
   monthly_sales: '父体月销量',
   monthly_revenue: '父体月销售额',
   avg_price: '平均单价',
@@ -30,6 +34,13 @@ const FIELD_LABELS: Record<string, string> = {
   purchase_rate: '购买率',
   aba_rank: 'ABA 排名'
 };
+
+const TRAFFIC_FIELDS = new Set([
+  'all_traffic_keywords',
+  'organic_keywords',
+  'ad_keywords',
+  'recommended_keywords'
+]);
 
 const MINOR_USD_FIELDS = new Set(['price', 'monthly_revenue', 'avg_price', 'child_revenue']);
 
@@ -257,8 +268,10 @@ export function isEmptyToZeroOnlyRow(
     return isLowerBoundFlag(parsed.existing, field) !== isLowerBoundFlag(parsed.fields, field);
   });
   if (changed.length === 0) return false;
-  return changed.every(([field, incoming]) =>
-    isEmptyToZeroDiff(field in parsed.existing, parsed.existing[field], incoming)
+  return changed.every(
+    ([field, incoming]) =>
+      !TRAFFIC_FIELDS.has(field) &&
+      isEmptyToZeroDiff(field in parsed.existing, parsed.existing[field], incoming)
   );
 }
 
@@ -427,7 +440,11 @@ export default function ImportRowDetail({
   const changedEntries = entries.filter(([field, incoming]) => {
     const hasExisting = field in parsed.existing;
     const existingVal = parsed.existing[field];
-    if (!conflictByField[field] && isEmptyToZeroDiff(hasExisting, existingVal, incoming)) {
+    if (
+      !TRAFFIC_FIELDS.has(field) &&
+      !conflictByField[field] &&
+      isEmptyToZeroDiff(hasExisting, existingVal, incoming)
+    ) {
       return false;
     }
     if (!hasExisting) return action === 'update' || action === 'conflict';
