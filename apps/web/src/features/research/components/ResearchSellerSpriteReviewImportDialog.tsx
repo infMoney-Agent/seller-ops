@@ -16,6 +16,44 @@ interface PreviewRow {
   date: string;
 }
 const normalizeBody = (body: string) => body.replace(/\s+/g, ' ').trim();
+const MAX_IMPORT_BATCH_BYTES = 1_500_000;
+const BATCH_HTML_PREFIX = '<!doctype html><html><body><ul id="cm_cr-review_list">';
+const BATCH_HTML_SUFFIX = '</ul></body></html>';
+
+function getItemHtmlBatches(item: ExtensionPendingPush): string[] {
+  if (item.pageHtmlBatches?.length) {
+    return item.pageHtmlBatches.filter((html) => html && html.trim().length > 0);
+  }
+  return item.pageHtml ? [item.pageHtml] : [];
+}
+
+function packReviewNodesToHtmlBatches(
+  nodes: Element[],
+  maxBytes = MAX_IMPORT_BATCH_BYTES
+): string[] {
+  const encoder = new TextEncoder();
+  const wrapperBytes = encoder.encode(`${BATCH_HTML_PREFIX}${BATCH_HTML_SUFFIX}`).byteLength;
+  const batches: string[] = [];
+  let current: string[] = [];
+  let currentBytes = wrapperBytes;
+
+  for (const node of nodes) {
+    const html = node.outerHTML;
+    const nodeBytes = encoder.encode(html).byteLength;
+    if (current.length > 0 && currentBytes + nodeBytes > maxBytes) {
+      batches.push(`${BATCH_HTML_PREFIX}${current.join('')}${BATCH_HTML_SUFFIX}`);
+      current = [html];
+      currentBytes = wrapperBytes + nodeBytes;
+    } else {
+      current.push(html);
+      currentBytes += nodeBytes;
+    }
+  }
+  if (current.length > 0) {
+    batches.push(`${BATCH_HTML_PREFIX}${current.join('')}${BATCH_HTML_SUFFIX}`);
+  }
+  return batches;
+}
 
 export default function ResearchSellerSpriteReviewImportDialog({
   item,
@@ -33,27 +71,30 @@ export default function ResearchSellerSpriteReviewImportDialog({
   const [status, setStatus] = useState('请核对评论，确认前不会写入调研。');
   const [error, setError] = useState('');
   useEffect(() => {
-    const doc = new DOMParser().parseFromString(item.pageHtml || '', 'text/html');
+    const parser = new DOMParser();
     const seen = new Set<string>();
-    const values = Array.from(doc.querySelectorAll('[data-hook="review"]')).flatMap((node) => {
-      const id = node.id;
-      const text = (selector: string) => node.querySelector(selector)?.textContent?.trim() || '';
-      const body = text('[data-hook="review-body"]');
-      if (!id || seen.has(id) || !body) return [];
-      seen.add(id);
-      return [
-        {
-          id,
-          title:
-            text('[data-hook="review-title"] > span:not(.a-letter-space)') ||
-            text('[data-hook="review-title"]'),
-          body,
-          rating: text(
-            '[data-hook="review-star-rating"] .a-icon-alt, [data-hook="cmps-review-star-rating"] .a-icon-alt'
-          ),
-          date: text('[data-hook="review-date"]')
-        }
-      ];
+    const values = getItemHtmlBatches(item).flatMap((html) => {
+      const doc = parser.parseFromString(html, 'text/html');
+      return Array.from(doc.querySelectorAll('[data-hook="review"]')).flatMap((node) => {
+        const id = node.id;
+        const text = (selector: string) => node.querySelector(selector)?.textContent?.trim() || '';
+        const body = text('[data-hook="review-body"]');
+        if (!id || seen.has(id) || !body) return [];
+        seen.add(id);
+        return [
+          {
+            id,
+            title:
+              text('[data-hook="review-title"] > span:not(.a-letter-space)') ||
+              text('[data-hook="review-title"]'),
+            body,
+            rating: text(
+              '[data-hook="review-star-rating"] .a-icon-alt, [data-hook="cmps-review-star-rating"] .a-icon-alt'
+            ),
+            date: text('[data-hook="review-date"]')
+          }
+        ];
+      });
     });
     setRows(values);
     if (!values.length) setError('未识别到有效评论，请返回扩展重新读取。');
@@ -84,24 +125,43 @@ export default function ResearchSellerSpriteReviewImportDialog({
         return;
       }
       const keep = new Set(incoming.map((r) => r.id));
-      const doc = new DOMParser().parseFromString(item.pageHtml || '', 'text/html');
-      doc.querySelectorAll('[data-hook="review"]').forEach((node) => {
-        if (!keep.has(node.id)) node.remove();
-      });
-      setStatus(`正在导入 ${incoming.length} 条新评论…`);
-      const result = await fetchResearchReviewsFromAmazon({
-        marketplace: item.marketplace,
-        researchId: record.id,
-        asin: item.asin,
-        page: item.page || 1,
-        pageHtml: doc.body.innerHTML,
-        pageUrl: item.pageUrl,
-        clientSource: 'sellersprite_extension'
-      });
+      const parser = new DOMParser();
+      const keptNodes: Element[] = [];
+      const seenKept = new Set<string>();
+      for (const html of getItemHtmlBatches(item)) {
+        const doc = parser.parseFromString(html, 'text/html');
+        doc.querySelectorAll('[data-hook="review"]').forEach((node) => {
+          if (keep.has(node.id) && !seenKept.has(node.id)) {
+            seenKept.add(node.id);
+            keptNodes.push(node);
+          }
+        });
+      }
+      const batches = packReviewNodesToHtmlBatches(keptNodes);
+      let totalInserted = 0;
+      let totalPendingDiffs = 0;
+      for (let i = 0; i < batches.length; i++) {
+        setStatus(
+          batches.length > 1
+            ? `正在导入第 ${i + 1}/${batches.length} 批（共 ${incoming.length} 条新评论）…`
+            : `正在导入 ${incoming.length} 条新评论…`
+        );
+        const result = await fetchResearchReviewsFromAmazon({
+          marketplace: item.marketplace,
+          researchId: record.id,
+          asin: item.asin,
+          page: item.page || 1,
+          pageHtml: batches[i],
+          pageUrl: item.pageUrl,
+          clientSource: 'sellersprite_extension'
+        });
+        totalInserted += result.insertedCount || 0;
+        totalPendingDiffs += result.pendingDiffs?.length || 0;
+      }
       await client.invalidateQueries({ queryKey: ['research'] });
       setDone(true);
       setStatus(
-        `已导入 ${result.insertedCount} 条新评论，跳过 ${skipped} 条已有评论。${result.pendingDiffs.length ? `${result.pendingDiffs.length} 条并发差异未覆盖。` : ''}`
+        `已导入 ${totalInserted} 条新评论，跳过 ${skipped} 条已有评论。${totalPendingDiffs ? `${totalPendingDiffs} 条并发差异未覆盖。` : ''}`
       );
       onClose();
     } catch (err) {

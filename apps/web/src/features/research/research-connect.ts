@@ -260,14 +260,35 @@ export async function dispatchResearchRPC(
   if (m) {
     const windowMonths = parseIntParam(url.searchParams.get('months'), 12) ?? 12;
     const endMonth = url.searchParams.get('end_month') || undefined;
-    const req = fromJson(
-      GetResearchRequestSchema,
-      {
-        key: buildRecordKey(mp, m[1]),
-        window: endMonth ? { months: windowMonths, endMonth } : { months: windowMonths }
-      },
-      { ignoreUnknownFields: true }
-    );
+    const sectionMap: Record<string, string> = {
+      overview: 'DETAIL_SECTION_OVERVIEW',
+      competitors: 'DETAIL_SECTION_COMPETITORS',
+      competitor_points: 'DETAIL_SECTION_COMPETITOR_POINTS',
+      keywords: 'DETAIL_SECTION_KEYWORDS',
+      reviews: 'DETAIL_SECTION_REVIEWS',
+      cost_plans: 'DETAIL_SECTION_COST_PLANS',
+      logs: 'DETAIL_SECTION_LOGS'
+    };
+    const rawSections = url.searchParams
+      .getAll('sections')
+      .flatMap((v) => v.split(','))
+      .map((v) => v.trim().toLowerCase())
+      .filter(Boolean);
+    const protoSections = rawSections
+      .map((s) => sectionMap[s])
+      .filter((s): s is string => Boolean(s));
+    const keywordSeriesMonths = parseIntParam(url.searchParams.get('keyword_series_months'));
+    const payload: JsonObject = {
+      key: buildRecordKey(mp, m[1]),
+      window: endMonth ? { months: windowMonths, endMonth } : { months: windowMonths }
+    };
+    if (protoSections.length > 0) {
+      payload.sections = protoSections;
+    }
+    if (keywordSeriesMonths !== undefined && keywordSeriesMonths > 0) {
+      payload.keywordSeriesMonths = keywordSeriesMonths;
+    }
+    const req = fromJson(GetResearchRequestSchema, payload, { ignoreUnknownFields: true });
     const res = await client.getResearch(
       req,
       rpcCallOptions('GetResearch', session, secret, signal)

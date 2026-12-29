@@ -2,7 +2,9 @@ package marketdata
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
+	"time"
 
 	"gorm.io/datatypes"
 	"seller-ops/backend/internal/model"
@@ -77,4 +79,53 @@ func TestMergeSellerMetaIntoSourceData(t *testing.T) {
 			t.Fatalf("expected changed=false when nil")
 		}
 	})
+}
+
+func TestBuildBatchValueFactsUpdateSQL(t *testing.T) {
+	now := time.Date(2026, 12, 29, 1, 0, 0, 0, time.UTC)
+	items := []preparedValueFactsPatch{
+		{
+			asin: "B001",
+			cols: map[string]any{
+				"size_spec": "16 x 14.5 in",
+				"pack_qty":  3,
+			},
+		},
+		{
+			asin: "B002",
+			cols: map[string]any{
+				"size_spec": nil,
+				"material":  "棉质",
+			},
+		},
+	}
+
+	sqlStr, args := buildBatchValueFactsUpdateSQL(42, "US", items, now)
+
+	expectedSnippets := []string{
+		"UPDATE `products` SET `research_updated_at` = ?",
+		"`size_spec` = CASE `asin` WHEN ? THEN ? WHEN ? THEN NULL ELSE `size_spec` END",
+		"`material` = CASE `asin` WHEN ? THEN ? ELSE `material` END",
+		"`pack_qty` = CASE `asin` WHEN ? THEN ? ELSE `pack_qty` END",
+		"WHERE `workspace_id` = ? AND `marketplace` = ? AND `asin` IN (?, ?) AND `deleted_at` IS NULL",
+	}
+	for _, snippet := range expectedSnippets {
+		if !strings.Contains(sqlStr, snippet) {
+			t.Fatalf("expected SQL to contain %q, got:\n%s", snippet, sqlStr)
+		}
+	}
+	if strings.Contains(sqlStr, "latest_sales") {
+		t.Fatalf("unexpected untouched column in SQL: %s", sqlStr)
+	}
+
+	// now, B001, "16 x 14.5 in", B002, B002, "棉质", B001, 3, 42, "US", B001, B002 => 12 args
+	if len(args) != 12 {
+		t.Fatalf("expected 12 args, got %d: %#v", len(args), args)
+	}
+	if args[0] != now || args[1] != "B001" || args[2] != "16 x 14.5 in" || args[3] != "B002" {
+		t.Fatalf("unexpected leading args: %#v", args[:4])
+	}
+	if args[8] != uint64(42) || args[9] != "US" || args[10] != "B001" || args[11] != "B002" {
+		t.Fatalf("unexpected trailing args: %#v", args[8:])
+	}
 }

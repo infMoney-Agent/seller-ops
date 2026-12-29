@@ -476,6 +476,48 @@ function SuspectedNewEntriesSection({
   onViewTrend: (asin: string) => void;
 }) {
   const headingId = useId();
+  const [sortState, setSortState] = useState<{
+    key: 'price' | 'latestSales';
+    dir: 'asc' | 'desc';
+  } | null>(null);
+  const [sortStatus, setSortStatus] = useState('');
+
+  const sortedItems = useMemo(() => {
+    if (!sortState) return items;
+    const { key, dir } = sortState;
+    const missingFallback = dir === 'asc' ? Infinity : -Infinity;
+    const readMetric = (it: SuspectedNewEntryItem): number => {
+      if (key === 'price') {
+        const rawStr = it.priceMinor || it.latestAvgPriceMinor;
+        const raw = rawStr ? Number(rawStr) : NaN;
+        return Number.isFinite(raw) && raw > 0 ? raw : missingFallback;
+      }
+      return it.latestSales !== null ? it.latestSales : missingFallback;
+    };
+    return items.toSorted((a, b) => {
+      const va = readMetric(a);
+      const vb = readMetric(b);
+      return dir === 'asc' ? va - vb : vb - va;
+    });
+  }, [items, sortState]);
+
+  const handleToggleSort = (key: 'price' | 'latestSales', label: string) => {
+    setSortState((prev) => {
+      const nextDir: 'asc' | 'desc' =
+        prev?.key === key
+          ? prev.dir === 'asc'
+            ? 'desc'
+            : 'asc'
+          : key === 'price'
+            ? 'asc'
+            : 'desc';
+      setSortStatus(
+        `已按${label}${nextDir === 'asc' ? '升序' : '降序'}排序，共 ${items.length} 款`
+      );
+      return { key, dir: nextDir };
+    });
+  };
+
   if (items.length === 0) return null;
 
   return (
@@ -510,6 +552,9 @@ function SuspectedNewEntriesSection({
         ) : null}
       </div>
 
+      <p role='status' className='sr-only'>
+        {sortStatus}
+      </p>
       <div
         tabIndex={0}
         role='region'
@@ -525,14 +570,54 @@ function SuspectedNewEntriesSection({
               <th scope='col' className='border-b px-3 py-2 font-medium'>
                 最早记录月（推算）
               </th>
-              <th scope='col' className='border-b px-3 py-2 font-medium'>
-                售价
+              <th
+                scope='col'
+                aria-sort={
+                  sortState?.key === 'price'
+                    ? sortState.dir === 'asc'
+                      ? 'ascending'
+                      : 'descending'
+                    : undefined
+                }
+                className='border-b p-0 font-medium'
+              >
+                {/* ui-guard-ignore: sortable table column header trigger */}
+                <button
+                  type='button'
+                  onClick={() => handleToggleSort('price', '售价')}
+                  className='inline-flex min-h-8 w-full items-center gap-1 px-3 py-2 text-left font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
+                >
+                  <span>售价</span>
+                  <span aria-hidden='true' className='text-muted-foreground'>
+                    {sortState?.key === 'price' ? (sortState.dir === 'asc' ? '↑' : '↓') : '↕'}
+                  </span>
+                </button>
               </th>
               <th scope='col' className='border-b px-3 py-2 font-medium'>
                 评论数
               </th>
-              <th scope='col' className='border-b px-3 py-2 font-medium'>
-                {referenceMonthLabel}销量
+              <th
+                scope='col'
+                aria-sort={
+                  sortState?.key === 'latestSales'
+                    ? sortState.dir === 'asc'
+                      ? 'ascending'
+                      : 'descending'
+                    : undefined
+                }
+                className='border-b p-0 font-medium'
+              >
+                {/* ui-guard-ignore: sortable table column header trigger */}
+                <button
+                  type='button'
+                  onClick={() => handleToggleSort('latestSales', `${referenceMonthLabel}销量`)}
+                  className='inline-flex min-h-8 w-full items-center gap-1 px-3 py-2 text-left font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
+                >
+                  <span>{referenceMonthLabel}销量</span>
+                  <span aria-hidden='true' className='text-muted-foreground'>
+                    {sortState?.key === 'latestSales' ? (sortState.dir === 'asc' ? '↑' : '↓') : '↕'}
+                  </span>
+                </button>
               </th>
               <th scope='col' className='border-b px-3 py-2 text-right font-medium'>
                 操作
@@ -540,7 +625,7 @@ function SuspectedNewEntriesSection({
             </tr>
           </thead>
           <tbody className='divide-y'>
-            {items.map((item) => (
+            {sortedItems.map((item) => (
               <tr key={item.asin} className='hover:bg-muted/30'>
                 <th
                   scope='row'
@@ -649,6 +734,11 @@ export function ResearchNewEntryOpportunityPanel({
   onViewTrend
 }: ResearchNewEntryOpportunityPanelProps) {
   const [detailFilter, setDetailFilter] = useState<NewEntryFilterKey>('all');
+  const [tableSort, setTableSort] = useState<{
+    key: 'price' | 'latestSales' | 'avgMonthlySales';
+    dir: 'asc' | 'desc';
+  } | null>(null);
+  const [tableSortStatus, setTableSortStatus] = useState('');
   const [methodologyOpen, setMethodologyOpen] = useState(false);
   const methodologyRef = useRef<HTMLDivElement>(null);
   const tableHeadingId = useId();
@@ -683,10 +773,47 @@ export function ResearchNewEntryOpportunityPanel({
     [competitors, endMonth, maxAgeMonths, salesTarget]
   );
 
-  const filteredItems = useMemo(
-    () => filterNewEntryItems(result.items, detailFilter),
-    [result.items, detailFilter]
-  );
+  const filteredItems = useMemo(() => {
+    const base = filterNewEntryItems(result.items, detailFilter);
+    if (!tableSort) return base;
+    const { key, dir } = tableSort;
+    const missingFallback = dir === 'asc' ? Infinity : -Infinity;
+    const readMetric = (it: NewEntryItem): number => {
+      if (key === 'price') {
+        const raw = it.priceMinor ? Number(it.priceMinor) : NaN;
+        return Number.isFinite(raw) && raw > 0 ? raw : missingFallback;
+      }
+      if (key === 'latestSales') {
+        return it.latestSales !== null ? it.latestSales : missingFallback;
+      }
+      return it.avgMonthlySales !== null ? it.avgMonthlySales : missingFallback;
+    };
+    return base.toSorted((a, b) => {
+      const va = readMetric(a);
+      const vb = readMetric(b);
+      return dir === 'asc' ? va - vb : vb - va;
+    });
+  }, [result.items, detailFilter, tableSort]);
+
+  const handleToggleTableSort = (
+    key: 'price' | 'latestSales' | 'avgMonthlySales',
+    label: string
+  ) => {
+    setTableSort((prev) => {
+      const nextDir: 'asc' | 'desc' =
+        prev?.key === key
+          ? prev.dir === 'asc'
+            ? 'desc'
+            : 'asc'
+          : key === 'price'
+            ? 'asc'
+            : 'desc';
+      setTableSortStatus(
+        `已按${label}${nextDir === 'asc' ? '升序' : '降序'}排序，共 ${filteredItems.length} 款`
+      );
+      return { key, dir: nextDir };
+    });
+  };
 
   const filteredAvgLatestSales = useMemo(
     () => computeAverageNumber(filteredItems.map((item) => item.latestSales)),
@@ -987,6 +1114,9 @@ export function ResearchNewEntryOpportunityPanel({
           </div>
         </div>
 
+        <p role='status' className='sr-only'>
+          {tableSortStatus}
+        </p>
         <div
           tabIndex={0}
           role='region'
@@ -1002,17 +1132,87 @@ export function ResearchNewEntryOpportunityPanel({
                 <th scope='col' className='border-b px-3 py-2.5 font-medium'>
                   上架时长
                 </th>
-                <th scope='col' className='border-b px-3 py-2.5 font-medium'>
-                  售价
+                <th
+                  scope='col'
+                  aria-sort={
+                    tableSort?.key === 'price'
+                      ? tableSort.dir === 'asc'
+                        ? 'ascending'
+                        : 'descending'
+                      : undefined
+                  }
+                  className='border-b p-0 font-medium'
+                >
+                  {/* ui-guard-ignore: sortable table column header trigger */}
+                  <button
+                    type='button'
+                    onClick={() => handleToggleTableSort('price', '售价')}
+                    className='inline-flex min-h-8 w-full items-center gap-1 px-3 py-2.5 text-left font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
+                  >
+                    <span>售价</span>
+                    <span aria-hidden='true' className='text-muted-foreground'>
+                      {tableSort?.key === 'price' ? (tableSort.dir === 'asc' ? '↑' : '↓') : '↕'}
+                    </span>
+                  </button>
                 </th>
                 <th scope='col' className='border-b px-3 py-2.5 font-medium'>
                   评论数
                 </th>
-                <th scope='col' className='border-b px-3 py-2.5 font-medium'>
-                  {result.referenceMonthLabel}销量
+                <th
+                  scope='col'
+                  aria-sort={
+                    tableSort?.key === 'latestSales'
+                      ? tableSort.dir === 'asc'
+                        ? 'ascending'
+                        : 'descending'
+                      : undefined
+                  }
+                  className='border-b p-0 font-medium'
+                >
+                  {/* ui-guard-ignore: sortable table column header trigger */}
+                  <button
+                    type='button'
+                    onClick={() =>
+                      handleToggleTableSort('latestSales', `${result.referenceMonthLabel}销量`)
+                    }
+                    className='inline-flex min-h-8 w-full items-center gap-1 px-3 py-2.5 text-left font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
+                  >
+                    <span>{result.referenceMonthLabel}销量</span>
+                    <span aria-hidden='true' className='text-muted-foreground'>
+                      {tableSort?.key === 'latestSales'
+                        ? tableSort.dir === 'asc'
+                          ? '↑'
+                          : '↓'
+                        : '↕'}
+                    </span>
+                  </button>
                 </th>
-                <th scope='col' className='border-b px-3 py-2.5 font-medium'>
-                  月均销量
+                <th
+                  scope='col'
+                  aria-sort={
+                    tableSort?.key === 'avgMonthlySales'
+                      ? tableSort.dir === 'asc'
+                        ? 'ascending'
+                        : 'descending'
+                      : undefined
+                  }
+                  className='border-b p-0 font-medium'
+                >
+                  {/* ui-guard-ignore: sortable table column header trigger */}
+                  <button
+                    type='button'
+                    onClick={() => handleToggleTableSort('avgMonthlySales', '月均销量')}
+                    className='inline-flex min-h-8 w-full items-center gap-1 px-3 py-2.5 text-left font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
+                  >
+                    <span>月均销量</span>
+                    <span aria-hidden='true' className='text-muted-foreground'>
+                      {tableSort?.key === 'avgMonthlySales'
+                        ? tableSort.dir === 'asc'
+                          ? '↑'
+                          : '↓'
+                        : '↕'}
+                    </span>
+                  </button>
                 </th>
                 <th scope='col' className='border-b px-3 py-2.5 font-medium'>
                   近 6 月走势

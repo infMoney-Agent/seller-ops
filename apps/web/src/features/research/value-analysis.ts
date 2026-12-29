@@ -1,12 +1,14 @@
 import { createDefaultCostPlanInput, evaluateCostPlanClient } from './cost-calculator';
 import {
   ROLE_LABELS,
+  type BatchUpdateCompetitorValueMetricsResponse,
   type CompetitorItem,
   type CompetitorValueMetrics,
   type CompetitorValueMetricsPatch,
   type CostPlan,
   type CostPlanInput,
   type MonthlyPoint,
+  type ResearchDetail,
   type ResearchProduct,
   type ResearchStats
 } from './types';
@@ -616,6 +618,107 @@ export function buildNiceTicks(
     ticks.push(Number(v.toFixed(4)));
   }
   return { min: start, max: end, ticks };
+}
+
+function mergeCompetitorValueMetrics(
+  prev: CompetitorValueMetrics | undefined,
+  patch: CompetitorValueMetricsPatch
+): CompetitorValueMetrics {
+  const next: CompetitorValueMetrics = { ...prev };
+  const source = patch.source?.trim() || 'manual';
+
+  if (patch.spec !== undefined) {
+    const v = patch.spec.trim();
+    if (v === '') {
+      delete next.spec;
+      delete next.specSource;
+    } else {
+      next.spec = v;
+      next.specSource = source;
+    }
+  }
+  if (patch.material !== undefined) {
+    const v = patch.material.trim();
+    if (v === '') {
+      delete next.material;
+      delete next.materialSource;
+    } else {
+      next.material = v;
+      next.materialSource = source;
+    }
+  }
+  if (patch.clearPackQty) {
+    delete next.packQty;
+    delete next.packQtySource;
+  } else if (patch.packQty !== undefined) {
+    next.packQty = patch.packQty;
+    next.packQtySource = source;
+  }
+
+  if (patch.clearPriceOverride) {
+    delete next.priceOverrideMinor;
+  } else if (patch.priceOverrideMinor !== undefined) {
+    next.priceOverrideMinor = patch.priceOverrideMinor;
+  }
+  if (patch.totalSales !== undefined) next.totalSales = patch.totalSales;
+  if (patch.fbaFeeMinor !== undefined) next.fbaFeeMinor = patch.fbaFeeMinor;
+  if (patch.variationCount !== undefined) next.variationCount = patch.variationCount;
+  if (patch.allTrafficKeywords !== undefined) {
+    next.allTrafficKeywords = patch.allTrafficKeywords;
+  }
+  if (patch.organicKeywords !== undefined) next.organicKeywords = patch.organicKeywords;
+  if (patch.adKeywords !== undefined) next.adKeywords = patch.adKeywords;
+  if (patch.recommendedKeywords !== undefined) {
+    next.recommendedKeywords = patch.recommendedKeywords;
+  }
+
+  return next;
+}
+
+/**
+ * 将批量保存成功的性价比字段直接局部合并到 ResearchDetail 缓存，
+ * 避免每次单格编辑 / 智能识别 / CSV 导入阻塞等待全量 GetResearch 重查。
+ */
+export function applyCompetitorValueMetricsPatches(
+  prev: ResearchDetail,
+  patches: CompetitorValueMetricsPatch[],
+  response: BatchUpdateCompetitorValueMetricsResponse
+): ResearchDetail {
+  const skipped = new Set((response.skippedAsins || []).map((a) => a.trim().toUpperCase()));
+  const patchByAsin = new Map<string, CompetitorValueMetricsPatch>();
+  for (const patch of patches) {
+    const asin = patch.asin.trim().toUpperCase();
+    if (!asin || skipped.has(asin)) continue;
+    patchByAsin.set(asin, patch);
+  }
+
+  const targetAsin = prev.product.asin.trim().toUpperCase();
+  const targetPatch = patchByAsin.get(targetAsin);
+  const nextTargetValueMetrics = targetPatch
+    ? mergeCompetitorValueMetrics(prev.targetValueMetrics, targetPatch)
+    : prev.targetValueMetrics;
+
+  let competitorsChanged = false;
+  const nextCompetitors = (prev.competitors ?? []).map((comp) => {
+    const patch = patchByAsin.get(comp.product.asin.trim().toUpperCase());
+    if (!patch) return comp;
+    competitorsChanged = true;
+    return {
+      ...comp,
+      valueMetrics: mergeCompetitorValueMetrics(comp.valueMetrics, patch)
+    };
+  });
+
+  return {
+    ...prev,
+    record: {
+      ...prev.record,
+      version: response.result?.version || prev.record.version,
+      updatedAt: response.result?.updatedAt ?? prev.record.updatedAt
+    },
+    targetValueMetrics: nextTargetValueMetrics,
+    competitors: competitorsChanged ? nextCompetitors : prev.competitors
+  };
 }
 
 export function fmtShortSales(n: number | null): string {

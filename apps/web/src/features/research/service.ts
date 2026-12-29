@@ -108,13 +108,23 @@ export async function getResearchDetail(
   researchId: string,
   months: 12 | 24,
   endMonth?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: {
+    sections?: import('./types').ResearchDetailSection[];
+    keywordSeriesMonths?: 12 | 24 | 60;
+  }
 ): Promise<ResearchDetail> {
   const params = new URLSearchParams({
     marketplace: marketplace || 'US',
     months: String(months || 12)
   });
   if (endMonth) params.set('end_month', endMonth);
+  if (options?.sections && options.sections.length > 0) {
+    params.set('sections', options.sections.join(','));
+  }
+  if (options?.keywordSeriesMonths) {
+    params.set('keyword_series_months', String(options.keywordSeriesMonths));
+  }
   const res = await researchFetch<{ detail: ResearchDetail }>(
     `records/${encodeURIComponent(researchId)}?${params.toString()}`,
     { method: 'GET', signal }
@@ -145,6 +155,7 @@ export interface SetCompetitorResult extends MutationResult {
   competitor?: CompetitorItem;
   comparison?: ComparisonSummary;
   hasKeywords?: boolean;
+  targetSelected?: boolean;
 }
 
 export async function setCompetitor(params: {
@@ -164,6 +175,7 @@ export async function setCompetitor(params: {
     competitor?: CompetitorItem;
     comparison?: ComparisonSummary;
     hasKeywords?: boolean;
+    targetSelected?: boolean;
   }>(`records/${encodeURIComponent(params.researchId)}/competitors`, {
     method: 'POST',
     body: JSON.stringify({
@@ -182,7 +194,8 @@ export async function setCompetitor(params: {
     ...res.result,
     competitor: res.competitor,
     comparison: res.comparison,
-    hasKeywords: res.hasKeywords
+    hasKeywords: res.hasKeywords,
+    targetSelected: res.targetSelected
   };
 }
 

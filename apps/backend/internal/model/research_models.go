@@ -47,15 +47,17 @@ type ProductEvaluation struct {
 	EstimatedProfit  *float64 `gorm:"type:decimal(12,2)"`
 
 	// 轴 3：深度调研权威状态与独立时间戳
-	ResearchStatus    string     `gorm:"type:varchar(32);not null;default:'pending';index:idx_eval_ws_mkt_res_status,priority:4"`
-	NoteTrend         string     `gorm:"type:text;not null"`
-	NoteDiff          string     `gorm:"type:text;not null"`
-	NoteSummary       string     `gorm:"type:text;not null"`
-	ResearchVersion   uint64     `gorm:"not null;default:1"`
-	ResearchUpdatedBy string     `gorm:"type:varchar(64);not null;default:''"`
-	LastConcludedAt   *time.Time `gorm:"type:datetime(6)"`
-	ResearchCreatedAt *time.Time `gorm:"type:datetime(6)"`
-	ResearchUpdatedAt *time.Time `gorm:"type:datetime(6);index:idx_eval_ws_mkt_res_upd,priority:4"`
+	ResearchStatus                string     `gorm:"type:varchar(32);not null;default:'pending';index:idx_eval_ws_mkt_res_status,priority:4"`
+	NoteTrend                     string     `gorm:"type:text;not null"`
+	NoteDiff                      string     `gorm:"type:text;not null"`
+	NoteSummary                   string     `gorm:"type:text;not null"`
+	TargetSelected                bool       `gorm:"not null;default:true"`
+	TargetValuePriceOverrideMinor *int64     `gorm:""`
+	ResearchVersion               uint64     `gorm:"not null;default:1"`
+	ResearchUpdatedBy             string     `gorm:"type:varchar(64);not null;default:''"`
+	LastConcludedAt               *time.Time `gorm:"type:datetime(6)"`
+	ResearchCreatedAt             *time.Time `gorm:"type:datetime(6)"`
+	ResearchUpdatedAt             *time.Time `gorm:"type:datetime(6);index:idx_eval_ws_mkt_res_upd,priority:4"`
 }
 
 // TableName 返回物理表名 product_evaluations。

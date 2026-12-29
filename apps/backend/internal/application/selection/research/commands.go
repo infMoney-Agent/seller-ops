@@ -139,13 +139,14 @@ func (s *Service) EnsureResearch(ctx context.Context, actor Actor, marketplace, 
 			return err
 		}
 		rec := &domain.ResearchAggregate{
-			WorkspaceID: actor.WorkspaceID,
-			Marketplace: spec.Code,
-			TargetASIN:  normASIN,
-			Status:      domain.StatusPending,
-			Version:     1,
-			UpdatedBy:   actor.ActorID,
-			UpdatedAt:   now,
+			WorkspaceID:    actor.WorkspaceID,
+			Marketplace:    spec.Code,
+			TargetASIN:     normASIN,
+			TargetSelected: true,
+			Status:         domain.StatusPending,
+			Version:        1,
+			UpdatedBy:      actor.ActorID,
+			UpdatedAt:      now,
 		}
 		if err := st.Research.CreateRecord(ctx, rec); err != nil {
 			return err
@@ -323,9 +324,20 @@ func (s *Service) SetCompetitor(ctx context.Context, actor Actor, in SetCompetit
 	}
 	curMonth, _ := domain.CurrentMarketplaceMonth(now, spec.Location)
 
+	var isTargetASIN bool
 	mutRes, err := s.runRootMutation(ctx, actor, in.Meta, "SetCompetitor", map[string]any{
 		"asin": normASIN, "role": in.Role, "selected": in.Selected, "sort_order": in.SortOrder,
 	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+		if normASIN == rec.TargetASIN {
+			if in.Selected == nil {
+				return nil, nil, domain.InvalidArgument("必须显式指定 selected 布尔值", domain.FieldViolation{Field: "selected", Description: "必填"})
+			}
+			isTargetASIN = true
+			before := map[string]any{"asin": rec.TargetASIN, "target_selected": rec.TargetSelected}
+			rec.TargetSelected = *in.Selected
+			after := map[string]any{"asin": rec.TargetASIN, "target_selected": rec.TargetSelected}
+			return before, after, nil
+		}
 		existing, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
 		if err != nil {
 			return nil, nil, err
@@ -356,11 +368,16 @@ func (s *Service) SetCompetitor(ctx context.Context, actor Actor, in SetCompetit
 	}
 
 	out := &SetCompetitorResultDTO{MutationResultDTO: *mutRes}
-	// 轻量只读补齐：仅查当前新增/更新的 1 个竞品时序与评估状态 + 参与均价计算的商品价格，不查全池关键词时序与大附件。
+	// 轻量只读补齐：若更新的是调研主款，仅回传最新 target_selected；否则查当前竞品与参与均价计算的商品价格。
 	_ = s.uow.WithinReadOnly(ctx, func(rs ReadStores) error {
 		rec, err := rs.Research.GetByID(ctx, actor.WorkspaceID, spec.Code, in.Meta.ResearchID)
 		if err != nil {
 			return err
+		}
+		if isTargetASIN || normASIN == rec.TargetASIN {
+			sel := rec.TargetSelected
+			out.TargetSelected = &sel
+			return nil
 		}
 		var comps []domain.CompetitorRel
 		if rec.Group == nil {
@@ -784,17 +801,28 @@ func (s *Service) BatchUpdateCompetitorValueMetrics(ctx context.Context, actor A
 		updatedSet := make(map[string]bool)
 		productPatchMap := make(map[string]ProductValueFactsPatch)
 		if patch, ok := patchByASIN[rec.TargetASIN]; ok {
-			if patch.Spec != nil || patch.Material != nil || patch.PackQty != nil || patch.ClearPackQty {
-				productPatchMap[rec.TargetASIN] = ProductValueFactsPatch{
-					ASIN:         rec.TargetASIN,
-					Spec:         patch.Spec,
-					Material:     patch.Material,
-					PackQty:      patch.PackQty,
-					ClearPackQty: patch.ClearPackQty,
-					Source:       normalizeValueMetricsSource(patch.Source),
-				}
-				updatedSet[rec.TargetASIN] = true
+			if patch.ClearPriceOverride {
+				rec.TargetValuePriceOverrideMinor = nil
+			} else if patch.PriceOverrideMinor != nil {
+				v := *patch.PriceOverrideMinor
+				rec.TargetValuePriceOverrideMinor = &v
 			}
+			productPatchMap[rec.TargetASIN] = ProductValueFactsPatch{
+				ASIN:                rec.TargetASIN,
+				Spec:                patch.Spec,
+				Material:            patch.Material,
+				PackQty:             patch.PackQty,
+				ClearPackQty:        patch.ClearPackQty,
+				TotalSales:          patch.TotalSales,
+				FBAFeeMinor:         patch.FBAFeeMinor,
+				VariationCount:      patch.VariationCount,
+				AllTrafficKeywords:  patch.AllTrafficKeywords,
+				OrganicKeywords:     patch.OrganicKeywords,
+				AdKeywords:          patch.AdKeywords,
+				RecommendedKeywords: patch.RecommendedKeywords,
+				Source:              normalizeValueMetricsSource(patch.Source),
+			}
+			updatedSet[rec.TargetASIN] = true
 		}
 		for _, rid := range targetIDs {
 			existing, lerr := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rid)
@@ -1163,6 +1191,9 @@ func (s *Service) SwitchPrimarySubject(ctx context.Context, actor Actor, in Swit
 			}
 		}
 
+		// 版本更新会重新写入主款字段，必须使用新主款自己的纳入状态和覆盖价。
+		rec.TargetSelected = matched.IsSelected
+		rec.TargetValuePriceOverrideMinor = matched.PriceOverrideMinor
 		rec.TargetASIN = normASIN
 		return map[string]any{
 				"target_asin": prevTargetASIN,
