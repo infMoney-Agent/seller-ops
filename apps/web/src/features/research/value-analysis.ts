@@ -103,6 +103,20 @@ export function minorToUsd(minor?: string | null): number | null {
   return n / 100;
 }
 
+// 仅空白输入表示清除。校验千分位后再去掉格式，防止单独的分隔符触发清空。
+export function normalizeMetricInput(raw: string, currency = false): string | null {
+  const text = raw.trim();
+  if (!text) return '';
+  const value = currency ? text.replace(/^\$\s*/, '') : text;
+  const pattern = currency
+    ? /^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{0,2})?|\.\d{1,2})$/
+    : /^(?:\d+|\d{1,3}(?:,\d{3})+)$/;
+  if (!pattern.test(value)) return null;
+  const normalized = value.replaceAll(',', '');
+  if (currency && !Number.isSafeInteger(Math.round(Number(normalized) * 100))) return null;
+  return normalized;
+}
+
 export function usdToMinor(usd: number): string {
   return String(Math.round(usd * 100));
 }

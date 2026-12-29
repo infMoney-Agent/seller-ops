@@ -502,8 +502,8 @@ func (r *gormResearchRepo) ListReviewSummaries(
 			Model(&model.ProductEvaluationReviewAnalysis{}).
 			Select(`id,
 				COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(result_json, '$.summary.overview')), 'null'), '') AS overview,
-				COALESCE(JSON_LENGTH(result_json, '$.pain_points'), 0) AS pain_count,
-				COALESCE(JSON_LENGTH(result_json, '$.delight_points'), 0) AS delight_count,
+				CASE WHEN JSON_TYPE(JSON_EXTRACT(result_json, '$.pain_points')) = 'ARRAY' THEN JSON_LENGTH(result_json, '$.pain_points') ELSE 0 END AS pain_count,
+				CASE WHEN JSON_TYPE(JSON_EXTRACT(result_json, '$.delight_points')) = 'ARRAY' THEN JSON_LENGTH(result_json, '$.delight_points') ELSE 0 END AS delight_count,
 				JSON_EXTRACT(result_json, '$.pain_points[*].tag') AS pain_tags_json,
 				JSON_EXTRACT(result_json, '$.delight_points[*].tag') AS delight_tags_json`).
 			Where("workspace_id = ? AND marketplace = ? AND id IN ?", wsID, marketplace, chunk).

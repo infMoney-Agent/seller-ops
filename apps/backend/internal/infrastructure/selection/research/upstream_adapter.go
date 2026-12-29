@@ -97,7 +97,7 @@ func (a *gormUpstreamAdapter) GetByASINs(ctx context.Context, wsID uint64, asins
 			if err := a.db.WithContext(ctx).
 				Table("products").
 				Select("id, COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.category_path')),'null'),'') AS category_path, COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(source_data,'$.main_category')),'null'),'') AS main_category").
-				Where("id IN ?", chunk).
+				Where("workspace_id = ? AND marketplace = ? AND in_screening = ? AND deleted_at IS NULL AND id IN ?", wsID, "US", true, chunk).
 				Scan(&fbRows).Error; err != nil {
 				return nil, err
 			}

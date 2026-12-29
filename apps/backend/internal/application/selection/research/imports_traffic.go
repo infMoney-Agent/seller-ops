@@ -2,8 +2,7 @@ package application
 
 import "encoding/json"
 
-// Traffic is optional and never clears stored counts. Accept only the current
-// US child from a verified SellerSprite combined product row.
+// addTrafficFields 仅从当前美国站子体的卖家精灵快照提取词数，缺失项保留原值。
 func addTrafficFields(raw json.RawMessage, asin string, fields map[string]any) bool {
 	var snapshot struct {
 		Child struct {
@@ -41,6 +40,7 @@ func addTrafficFields(raw json.RawMessage, asin string, fields map[string]any) b
 	return true
 }
 
+// trafficFields 返回商品的四类流量词数，保留零值和缺失值的区别。
 func trafficFields(p ProductFact) map[string]*int32 {
 	return map[string]*int32{
 		"all_traffic_keywords": p.AllTrafficKeywords,
@@ -50,8 +50,7 @@ func trafficFields(p ProductFact) map[string]*int32 {
 	}
 }
 
-// Manual value edits can change these columns without bumping fact_revision.
-// Compare against the preview while holding the product lock before writing.
+// trafficPatch 在商品行锁内复核预览旧值，防止覆盖未递增 fact_revision 的手工编辑。
 func trafficPatch(p parsedRowPayload, current ProductFact) (ProductValueFactsPatch, bool, bool) {
 	patch := ProductValueFactsPatch{ASIN: p.ASIN, Source: p.Source}
 	changed := false

@@ -1,5 +1,20 @@
 import { expect, test } from 'bun:test';
-import { applyCompetitorValueMetricsPatches } from '../src/features/research/value-analysis';
+import {
+  applyCompetitorValueMetricsPatches,
+  normalizeMetricInput
+} from '../src/features/research/value-analysis';
+
+test('只有空白可以清除数值，错误格式不能清空或放大已有值', () => {
+  for (const invalid of [',', '12,34', '1 2', '1e3', '0x10', '$', '$,', '3.555']) {
+    expect(normalizeMetricInput(invalid, true)).toBeNull();
+    expect(normalizeMetricInput(invalid)).toBeNull();
+  }
+  expect(normalizeMetricInput('  ')).toBe('');
+  expect(normalizeMetricInput('  ', true)).toBe('');
+  expect(normalizeMetricInput('0')).toBe('0');
+  expect(normalizeMetricInput('1,002')).toBe('1002');
+  expect(normalizeMetricInput('$ 1,200.01', true)).toBe('1200.01');
+});
 
 const detail = {
   product: { asin: 'B0PRIMARY1' },

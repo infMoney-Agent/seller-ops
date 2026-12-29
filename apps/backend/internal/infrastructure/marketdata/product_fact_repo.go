@@ -606,6 +606,7 @@ func (r *gormFactRepo) PatchProductValueFacts(ctx context.Context, wsID uint64, 
 	return nil
 }
 
+// mapProductFactRow 统一映射完整和轻量投影，优先使用调研事实，缺项按美国站初筛数据补齐。
 func mapProductFactRow(wsID uint64, marketplace string, m model.Product, sellerRegionRaw, sellerNameRaw *string) (md.ProductFact, bool) {
 	hasScreeningFallback := marketplace == "US" && m.InScreening
 	if !m.HasResearchFact && !hasScreeningFallback {

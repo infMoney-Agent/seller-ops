@@ -32,6 +32,7 @@ import {
   evaluateValuePlan,
   extractAttributesFromTitle,
   fmtShortSales,
+  normalizeMetricInput,
   parseValueMetricsCsv,
   usdToMinor,
   type ComputedValueRow,
@@ -867,7 +868,11 @@ export function ResearchValueAnalysisPanel({
         patch.priceOverrideMinor = usdToMinor(n);
       }
     } else if (field === 'totalSales') {
-      const trimmed = rawValue.replace(/,/g, '').trim();
+      const trimmed = normalizeMetricInput(rawValue);
+      if (trimmed === null) {
+        failCell(`${row.asin} 请输入整数或有效的千分位数字（已恢复原值）。`, true);
+        return;
+      }
       if (!trimmed) {
         if (row.totalSales == null) {
           clearCellDraft(cellKey);
@@ -893,7 +898,11 @@ export function ResearchValueAnalysisPanel({
         patch.totalSales = String(n);
       }
     } else if (field === 'fbaFee') {
-      const trimmed = rawValue.replace(/[$,\s]/g, '').trim();
+      const trimmed = normalizeMetricInput(rawValue, true);
+      if (trimmed === null) {
+        failCell(`${row.asin} FBA 费用请输入最多两位小数的金额（已恢复原值）。`, true);
+        return;
+      }
       if (!trimmed) {
         if (row.fbaFee == null) {
           clearCellDraft(cellKey);
@@ -915,7 +924,11 @@ export function ResearchValueAnalysisPanel({
         patch.fbaFeeMinor = usdToMinor(n);
       }
     } else if (field === 'variationCount') {
-      const trimmed = rawValue.replace(/,/g, '').trim();
+      const trimmed = normalizeMetricInput(rawValue);
+      if (trimmed === null) {
+        failCell(`${row.asin} 请输入整数或有效的千分位数字（已恢复原值）。`, true);
+        return;
+      }
       if (!trimmed) {
         if (row.variationCount == null) {
           clearCellDraft(cellKey);
@@ -992,7 +1005,11 @@ export function ResearchValueAnalysisPanel({
         }
       };
       const meta = kwMeta[field];
-      const trimmed = rawValue.replace(/,/g, '').trim();
+      const trimmed = normalizeMetricInput(rawValue);
+      if (trimmed === null) {
+        failCell(`${row.asin} 请输入整数或有效的千分位数字（已恢复原值）。`, true);
+        return;
+      }
       if (!trimmed) {
         if (meta.current == null) {
           clearCellDraft(cellKey);
