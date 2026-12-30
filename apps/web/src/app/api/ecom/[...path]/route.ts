@@ -51,7 +51,8 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
         await connectEcom(
           request,
           module + '/' + action + (asin ? '/' + asin.toUpperCase() : ''),
-          auth.session.id
+          auth.session.id,
+          auth.session.workspaceId
         ),
         { headers: { 'Cache-Control': 'no-store' } }
       );

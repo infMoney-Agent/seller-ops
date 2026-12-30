@@ -482,7 +482,7 @@ export default function ProfitPackingVisualizer({
   const effectiveDivisor =
     volumetricDivisorCm3PerKg != null && volumetricDivisorCm3PerKg > 0
       ? volumetricDivisorCm3PerKg
-      : 6000;
+      : 5000;
 
   const analysis = useMemo(
     () =>

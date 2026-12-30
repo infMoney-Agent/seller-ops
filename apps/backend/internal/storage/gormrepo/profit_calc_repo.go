@@ -2,6 +2,8 @@ package gormrepo
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -78,17 +80,24 @@ func (r *gormProfitCalcRepo) SaveActiveCalculation(ctx context.Context, workspac
 		}
 
 		calcID := calc.ID
-		margin := calc.ProfitMargin
-		profit := calc.EstimatedProfit
+		evalUpdates := map[string]any{
+			"latest_calc_id": &calcID,
+		}
+		if isIncompleteProfitCalc(calc.SourceData) {
+			evalUpdates["profit_calc_status"] = "pending"
+			evalUpdates["profit_margin"] = nil
+			evalUpdates["estimated_profit"] = nil
+		} else {
+			margin := calc.ProfitMargin
+			profit := calc.EstimatedProfit
+			evalUpdates["profit_calc_status"] = "calculated"
+			evalUpdates["profit_margin"] = &margin
+			evalUpdates["estimated_profit"] = &profit
+		}
 		if err := tx.Model(&model.ProductEvaluation{}).
 			Scopes(ScreeningEvalScope(workspaceID)).
 			Where("product_id = ?", calc.ItemID).
-			Updates(map[string]any{
-				"profit_calc_status": "calculated",
-				"latest_calc_id":     &calcID,
-				"profit_margin":      &margin,
-				"estimated_profit":   &profit,
-			}).Error; err != nil {
+			Updates(evalUpdates).Error; err != nil {
 			return err
 		}
 		// 同步 touch 初筛商品 updated_at，保持原单表利润写入后更新时间语义
@@ -97,6 +106,22 @@ func (r *gormProfitCalcRepo) SaveActiveCalculation(ctx context.Context, workspac
 			Where("id = ?", calc.ItemID).
 			Update("updated_at", calc.UpdatedAt).Error
 	})
+}
+
+// isIncompleteProfitCalc 检查利润测算快照是否处于未填完（incomplete）状态。
+func isIncompleteProfitCalc(raw []byte) bool {
+	if len(raw) == 0 {
+		return false
+	}
+	var payload struct {
+		Output struct {
+			State string `json:"state"`
+		} `json:"output"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(payload.Output.State), "incomplete")
 }
 
 // GetActiveByItemIDs 批量拉取当前页初筛商品的有效利润测算记录，避免 N+1 查询。

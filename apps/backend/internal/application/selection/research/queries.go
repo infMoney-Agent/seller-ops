@@ -790,34 +790,60 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 			}
 		}
 
+		memberIDs := groupMemberIDs(rec)
 		var costPlans []CostPlanDTO
 		var costPlanCount int32
 		if wantCostPlans {
-			loadedPlans, err := rs.Research.ListCostPlans(ctx, actor.WorkspaceID, spec.Code, rec.ID)
-			if err != nil {
-				return err
+			seenPlan := make(map[uint64]bool)
+			for _, mid := range memberIDs {
+				loadedPlans, err := rs.Research.ListCostPlans(ctx, actor.WorkspaceID, spec.Code, mid)
+				if err != nil {
+					return err
+				}
+				for _, pl := range loadedPlans {
+					if seenPlan[pl.ID] {
+						continue
+					}
+					seenPlan[pl.ID] = true
+					costPlans = append(costPlans, pl)
+				}
 			}
-			costPlanCount = int32(len(loadedPlans))
-			costPlans = loadedPlans
+			costPlanCount = int32(len(costPlans))
 		} else if wantOverview {
-			costPlanCount, err = rs.Research.CountCostPlans(ctx, actor.WorkspaceID, spec.Code, rec.ID)
-			if err != nil {
-				return err
+			for _, mid := range memberIDs {
+				c, err := rs.Research.CountCostPlans(ctx, actor.WorkspaceID, spec.Code, mid)
+				if err != nil {
+					return err
+				}
+				costPlanCount += c
 			}
 		}
 
 		var reviewInsights []ReviewInsightDTO
 		var reviewInsightCount int32
 		if wantReviews {
-			reviewInsights, err = rs.Research.ListReviewInsights(ctx, actor.WorkspaceID, spec.Code, rec.ID)
-			if err != nil {
-				return err
+			seenRev := make(map[uint64]bool)
+			for _, mid := range memberIDs {
+				loadedRevs, err := rs.Research.ListReviewInsights(ctx, actor.WorkspaceID, spec.Code, mid)
+				if err != nil {
+					return err
+				}
+				for _, rv := range loadedRevs {
+					if seenRev[rv.ID] {
+						continue
+					}
+					seenRev[rv.ID] = true
+					reviewInsights = append(reviewInsights, rv)
+				}
 			}
 			reviewInsightCount = int32(len(reviewInsights))
 		} else if wantOverview {
-			reviewInsightCount, err = rs.Research.CountReviewInsights(ctx, actor.WorkspaceID, spec.Code, rec.ID)
-			if err != nil {
-				return err
+			for _, mid := range memberIDs {
+				c, err := rs.Research.CountReviewInsights(ctx, actor.WorkspaceID, spec.Code, mid)
+				if err != nil {
+					return err
+				}
+				reviewInsightCount += c
 			}
 		}
 

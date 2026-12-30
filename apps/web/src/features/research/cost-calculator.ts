@@ -445,7 +445,7 @@ export function evaluateCostPlanClient(input: CostPlanInput): CostPlanComputed {
 
   const fixedUsd = landedCostUsd + fbaTotalUsd + returnLossUsd + otherUsd;
   const denom = 1 - (referralPct + adPct) / 100;
-  const breakevenPriceUsd = denom > 0 && fixedUsd > 0 ? fixedUsd / denom : 0;
+  const breakevenPriceUsd = denom > 0 && fixedUsd > 0 ? fixedUsd / denom + coupon : 0;
 
   const batchTotalInvestmentCny =
     totalUnits > 0

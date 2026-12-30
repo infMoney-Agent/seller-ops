@@ -14,12 +14,15 @@ import (
 	"seller-ops/backend/internal/domain/selection/research"
 )
 
-// ensureASINAnalyzable 校验指定 ASIN 属于当前调研的目标商品或已关联竞品。
-func ensureASINAnalyzable(ctx context.Context, repo ResearchRepo, wsID uint64, marketplace string, researchID uint64, targetASIN, asin string) error {
-	if strings.EqualFold(strings.TrimSpace(targetASIN), asin) {
+// ensureASINAnalyzable 校验指定 ASIN 属于当前调研（或已合并调研组）的目标商品或已关联竞品。
+func ensureASINAnalyzable(ctx context.Context, repo ResearchRepo, wsID uint64, marketplace string, rec *domain.ResearchAggregate, asin string) error {
+	if rec == nil {
+		return domain.NotFound("未找到对应的商品调研记录")
+	}
+	if strings.EqualFold(strings.TrimSpace(rec.TargetASIN), asin) {
 		return nil
 	}
-	comps, err := repo.ListCompetitors(ctx, wsID, marketplace, researchID)
+	comps, err := listGroupCompetitors(ctx, repo, wsID, marketplace, rec)
 	if err != nil {
 		return err
 	}

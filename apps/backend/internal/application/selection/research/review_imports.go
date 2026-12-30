@@ -629,22 +629,29 @@ func (s *Service) ListReviews(ctx context.Context, actor Actor, marketplace stri
 }
 
 // findMatchingReviewRow 在同商品统一评论集合中按外部 ID 优先、正文逐字一致其次查找匹配行。
+// 仅匹配普通评论（InsightTypeReview），绝不命中或覆盖人工/AI 沉淀的痛点与爽点洞察。
 func findMatchingReviewRow(existing []ReviewInsightDTO, externalID, normalizedBody string) int {
 	extID := strings.TrimSpace(externalID)
 	if extID != "" {
 		for i, row := range existing {
+			if row.InsightType != domain.InsightTypeReview {
+				continue
+			}
 			if strings.TrimSpace(row.ExternalReviewID) == extID {
 				return i
 			}
 		}
 	}
 	// 不同的原始评论 ID 表示独立评论，正文相同也不能合并。
-	// 正文回退仅用于至少一方缺少外部 ID 的历史或人工记录。
+	// 正文回退仅用于至少一方缺少外部 ID 的历史或人工普通评论记录。
 	if strings.TrimSpace(normalizedBody) == "" {
 		return -1
 	}
 	fallbackIdx := -1
 	for i, row := range existing {
+		if row.InsightType != domain.InsightTypeReview {
+			continue
+		}
 		if extID != "" && strings.TrimSpace(row.ExternalReviewID) != "" {
 			continue
 		}

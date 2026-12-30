@@ -9,7 +9,12 @@ import { fromLegacyRPCJSON, legacyRPCJSON } from '@/lib/rpc-compat';
 import { commandBody } from '@/features/screening/import-command-connect';
 import { ecomRPCRoutes } from './ecom-rpc-routes';
 
-export async function connectEcom(request: Request, path: string, user: number) {
+export async function connectEcom(
+  request: Request,
+  path: string,
+  user: number,
+  workspaceId: number
+) {
   const matched = ecomRPCRoutes
     .map((route) => ({
       route,
@@ -57,7 +62,7 @@ export async function connectEcom(request: Request, path: string, user: number) 
   const stamp = String(Math.floor(Date.now() / 1000)),
     procedure = '/' + EcomService.typeName + '/' + method.name;
   const signature = createHmac('sha256', secret)
-    .update([stamp, 'POST', procedure, String(user)].join('\n'))
+    .update([stamp, 'POST', procedure, String(user), String(workspaceId)].join('\n'))
     .digest('hex');
   const client = getInternalConnectClient(
     EcomService,
@@ -66,7 +71,12 @@ export async function connectEcom(request: Request, path: string, user: number) 
   ) as unknown as Record<string, (input: Message, options: CallOptions) => Promise<Message>>;
   const response = await client[method.localName](input, {
     signal: AbortSignal.timeout(120000),
-    headers: { 'x-seller-user': String(user), 'x-ecom-time': stamp, 'x-ecom-signature': signature }
+    headers: {
+      'x-seller-user': String(user),
+      'x-seller-workspace': String(workspaceId),
+      'x-ecom-time': stamp,
+      'x-ecom-signature': signature
+    }
   });
   const schemaOut = method.output.fields.find((f) => f.name === 'data')?.message,
     data = (response as Message & { data?: Message }).data;

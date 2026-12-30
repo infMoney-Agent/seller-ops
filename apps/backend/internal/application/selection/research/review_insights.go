@@ -15,7 +15,7 @@ func (s *Service) SaveReviewInsight(ctx context.Context, actor Actor, in SaveRev
 	}
 	var saved ReviewInsightDTO
 
-	res, err := s.runRootMutation(ctx, actor, in.Meta, "SaveReviewInsight", map[string]any{
+	res, err := s.runDetailMutation(ctx, actor, in.Meta, "SaveReviewInsight", in.InsightID, ResearchRepo.FindReviewInsightOwner, map[string]any{
 		"insight_id": in.InsightID,
 		"input":      normInput,
 	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
@@ -112,7 +112,11 @@ func (s *Service) SaveReviewInsight(ctx context.Context, actor Actor, in SaveRev
 			if serr != nil {
 				return nil
 			}
-			if found, ferr := rs.Research.GetReviewInsight(ctx, actor.WorkspaceID, spec.Code, in.Meta.ResearchID, *in.InsightID); ferr == nil && found != nil {
+			ownerID, err := replayDetailOwner(ctx, rs.Research, actor.WorkspaceID, spec.Code, in.Meta.ResearchID, *in.InsightID, ResearchRepo.FindReviewInsightOwner)
+			if err != nil || ownerID == 0 {
+				return err
+			}
+			if found, ferr := rs.Research.GetReviewInsight(ctx, actor.WorkspaceID, spec.Code, ownerID, *in.InsightID); ferr == nil && found != nil {
 				saved = *found
 			}
 			return nil
@@ -126,7 +130,7 @@ func (s *Service) DeleteReviewInsight(ctx context.Context, actor Actor, in Delet
 	if in.InsightID == 0 {
 		return nil, domain.InvalidArgument("洞察 ID 不能为空", domain.FieldViolation{Field: "insight_id", Description: "必填"})
 	}
-	return s.runRootMutation(ctx, actor, in.Meta, "DeleteReviewInsight", map[string]any{
+	return s.runDetailMutation(ctx, actor, in.Meta, "DeleteReviewInsight", &in.InsightID, ResearchRepo.FindReviewInsightOwner, map[string]any{
 		"insight_id": in.InsightID,
 	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
 		existing, err := st.Research.GetReviewInsight(ctx, actor.WorkspaceID, rec.Marketplace, rec.ID, in.InsightID)

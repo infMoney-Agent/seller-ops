@@ -178,6 +178,14 @@ func (r *gormResearchRepo) CreateRecord(ctx context.Context, rec *domain.Researc
 		if existingEval.HasResearch && !existingEval.DeletedAt.Valid {
 			return translateErr(gorm.ErrDuplicatedKey)
 		}
+		// 释放历史已撤回调研残留的幂等键，避免再次加入调研时撞 uk_eval_log_ws_mkt_eval_op（保留审计日志内容）
+		if err := r.db.WithContext(ctx).
+			Model(&model.ProductEvaluationLog{}).
+			Where("log_scope = ? AND workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND operation_id IS NOT NULL",
+				model.LogScopeResearchCommand, rec.WorkspaceID, rec.Marketplace, existingEval.ID).
+			UpdateColumn("operation_id", nil).Error; err != nil {
+			return translateErr(err)
+		}
 		// 复用已有初筛评估行：仅通过 UpdateColumns 写入调研列，不覆盖初筛状态及 updated_at
 		noteSummary := rec.NoteSummary
 		if strings.TrimSpace(noteSummary) == "" && strings.TrimSpace(existingEval.NoteSummary) != "" {
@@ -381,7 +389,12 @@ func (r *gormResearchRepo) SwitchTargetASIN(
 		return translateErr(err)
 	}
 
-	// 3. 迁移竞品池：移除新主款自身、将剩余竞品改挂到新主款、把旧主款放入竞品池
+	// 3. 迁移竞品池：清理目标行可能残留的已撤回旧竞品、移除新主款自身、将剩余竞品改挂到新主款、把旧主款放入竞品池
+	if err := r.db.WithContext(ctx).
+		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ?", wsID, marketplace, newEval.ID).
+		Delete(&model.ProductEvaluationCompetitor{}).Error; err != nil {
+		return translateErr(err)
+	}
 	if err := r.db.WithContext(ctx).
 		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND competitor_asin = ?", wsID, marketplace, oldEval.ID, newTargetASIN).
 		Delete(&model.ProductEvaluationCompetitor{}).Error; err != nil {
@@ -444,6 +457,14 @@ func (r *gormResearchRepo) SwitchTargetASIN(
 	}
 
 	// 6. 仅迁移调研命令审计日志（log_scope = research_command），绝不触碰初筛复核日志
+	// 先释放目标行可能残留的已撤回旧日志幂等键，避免迁移时撞 uk_eval_log_ws_mkt_eval_op
+	if err := r.db.WithContext(ctx).
+		Model(&model.ProductEvaluationLog{}).
+		Where("log_scope = ? AND workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND operation_id IS NOT NULL",
+			model.LogScopeResearchCommand, wsID, marketplace, newEval.ID).
+		UpdateColumn("operation_id", nil).Error; err != nil {
+		return translateErr(err)
+	}
 	if err := r.db.WithContext(ctx).
 		Model(&model.ProductEvaluationLog{}).
 		Where("log_scope = ? AND workspace_id = ? AND marketplace = ? AND evaluation_id = ?", model.LogScopeResearchCommand, wsID, marketplace, oldEval.ID).
@@ -1145,8 +1166,19 @@ func (r *gormAuditRepo) ListLogs(ctx context.Context, wsID uint64, marketplace s
 
 // WithdrawResearch 仅释放调研主档，保留商品和上游初筛。
 func (r *gormResearchRepo) WithdrawResearch(ctx context.Context, rec *domain.ResearchAggregate) error {
+	var eval model.ProductEvaluation
+	if err := r.db.WithContext(ctx).
+		Select("id").
+		Where("workspace_id = ? AND marketplace = ? AND research_public_id = ? AND research_version = ? AND has_research = ?",
+			rec.WorkspaceID, rec.Marketplace, rec.ID, rec.Version, true).
+		First(&eval).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.Aborted(domain.ReasonVersionConflict, "调研已变更，请刷新", nil)
+		}
+		return translateErr(err)
+	}
 	res := r.db.WithContext(ctx).Model(&model.ProductEvaluation{}).
-		Where("workspace_id = ? AND marketplace = ? AND research_public_id = ? AND research_version = ? AND has_research = ?", rec.WorkspaceID, rec.Marketplace, rec.ID, rec.Version, true).
+		Where("id = ? AND research_version = ? AND has_research = ?", eval.ID, rec.Version, true).
 		UpdateColumns(map[string]any{
 			"has_research":                      false,
 			"research_public_id":                nil,
@@ -1163,6 +1195,14 @@ func (r *gormResearchRepo) WithdrawResearch(ctx context.Context, rec *domain.Res
 	}
 	if res.RowsAffected != 1 {
 		return domain.Aborted(domain.ReasonVersionConflict, "调研已变更，请刷新", nil)
+	}
+	// 清空调研命令日志的 operation_id 唯一键占位，保留审计记录同时允许该 ASIN 后续重新加入调研或作为切换主款目标。
+	if err := r.db.WithContext(ctx).
+		Model(&model.ProductEvaluationLog{}).
+		Where("log_scope = ? AND workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND operation_id IS NOT NULL",
+			model.LogScopeResearchCommand, rec.WorkspaceID, rec.Marketplace, eval.ID).
+		UpdateColumn("operation_id", nil).Error; err != nil {
+		return translateErr(err)
 	}
 	return nil
 }

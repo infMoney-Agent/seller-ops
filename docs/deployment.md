@@ -51,9 +51,13 @@ On small hosts use NEXT_BUILD_CPUS=1 and NODE_OPTIONS=--max-old-space-size=2048 
 
 Casdoor SQLite schema synchronization cannot read expression indexes such as user(lower(trim(name))). Global normalized username uniqueness is already enforced by seller_ops_user_name_insert and seller_ops_user_name_update triggers. Retain both triggers; do not add the redundant expression index. Back up the database before repairing an existing incompatible index. Verify Casdoor startup and authentication after a restart.
 
-## 原生开发环境 CD
+## 原生开发环境手动重启
 
-`dev-cd` 在 GitHub 完成完整 CI 后，分别构建 Linux amd64 的 auth/backend 和 Web standalone 产物；三个产物必须具有相同提交 SHA，再通过受限 SSH 命令传输带 SHA-256 校验的发布包。开发服务不再更新旧 Docker 试运行栈，也不依赖服务器现场编译。生产继续使用独立 `prod-cd`。
+合入 `dev` 后，开发人员按需手动重启开发进程。针对 `dev` 和 `main` 的 PR 仍运行 `dev-ci`，仅 `main` 合入后自动发布生产环境。提交到 `dev` 不会更新开发机的运行版本。
+
+### 历史原生发布工具
+
+以下配置仅供维护已有发布和恢复历史进程时参考。仓库保留原生发布脚本，GitHub Actions 已移除开发环境部署工作流。
 
 服务器已有 Actions key 的 forced command 保持为私有 `bin/deploy`。运维安装 `.github/scripts/deploy-dev.sh` 和 `deploy-dev-native.mjs`，并在权限 600 的 `~/.config/seller-ops-cd/dev.env` 配置：
 

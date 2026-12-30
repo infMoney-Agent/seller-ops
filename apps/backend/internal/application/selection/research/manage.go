@@ -144,8 +144,13 @@ func syncMembers(ctx context.Context, st Stores, actor Actor, root *domain.Resea
 }
 
 // Read through to original links, so splitting never deletes imported data.
-// groupCompetitors 将组内其他成员直接并入竞品池，并按主商品优先去重汇总各成员原有竞品。
+// groupCompetitors 将组内其他成员直接并入竞品池，并按主商品优先去重汇总各成员原有竞品；
+// 若主商品已显式保存过某组成员的竞品设置（如取消纳入均价或调整角色），优先保留该设置。
 func groupCompetitors(recID uint64, recASIN string, g *domain.ResearchGroup, byID map[uint64][]domain.CompetitorRel) []domain.CompetitorRel {
+	primaryOverrides := make(map[string]domain.CompetitorRel, len(byID[recID]))
+	for _, c := range byID[recID] {
+		primaryOverrides[c.CompetitorASIN] = c
+	}
 	seen := map[string]bool{recASIN: true}
 	var out []domain.CompetitorRel
 	for _, m := range g.Members {
@@ -153,6 +158,10 @@ func groupCompetitors(recID uint64, recASIN string, g *domain.ResearchGroup, byI
 			continue
 		}
 		seen[m.ASIN] = true
+		if stored, ok := primaryOverrides[m.ASIN]; ok {
+			out = append(out, stored)
+			continue
+		}
 		out = append(out, domain.CompetitorRel{
 			CompetitorASIN: m.ASIN,
 			Role:           domain.RoleDirect,
@@ -169,6 +178,43 @@ func groupCompetitors(recID uint64, recASIN string, g *domain.ResearchGroup, byI
 		}
 	}
 	return out
+}
+
+// groupMemberIDs 返回调研组内全部成员 ID（主调研优先并去重）。
+func groupMemberIDs(rec *domain.ResearchAggregate) []uint64 {
+	if rec == nil {
+		return nil
+	}
+	if rec.Group == nil || len(rec.Group.Members) == 0 {
+		return []uint64{rec.ID}
+	}
+	ids := make([]uint64, 0, len(rec.Group.Members)+1)
+	seen := map[uint64]bool{rec.ID: true}
+	ids = append(ids, rec.ID)
+	for _, m := range rec.Group.Members {
+		if m.ID == 0 || seen[m.ID] {
+			continue
+		}
+		seen[m.ID] = true
+		ids = append(ids, m.ID)
+	}
+	return ids
+}
+
+// listGroupCompetitors 读取单条调研或已合并调研组的完整竞品池（含其他组成员及其竞品）。
+func listGroupCompetitors(ctx context.Context, repo ResearchRepo, wsID uint64, marketplace string, rec *domain.ResearchAggregate) ([]domain.CompetitorRel, error) {
+	if rec == nil {
+		return nil, nil
+	}
+	if rec.Group == nil {
+		return repo.ListCompetitors(ctx, wsID, marketplace, rec.ID)
+	}
+	ids := groupMemberIDs(rec)
+	byID, err := repo.ListCompetitorsByResearchIDs(ctx, wsID, marketplace, ids)
+	if err != nil {
+		return nil, err
+	}
+	return groupCompetitors(rec.ID, rec.TargetASIN, rec.Group, byID), nil
 }
 
 // groupKeywords 汇总成员可见关键词并保留原始关联。

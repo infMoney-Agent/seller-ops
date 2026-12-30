@@ -49,25 +49,32 @@ func writeJSON(w http.ResponseWriter, v any, err error) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// authenticate 校验内部请求头中的 HMAC 签名与时间窗。
-func (h *Handler) authenticate(r *http.Request) (int64, error) {
+// rpcIdentity 保存经内部 HMAC 校验后的用户与工作区标识。
+type rpcIdentity = app.MonitorScope
+
+// authenticate 校验内部请求头中的 HMAC 签名、工作区与时间窗。
+func (h *Handler) authenticate(r *http.Request) (rpcIdentity, error) {
 	user, err := strconv.ParseInt(r.Header.Get("x-seller-user"), 10, 64)
 	if err != nil || user <= 0 {
-		return 0, domain.NewError(401, "请先登录")
+		return rpcIdentity{}, domain.NewError(401, "请先登录")
+	}
+	workspace, err := strconv.ParseInt(r.Header.Get("x-seller-workspace"), 10, 64)
+	if err != nil || workspace <= 0 {
+		return rpcIdentity{}, domain.NewError(403, "请先加入公司工作区")
 	}
 	stamp := r.Header.Get("x-ecom-time")
 	ts, err := strconv.ParseInt(stamp, 10, 64)
 	now := time.Now().Unix()
 	if err != nil || ts < now-60 || ts > now+60 {
-		return 0, domain.NewError(401, "身份签名过期")
+		return rpcIdentity{}, domain.NewError(401, "身份签名过期")
 	}
 	mac := hmac.New(sha256.New, []byte(h.secret))
-	mac.Write([]byte(strings.Join([]string{stamp, r.Method, r.URL.RequestURI(), strconv.FormatInt(user, 10)}, "\n")))
+	mac.Write([]byte(strings.Join([]string{stamp, r.Method, r.URL.RequestURI(), strconv.FormatInt(user, 10), strconv.FormatInt(workspace, 10)}, "\n")))
 	signature, err := hex.DecodeString(r.Header.Get("x-ecom-signature"))
 	if len(h.secret) < 32 || err != nil || !hmac.Equal(mac.Sum(nil), signature) {
-		return 0, domain.NewError(401, "身份签名无效")
+		return rpcIdentity{}, domain.NewError(401, "身份签名无效")
 	}
-	return user, nil
+	return rpcIdentity{UserID: user, WorkspaceID: workspace}, nil
 }
 
 // HTTPHandler 返回挂载 Connect RPC、/openapi.json 与 /health 的路由器。

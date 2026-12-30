@@ -317,7 +317,16 @@ func (s *server) mutateMember(ctx context.Context, a auth.Principal, resourceID,
 		}
 	}
 	if remove {
-		_, err = tx.ExecContext(ctx, "DELETE FROM memberships WHERE tenant_id=? AND user_id=?", a.TenantID, id)
+		if _, err = tx.ExecContext(ctx, "DELETE FROM memberships WHERE tenant_id=? AND user_id=?", a.TenantID, id); err != nil {
+			return nil, err
+		}
+		// 清理旧的已批准加入申请，避免被移出成员回到 /company-required 时卡在“申请已批准”死循环
+		if _, err = tx.ExecContext(ctx, "DELETE FROM company_join_requests WHERE tenant_id=? AND user_id=?", a.TenantID, id); err != nil {
+			return nil, err
+		}
+		if _, err = tx.ExecContext(ctx, "UPDATE sessions SET tenant_id=NULL WHERE tenant_id=? AND user_id=?", a.TenantID, id); err != nil {
+			return nil, err
+		}
 	} else {
 		_, err = tx.ExecContext(ctx, "UPDATE memberships SET role=? WHERE tenant_id=? AND user_id=?", newRole, a.TenantID, id)
 	}

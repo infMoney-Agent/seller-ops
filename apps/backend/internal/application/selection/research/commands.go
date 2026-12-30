@@ -875,11 +875,11 @@ func (s *Service) BatchUpdateCompetitorValueMetrics(ctx context.Context, actor A
 					}
 				}
 				productPatchMap[rel.CompetitorASIN] = ProductValueFactsPatch{
-					ASIN:                rel.CompetitorASIN,
-					Spec:                patch.Spec,
-					Material:            patch.Material,
-					PackQty:             patch.PackQty,
-					ClearPackQty:        patch.ClearPackQty,
+					ASIN:                     rel.CompetitorASIN,
+					Spec:                     patch.Spec,
+					Material:                 patch.Material,
+					PackQty:                  patch.PackQty,
+					ClearPackQty:             patch.ClearPackQty,
 					TotalSales:               patch.TotalSales,
 					ClearTotalSales:          patch.ClearTotalSales,
 					FBAFeeMinor:              patch.FBAFeeMinor,
@@ -897,6 +897,57 @@ func (s *Service) BatchUpdateCompetitorValueMetrics(ctx context.Context, actor A
 					Source:                   normalizeValueMetricsSource(patch.Source),
 				}
 				updatedSet[rel.CompetitorASIN] = true
+			}
+		}
+
+		// 若为已合并调研组，其他组成员自身 ASIN 也会并入竞品池，需支持编辑其价值指标与覆盖售价
+		if rec.Group != nil {
+			for idx, m := range rec.Group.Members {
+				if m.ASIN == "" || m.ASIN == rec.TargetASIN || updatedSet[m.ASIN] {
+					continue
+				}
+				patch, ok := patchByASIN[m.ASIN]
+				if !ok {
+					continue
+				}
+				if patch.ClearPriceOverride || patch.PriceOverrideMinor != nil {
+					rel := domain.CompetitorRel{
+						CompetitorASIN: m.ASIN,
+						Role:           domain.RoleDirect,
+						IsSelected:     true,
+						SortOrder:      int32(idx + 1),
+					}
+					if patch.PriceOverrideMinor != nil && !patch.ClearPriceOverride {
+						v := *patch.PriceOverrideMinor
+						rel.PriceOverrideMinor = &v
+					}
+					if uerr := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rec.ID, rel); uerr != nil {
+						return nil, nil, uerr
+					}
+				}
+				productPatchMap[m.ASIN] = ProductValueFactsPatch{
+					ASIN:                     m.ASIN,
+					Spec:                     patch.Spec,
+					Material:                 patch.Material,
+					PackQty:                  patch.PackQty,
+					ClearPackQty:             patch.ClearPackQty,
+					TotalSales:               patch.TotalSales,
+					ClearTotalSales:          patch.ClearTotalSales,
+					FBAFeeMinor:              patch.FBAFeeMinor,
+					ClearFBAFee:              patch.ClearFBAFee,
+					VariationCount:           patch.VariationCount,
+					ClearVariationCount:      patch.ClearVariationCount,
+					AllTrafficKeywords:       patch.AllTrafficKeywords,
+					ClearAllTrafficKeywords:  patch.ClearAllTrafficKeywords,
+					OrganicKeywords:          patch.OrganicKeywords,
+					ClearOrganicKeywords:     patch.ClearOrganicKeywords,
+					AdKeywords:               patch.AdKeywords,
+					ClearAdKeywords:          patch.ClearAdKeywords,
+					RecommendedKeywords:      patch.RecommendedKeywords,
+					ClearRecommendedKeywords: patch.ClearRecommendedKeywords,
+					Source:                   normalizeValueMetricsSource(patch.Source),
+				}
+				updatedSet[m.ASIN] = true
 			}
 		}
 
@@ -1304,7 +1355,7 @@ func (s *Service) AttachKeyword(ctx context.Context, actor Actor, in AttachKeywo
 		}
 		targetIsCompetitor := subjectASIN != "" && subjectASIN != rec.TargetASIN
 		if targetIsCompetitor {
-			comps, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+			comps, err := listGroupCompetitors(ctx, st.Research, actor.WorkspaceID, spec.Code, rec)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -1373,7 +1424,7 @@ func (s *Service) RemoveKeyword(ctx context.Context, actor Actor, in RemoveKeywo
 	return s.runRootMutation(ctx, actor, in.Meta, "RemoveKeyword", map[string]any{"keyword_id": in.KeywordID, "subject_asin": subjectASIN},
 		func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
 			if subjectASIN != "" && subjectASIN != rec.TargetASIN {
-				comps, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+				comps, err := listGroupCompetitors(ctx, st.Research, actor.WorkspaceID, spec.Code, rec)
 				if err != nil {
 					return nil, nil, err
 				}
@@ -1494,7 +1545,7 @@ func (s *Service) SaveConclusion(ctx context.Context, actor Actor, in SaveConclu
 		}
 		var rejectedCompetitors []string
 		if in.Status == domain.StatusRejected && len(in.RejectCompetitorASINs) > 0 {
-			comps, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, rec.Marketplace, rec.ID)
+			comps, err := listGroupCompetitors(ctx, st.Research, actor.WorkspaceID, rec.Marketplace, rec)
 			if err != nil {
 				return nil, nil, err
 			}

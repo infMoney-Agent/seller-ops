@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	infra "seller-ops/backend/internal/infrastructure/operations"
 	ecomv1 "seller-ops/contracts/sellerops/ecom/v1"
 	"seller-ops/rpccompat"
 	"strings"
@@ -48,6 +49,9 @@ func (f *fixtureModel) Complete(ctx context.Context, p, system string, temp floa
 	}
 }
 func signed(s *Service, method, path string, user int64, body any) *http.Request {
+	return signedWithWorkspace(s, method, path, user, user, body)
+}
+func signedWithWorkspace(s *Service, method, path string, user, workspace int64, body any) *http.Request {
 	var reader *bytes.Reader
 	if body == nil {
 		reader = bytes.NewReader(nil)
@@ -57,15 +61,20 @@ func signed(s *Service, method, path string, user int64, body any) *http.Request
 	r := httptest.NewRequest(method, "http://ecom"+path, reader)
 	stamp := fmt.Sprint(time.Now().Unix())
 	r.Header.Set("x-seller-user", fmt.Sprint(user))
+	r.Header.Set("x-seller-workspace", fmt.Sprint(workspace))
 	r.Header.Set("x-ecom-time", stamp)
 	mac := hmac.New(sha256.New, []byte(s.secret))
-	mac.Write([]byte(strings.Join([]string{stamp, method, path, fmt.Sprint(user)}, "\n")))
+	mac.Write([]byte(strings.Join([]string{stamp, method, path, fmt.Sprint(user), fmt.Sprint(workspace)}, "\n")))
 	r.Header.Set("x-ecom-signature", hex.EncodeToString(mac.Sum(nil)))
 	return r
 }
 func performRPC(t *testing.T, s *Service, procedure string, user int64, input any, outMsg proto.Message) Obj {
 	t.Helper()
-	r := signed(s, "POST", RPCPrefix+procedure, user, input)
+	return performWorkspaceRPC(t, s, procedure, user, user, input, outMsg)
+}
+func performWorkspaceRPC(t *testing.T, s *Service, procedure string, user, workspace int64, input any, outMsg proto.Message) Obj {
+	t.Helper()
+	r := signedWithWorkspace(s, "POST", RPCPrefix+procedure, user, workspace, input)
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Connect-Protocol-Version", "1")
 	w := httptest.NewRecorder()
@@ -110,6 +119,24 @@ func TestEcomModuleContracts(t *testing.T) {
 	s.Handler().ServeHTTP(w, r)
 	if w.Code != 401 {
 		t.Fatal("forged user accepted")
+	}
+	// 篡改工作区头必须拒绝
+	rWs := signedWithWorkspace(s, "POST", RPCPrefix+"ListListingLanguages", 1, 10, Obj{})
+	rWs.Header.Set("Content-Type", "application/json")
+	rWs.Header.Set("x-seller-workspace", "20")
+	wWs := httptest.NewRecorder()
+	s.Handler().ServeHTTP(wWs, rWs)
+	if wWs.Code != 401 {
+		t.Fatalf("forged workspace accepted: %d", wWs.Code)
+	}
+	// 禁用服务端采集时 Worker 应静默等待 ctx 结束而不访问 Redis 或空转报错
+	disabledSvc := &Service{adapter: infra.NewAmazon(), secret: strings.Repeat("s", 32)}
+	workerCtx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- disabledSvc.Worker(workerCtx) }()
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("disabled scraper worker returned error: %v", err)
 	}
 }
 func TestLLMProviders(t *testing.T) {
@@ -179,6 +206,8 @@ func TestMonitorRedisCompatibility(t *testing.T) {
 	prefix := fmt.Sprintf("seller:%d", user)
 	asin := "B000000001"
 	keys := []string{prefix + ":monitor:" + asin, prefix + ":snapshots:" + asin}
+	shared := fmt.Sprintf("seller:ws:%d", user)
+	keys = append(keys, prefix+":legacy-workspace", shared+":monitor:"+asin, shared+":snapshots:"+asin)
 	defer client.Del(ctx, keys...)
 	// Seed exactly the previous Python key format and serialized shape.
 	if e = client.Set(ctx, keys[0], `{"asin":"B000000001","platform":"amazon","label":"旧监控","check_interval_minutes":60,"alert_rules":{"price_drop_pct":10}}`, 0).Err(); e != nil {
@@ -188,6 +217,18 @@ func TestMonitorRedisCompatibility(t *testing.T) {
 	out := performRPC(t, s, "ListMonitors", user, Obj{}, &ecomv1.ListMonitorsResponse{})
 	if len(out["monitors"].([]any)) != 1 {
 		t.Fatal("old monitor missing", out)
+	}
+	list := func(uid, ws int64) []any {
+		return performWorkspaceRPC(t, s, "ListMonitors", uid, ws, Obj{}, &ecomv1.ListMonitorsResponse{})["monitors"].([]any)
+	}
+	if len(list(user+1, user)) != 0 || len(list(user, user+1)) != 0 {
+		t.Fatal("legacy monitor leaked")
+	}
+	for _, pair := range [][2]int64{{user + 1, user}, {user, user + 1}} {
+		snapshots := performWorkspaceRPC(t, s, "ListSnapshots", pair[0], pair[1], Obj{"asin": asin}, &ecomv1.ListSnapshotsResponse{})
+		if len(snapshots["snapshots"].([]any)) != 0 {
+			t.Fatal("legacy snapshots leaked")
+		}
 	}
 	out = performRPC(t, s, "ListMonitors", user+1, Obj{}, &ecomv1.ListMonitorsResponse{})
 	if len(out["monitors"].([]any)) != 0 {
@@ -203,5 +244,26 @@ func TestMonitorRedisCompatibility(t *testing.T) {
 	out = performRPC(t, s, "ListSnapshots", user, Obj{"asin": asin}, &ecomv1.ListSnapshotsResponse{})
 	if len(out["snapshots"].([]any)) != 2 {
 		t.Fatal(out)
+	}
+	if err := client.Set(ctx, keys[3], jsonBytes(Obj{"asin": asin, "label": "shared", "platform": "amazon"}), 0).Err(); err != nil {
+		t.Fatal(err)
+	}
+	for _, uid := range []int64{user, user + 1} {
+		monitors := list(uid, user)
+		if len(monitors) != 1 || monitors[0].(map[string]any)["label"] != "shared" {
+			t.Fatal("workspace precedence", monitors)
+		}
+		rows := performWorkspaceRPC(t, s, "ListSnapshots", uid, user, Obj{"asin": asin}, &ecomv1.ListSnapshotsResponse{})
+		if len(rows["snapshots"].([]any)) != 0 {
+			t.Fatal("private history mixed with shared data")
+		}
+	}
+	performRPC(t, s, "RemoveMonitor", user, Obj{"asin": asin}, &ecomv1.RemoveMonitorResponse{})
+	if len(list(user, user)) != 1 || len(list(user+1, user)) != 0 {
+		t.Fatal("shared delete affected personal monitor")
+	}
+	performRPC(t, s, "RemoveMonitor", user, Obj{"asin": asin}, &ecomv1.RemoveMonitorResponse{})
+	if n, err := client.Exists(ctx, keys[0], keys[1]).Result(); err != nil || n != 0 {
+		t.Fatal("legacy delete", n, err)
 	}
 }
