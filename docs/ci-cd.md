@@ -1,4 +1,4 @@
-# dev 分支的 CI/CD
+# 开发分支检查与生产发布
 
 通过 PR 合入 `dev`，必须通过 `Dev CI required`，分支必须与 `dev` 同步。当前规则已启用，无需额外审批票数；不绕过门禁。
 
@@ -8,7 +8,7 @@ CI 验证 Web 类型、生产构建和浏览器流程，登录服务 MySQL 8.4 �
 
 初筛业务库（`seller_screening`）与认证/Casdoor 库（`seller_ops`、`casdoor`）现均使用 MySQL 8.4 并保持库级隔离。认证 CI 直接运行在隔离的 `mysql:8.4` 容器上，同时验收 `apps/auth/casdoor/init-db.sh` 首次启动建库授权与 `apps/auth/casdoor/global-usernames.mysql.sql` 跨组织重名拦截。升级既有 PostgreSQL 认证环境前必须先按下方切换步骤完成数据迁移与 ID 核对；原 PG 数据卷（`database`）与迁移前归档保持原样以支持回滚，测试脚本不操作现有服务或旧 PG。
 
-合并后 `dev-cd` 重跑检查，构建并发布 web、auth、backend 三个应用镜像，以提交 SHA 标记版本。登录、业务和前端各一个常驻应用进程；业务后台任务与接口共用同一个 Go 进程。迁移、数据库初始化和存储权限初始化是部署时退出的短期步骤。
+合入 `dev` 后由开发人员手动重启开发进程。GitHub Actions 不构建或下发开发部署包，也不重启开发服务。合入 `main` 后由 `prod-cd` 复用 `dev-ci.yaml` 执行验证并发布生产环境。
 
 ## MySQL 迁移与验收
 
@@ -26,14 +26,6 @@ CI 验证 Web 类型、生产构建和浏览器流程，登录服务 MySQL 8.4 �
 业务集成测试通过 `go test -race -count=1 -p 1 -v ./...` 按包串行运行，避免同一任务内多个测试包对共享空库并发建表。竞态检测和所有测试包仍保留。浏览器验收覆盖商品标题与信息列、数值右对齐、列宽拖动与复位、独立滚动、父子行和完整尺寸重量弹窗。
 
 部署助手不再拉取已删除的 `screening-db-init`；更新服务器安装的发布助手时同步使用本仓库版本，并提前准备仓库外 MySQL 配置。
-
-## 服务器发布
-
-服务器安装 `.github/scripts/deploy-dev.sh` 为发布 SSH 密钥的强制命令，使用仓库外 `~/.config/seller-ops-cd/dev.env` 配置。允许配置 `BUILD_IMAGE_SCRIPT` 进行服务器本地构建；参考 `.github/scripts/build-images.sh`。仓库、状态目录、镜像、环境文件和端口覆盖由既有部署配置确定，不将凭据写进仓库。
-
-发布前校验目标 SHA 确实是当前 `dev`。配置 MySQL 连接并完成表结构准备后执行 `seller-backend migrate`，随后启动三个应用，清除旧独立 Worker 的孤立容器。健康检查包括登录会话、OIDC 和业务聚合健康接口。成功后切换 current 指针；失败则恢复上一版本应用镜像和配置，保留数据库和持久化文件，不降级删表。
-
-GitHub `dev-server` Environment 的变量为 `DEPLOY_HOST`、`DEPLOY_USER`，机密为 `DEPLOY_SSH_KEY`、`DEPLOY_KNOWN_HOSTS`。GHCR 临时访问令牌由 Actions 提供，发布助手不将其记入日志。历史发布和当前数据卷继续保留以支持回滚。
 
 ## main 分支生产自动发布（单机 80 端口 HTTP）
 
