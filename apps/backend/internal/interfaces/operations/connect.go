@@ -74,14 +74,14 @@ func (h *Handler) registerRPC(mux *http.ServeMux) {
 	mux.Handle(path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		w.Header().Set("Cache-Control", "no-store")
-		user, err := h.authenticate(r)
+		ident, err := h.authenticate(r)
 		if err != nil {
 			rpcErr := ecomRPCError(err)
 			rpctrace.LogAuthFailure("ecom", w, r, start, rpcErr)
 			_ = writer.Write(w, r, rpcErr)
 			return
 		}
-		handler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), rpcUserKey{}, user)))
+		handler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), rpcUserKey{}, ident)))
 	}))
 }
 
@@ -109,41 +109,41 @@ func ecomQueryValues(q *ecomv1.EcomQuery) url.Values {
 	return v
 }
 
-// ecomRPCUser 从请求上下文提取已鉴权用户并校验请求体大小。
-func ecomRPCUser(ctx context.Context, body proto.Message) (int64, error) {
-	user, ok := ctx.Value(rpcUserKey{}).(int64)
-	if !ok {
-		return 0, domain.NewError(401, "请先登录")
+// ecomRPCUser 从请求上下文提取已鉴权用户及工作区并校验请求体大小。
+func ecomRPCUser(ctx context.Context, body proto.Message) (rpcIdentity, error) {
+	ident, ok := ctx.Value(rpcUserKey{}).(rpcIdentity)
+	if !ok || ident.UserID <= 0 || ident.WorkspaceID <= 0 {
+		return rpcIdentity{}, domain.NewError(401, "请先登录")
 	}
 	if body != nil && body.ProtoReflect().IsValid() && proto.Size(body) > 64*1024 {
-		return 0, domain.NewError(413, "请求内容过大")
+		return rpcIdentity{}, domain.NewError(413, "请求内容过大")
 	}
-	return user, nil
+	return ident, nil
 }
 
 // ecomRPCRequest 提取已鉴权用户并将 Proto 请求体转为通用映射。
-func ecomRPCRequest(ctx context.Context, body proto.Message) (int64, domain.Obj, error) {
+func ecomRPCRequest(ctx context.Context, body proto.Message) (rpcIdentity, domain.Obj, error) {
 	user, err := ecomRPCUser(ctx, body)
 	if err != nil {
-		return 0, nil, err
+		return rpcIdentity{}, nil, err
 	}
 	b := domain.Obj{}
 	if body != nil && body.ProtoReflect().IsValid() {
 		if body.ProtoReflect().Descriptor().FullName() == "google.protobuf.Struct" {
 			raw, ok := body.(interface{ AsMap() map[string]any })
 			if !ok {
-				return 0, nil, domain.NewError(422, "请求结构无效")
+				return rpcIdentity{}, nil, domain.NewError(422, "请求结构无效")
 			}
 			b = raw.AsMap()
 		} else {
 			b, err = rpccompat.Legacy(body)
 			if err != nil {
-				return 0, nil, domain.NewError(422, "请求结构无效")
+				return rpcIdentity{}, nil, domain.NewError(422, "请求结构无效")
 			}
 		}
 	}
 	if len(domain.JSONBytes(b)) > 64*1024 {
-		return 0, nil, domain.NewError(413, "请求内容过大")
+		return rpcIdentity{}, nil, domain.NewError(413, "请求内容过大")
 	}
 	return user, b, nil
 }

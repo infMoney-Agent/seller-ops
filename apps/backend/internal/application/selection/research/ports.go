@@ -77,6 +77,7 @@ type ResearchRepo interface {
 	UpdateKeywordRanks(ctx context.Context, wsID uint64, marketplace string, researchID uint64, links []domain.KeywordLinkRel) error
 	UpdateKeywordRanksForASIN(ctx context.Context, wsID uint64, marketplace, asin string, links []domain.KeywordLinkRel) error
 
+	FindCostPlanOwner(ctx context.Context, wsID uint64, marketplace string, researchIDs []uint64, id uint64) (uint64, error)
 	CountCostPlans(ctx context.Context, wsID uint64, marketplace string, researchID uint64) (int32, error)
 	ListCostPlans(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]CostPlanDTO, error)
 	ListActiveCostPlanSummaries(ctx context.Context, wsID uint64, marketplace string, researchIDs []uint64) (map[uint64]CostPlanSummaryDTO, error)
@@ -85,6 +86,7 @@ type ResearchRepo interface {
 	ClearActiveCostPlans(ctx context.Context, wsID uint64, marketplace string, researchID uint64, exceptID uint64) error
 	DeleteCostPlan(ctx context.Context, wsID uint64, marketplace string, researchID uint64, planID uint64) (bool, error)
 
+	FindReviewInsightOwner(ctx context.Context, wsID uint64, marketplace string, researchIDs []uint64, id uint64) (uint64, error)
 	CountReviewInsights(ctx context.Context, wsID uint64, marketplace string, researchID uint64) (int32, error)
 	ListReviewInsights(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]ReviewInsightDTO, error)
 	ListReviewInsightsByASINForUpdate(ctx context.Context, wsID uint64, marketplace string, researchID uint64, asin string) ([]ReviewInsightDTO, error)

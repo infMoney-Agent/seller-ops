@@ -225,7 +225,7 @@ func gormItemToObject(d gormrepo.ScreeningItemWithDetails) Object {
 	}
 	var source Object
 	if len(it.SourceData) > 0 && json.Unmarshal(it.SourceData, &source) == nil {
-		mutable := map[string]bool{"id": true, "created_at": true, "updated_at": true, "review_status": true, "manual_status": true, "review_note": true, "reviewed_by": true, "reviewed_at": true, "decision": true, "machine_result": true, "reasons": true, "parent_asin": true, "is_parent": true, "child_count": true, "family_count": true, "active_profit_calc": true, "profit_output": true, "profit_calc_status": true, "latest_calc_id": true, "profit_margin": true, "estimated_profit": true, "data_revision": true, "review_revision": true, "has_research": true, "research_status": true, "research_note": true}
+		mutable := map[string]bool{"id": true, "created_at": true, "updated_at": true, "category": true, "review_status": true, "manual_status": true, "review_note": true, "reviewed_by": true, "reviewed_at": true, "decision": true, "machine_result": true, "reasons": true, "parent_asin": true, "is_parent": true, "child_count": true, "family_count": true, "active_profit_calc": true, "profit_output": true, "profit_calc_status": true, "latest_calc_id": true, "profit_margin": true, "estimated_profit": true, "data_revision": true, "review_revision": true, "has_research": true, "research_status": true, "research_note": true}
 		// 规范化业务列有非空值时优先以数据库列为准，避免旧 SourceData 投影覆盖已更新字段
 		if strings.TrimSpace(it.TitleEn) != "" {
 			mutable["title"] = true

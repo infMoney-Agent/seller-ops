@@ -256,6 +256,24 @@ func TestWorkspaceIsolationAndRepos(t *testing.T) {
 		t.Fatalf("expected profit snapshot synced to calc2, got %+v", reloadedAfterCalc)
 	}
 
+	// 未填完草稿（output.state=incomplete）不应落库为 calculated / $0 利润
+	calcIncomplete := &model.ProfitCalculation{
+		ItemID: parentItem.ID, ASIN: parentItem.ASIN, RefStatMonth: "2026-10",
+		SellingPrice: 61.50, ProfitMargin: 0, EstimatedProfit: 0, CalculatedBy: "u-1",
+		SourceData: datatypes.JSON(`{"output":{"state":"incomplete","missing":["purchase_cny"]}}`),
+	}
+	if err := store.ProfitCalcs().SaveActiveCalculation(ctx, ws1.ID, calcIncomplete); err != nil {
+		t.Fatalf("save incomplete profit calc: %v", err)
+	}
+	reloadedIncomplete, err := store.Screening().GetByID(ctx, ws1.ID, parentItem.ID)
+	if err != nil {
+		t.Fatalf("reload after incomplete profit calc: %v", err)
+	}
+	if reloadedIncomplete.ProfitCalcStatus != "pending" || reloadedIncomplete.ProfitMargin != nil || reloadedIncomplete.EstimatedProfit != nil {
+		t.Fatalf("expected incomplete profit calc to stay pending with nil margin/profit, got status=%s margin=%v profit=%v",
+			reloadedIncomplete.ProfitCalcStatus, reloadedIncomplete.ProfitMargin, reloadedIncomplete.EstimatedProfit)
+	}
+
 	// 导出任务
 	expTask := &model.ExportTask{
 		WorkspaceID:  ws1.ID,

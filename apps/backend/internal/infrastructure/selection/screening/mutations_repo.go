@@ -521,7 +521,17 @@ func (s *service) gormApplyBatch(ctx context.Context, a identity, id string, und
 					"updated_at": now,
 				}
 				if payload.Action != BatchActionReview {
-					prodUpdates["category_zh"] = stringValue(payload.Category)
+					nextCategory := stringValue(payload.Category)
+					prodUpdates["category_zh"] = nextCategory
+					var prodRow model.Product
+					if err := tx.Select("id", "source_data").
+						Scopes(gormrepo.ScreeningProductScope(wsID)).
+						Where("id = ?", tid).
+						First(&prodRow).Error; err == nil && len(prodRow.SourceData) > 0 {
+						source := decodeObject(prodRow.SourceData)
+						source["category"] = nextCategory
+						prodUpdates["source_data"] = datatypes.JSON(encoded(source))
+					}
 				} else {
 					evalUpdates["manual_status"] = nextStatus
 					evalUpdates["manual_reason"] = reason
@@ -637,7 +647,17 @@ func (s *service) gormApplyBatch(ctx context.Context, a identity, id string, und
 				"updated_at": now,
 			}
 			if payload.Action != BatchActionReview {
-				prodUpdates["category_zh"] = stringValue(t.Category)
+				prevCategory := stringValue(t.Category)
+				prodUpdates["category_zh"] = prevCategory
+				var prodRow model.Product
+				if err := tx.Select("id", "source_data").
+					Scopes(gormrepo.ScreeningProductScope(wsID)).
+					Where("id = ?", tid).
+					First(&prodRow).Error; err == nil && len(prodRow.SourceData) > 0 {
+					source := decodeObject(prodRow.SourceData)
+					source["category"] = prevCategory
+					prodUpdates["source_data"] = datatypes.JSON(encoded(source))
+				}
 			} else {
 				evalUpdates["manual_status"] = prevGORMStatus
 				evalUpdates["manual_reason"] = nil

@@ -16,7 +16,7 @@ func (s *Service) SaveCostPlan(ctx context.Context, actor Actor, in SaveCostPlan
 	computed := domain.EvaluateCostPlan(normInput)
 	var saved CostPlanDTO
 
-	res, err := s.runRootMutation(ctx, actor, in.Meta, "SaveCostPlan", map[string]any{
+	res, err := s.runDetailMutation(ctx, actor, in.Meta, "SaveCostPlan", in.PlanID, ResearchRepo.FindCostPlanOwner, map[string]any{
 		"plan_id": in.PlanID,
 		"input":   normInput,
 	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
@@ -102,7 +102,11 @@ func (s *Service) SaveCostPlan(ctx context.Context, actor Actor, in SaveCostPlan
 			if serr != nil {
 				return nil
 			}
-			if found, ferr := rs.Research.GetCostPlan(ctx, actor.WorkspaceID, spec.Code, in.Meta.ResearchID, *in.PlanID); ferr == nil && found != nil {
+			ownerID, err := replayDetailOwner(ctx, rs.Research, actor.WorkspaceID, spec.Code, in.Meta.ResearchID, *in.PlanID, ResearchRepo.FindCostPlanOwner)
+			if err != nil || ownerID == 0 {
+				return err
+			}
+			if found, ferr := rs.Research.GetCostPlan(ctx, actor.WorkspaceID, spec.Code, ownerID, *in.PlanID); ferr == nil && found != nil {
 				saved = *found
 			}
 			return nil
@@ -116,7 +120,7 @@ func (s *Service) DeleteCostPlan(ctx context.Context, actor Actor, in DeleteCost
 	if in.PlanID == 0 {
 		return nil, domain.InvalidArgument("方案 ID 不能为空", domain.FieldViolation{Field: "plan_id", Description: "必填"})
 	}
-	return s.runRootMutation(ctx, actor, in.Meta, "DeleteCostPlan", map[string]any{
+	return s.runDetailMutation(ctx, actor, in.Meta, "DeleteCostPlan", &in.PlanID, ResearchRepo.FindCostPlanOwner, map[string]any{
 		"plan_id": in.PlanID,
 	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
 		existing, err := st.Research.GetCostPlan(ctx, actor.WorkspaceID, rec.Marketplace, rec.ID, in.PlanID)
@@ -157,7 +161,7 @@ func (s *Service) SetActiveCostPlan(ctx context.Context, actor Actor, in SetActi
 	if in.PlanID == 0 {
 		return nil, domain.InvalidArgument("方案 ID 不能为空", domain.FieldViolation{Field: "plan_id", Description: "必填"})
 	}
-	return s.runRootMutation(ctx, actor, in.Meta, "SetActiveCostPlan", map[string]any{
+	return s.runDetailMutation(ctx, actor, in.Meta, "SetActiveCostPlan", &in.PlanID, ResearchRepo.FindCostPlanOwner, map[string]any{
 		"plan_id": in.PlanID,
 	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
 		existing, err := st.Research.GetCostPlan(ctx, actor.WorkspaceID, rec.Marketplace, rec.ID, in.PlanID)

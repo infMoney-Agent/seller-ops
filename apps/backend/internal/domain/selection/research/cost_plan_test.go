@@ -155,3 +155,31 @@ func TestEvaluateCostPlan_SmallStandardTier(t *testing.T) {
 	}
 	assertClose(t, "FBAFulfillmentFeeUSD", c.FBAFulfillmentFeeUSD, 2.38, 0.01)
 }
+
+func TestEvaluateCostPlan_BreakevenIncludesCoupon(t *testing.T) {
+	w := 200.0
+	in, err := ValidateAndNormalizeCostPlanInput(CostPlanInput{
+		Name:                "优惠券盈亏平衡测试",
+		UnitWeightOverrideG: &w,
+		UnitLengthCM:        20.0,
+		UnitWidthCM:         15.0,
+		UnitHeightCM:        1.5,
+		PurchaseCostCNY:     20.0,
+		SellPriceUSD:        25.0,
+		CouponUSD:           5.0,
+		ReferralFeePct:      15.0,
+		AdAcosPct:           10.0,
+		ExchangeRate:        7.0,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	c := EvaluateCostPlan(in)
+	if c.BreakevenPriceUS <= in.CouponUSD {
+		t.Fatalf("BreakevenPriceUS = %.2f, expected > coupon %.2f", c.BreakevenPriceUS, in.CouponUSD)
+	}
+	inAtBreakeven := in
+	inAtBreakeven.SellPriceUSD = c.BreakevenPriceUS
+	cAtBreakeven := EvaluateCostPlan(inAtBreakeven)
+	assertClose(t, "NetProfitUSD at breakeven sell price", cAtBreakeven.NetProfitUSD, 0.0, 0.02)
+}

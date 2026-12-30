@@ -25,8 +25,14 @@ type MonitorTarget struct {
 	ASIN   string
 }
 
+// MonitorScope 来自已验证的内部签名，个人旧键和工作区键分别使用不同 ID。
+type MonitorScope struct {
+	UserID, WorkspaceID int64
+}
+
 // MonitorStore 定义商品监控与快照持久化端口。
 type MonitorStore interface {
+	BindLegacyWorkspace(ctx context.Context, personal, workspace string) (bool, error)
 	ListMonitors(ctx context.Context, prefix string) ([]domain.Obj, error)
 	SaveMonitor(ctx context.Context, prefix, asin string, value domain.Obj) error
 	DeleteMonitor(ctx context.Context, prefix, asin string) (bool, error)

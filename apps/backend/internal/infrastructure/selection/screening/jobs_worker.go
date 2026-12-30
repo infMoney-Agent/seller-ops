@@ -827,12 +827,21 @@ func (s *service) gormExecuteProfitBatchJob(ctx context.Context, job model.Scree
 				fx = 7.2
 			}
 			sellingPrice := parseFloatAny(inCopy["sale_price_usd"])
+			if sellingPrice <= 0 {
+				sellingPrice = item.LatestPrice
+			}
+			freightCNY := parseFloatAny(inCopy["freight_cny"])
+			if freightCNY <= 0 && out.FreightCNY != nil {
+				freightCNY = parseFloatAny(*out.FreightCNY)
+			}
 			var referralFee, storageUSD float64
 			if out.CommissionUSD != nil {
 				referralFee = parseFloatAny(*out.CommissionUSD)
 			}
 			if out.StorageUSD != nil {
 				storageUSD = parseFloatAny(*out.StorageUSD)
+			} else {
+				storageUSD = parseFloatAny(inCopy["storage_usd"])
 			}
 			calc := &model.ProfitCalculation{
 				WorkspaceID:     job.WorkspaceID,
@@ -841,7 +850,7 @@ func (s *service) gormExecuteProfitBatchJob(ctx context.Context, job model.Scree
 				RefStatMonth:    normalizeQueryMonth(str(inCopy["storage_month"])),
 				SellingPrice:    sellingPrice,
 				PurchaseCost:    parseFloatAny(inCopy["purchase_cny"]) / fx,
-				FirstLegFreight: parseFloatAny(inCopy["freight_cny"]) / fx,
+				FirstLegFreight: freightCNY / fx,
 				ReferralFee:     referralFee,
 				FulfillmentFee:  parseFloatAny(inCopy["fba_fee_usd"]),
 				AdsAndOtherCost: sellingPrice*parseFloatAny(inCopy["ad_rate"]) + storageUSD + parseFloatAny(inCopy["other_usd"]),
@@ -849,6 +858,17 @@ func (s *service) gormExecuteProfitBatchJob(ctx context.Context, job model.Scree
 				EstimatedProfit: parseFloatAny(out.ProfitUSD),
 				Currency:        item.Currency,
 				CalculatedBy:    job.CreatedBy,
+				SourceData: encoded(Object{
+					"name":                  inCopy["name"],
+					"inputs":                inCopy,
+					"output":                out,
+					"formula_version":       formulaVersion,
+					"record_kind":           "calculated",
+					"stale":                 false,
+					"product_data_revision": 1,
+					"monthly_id":            itemObj["monthly_id"],
+					"monthly_revision":      itemObj["monthly_revision"],
+				}),
 			}
 			if err := s.gormStore.ProfitCalcs().SaveActiveCalculation(ctx, job.WorkspaceID, calc); err != nil {
 				failed++

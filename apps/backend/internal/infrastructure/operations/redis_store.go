@@ -28,6 +28,17 @@ func (r *RedisMonitorStore) Ping(ctx context.Context) error {
 	return r.client.Ping(ctx).Err()
 }
 
+// BindLegacyWorkspace 仅在发现本人旧配置时绑定首次访问的公司，避免转入另一家公司后继续读取。
+func (r *RedisMonitorStore) BindLegacyWorkspace(ctx context.Context, personal, workspace string) (bool, error) {
+	key := personal + ":legacy-workspace"
+	ok, err := r.client.SetNX(ctx, key, workspace, 0).Result()
+	if err != nil || ok {
+		return ok, err
+	}
+	value, err := r.client.Get(ctx, key).Result()
+	return value == workspace, err
+}
+
 // ListMonitors 扫描并读取指定前缀下的全部商品监控配置。
 func (r *RedisMonitorStore) ListMonitors(ctx context.Context, prefix string) ([]domain.Obj, error) {
 	keys := make([]string, 0)
@@ -77,9 +88,12 @@ func (r *RedisMonitorStore) SaveMonitor(ctx context.Context, prefix, asin string
 	return r.client.Set(ctx, prefix+":monitor:"+asin, domain.JSONBytes(value), 0).Err()
 }
 
-// DeleteMonitor 删除商品监控配置。
+// DeleteMonitor 删除商品监控配置及其关联历史快照，避免重新监控时被旧快照污染。
 func (r *RedisMonitorStore) DeleteMonitor(ctx context.Context, prefix, asin string) (bool, error) {
-	n, err := r.client.Del(ctx, prefix+":monitor:"+asin).Result()
+	// 原子删除配置和历史，避免第二次删除失败后留下旧快照。
+	n, err := r.client.Eval(ctx, `if redis.call("DEL", KEYS[1]) == 0 then return 0 end
+        redis.call("DEL", KEYS[2])
+        return 1`, []string{prefix + ":monitor:" + asin, prefix + ":snapshots:" + asin}).Int()
 	return n > 0, err
 }
 
@@ -157,26 +171,26 @@ func (r *RedisMonitorStore) ReleaseSnapshotLock(ctx context.Context, lockKey, to
 	).Err()
 }
 
-// ScanMonitorTargets 扫描所有待巡检的用户监控目标。
+// ScanMonitorTargets 扫描所有待巡检的工作区监控目标。
 func (r *RedisMonitorStore) ScanMonitorTargets(ctx context.Context) ([]app.MonitorTarget, error) {
 	targets := []app.MonitorTarget{}
-	iter := r.client.Scan(ctx, 0, "seller:*:monitor:*", 100).Iterator()
+	iter := r.client.Scan(ctx, 0, "seller:ws:*:monitor:*", 100).Iterator()
 	for iter.Next(ctx) {
 		parts := strings.Split(iter.Val(), ":")
-		if len(parts) != 4 {
+		if len(parts) != 5 || parts[0] != "seller" || parts[1] != "ws" || parts[3] != "monitor" {
 			continue
 		}
-		userID, err := strconv.ParseInt(parts[1], 10, 64)
+		workspaceID, err := strconv.ParseInt(parts[2], 10, 64)
 		if err != nil {
 			continue
 		}
-		if !domain.IsValidASIN(parts[3]) {
+		if !domain.IsValidASIN(parts[4]) {
 			continue
 		}
 		targets = append(targets, app.MonitorTarget{
-			UserID: userID,
-			Prefix: strings.Join(parts[:2], ":"),
-			ASIN:   parts[3],
+			UserID: workspaceID,
+			Prefix: strings.Join(parts[:3], ":"),
+			ASIN:   parts[4],
 		})
 	}
 	if err := iter.Err(); err != nil {

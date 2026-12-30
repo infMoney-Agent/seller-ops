@@ -282,17 +282,14 @@ func TestUnifiedReviewExactOverwriteDiffConfirmAndDedup(t *testing.T) {
 			{
 				ID:             1,
 				CompetitorASIN: "B0TEST1234",
-				InsightType:    domain.InsightTypePainPoint,
-				Tag:            "噪音大",
+				InsightType:    domain.InsightTypeReview,
 				SampleQuote:    "Fan noise is loud\r\nat night.",
-				ActionAdvice:   "换静音扇叶",
 				Source:         "manual",
 			},
 			{
 				ID:               2,
 				CompetitorASIN:   "B0TEST1234",
-				InsightType:      domain.InsightTypeDelightPoint,
-				Tag:              "续航长",
+				InsightType:      domain.InsightTypeReview,
 				ExternalReviewID: "R2DIFF",
 				ReviewTitle:      "Old Title",
 				Rating:           &r5,
@@ -307,8 +304,26 @@ func TestUnifiedReviewExactOverwriteDiffConfirmAndDedup(t *testing.T) {
 				SampleQuote:    "Fan noise is loud\nat night.",
 				Source:         "manual",
 			},
+			{
+				ID:             4,
+				CompetitorASIN: "B0TEST1234", // 同商品人工痛点洞察，绝不可被原始评论采集覆盖
+				InsightType:    domain.InsightTypePainPoint,
+				Tag:            "噪音大",
+				SampleQuote:    "Fan noise is loud\nat night.",
+				ActionAdvice:   "换静音扇叶",
+				Source:         "manual",
+			},
+			{
+				ID:             5,
+				CompetitorASIN: "B0TEST1234", // 同商品 AI 采纳爽点洞察，绝不可被原始评论采集覆盖
+				InsightType:    domain.InsightTypeDelightPoint,
+				Tag:            "风力足",
+				SampleQuote:    "Will test more.",
+				ActionAdvice:   "保留强风档位",
+				Source:         domain.ReviewSourceLLM,
+			},
 		},
-		nextID: 3,
+		nextID: 5,
 	}
 	uow := &memUnitOfWork{research: resRepo, facts: &memFactRepo{products: map[string]ProductFact{}}}
 	svc := NewService(uow, RealClock{})
@@ -349,6 +364,12 @@ func TestUnifiedReviewExactOverwriteDiffConfirmAndDedup(t *testing.T) {
 	if resRepo.reviews[2].InsightType != domain.InsightTypePainPoint || resRepo.reviews[2].Tag != "其他商品" {
 		t.Fatalf("cross-ASIN review ID=3 must never be overwritten")
 	}
+	if resRepo.reviews[3].InsightType != domain.InsightTypePainPoint || resRepo.reviews[3].Tag != "噪音大" || resRepo.reviews[3].ActionAdvice != "换静音扇叶" {
+		t.Fatalf("curated manual pain_point ID=4 must never be overwritten by scrape, got %+v", resRepo.reviews[3])
+	}
+	if resRepo.reviews[4].InsightType != domain.InsightTypeDelightPoint || resRepo.reviews[4].Tag != "风力足" || resRepo.reviews[4].Source != domain.ReviewSourceLLM {
+		t.Fatalf("curated LLM delight_point ID=5 must never be overwritten by scrape, got %+v", resRepo.reviews[4])
+	}
 
 	// 确认覆盖 ID=2 的差异评论
 	confRes, err := svc.ConfirmAmazonReviewDiffs(context.Background(), actor, "US", 20, "B0TEST1234", res.ConfirmToken, []uint64{2})
@@ -368,13 +389,13 @@ func TestUnifiedReviewExactOverwriteDiffConfirmAndDedup(t *testing.T) {
 		t.Fatalf("expected idempotent re-fetch with 0 inserts & 3 scraped updates, got %+v", res2)
 	}
 
-	// ListReviews 统计：未知星级不进入 1-5 星分布分母
+	// ListReviews 统计：未知星级不进入 1-5 星分布分母（3 条原始评论 + 2 条保留下来的痛点/爽点洞察 = 5）
 	listed, err := svc.ListReviews(context.Background(), actor, "US", 20, "B0TEST1234", "", 0, "")
 	if err != nil {
 		t.Fatalf("ListReviews failed: %v", err)
 	}
-	if listed.Stats.TotalCount != 3 || listed.Stats.RatedCount != 2 {
-		t.Fatalf("expected total=3, rated=2 (unknown rating excluded from denominator), got %+v", listed.Stats)
+	if listed.Stats.TotalCount != 5 || listed.Stats.RatedCount != 2 {
+		t.Fatalf("expected total=5, rated=2 (unknown rating excluded from denominator), got %+v", listed.Stats)
 	}
 }
 

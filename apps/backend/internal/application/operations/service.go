@@ -56,9 +56,9 @@ func renderPrompt(module, key string, values map[string]string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(out, "{{", "{"), "}}", "}")
 }
 
-// monitorPrefix 生成用户维度的监控存储键前缀。
-func monitorPrefix(user int64) string {
-	return "seller:" + strconv.FormatInt(user, 10)
+// monitorPrefix 生成工作区维度的监控存储键前缀，确保同公司成员共享且跨公司严格隔离。
+func monitorPrefix(workspace int64) string {
+	return "seller:ws:" + strconv.FormatInt(workspace, 10)
 }
 
 // Health 检查底层监控存储健康状态。
@@ -255,35 +255,88 @@ func (s *Service) optimizeAds(ctx context.Context, target float64) (domain.Obj, 
 	return out, nil
 }
 
-// ListMonitors 列出用户的监控商品列表。
-func (s *Service) ListMonitors(ctx context.Context, user int64) (domain.Obj, error) {
-	rows, err := s.store.ListMonitors(ctx, monitorPrefix(user))
+// personalPrefix 只使用已鉴权用户 ID 构造历史监控键。
+func (scope MonitorScope) personalPrefix() string {
+	return "seller:" + strconv.FormatInt(scope.UserID, 10)
+}
+
+// 同款优先使用工作区配置。旧配置和快照只供原账号访问，避免将私人数据发布到整个工作区。
+func (s *Service) monitorKey(ctx context.Context, scope MonitorScope, asin string) (string, error) {
+	shared, personal := monitorPrefix(scope.WorkspaceID), scope.personalPrefix()
+	if _, found, err := s.store.GetMonitor(ctx, shared, asin); err != nil || found {
+		return shared, err
+	}
+	if _, found, err := s.store.GetMonitor(ctx, personal, asin); err != nil || !found {
+		return shared, err
+	}
+	ok, err := s.store.BindLegacyWorkspace(ctx, personal, shared)
+	if !ok || err != nil {
+		return shared, err
+	}
+	return personal, nil
+}
+
+// ListMonitors 汇总本工作区与当前用户的历史监控。
+func (s *Service) ListMonitors(ctx context.Context, scope MonitorScope) (domain.Obj, error) {
+	shared, personal := monitorPrefix(scope.WorkspaceID), scope.personalPrefix()
+	rows, err := s.store.ListMonitors(ctx, shared)
 	if err != nil {
 		return nil, err
+	}
+	old, err := s.store.ListMonitors(ctx, personal)
+	if err != nil {
+		return nil, err
+	}
+	if len(old) > 0 {
+		ok, err := s.store.BindLegacyWorkspace(ctx, personal, shared)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			seen := make(map[string]bool, len(rows))
+			for _, m := range rows {
+				seen[domain.Text(m["asin"])] = true
+			}
+			for _, m := range old {
+				asin := domain.Text(m["asin"])
+				if !seen[asin] {
+					rows = append(rows, m)
+					seen[asin] = true
+				}
+			}
+		}
 	}
 	domain.SortMonitors(rows)
 	return domain.Obj{"monitors": rows}, nil
 }
 
 // AddMonitor 添加或更新商品监控规则。
-func (s *Service) AddMonitor(ctx context.Context, user int64, body domain.Obj) (domain.Obj, error) {
+func (s *Service) AddMonitor(ctx context.Context, scope MonitorScope, body domain.Obj) (domain.Obj, error) {
 	asin, value, err := domain.ValidateMonitorConfig(body)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.store.SaveMonitor(ctx, monitorPrefix(user), asin, value); err != nil {
+	prefix, err := s.monitorKey(ctx, scope, asin)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.store.SaveMonitor(ctx, prefix, asin, value); err != nil {
 		return nil, err
 	}
 	return domain.Obj{"status": "added", "asin": asin}, nil
 }
 
 // RemoveMonitor 删除指定商品监控。
-func (s *Service) RemoveMonitor(ctx context.Context, user int64, rawASIN string) (domain.Obj, error) {
+func (s *Service) RemoveMonitor(ctx context.Context, scope MonitorScope, rawASIN string) (domain.Obj, error) {
 	asin, err := domain.ValidateASIN(rawASIN)
 	if err != nil {
 		return nil, err
 	}
-	removed, err := s.store.DeleteMonitor(ctx, monitorPrefix(user), asin)
+	prefix, err := s.monitorKey(ctx, scope, asin)
+	if err != nil {
+		return nil, err
+	}
+	removed, err := s.store.DeleteMonitor(ctx, prefix, asin)
 	status := "not_found"
 	if removed {
 		status = "removed"
@@ -292,7 +345,7 @@ func (s *Service) RemoveMonitor(ctx context.Context, user int64, rawASIN string)
 }
 
 // ListSnapshots 查询指定商品的历史监控快照。
-func (s *Service) ListSnapshots(ctx context.Context, user int64, rawASIN, limitRaw string) (domain.Obj, error) {
+func (s *Service) ListSnapshots(ctx context.Context, scope MonitorScope, rawASIN, limitRaw string) (domain.Obj, error) {
 	asin, err := domain.ValidateASIN(rawASIN)
 	if err != nil {
 		return nil, err
@@ -301,7 +354,11 @@ func (s *Service) ListSnapshots(ctx context.Context, user int64, rawASIN, limitR
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.store.ListSnapshots(ctx, monitorPrefix(user), asin, limit)
+	prefix, err := s.monitorKey(ctx, scope, asin)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.store.ListSnapshots(ctx, prefix, asin, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -309,12 +366,16 @@ func (s *Service) ListSnapshots(ctx context.Context, user int64, rawASIN, limitR
 }
 
 // CreateSnapshot 手动触发单次商品快照采集。
-func (s *Service) CreateSnapshot(ctx context.Context, user int64, rawASIN string) (domain.Obj, error) {
+func (s *Service) CreateSnapshot(ctx context.Context, scope MonitorScope, rawASIN string) (domain.Obj, error) {
 	asin, err := domain.ValidateASIN(rawASIN)
 	if err != nil {
 		return nil, err
 	}
-	return s.CaptureSnapshot(ctx, monitorPrefix(user), asin, false)
+	prefix, err := s.monitorKey(ctx, scope, asin)
+	if err != nil {
+		return nil, err
+	}
+	return s.CaptureSnapshot(ctx, prefix, asin, false)
 }
 
 // CaptureSnapshot 执行带分布式锁的单次快照采集。
@@ -400,8 +461,18 @@ func (s *Service) CaptureSnapshot(ctx context.Context, prefix, asin string, sche
 	return snapshot, nil
 }
 
-// Worker 定期扫描监控项并采集快照。
+// serverScraperChecker 用于探测底层商品适配器是否启用了服务端抓取能力。
+type serverScraperChecker interface {
+	ServerScrapingEnabled() bool
+}
+
+// Worker 定期扫描监控项并采集快照；若服务端抓取已禁用，则静默待机直至进程退出，避免每分钟空转报错。
 func (s *Service) Worker(ctx context.Context) error {
+	if checker, ok := s.adapter.(serverScraperChecker); ok && !checker.ServerScrapingEnabled() {
+		log.Printf("monitor worker paused: server-side scraping is disabled")
+		<-ctx.Done()
+		return nil
+	}
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
