@@ -50,10 +50,7 @@ func writeJSON(w http.ResponseWriter, v any, err error) {
 }
 
 // rpcIdentity 保存经内部 HMAC 校验后的用户与工作区标识。
-type rpcIdentity struct {
-	UserID      int64
-	WorkspaceID int64
-}
+type rpcIdentity = app.MonitorScope
 
 // authenticate 校验内部请求头中的 HMAC 签名、工作区与时间窗。
 func (h *Handler) authenticate(r *http.Request) (rpcIdentity, error) {
