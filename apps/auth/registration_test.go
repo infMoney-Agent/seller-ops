@@ -242,6 +242,22 @@ func TestCompanyRegistration(t *testing.T) {
 	if member.WorkspaceID != owner.WorkspaceID || member.Role != "member" {
 		t.Fatal("Approval did not grant only member access", member)
 	}
+	// 移出成员后应同步清理旧的 approved 加入申请与当前工作区会话，避免陷入“申请已批准”死循环
+	memberIDStr := strconv.FormatInt(member.ID, 10)
+	removeReq := connect.NewRequest(&authv1.RemoveMemberRequest{Id: &memberIDStr})
+	attachCookies(removeReq.Header(), ownerCookies)
+	if _, err := client.RemoveMember(ctx, removeReq); err != nil {
+		t.Fatal("remove approved member failed", err)
+	}
+	statusReq := connect.NewRequest(&authv1.GetRegistrationStatusRequest{})
+	attachCookies(statusReq.Header(), pendingCookies)
+	statusRes, err := client.GetRegistrationStatus(ctx, statusReq)
+	if err != nil {
+		t.Fatal("GetRegistrationStatus after removal failed", err)
+	}
+	if statusRes.Msg.GetData().GetRequest() != nil {
+		t.Fatalf("removed member must not keep stale approved join request, got %+v", statusRes.Msg.GetData().GetRequest())
+	}
 	rejectCookies, rejectCSRF := start("join")
 	rejectedResponse := submit(rejectCookies, rejectCSRF, "join", "reject"+suffix, "reject"+suffix+"@example.com", "", code)
 	rejectedCookies, _ := account(rejectedResponse)

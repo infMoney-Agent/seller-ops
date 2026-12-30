@@ -616,6 +616,8 @@ func (s *Service) ApplyToCompanyUsecase(ctx context.Context, a Principal, input 
 	e = tx.QueryRowContext(ctx, "SELECT tenant_id,state FROM company_join_requests WHERE user_id=? FOR UPDATE", a.UserID).Scan(&existingTenant, &existingState)
 	if errors.Is(e, sql.ErrNoRows) {
 		_, e = tx.ExecContext(ctx, "INSERT INTO company_join_requests(tenant_id,user_id) VALUES(?,?)", tenant, a.UserID)
+	} else if e == nil && existingTenant != tenant {
+		return nil, APIError{Status: 409, Message: "已有其他公司的加入申请，请联系管理员处理", Plain: true}
 	} else if e == nil && existingTenant == tenant && existingState != "pending" {
 		_, e = tx.ExecContext(ctx, "UPDATE company_join_requests SET state='pending',note='',decided_by=NULL,decided_at=NULL,created_at=UTC_TIMESTAMP(6) WHERE user_id=?", a.UserID)
 	}

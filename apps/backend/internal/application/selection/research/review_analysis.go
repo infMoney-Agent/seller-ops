@@ -267,7 +267,7 @@ func (s *Service) AnalyzeResearchReviews(ctx context.Context, actor Actor, in An
 		if rec == nil {
 			return domain.NotFound("未找到对应的商品调研记录")
 		}
-		if err := ensureASINAnalyzable(totalCtx, st.Research, actor.WorkspaceID, spec.Code, in.ResearchID, rec.TargetASIN, normASIN); err != nil {
+		if err := ensureASINAnalyzable(totalCtx, st.Research, actor.WorkspaceID, spec.Code, rec, normASIN); err != nil {
 			return err
 		}
 		existingByReq, err = st.Research.GetReviewAnalysisByRequestID(totalCtx, actor.WorkspaceID, spec.Code, in.ResearchID, reqID)
@@ -539,7 +539,7 @@ func (s *Service) GetLatestReviewAnalysis(ctx context.Context, actor Actor, in G
 		if rec == nil {
 			return domain.NotFound("未找到对应的商品调研记录")
 		}
-		if err := ensureASINAnalyzable(ctx, st.Research, actor.WorkspaceID, spec.Code, in.ResearchID, rec.TargetASIN, normASIN); err != nil {
+		if err := ensureASINAnalyzable(ctx, st.Research, actor.WorkspaceID, spec.Code, rec, normASIN); err != nil {
 			return err
 		}
 		latest, err = st.Research.GetLatestSucceededReviewAnalysis(ctx, actor.WorkspaceID, spec.Code, in.ResearchID, normASIN)
@@ -615,7 +615,7 @@ func (s *Service) ApplyReviewAnalysisInsights(ctx context.Context, actor Actor, 
 		if analysis.Status != ReviewAnalysisStatusSucceeded {
 			return nil, nil, domain.FailedPrecondition("ANALYSIS_NOT_READY", "仅支持从已完成的分析报告采纳候选项")
 		}
-		if err := ensureASINAnalyzable(ctx, st.Research, actor.WorkspaceID, rec.Marketplace, rec.ID, rec.TargetASIN, analysis.ASIN); err != nil {
+		if err := ensureASINAnalyzable(ctx, st.Research, actor.WorkspaceID, rec.Marketplace, rec, analysis.ASIN); err != nil {
 			return nil, nil, err
 		}
 

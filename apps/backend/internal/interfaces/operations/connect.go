@@ -74,14 +74,14 @@ func (h *Handler) registerRPC(mux *http.ServeMux) {
 	mux.Handle(path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		w.Header().Set("Cache-Control", "no-store")
-		user, err := h.authenticate(r)
+		ident, err := h.authenticate(r)
 		if err != nil {
 			rpcErr := ecomRPCError(err)
 			rpctrace.LogAuthFailure("ecom", w, r, start, rpcErr)
 			_ = writer.Write(w, r, rpcErr)
 			return
 		}
-		handler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), rpcUserKey{}, user)))
+		handler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), rpcUserKey{}, ident)))
 	}))
 }
 
@@ -109,16 +109,16 @@ func ecomQueryValues(q *ecomv1.EcomQuery) url.Values {
 	return v
 }
 
-// ecomRPCUser 从请求上下文提取已鉴权用户并校验请求体大小。
+// ecomRPCUser 从请求上下文提取已鉴权工作区标识并校验请求体大小。
 func ecomRPCUser(ctx context.Context, body proto.Message) (int64, error) {
-	user, ok := ctx.Value(rpcUserKey{}).(int64)
-	if !ok {
+	ident, ok := ctx.Value(rpcUserKey{}).(rpcIdentity)
+	if !ok || ident.UserID <= 0 || ident.WorkspaceID <= 0 {
 		return 0, domain.NewError(401, "请先登录")
 	}
 	if body != nil && body.ProtoReflect().IsValid() && proto.Size(body) > 64*1024 {
 		return 0, domain.NewError(413, "请求内容过大")
 	}
-	return user, nil
+	return ident.WorkspaceID, nil
 }
 
 // ecomRPCRequest 提取已鉴权用户并将 Proto 请求体转为通用映射。

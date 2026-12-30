@@ -58,7 +58,7 @@ func (s *Service) verifyResearchASINAccess(ctx context.Context, wsID uint64, mar
 		if rec.TargetASIN == asin {
 			return nil
 		}
-		comps, err := st.Research.ListCompetitors(ctx, wsID, marketplace, researchID)
+		comps, err := listGroupCompetitors(ctx, st.Research, wsID, marketplace, rec)
 		if err != nil {
 			return err
 		}

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	infra "seller-ops/backend/internal/infrastructure/operations"
 	ecomv1 "seller-ops/contracts/sellerops/ecom/v1"
 	"seller-ops/rpccompat"
 	"strings"
@@ -48,6 +49,9 @@ func (f *fixtureModel) Complete(ctx context.Context, p, system string, temp floa
 	}
 }
 func signed(s *Service, method, path string, user int64, body any) *http.Request {
+	return signedWithWorkspace(s, method, path, user, user, body)
+}
+func signedWithWorkspace(s *Service, method, path string, user, workspace int64, body any) *http.Request {
 	var reader *bytes.Reader
 	if body == nil {
 		reader = bytes.NewReader(nil)
@@ -57,9 +61,10 @@ func signed(s *Service, method, path string, user int64, body any) *http.Request
 	r := httptest.NewRequest(method, "http://ecom"+path, reader)
 	stamp := fmt.Sprint(time.Now().Unix())
 	r.Header.Set("x-seller-user", fmt.Sprint(user))
+	r.Header.Set("x-seller-workspace", fmt.Sprint(workspace))
 	r.Header.Set("x-ecom-time", stamp)
 	mac := hmac.New(sha256.New, []byte(s.secret))
-	mac.Write([]byte(strings.Join([]string{stamp, method, path, fmt.Sprint(user)}, "\n")))
+	mac.Write([]byte(strings.Join([]string{stamp, method, path, fmt.Sprint(user), fmt.Sprint(workspace)}, "\n")))
 	r.Header.Set("x-ecom-signature", hex.EncodeToString(mac.Sum(nil)))
 	return r
 }
@@ -110,6 +115,24 @@ func TestEcomModuleContracts(t *testing.T) {
 	s.Handler().ServeHTTP(w, r)
 	if w.Code != 401 {
 		t.Fatal("forged user accepted")
+	}
+	// 篡改工作区头必须拒绝
+	rWs := signedWithWorkspace(s, "POST", RPCPrefix+"ListListingLanguages", 1, 10, Obj{})
+	rWs.Header.Set("Content-Type", "application/json")
+	rWs.Header.Set("x-seller-workspace", "20")
+	wWs := httptest.NewRecorder()
+	s.Handler().ServeHTTP(wWs, rWs)
+	if wWs.Code != 401 {
+		t.Fatalf("forged workspace accepted: %d", wWs.Code)
+	}
+	// 禁用服务端采集时 Worker 应静默等待 ctx 结束而不访问 Redis 或空转报错
+	disabledSvc := &Service{adapter: infra.NewAmazon(), secret: strings.Repeat("s", 32)}
+	workerCtx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- disabledSvc.Worker(workerCtx) }()
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("disabled scraper worker returned error: %v", err)
 	}
 }
 func TestLLMProviders(t *testing.T) {

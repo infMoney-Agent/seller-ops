@@ -545,7 +545,7 @@ func EvaluateCostPlan(in CostPlanInput) CostPlanComputed {
 	fixedUSD := landedCostUSD + fbaTotalUSD + returnLossUSD + in.OtherUSD
 	denom := 1.0 - (in.ReferralFeePct+in.AdAcosPct)/100.0
 	if denom > 0 && fixedUSD > 0 {
-		out.BreakevenPriceUS = roundTo(fixedUSD/denom, 2)
+		out.BreakevenPriceUS = roundTo(fixedUSD/denom+in.CouponUSD, 2)
 	}
 
 	if totalUnits > 0 {

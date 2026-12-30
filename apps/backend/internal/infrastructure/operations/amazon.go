@@ -63,6 +63,11 @@ func NewAmazon() *Amazon {
 	}
 }
 
+// ServerScrapingEnabled 指示当前适配器是否启用了服务端抓取能力。
+func (a *Amazon) ServerScrapingEnabled() bool {
+	return false
+}
+
 // disabledServerScraper 返回服务端禁用无头浏览器采集的错误。
 func disabledServerScraper(context.Context, string) (string, error) {
 	return "", domain.NewError(503, "服务端已禁用无头浏览器采集，请使用浏览器扩展采集数据")

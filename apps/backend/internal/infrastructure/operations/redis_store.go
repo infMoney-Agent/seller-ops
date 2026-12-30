@@ -77,9 +77,15 @@ func (r *RedisMonitorStore) SaveMonitor(ctx context.Context, prefix, asin string
 	return r.client.Set(ctx, prefix+":monitor:"+asin, domain.JSONBytes(value), 0).Err()
 }
 
-// DeleteMonitor 删除商品监控配置。
+// DeleteMonitor 删除商品监控配置及其关联历史快照，避免重新监控时被旧快照污染。
 func (r *RedisMonitorStore) DeleteMonitor(ctx context.Context, prefix, asin string) (bool, error) {
 	n, err := r.client.Del(ctx, prefix+":monitor:"+asin).Result()
+	if err != nil {
+		return false, err
+	}
+	if n > 0 {
+		_ = r.client.Del(ctx, prefix+":snapshots:"+asin).Err()
+	}
 	return n > 0, err
 }
 
@@ -157,26 +163,26 @@ func (r *RedisMonitorStore) ReleaseSnapshotLock(ctx context.Context, lockKey, to
 	).Err()
 }
 
-// ScanMonitorTargets 扫描所有待巡检的用户监控目标。
+// ScanMonitorTargets 扫描所有待巡检的工作区监控目标。
 func (r *RedisMonitorStore) ScanMonitorTargets(ctx context.Context) ([]app.MonitorTarget, error) {
 	targets := []app.MonitorTarget{}
-	iter := r.client.Scan(ctx, 0, "seller:*:monitor:*", 100).Iterator()
+	iter := r.client.Scan(ctx, 0, "seller:ws:*:monitor:*", 100).Iterator()
 	for iter.Next(ctx) {
 		parts := strings.Split(iter.Val(), ":")
-		if len(parts) != 4 {
+		if len(parts) != 5 || parts[0] != "seller" || parts[1] != "ws" || parts[3] != "monitor" {
 			continue
 		}
-		userID, err := strconv.ParseInt(parts[1], 10, 64)
+		workspaceID, err := strconv.ParseInt(parts[2], 10, 64)
 		if err != nil {
 			continue
 		}
-		if !domain.IsValidASIN(parts[3]) {
+		if !domain.IsValidASIN(parts[4]) {
 			continue
 		}
 		targets = append(targets, app.MonitorTarget{
-			UserID: userID,
-			Prefix: strings.Join(parts[:2], ":"),
-			ASIN:   parts[3],
+			UserID: workspaceID,
+			Prefix: strings.Join(parts[:3], ":"),
+			ASIN:   parts[4],
 		})
 	}
 	if err := iter.Err(); err != nil {

@@ -56,9 +56,9 @@ func renderPrompt(module, key string, values map[string]string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(out, "{{", "{"), "}}", "}")
 }
 
-// monitorPrefix 生成用户维度的监控存储键前缀。
-func monitorPrefix(user int64) string {
-	return "seller:" + strconv.FormatInt(user, 10)
+// monitorPrefix 生成工作区维度的监控存储键前缀，确保同公司成员共享且跨公司严格隔离。
+func monitorPrefix(workspace int64) string {
+	return "seller:ws:" + strconv.FormatInt(workspace, 10)
 }
 
 // Health 检查底层监控存储健康状态。
@@ -400,8 +400,18 @@ func (s *Service) CaptureSnapshot(ctx context.Context, prefix, asin string, sche
 	return snapshot, nil
 }
 
-// Worker 定期扫描监控项并采集快照。
+// serverScraperChecker 用于探测底层商品适配器是否启用了服务端抓取能力。
+type serverScraperChecker interface {
+	ServerScrapingEnabled() bool
+}
+
+// Worker 定期扫描监控项并采集快照；若服务端抓取已禁用，则静默待机直至进程退出，避免每分钟空转报错。
 func (s *Service) Worker(ctx context.Context) error {
+	if checker, ok := s.adapter.(serverScraperChecker); ok && !checker.ServerScrapingEnabled() {
+		log.Printf("monitor worker paused: server-side scraping is disabled")
+		<-ctx.Done()
+		return nil
+	}
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {

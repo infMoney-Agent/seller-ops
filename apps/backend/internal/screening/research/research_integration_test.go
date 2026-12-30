@@ -579,4 +579,63 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 			t.Fatalf("旧预览覆盖了新数据: %+v", m)
 		}
 	})
+	t.Run("撤回调研后可重新加入且可切换主款到曾撤回商品", func(t *testing.T) {
+		const asinA = "B0WDRW0001"
+		const asinB = "B0WDRW0002"
+		const compC = "B0WDRW0003"
+		selTrue := true
+		recA, err := svc.EnsureResearch(ctx, actor1, "US", asinA)
+		if err != nil {
+			t.Fatalf("first EnsureResearch(A): %v", err)
+		}
+		if _, err := svc.SetCompetitor(ctx, actor1, application.SetCompetitorInput{
+			Meta: application.MutationMetaInput{Marketplace: "US", ResearchID: recA.ID, ExpectedVersion: recA.Version, OperationID: "op-wdrw-comp-a"},
+			ASIN: compC, Role: domain.RoleDirect, Selected: &selTrue,
+		}); err != nil {
+			t.Fatalf("SetCompetitor(A, C): %v", err)
+		}
+		if _, err := svc.ManageResearch(ctx, actor1, application.ManageInput{
+			Meta:   application.MutationMetaInput{Marketplace: "US", ResearchID: recA.ID, ExpectedVersion: recA.Version + 1, OperationID: "op-wdrw-a"},
+			Action: "withdraw",
+		}); err != nil {
+			t.Fatalf("WithdrawResearch(A): %v", err)
+		}
+		// 撤回后再次加入同一 ASIN 不应撞 uk_eval_log_ws_mkt_eval_op
+		recreatedA, err := svc.EnsureResearch(ctx, actor1, "US", asinA)
+		if err != nil {
+			t.Fatalf("re-EnsureResearch(A) after withdraw: %v", err)
+		}
+		if recreatedA.ID == 0 || recreatedA.TargetASIN != asinA {
+			t.Fatalf("unexpected recreated research: %+v", recreatedA)
+		}
+		// 再次撤回 A，然后用 B 切换主款到曾撤回的 A（含重叠竞品 C）也不应撞日志或竞品唯一索引
+		if _, err := svc.ManageResearch(ctx, actor1, application.ManageInput{
+			Meta:   application.MutationMetaInput{Marketplace: "US", ResearchID: recreatedA.ID, ExpectedVersion: recreatedA.Version, OperationID: "op-wdrw-a-2"},
+			Action: "withdraw",
+		}); err != nil {
+			t.Fatalf("second WithdrawResearch(A): %v", err)
+		}
+		recB, err := svc.EnsureResearch(ctx, actor1, "US", asinB)
+		if err != nil {
+			t.Fatalf("EnsureResearch(B): %v", err)
+		}
+		if _, err := svc.SetCompetitor(ctx, actor1, application.SetCompetitorInput{
+			Meta: application.MutationMetaInput{Marketplace: "US", ResearchID: recB.ID, ExpectedVersion: recB.Version, OperationID: "op-wdrw-comp-b1"},
+			ASIN: asinA, Role: domain.RoleDirect, Selected: &selTrue,
+		}); err != nil {
+			t.Fatalf("SetCompetitor(B, A): %v", err)
+		}
+		if _, err := svc.SetCompetitor(ctx, actor1, application.SetCompetitorInput{
+			Meta: application.MutationMetaInput{Marketplace: "US", ResearchID: recB.ID, ExpectedVersion: recB.Version + 1, OperationID: "op-wdrw-comp-b2"},
+			ASIN: compC, Role: domain.RoleDirect, Selected: &selTrue,
+		}); err != nil {
+			t.Fatalf("SetCompetitor(B, C): %v", err)
+		}
+		if _, err := svc.SwitchPrimarySubject(ctx, actor1, application.SwitchPrimarySubjectInput{
+			Meta:       application.MutationMetaInput{Marketplace: "US", ResearchID: recB.ID, ExpectedVersion: recB.Version + 2, OperationID: "op-wdrw-switch-ba"},
+			TargetASIN: asinA,
+		}); err != nil {
+			t.Fatalf("SwitchPrimarySubject(B -> withdrawn A): %v", err)
+		}
+	})
 }

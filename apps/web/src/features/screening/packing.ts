@@ -272,7 +272,7 @@ export function analyzePacking(
   const divisor =
     options.volumetricDivisorCm3PerKg && options.volumetricDivisorCm3PerKg > 0
       ? options.volumetricDivisorCm3PerKg
-      : 6000;
+      : 5000;
   const volumetricWeightKg = boxOuterVolumeCm3 / divisor;
   const billableWeightKg = Math.max(actualWeightKg, volumetricWeightKg);
   const isVolumetric = volumetricWeightKg > actualWeightKg + 1e-4;
