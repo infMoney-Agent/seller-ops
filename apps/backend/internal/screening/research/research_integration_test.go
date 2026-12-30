@@ -453,6 +453,115 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 		t.Fatalf("2026-08 must persist MonthlySales=0, MonthlyRevenueMinor=0, SellingPrice=0 in MySQL, got ok=%v row=%+v", ok, m)
 	}
 
+	t.Run("group member plan and insight ownership", func(t *testing.T) {
+		ensure := func(asin string) uint64 {
+			t.Helper()
+			rec, err := svc.EnsureResearch(ctx, actor1, "US", asin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return rec.ID
+		}
+		detail := func(id uint64) *application.ResearchDetailDTO {
+			t.Helper()
+			d, err := svc.GetResearch(ctx, actor1, application.GetResearchInput{Marketplace: "US", ResearchID: id, WindowMonths: 12})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return d
+		}
+		meta := func(id uint64, op string) application.MutationMetaInput {
+			return application.MutationMetaInput{Marketplace: "US", ResearchID: id, ExpectedVersion: detail(id).Record.Version, OperationID: "detail-" + op}
+		}
+		root, member, other := ensure("B0DETAIL01"), ensure("B0DETAIL02"), ensure("B0DETAIL03")
+		createPlan := func(id uint64, name string) uint64 {
+			t.Helper()
+			res, err := svc.SaveCostPlan(ctx, actor1, application.SaveCostPlanInput{Meta: meta(id, name), Input: domain.CostPlanInput{Name: name, SellPriceUSD: 25}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return res.Plan.ID
+		}
+		createInsight := func(id uint64, tag string) uint64 {
+			t.Helper()
+			res, err := svc.SaveReviewInsight(ctx, actor1, application.SaveReviewInsightInput{Meta: meta(id, tag), Input: domain.ReviewInsightInput{InsightType: domain.InsightTypePainPoint, Tag: tag}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return res.Insight.ID
+		}
+		plan, extraPlan := createPlan(member, "plan-original"), createPlan(member, "plan-extra")
+		insight, extraInsight := createInsight(member, "tag-original"), createInsight(member, "tag-extra")
+		otherPlan, otherInsight := createPlan(other, "plan-outside"), createInsight(other, "tag-outside")
+		_, err := svc.ManageResearch(ctx, actor1, application.ManageInput{
+			Meta: meta(root, "merge"), Action: "merge", Name: "归属测试", Status: domain.StatusInProgress,
+			Members: []application.MemberVersion{{ID: member, Version: detail(member).Record.Version}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		group := detail(root)
+		if len(group.CostPlans) != 2 || len(group.ReviewInsights) != 2 {
+			t.Fatal("member details missing")
+		}
+		if _, err := svc.DeleteCostPlan(ctx, actor1, application.DeleteCostPlanInput{Meta: meta(root, "outside-plan"), PlanID: otherPlan}); err == nil {
+			t.Fatal("allowed deleting unrelated plan")
+		}
+		if _, err := svc.DeleteReviewInsight(ctx, actor1, application.DeleteReviewInsightInput{Meta: meta(root, "outside-insight"), InsightID: otherInsight}); err == nil {
+			t.Fatal("allowed deleting unrelated insight")
+		}
+		originalVersion := detail(member).Record.Version
+		// 同一个操作号在成员上已经使用，不能与入口调研的请求冲突。
+		editPlan := application.SaveCostPlanInput{Meta: meta(root, "plan-original"), PlanID: &plan, Input: domain.CostPlanInput{Name: "edited", SellPriceUSD: 30, IsActive: true}}
+		for attempt := 0; attempt < 2; attempt++ {
+			res, err := svc.SaveCostPlan(ctx, actor1, editPlan)
+			if err != nil || res.Plan.ID != plan || res.Plan.Input.Name != "edited" {
+				t.Fatalf("plan edit/retry: %v %+v", err, res)
+			}
+		}
+		editInsight := application.SaveReviewInsightInput{Meta: meta(root, "edit-insight"), InsightID: &insight, Input: domain.ReviewInsightInput{Tag: "edited", InsightType: domain.InsightTypePainPoint}}
+		for attempt := 0; attempt < 2; attempt++ {
+			res, err := svc.SaveReviewInsight(ctx, actor1, editInsight)
+			if err != nil || res.Insight.ID != insight || res.Insight.Tag != "edited" {
+				t.Fatalf("insight edit/retry: %v %+v", err, res)
+			}
+		}
+		if detail(member).Record.Version != originalVersion+2 {
+			t.Fatal("owner version must change once per edit")
+		}
+		if _, err := svc.SetActiveCostPlan(ctx, actor1, application.SetActiveCostPlanInput{Meta: meta(root, "activate"), PlanID: extraPlan}); err != nil {
+			t.Fatal(err)
+		}
+		if p := detail(root).CostPlans[0]; p.ID != extraPlan || !p.Input.IsActive {
+			t.Fatal("member plan not active")
+		}
+		if _, err := svc.DeleteCostPlan(ctx, actor1, application.DeleteCostPlanInput{Meta: meta(root, "delete-plan"), PlanID: extraPlan}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.DeleteReviewInsight(ctx, actor1, application.DeleteReviewInsightInput{Meta: meta(root, "delete-insight"), InsightID: extraInsight}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.ManageResearch(ctx, actor1, application.ManageInput{Meta: meta(root, "split"), Action: "split"}); err != nil {
+			t.Fatal(err)
+		}
+		if d := detail(root); len(d.CostPlans) != 0 || len(d.ReviewInsights) != 0 {
+			t.Fatal("split left copies on root")
+		}
+		d := detail(member)
+		if len(d.CostPlans) != 1 || d.CostPlans[0].ID != plan || !d.CostPlans[0].Input.IsActive || d.CostPlans[0].Input.Name != "edited" {
+			t.Fatal("member plan lost after split")
+		}
+		if len(d.ReviewInsights) != 1 || d.ReviewInsights[0].ID != insight || d.ReviewInsights[0].Tag != "edited" {
+			t.Fatal("member insight lost after split")
+		}
+		if _, err := svc.DeleteCostPlan(ctx, actor1, application.DeleteCostPlanInput{Meta: meta(root, "after-split-plan"), PlanID: plan}); err == nil {
+			t.Fatal("access retained after split")
+		}
+		if _, err := svc.DeleteReviewInsight(ctx, actor1, application.DeleteReviewInsightInput{Meta: meta(root, "after-split-review"), InsightID: insight}); err == nil {
+			t.Fatal("access retained after split")
+		}
+	})
+
 	t.Run("group and withdraw", func(t *testing.T) {
 		readRecord := func(id uint64) domain.ResearchAggregate {
 			t.Helper()
