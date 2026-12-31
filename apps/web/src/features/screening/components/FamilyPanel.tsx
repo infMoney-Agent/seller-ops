@@ -24,7 +24,9 @@ export default function FamilyPanel({
         }
       : {})
   });
-  const result = useScreeningQuery<FamilyResult>(`/products/${product.id}/family?${params}`);
+  const result = useScreeningQuery<FamilyResult>(
+    product.parent_asin ? `/products/${product.id}/family?${params}` : null
+  );
   if (!product.parent_asin)
     return (
       <p className='text-muted-foreground text-xs'>

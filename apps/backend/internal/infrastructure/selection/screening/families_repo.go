@@ -8,7 +8,7 @@ import (
 )
 
 // gormAttachFamilies 通过 GORM 关联父子体家族。
-func (s *service) gormAttachFamilies(ctx context.Context, ws uint64, items []Object) error {
+func (s *service) gormAttachFamilies(ctx context.Context, ws uint64, items []Object, includeDetails bool) error {
 	parents := []string{}
 	seen := map[string]bool{}
 	for _, it := range items {
@@ -21,7 +21,13 @@ func (s *service) gormAttachFamilies(ctx context.Context, ws uint64, items []Obj
 	byParent := map[string][]model.ScreeningItem{}
 	if len(parents) > 0 {
 		var members []model.ScreeningItem
-		if err := s.gormStore.DB().WithContext(ctx).Scopes(gormrepo.ScreeningJoinedSlim(ws)).Where("products.parent_asin IN ?", parents).Order("products.latest_sales DESC").Order("products.id").Find(&members).Error; err != nil {
+		query := s.gormStore.DB().WithContext(ctx).Scopes(gormrepo.ScreeningJoinedFrom(ws))
+		if includeDetails {
+			query = query.Select(gormrepo.ScreeningSlimSelectColumns)
+		} else {
+			query = query.Select("products.id, products.parent_asin")
+		}
+		if err := query.Where("products.parent_asin IN ?", parents).Order("products.latest_sales DESC").Order("products.id").Find(&members).Error; err != nil {
 			return err
 		}
 		for _, m := range members {
@@ -34,7 +40,7 @@ func (s *service) gormAttachFamilies(ctx context.Context, ws uint64, items []Obj
 		family := []Object{}
 		for _, m := range members {
 			ids = append(ids, strconv.FormatUint(m.ID, 10))
-			if len(family) < 50 {
+			if includeDetails && len(family) < 50 {
 				family = append(family, slimListProductObject(gormItemToObject(gormrepo.ScreeningItemWithDetails{Item: m})))
 			}
 		}
@@ -43,7 +49,9 @@ func (s *service) gormAttachFamilies(ctx context.Context, ws uint64, items []Obj
 		}
 		it["family_count"] = len(ids)
 		it["family_member_ids"] = ids
-		it["family_items"] = family
+		if includeDetails {
+			it["family_items"] = family
+		}
 	}
 	return nil
 }

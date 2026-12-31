@@ -50,6 +50,7 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 		return nil, err
 	}
 	grouped := params.Get("group_by_parent") == "true"
+	includeChildren := grouped && params.Get("include_family_items") != "0"
 	if v := params.Get("group_by_parent"); v != "" && v != "true" && v != "false" {
 		return nil, invalid("父体分组参数无效")
 	}
@@ -307,7 +308,7 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 				fetchIDSet[e.item.ID] = true
 				fetchIDs = append(fetchIDs, e.item.ID)
 			}
-			if grouped && e.familyCount > 1 {
+			if includeChildren && e.familyCount > 1 {
 				rawMembers := membersByKey[e.familyKey]
 				candidates := make([]lightMember, 0, len(rawMembers))
 				for _, m := range rawMembers {
@@ -404,7 +405,7 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 			}
 			obj["family_count"] = e.familyCount
 			allObjects = append(allObjects, obj)
-			if grouped && e.familyCount > 1 {
+			if includeChildren && e.familyCount > 1 {
 				childIDs := topChildIDsByKey[e.familyKey]
 				children := make([]Object, 0, len(childIDs))
 				for _, mid := range childIDs {
@@ -544,7 +545,7 @@ func (s *service) gormProfitProductsUsecase(ctx context.Context, a identity, par
 	}
 	for _, it := range items[start:end] {
 		key := str(it["family_key"])
-		if grouped && integer(it["family_count"]) > 1 {
+		if includeChildren && integer(it["family_count"]) > 1 {
 			repID := str(it["id"])
 			children := []Object{}
 			for _, member := range membersByKey[key] {

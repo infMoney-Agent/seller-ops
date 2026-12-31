@@ -57,8 +57,11 @@ type ReviewSampleStatsDTO struct {
 
 // ListResearchReviewsResult 表示统一评论表的筛选查询结果。
 type ListResearchReviewsResult struct {
-	Reviews []ReviewInsightDTO
-	Stats   ReviewSampleStatsDTO
+	Reviews    []ReviewInsightDTO
+	Stats      ReviewSampleStatsDTO
+	Buckets    []ReviewBucket
+	Page       int32
+	PendingIDs []uint64
 }
 
 // FetchReviewsFromAmazon 保留旧调用签名并返回停用错误；接收卖家精灵评论必须提交快照。

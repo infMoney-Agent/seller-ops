@@ -230,7 +230,10 @@ export default function ResearchBundleImportDialog({
       let skipped = 0;
       if (item.coreKeywords?.length && item.asin) {
         const record = await ensureResearch(marketplace, item.asin);
-        const detail = await getResearchDetail(marketplace, record.id, 24);
+        const detail = await getResearchDetail(marketplace, record.id, 24, undefined, undefined, {
+          sections: ['keywords'],
+          keywordSeriesMonths: 12
+        });
         let version = detail.record.version;
         let links = [...detail.keywords];
         if (replaceLinks) {

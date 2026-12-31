@@ -5,35 +5,12 @@ import { Icons } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { Button } from './shared';
 
-const AMAZON_IMAGE_HOSTS = new Set([
-  'm.media-amazon.com',
-  'images-na.ssl-images-amazon.com',
-  'images-eu.ssl-images-amazon.com',
-  'images-fe.ssl-images-amazon.com'
-]);
-
-const AMAZON_SIZE_MODIFIER_RE = /\._(?:AC_)?(?:SL|SX|SY|US|UX|UY)(\d+)_(?=\.[a-zA-Z0-9]+$)/;
+import { productImages } from '../product-images';
 
 function normalizeImageUrl(url?: string | null): string | null {
   if (!url) return null;
   const trimmed = url.trim();
   return trimmed.startsWith('https://') || trimmed.startsWith('http://') ? trimmed : null;
-}
-
-function toThumbnailImageUrl(url: string, displaySize: number): string {
-  try {
-    const parsed = new URL(url);
-    if (!AMAZON_IMAGE_HOSTS.has(parsed.hostname.toLowerCase())) return url;
-    const match = AMAZON_SIZE_MODIFIER_RE.exec(parsed.pathname);
-    if (!match) return url;
-    const targetPx = Math.min(300, Math.max(160, Math.ceil(displaySize * 2)));
-    const currentPx = Number(match[1]);
-    if (!Number.isFinite(currentPx) || currentPx <= targetPx) return url;
-    parsed.pathname = parsed.pathname.replace(AMAZON_SIZE_MODIFIER_RE, `._AC_US${targetPx}_`);
-    return parsed.toString();
-  } catch {
-    return url;
-  }
 }
 
 function isPointerOutside(event: ReactPointerEvent<HTMLDialogElement>, dialog: HTMLDialogElement) {
@@ -75,10 +52,13 @@ export default function ProductImagePreview({
   const titleId = useId();
   const descId = useId();
   const safeUrl = normalizeImageUrl(imageUrl);
-  const thumbUrl = safeUrl && !useOriginalThumb ? toThumbnailImageUrl(safeUrl, size) : safeUrl;
+  const images = safeUrl ? productImages(safeUrl, size) : null;
+  const thumbUrl = useOriginalThumb ? safeUrl : images?.thumbnail;
+  const [originalError, setOriginalError] = useState(false);
   const caption = (title && title.trim()) || asin;
 
   useEffect(() => {
+    setOriginalError(false);
     setFailed(false);
     setUseOriginalThumb(false);
   }, [safeUrl]);
@@ -233,7 +213,9 @@ export default function ProductImagePreview({
                 unoptimized
                 width={800}
                 height={800}
-                src={safeUrl}
+                loading='eager'
+                src={originalError ? safeUrl : images?.original || safeUrl}
+                onError={() => setOriginalError(true)}
                 alt={caption}
                 className='max-h-[65vh] w-auto max-w-full rounded-lg border bg-white object-contain'
                 referrerPolicy='no-referrer'

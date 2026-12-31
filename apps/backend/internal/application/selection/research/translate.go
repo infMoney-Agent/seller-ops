@@ -95,7 +95,15 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 			}
 		}
 		if in.IncludeReviews {
-			reviews, err = st.Research.ListReviewInsights(ctx, actor.WorkspaceID, mkt, in.ResearchID)
+			if len(in.ReviewIDs) > 0 {
+				subset, e := st.Research.QueryReviews(ctx, actor.WorkspaceID, mkt, []uint64{in.ResearchID}, ReviewQuery{IDs: in.ReviewIDs})
+				if e != nil {
+					return e
+				}
+				reviews = subset.Reviews
+			} else {
+				reviews, err = st.Research.ListReviewInsights(ctx, actor.WorkspaceID, mkt, in.ResearchID)
+			}
 			if err != nil {
 				return err
 			}

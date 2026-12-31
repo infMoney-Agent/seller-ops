@@ -18,6 +18,8 @@ import { TaskProgressBanner } from '@/components/ui/task-progress-banner';
 import { ExtensionBridgeError } from '@/lib/extension-bridge';
 import { cn } from '@/lib/utils';
 import {
+  computeStarStats,
+  reviewCounts,
   buildConsolidatedInsights,
   buildProductSummaries,
   type ProductReviewSummary,
@@ -37,6 +39,8 @@ import {
   type ReviewInsightType,
   type TranslateResearchContentResult
 } from '../types';
+import { listResearchReviews } from '../service';
+import type { ReviewBucket } from '../types';
 import dynamic from 'next/dynamic';
 import {
   ConsolidatedInsightsPanel,
@@ -64,6 +68,9 @@ interface Props {
   researchId: string;
   recordVersion: string;
   insights: ReviewInsight[];
+  buckets: ReviewBucket[];
+  enabled: boolean;
+  onBatchComplete: (titles?: boolean) => Promise<unknown>;
   competitorOptions: ReviewProductOption[];
   activeAsin?: string;
   onSaveInsight: (params: {
@@ -145,6 +152,9 @@ export function ResearchReviewSection({
   researchId,
   recordVersion,
   insights,
+  buckets,
+  enabled,
+  onBatchComplete,
   competitorOptions,
   activeAsin,
   onSaveInsight,
@@ -242,8 +252,8 @@ export function ResearchReviewSection({
     (form.tag.trim() !== '' || form.sampleQuote.trim() !== '' || form.actionAdvice.trim() !== '');
 
   const productSummaries = useMemo(
-    () => buildProductSummaries(competitorOptions, insights),
-    [competitorOptions, insights]
+    () => buildProductSummaries(competitorOptions, insights, buckets),
+    [competitorOptions, insights, buckets]
   );
 
   const summaryMap = useMemo(() => {
@@ -287,35 +297,8 @@ export function ResearchReviewSection({
     });
   }, [controlledCompareAsins, productSummaries]);
 
-  const counts = useMemo(() => {
-    let pain = 0;
-    let delight = 0;
-    let review = 0;
-    for (const r of insights) {
-      if (r.insightType === 'pain_point') pain++;
-      else if (r.insightType === 'delight_point') delight++;
-      else review++;
-    }
-    return { all: insights.length, pain, delight, review, structured: pain + delight };
-  }, [insights]);
-
-  const sampleStats = useMemo(() => {
-    const dist: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-    let rated = 0;
-    let vpKnown = 0;
-    let vpTrue = 0;
-    for (const r of insights) {
-      if (r.rating !== undefined && r.rating >= 1 && r.rating <= 5) {
-        rated++;
-        dist[r.rating]++;
-      }
-      if (r.verifiedPurchase !== undefined) {
-        vpKnown++;
-        if (r.verifiedPurchase) vpTrue++;
-      }
-    }
-    return { dist, rated, vpKnown, vpTrue };
-  }, [insights]);
+  const counts = useMemo(() => reviewCounts(buckets), [buckets]);
+  const sampleStats = useMemo(() => computeStarStats(buckets), [buckets]);
 
   const scrollToWorkspace = () => {
     const prefersReduced =
@@ -364,7 +347,9 @@ export function ResearchReviewSection({
     };
   }, []);
 
+  const [jumpSequence, setJumpSequence] = useState(0);
   const jumpToQuoteItem = (reviewId: string) => {
+    setJumpSequence((n) => n + 1);
     setActiveTab('quotes');
     setFilter('all');
     setAsinFilter('');
@@ -496,6 +481,7 @@ export function ResearchReviewSection({
         });
       }
     } finally {
+      void onBatchComplete();
       setCollectingSource(null);
       setFetchingAsin(null);
     }
@@ -613,6 +599,7 @@ export function ResearchReviewSection({
       }
     }
 
+    void onBatchComplete();
     if (batchCancelRef.current && processedCount < asins.length) {
       stopped = true;
     }
@@ -667,6 +654,7 @@ export function ResearchReviewSection({
         text: err instanceof Error ? err.message : '批量确认差异评论失败。'
       });
     } finally {
+      void onBatchComplete();
       setConfirmingBatchDiffs(false);
     }
   }
@@ -710,6 +698,8 @@ export function ResearchReviewSection({
         type: 'err',
         text: err instanceof Error ? err.message : '确认覆盖评论失败。'
       });
+    } finally {
+      void onBatchComplete();
     }
   }
 
@@ -820,7 +810,9 @@ export function ResearchReviewSection({
       translateCancelRef.current = true;
     };
   }, []);
-  const translatingNow = Boolean(isTranslatingContent) || Boolean(translateProgress?.running);
+  const [loadingQueue, setLoadingQueue] = useState(false);
+  const translatingNow =
+    loadingQueue || Boolean(isTranslatingContent) || Boolean(translateProgress?.running);
 
   const handleTranslateUntranslated = async () => {
     if (!onTranslateContent || translatingNow) return;
@@ -828,13 +820,21 @@ export function ResearchReviewSection({
     translateCancelRef.current = false;
 
     const TRANSLATE_REVIEW_BATCH_SIZE = 25;
-    const untranslatedReviewIds = insights
-      .filter((item) => {
-        const needTitle = !item.reviewTitleZh?.trim() && /[A-Za-z]/.test(item.reviewTitle ?? '');
-        const needQuote = !item.sampleQuoteZh?.trim() && /[A-Za-z]/.test(item.sampleQuote ?? '');
-        return needTitle || needQuote;
-      })
-      .map((item) => item.id);
+    let untranslatedReviewIds: string[];
+    setLoadingQueue(true);
+    try {
+      const queue = await listResearchReviews({ marketplace, researchId, translationQueue: true });
+      untranslatedReviewIds = queue.pendingIds;
+      if (translateCancelRef.current) return;
+    } catch (err) {
+      setStatusMessage({
+        type: 'err',
+        text: err instanceof Error ? err.message : '待翻译评论加载失败'
+      });
+      return;
+    } finally {
+      setLoadingQueue(false);
+    }
 
     const batches: Array<{
       includeTitles: boolean;
@@ -908,6 +908,7 @@ export function ResearchReviewSection({
     } catch (err) {
       batchErrorMessage = err instanceof Error ? err.message : '批量翻译失败，请稍后重试。';
     } finally {
+      void onBatchComplete(true);
       setTranslateProgress({
         running: false,
         completedBatches,
@@ -1712,7 +1713,11 @@ export function ResearchReviewSection({
         <div role='tabpanel' aria-labelledby={`${uid}-tab-quotes`} hidden={activeTab !== 'quotes'}>
           {activeTab === 'quotes' ? (
             <ReviewQuotesPanel
-              insights={insights}
+              key={jumpSequence}
+              marketplace={marketplace}
+              researchId={researchId}
+              buckets={buckets}
+              enabled={enabled}
               summaries={productSummaries}
               summaryMap={summaryMap}
               typeFilter={filter}
@@ -1742,7 +1747,7 @@ export function ResearchReviewSection({
           marketplace={marketplace}
           researchId={researchId}
           recordVersion={recordVersion}
-          insights={insights}
+          buckets={buckets}
           productOptions={competitorOptions}
           initialAsin={analysisTargetAsin || asinFilter || undefined}
           initialRating={ratingFilter >= 1 && ratingFilter <= 5 ? ratingFilter : undefined}

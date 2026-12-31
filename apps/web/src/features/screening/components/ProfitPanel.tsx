@@ -123,6 +123,7 @@ export default function ProfitPanel({
     page_size: String(pageSize),
     group_by_parent: 'true'
   });
+  if (!product && !(onlySelected && selected.length)) params.set('include_family_items', '0');
   if (query) params.set('q', query);
   if (sort) params.set('sort', sort);
   if (completion) params.set('completion', completion);
@@ -640,7 +641,7 @@ function ProfitFamilyRows({
   onOpenResearch?: (asin: string) => void;
   busy: boolean;
 }) {
-  const [open, setOpen] = useState(true),
+  const [open, setOpen] = useState(() => Array.isArray(product.family_items)),
     [page, setPage] = useState(1);
   const count = product.family_count ?? 1;
   const embeddedChildren = Array.isArray(product.family_items) ? product.family_items : null;

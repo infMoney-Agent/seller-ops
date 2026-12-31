@@ -204,7 +204,13 @@ func (h *ConnectHandler) ListReviews(ctx context.Context, req *connect.Request[r
 		return nil, toConnectError(err)
 	}
 	key := req.Msg.GetKey()
-	res, err := h.svc.ListReviews(ctx, actor, key.GetMarketplace(), key.GetResearchId(), req.Msg.GetAsin(), req.Msg.GetInsightType(), req.Msg.GetRating(), req.Msg.GetKeyword())
+	var res *application.ListResearchReviewsResult
+	m := req.Msg
+	if m.SummaryOnly || m.TranslationQueue || m.PageSize != 0 || m.Page != 0 || m.AnchorId != 0 {
+		res, err = h.svc.QueryReviews(ctx, actor, key.GetMarketplace(), key.GetResearchId(), application.ReviewQuery{Asin: m.Asin, InsightType: m.InsightType, Rating: m.Rating, Keyword: m.Keyword, Page: m.Page, PageSize: m.PageSize, SummaryOnly: m.SummaryOnly, AnchorID: m.AnchorId, TranslationQueue: m.TranslationQueue})
+	} else {
+		res, err = h.svc.ListReviews(ctx, actor, key.GetMarketplace(), key.GetResearchId(), m.Asin, m.InsightType, m.Rating, m.Keyword)
+	}
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -212,7 +218,12 @@ func (h *ConnectHandler) ListReviews(ctx context.Context, req *connect.Request[r
 	for _, r := range res.Reviews {
 		reviews = append(reviews, toProtoReviewInsight(r))
 	}
+	buckets := make([]*researchv1.ReviewBucket, 0, len(res.Buckets))
+	for _, b := range res.Buckets {
+		buckets = append(buckets, &researchv1.ReviewBucket{Asin: b.Asin, InsightType: b.InsightType, Rating: b.Rating, Count: b.Count, VerifiedKnown: b.VerifiedKnown, VerifiedTrue: b.VerifiedTrue})
+	}
 	return connect.NewResponse(&researchv1.ListReviewsResponse{
+		Buckets: buckets, Page: res.Page, PendingIds: res.PendingIDs,
 		Reviews: reviews,
 		Stats: &researchv1.ReviewSampleStats{
 			TotalCount:         res.Stats.TotalCount,

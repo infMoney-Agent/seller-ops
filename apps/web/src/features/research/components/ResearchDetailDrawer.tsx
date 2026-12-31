@@ -33,6 +33,7 @@ import {
   listLogs,
   registerOpenResearchDrawer,
   useKeywordSearch,
+  useReviewPool,
   useResearchDetail,
   useResearchMutations
 } from '../queries';
@@ -273,10 +274,10 @@ export default function ResearchDetailDrawer({
     keywordSeriesMonths: chartRange,
     enabled: Boolean(activeResearchId && activeTab === 'keywords')
   });
-  const reviewsQuery = useResearchDetail(marketplace, activeResearchId, months, endMonth, {
-    sections: ['reviews'],
-    enabled: Boolean(activeResearchId && activeTab === 'reviews')
-  });
+  const reviewsQuery = useReviewPool(
+    { marketplace, researchId: activeResearchId || '', summaryOnly: true },
+    activeTab === 'reviews'
+  );
   const costPlansQuery = useResearchDetail(marketplace, activeResearchId, months, endMonth, {
     sections: ['cost_plans'],
     enabled: Boolean(activeResearchId && (activeTab === 'profit' || activeTab === 'value_analysis'))
@@ -296,7 +297,7 @@ export default function ResearchDetailDrawer({
       comparison: compSource?.comparison ?? base.comparison,
       keywords: keywordsQuery.data?.keywords ?? base.keywords ?? [],
       subjectKeywords: keywordsQuery.data?.subjectKeywords ?? base.subjectKeywords,
-      reviewInsights: reviewsQuery.data?.reviewInsights ?? base.reviewInsights,
+      reviewInsights: reviewsQuery.data?.reviews ?? base.reviewInsights,
       costPlans: costPlansQuery.data?.costPlans ?? base.costPlans,
       recentLogs: logsQuery.data?.recentLogs ?? base.recentLogs ?? []
     };
@@ -309,7 +310,14 @@ export default function ResearchDetailDrawer({
     costPlansQuery.data,
     logsQuery.data
   ]);
-  const waitingFor = (...queries: (typeof detailQuery)[]) => {
+  const waitingFor = (
+    ...queries: {
+      data?: unknown;
+      refetch: () => Promise<unknown>;
+      error: Error | null;
+      isError: boolean;
+    }[]
+  ) => {
     const failed = queries.find((query) => !query.data && query.isError);
     if (failed) {
       return (
@@ -611,6 +619,15 @@ export default function ResearchDetailDrawer({
 
   const reviewCompetitorOptions = useMemo(() => {
     if (!detail) return [];
+    const pendingAsins = competitorPointsQuery.data
+      ? []
+      : Array.from(
+          new Set(
+            reviewsQuery.data?.buckets
+              .map((b) => b.asin)
+              .filter((asin) => asin && asin !== detail.product.asin)
+          )
+        );
     return [
       {
         asin: detail.product.asin,
@@ -652,9 +669,10 @@ export default function ResearchDetailDrawer({
               : undefined,
           reviewCountText: c.product.reviewCount ? formatInteger(c.product.reviewCount) : undefined
         };
-      })
+      }),
+      ...pendingAsins.map((asin) => ({ asin, marketplace, label: asin, roleLabel: '竞品' }))
     ];
-  }, [detail, marketplace]);
+  }, [detail, marketplace, competitorPointsQuery.data, reviewsQuery.data]);
 
   useEffect(() => {
     setKeywordVisibilityOverrides((prev) => (Object.keys(prev).length === 0 ? prev : {}));
@@ -2009,11 +2027,7 @@ export default function ResearchDetailDrawer({
         return filled > 0 ? String(filled) : null;
       }
       case 'reviews':
-        return String(
-          reviewsQuery.data
-            ? (detail.reviewInsights || []).length
-            : (counts?.reviewInsightCount ?? (detail.reviewInsights || []).length)
-        );
+        return String(reviewsQuery.data?.stats.totalCount ?? counts?.reviewInsightCount ?? 0);
       case 'profit':
         return String(
           costPlansQuery.data
@@ -2475,8 +2489,9 @@ export default function ResearchDetailDrawer({
                   marketplace={marketplace}
                   researchId={detail.record.id}
                   subjects={batchSubjects}
+                  onProductBatchEnd={() => void mutations.refreshProductBatch()}
                   onFetchAmazonToBackend={(params) =>
-                    mutations.fetchProductFromAmazon.mutateAsync(params)
+                    mutations.fetchProductBatch.mutateAsync(params)
                   }
                   onConfirmAmazonDiffs={(params) =>
                     mutations.confirmAmazonProductDiffs.mutateAsync(params)
@@ -2492,7 +2507,7 @@ export default function ResearchDetailDrawer({
                     setActionNoticeFetchAsins([]);
                   }}
                   onRefreshDetail={async () => {
-                    await refreshDetail();
+                    await mutations.refreshProductBatch();
                   }}
                   onCheckImportBatchStatus={async (batchId) => {
                     try {
@@ -4471,8 +4486,14 @@ export default function ResearchDetailDrawer({
                 hidden={hiddenAttr('reviews')}
               >
                 {visited.includes('reviews')
-                  ? (waitingFor(competitorPointsQuery, reviewsQuery) ?? (
+                  ? (waitingFor(reviewsQuery) ?? (
                       <div className='space-y-5'>
+                        {!competitorPointsQuery.data &&
+                          (competitorPointsQuery.isError ? (
+                            waitingFor(competitorPointsQuery)
+                          ) : (
+                            <p role='status'>正在补充竞品名称和图片…</p>
+                          ))}
                         {/* Section 4.2: Competitor Review Analysis (Pain Points & Delight Points) */}
                         <ResearchReviewSection
                           key={detail.record.id}
@@ -4480,6 +4501,9 @@ export default function ResearchDetailDrawer({
                           researchId={detail.record.id}
                           recordVersion={detail.record.version}
                           insights={detail.reviewInsights || []}
+                          buckets={reviewsQuery.data?.buckets || []}
+                          enabled={activeTab === 'reviews'}
+                          onBatchComplete={mutations.refreshReviewBatch}
                           activeAsin={activeSubject?.asin}
                           competitorOptions={reviewCompetitorOptions}
                           compareAsins={comparedAsins}
@@ -4492,14 +4516,18 @@ export default function ResearchDetailDrawer({
                             setActionError('');
                             return mutations.deleteReviewInsight.mutateAsync(params);
                           }}
-                          onFetchReviews={(params) => handleFetchReviews(params)}
+                          onFetchReviews={
+                            competitorPointsQuery.data
+                              ? (params) => handleFetchReviews(params)
+                              : undefined
+                          }
                           onConfirmReviewDiffs={(params) => {
                             setActionError('');
                             return mutations.confirmAmazonReviewDiffs.mutateAsync(params);
                           }}
                           onTranslateContent={(params) => {
                             setActionError('');
-                            return mutations.translateContent.mutateAsync(params);
+                            return mutations.translateReviewBatch.mutateAsync(params);
                           }}
                           onAnalyzeReviews={(params) => {
                             setActionError('');
@@ -4513,7 +4541,10 @@ export default function ResearchDetailDrawer({
                           isDeleting={mutations.deleteReviewInsight.isPending}
                           isFetchingReviews={mutations.fetchReviewsFromAmazon.isPending}
                           isConfirmingReviewDiffs={mutations.confirmAmazonReviewDiffs.isPending}
-                          isTranslatingContent={mutations.translateContent.isPending}
+                          isTranslatingContent={
+                            mutations.translateContent.isPending ||
+                            mutations.translateReviewBatch.isPending
+                          }
                           isAnalyzingReviews={mutations.analyzeReviews.isPending}
                           isApplyingReviewAnalysis={mutations.applyReviewAnalysisInsights.isPending}
                           onConflict={(err) => {

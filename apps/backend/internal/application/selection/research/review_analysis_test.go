@@ -568,3 +568,12 @@ func TestAnalyzeRecoverAdoptAndCapacity(t *testing.T) {
 		t.Fatalf("expected unknown status on timeout, got err=%v status=%s", err, timeoutOut.Report.Status)
 	}
 }
+
+func (r *fakeReviewAnalysisRepo) ListReviewIndex(ctx context.Context, ws uint64, m string, id uint64) ([]ReviewIndexRow, error) {
+	rows, err := r.ListReviewInsights(ctx, ws, m, id)
+	var out []ReviewIndexRow
+	for _, v := range rows {
+		out = append(out, ReviewIndexRow{ID: v.ID, SortOrder: v.SortOrder, InsightType: v.InsightType})
+	}
+	return out, err
+}
