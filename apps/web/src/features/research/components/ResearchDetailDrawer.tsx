@@ -19,6 +19,7 @@ import ExtensionSlot from '@/components/ExtensionSlot';
 import ResearchProductSources from './ResearchProductSources';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { RoundGroups } from './RoundGroups';
 import {
   ExtensionBridgeError,
   fetchAmazonProductViaExtension,
@@ -258,7 +259,15 @@ export default function ResearchDetailDrawer({
     }
   };
 
-  const activeResearchId = open ? researchId : null;
+  const [historyId, setHistoryId] = useState('');
+  const [owner, setOwner] = useState('');
+  const [benchmark, setBenchmark] = useState('');
+  useEffect(() => {
+    setHistoryId('');
+    setOwner('');
+    setBenchmark('');
+  }, [open, researchId]);
+  const activeResearchId = open ? historyId || researchId : null;
   const detailQuery = useResearchDetail(marketplace, activeResearchId, months, endMonth, {
     sections: ['overview']
   });
@@ -340,7 +349,15 @@ export default function ResearchDetailDrawer({
   useEffect(() => {
     latestRecordVersionRef.current = detail?.record.version || '';
   }, [detail?.record.id, detail?.record.version]);
-  const mutations = useResearchMutations(marketplace, researchId || '0');
+  const ownerId = detail?.record.groupMembers?.length
+    ? owner || detail.record.groupMembers[0].id
+    : detail?.record.id;
+  const planScope = {
+    ownerResearchId: ownerId,
+    targetGroupId: benchmark || '0',
+    updateBenchmark: benchmark !== ''
+  };
+  const mutations = useResearchMutations(marketplace, activeResearchId || '0');
 
   useEffect(() => {
     if (!open) return;
@@ -384,7 +401,8 @@ export default function ResearchDetailDrawer({
   const [switchingPrimaryAsin, setSwitchingPrimaryAsin] = useState<string | null>(null);
   const [switchPrimaryError, setSwitchPrimaryError] = useState('');
   const session = useSellerSession();
-  const canWriteResearch = session.role === 'owner' || session.role === 'member';
+  const canWriteResearch =
+    !detail?.record.archived && (session.role === 'owner' || session.role === 'member');
 
   useEffect(() => {
     const dlg = switchPrimaryDialogRef.current;
@@ -1057,7 +1075,12 @@ export default function ResearchDetailDrawer({
 
   async function handleConfirmBatchPasteCompetitors() {
     if (!detail || compBatchDraft.length === 0) return;
-    const remainingCapacity = Math.max(0, MAX_COMPETITORS - detail.competitors.length);
+    const remainingCapacity = Math.max(
+      0,
+      detail.record.groupMembers?.length
+        ? MAX_COMPETITORS
+        : MAX_COMPETITORS - detail.competitors.length
+    );
     if (remainingCapacity === 0) {
       setActionError(`当前竞品已达 ${MAX_COMPETITORS} 个上限，请先移除部分竞品后再添加。`);
       return;
@@ -2569,6 +2592,26 @@ export default function ResearchDetailDrawer({
                 </div>
               ) : null}
 
+              {historyId ? (
+                <Button type='button' size='sm' variant='outline' onClick={() => setHistoryId('')}>
+                  返回原调研
+                </Button>
+              ) : null}
+              <RoundGroups
+                key={detail.record.id}
+                detail={detail}
+                canWrite={canWriteResearch}
+                history={setHistoryId}
+                owner={ownerId || ''}
+                setOwner={setOwner}
+                benchmark={benchmark}
+                setBenchmark={setBenchmark}
+                refresh={async () => {
+                  await qc.invalidateQueries({
+                    queryKey: ['research', session.workspaceId, 'detail']
+                  });
+                }}
+              />
               {/* Tab 1: Overview & Sales Trend */}
               <div
                 role='tabpanel'
@@ -2607,6 +2650,27 @@ export default function ResearchDetailDrawer({
                                   {currentProduct.fulfillment || '暂无履约'} · 上架{' '}
                                   {currentProduct.launchDate || '暂无'}
                                 </div>
+                                {(currentProduct.netWeightGrams ?? 0) > 0 ||
+                                (currentProduct.grossWeightGrams ?? 0) > 0 ? (
+                                  <div className='mt-1 text-[11px] text-muted-foreground'>
+                                    净重{' '}
+                                    {(currentProduct.netWeightGrams ?? 0) > 0
+                                      ? `${currentProduct.netWeightGrams}g`
+                                      : '缺失'}{' '}
+                                    · 毛重{' '}
+                                    {(currentProduct.grossWeightGrams ?? 0) > 0
+                                      ? `${currentProduct.grossWeightGrams}g`
+                                      : '缺失'}
+                                    {(currentProduct.netWeightGrams ?? 0) > 0 &&
+                                    (currentProduct.grossWeightGrams ?? 0) > 0 &&
+                                    (currentProduct.grossWeightGrams as number) <
+                                      (currentProduct.netWeightGrams as number) ? (
+                                      <span className='ml-1 font-medium text-amber-600 dark:text-amber-400'>
+                                        （毛重小于净重，请复核）
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                ) : null}
                               </div>
                               <div className='rounded-lg border p-3 text-xs'>
                                 <div className='text-muted-foreground'>上游初筛状态（只读）</div>
@@ -3556,7 +3620,8 @@ export default function ResearchDetailDrawer({
                                     disabled={
                                       mutations.setCompetitor.isPending ||
                                       mutations.batchSetCompetitors.isPending ||
-                                      detail.competitors.length >= MAX_COMPETITORS
+                                      (!detail.record.groupMembers?.length &&
+                                        detail.competitors.length >= MAX_COMPETITORS)
                                     }
                                     onClick={() => void handleAddCompetitor()}
                                     className='rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
@@ -3581,7 +3646,9 @@ export default function ResearchDetailDrawer({
                                       {(() => {
                                         const remaining = Math.max(
                                           0,
-                                          MAX_COMPETITORS - detail.competitors.length
+                                          detail.record.groupMembers?.length
+                                            ? MAX_COMPETITORS
+                                            : MAX_COMPETITORS - detail.competitors.length
                                         );
                                         if (compBatchDraft.length > remaining) {
                                           return (
@@ -3640,14 +3707,15 @@ export default function ResearchDetailDrawer({
                                         type='button'
                                         disabled={
                                           mutations.batchSetCompetitors.isPending ||
-                                          detail.competitors.length >= MAX_COMPETITORS
+                                          (!detail.record.groupMembers?.length &&
+                                            detail.competitors.length >= MAX_COMPETITORS)
                                         }
                                         onClick={() => void handleConfirmBatchPasteCompetitors()}
                                         className='rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50'
                                       >
                                         {mutations.batchSetCompetitors.isPending
                                           ? '正在导入…'
-                                          : `确认批量添加 (${Math.min(compBatchDraft.length, Math.max(0, MAX_COMPETITORS - detail.competitors.length))})`}
+                                          : `确认批量添加 (${Math.min(compBatchDraft.length, Math.max(0, detail.record.groupMembers?.length ? MAX_COMPETITORS : MAX_COMPETITORS - detail.competitors.length))})`}
                                       </button>
                                     </div>
                                   </div>
@@ -4429,7 +4497,9 @@ export default function ResearchDetailDrawer({
                         targetSelected={detail.targetSelected ?? true}
                         activeAsin={activeSubject?.asin || detail.record.targetAsin}
                         competitors={detail.competitors}
-                        costPlans={detail.costPlans || []}
+                        costPlans={(detail.costPlans || []).filter(
+                          (p) => !p.ownerResearchId || p.ownerResearchId === ownerId
+                        )}
                         isSavingMetrics={mutations.batchUpdateCompetitorValueMetrics.isPending}
                         isSavingCostPlan={mutations.saveCostPlan.isPending}
                         isUpdatingCompetitor={mutations.setCompetitor.isPending}
@@ -4465,6 +4535,7 @@ export default function ResearchDetailDrawer({
                         onSaveCostPlan={async ({ planId, input }) => {
                           setActionError('');
                           await mutations.saveCostPlan.mutateAsync({
+                            ...planScope,
                             marketplace,
                             researchId: detail.record.id,
                             expectedVersion: detail.record.version,
@@ -4510,7 +4581,10 @@ export default function ResearchDetailDrawer({
                           onToggleCompareAsin={handleToggleComparedAsin}
                           onSaveInsight={(params) => {
                             setActionError('');
-                            return mutations.saveReviewInsight.mutateAsync(params);
+                            return mutations.saveReviewInsight.mutateAsync({
+                              ...params,
+                              ownerResearchId: ownerId
+                            });
                           }}
                           onDeleteInsight={(params) => {
                             setActionError('');
@@ -4570,7 +4644,24 @@ export default function ResearchDetailDrawer({
                   ? (waitingFor(costPlansQuery) ?? (
                       <div className='space-y-5'>
                         {/* Section 4.5: Detailed Profit, Packaging & First-Leg Cost Calculator */}
+                        {detail.costPlans?.length ? (
+                          <div className='text-xs space-y-1'>
+                            {detail.costPlans.map((p) => (
+                              <div key={p.id}>
+                                {p.input.name} · 所属调研 #{p.ownerResearchId} · 测算商品{' '}
+                                {p.snapshotAsin || '—'}{' '}
+                                {p.benchmarkSnapshot ? (
+                                  <details>
+                                    <summary className='cursor-pointer'>查看对标快照</summary>
+                                    <code className='break-all'>{p.benchmarkSnapshot}</code>
+                                  </details>
+                                ) : null}
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
                         <ResearchCostPlanSection
+                          key={ownerId}
                           marketplace={marketplace}
                           researchId={detail.record.id}
                           recordVersion={detail.record.version}
@@ -4579,10 +4670,12 @@ export default function ResearchDetailDrawer({
                               ? Number((activeSubject?.product || detail.product).priceMinor) / 100
                               : undefined
                           }
-                          plans={detail.costPlans || []}
+                          plans={(detail.costPlans || []).filter(
+                            (p) => !p.ownerResearchId || p.ownerResearchId === ownerId
+                          )}
                           onSavePlan={(params) => {
                             setActionError('');
-                            return mutations.saveCostPlan.mutateAsync(params);
+                            return mutations.saveCostPlan.mutateAsync({ ...params, ...planScope });
                           }}
                           onDeletePlan={(params) => {
                             setActionError('');
@@ -4975,6 +5068,7 @@ export default function ResearchDetailDrawer({
           targetAsin={detail.record.targetAsin}
           targetParentAsin={detail.product.parentAsin}
           targetCategoryPath={detail.upstream.categoryPath}
+          combined={!!detail.record.groupMembers?.length}
           existingCompetitors={detail.competitors}
           submitting={mutations.batchSetCompetitors.isPending}
           onClose={() => setCompPickerOpen(false)}

@@ -225,8 +225,8 @@ func (s *Service) runRootMutation(
 		"command":          commandType,
 		"marketplace":      spec.Code,
 		"research_id":      meta.ResearchID,
-		"expected_version": meta.ExpectedVersion,
-		"payload":          canonicalReq,
+		"expected_version": meta.ExpectedVersion, "owner": meta.OwnerResearchID,
+		"payload": canonicalReq,
 	})
 
 	var out MutationResultDTO
@@ -250,6 +250,9 @@ func (s *Service) runRootMutation(
 			}
 			return nil
 		}
+		if rec.Archived || rec.Group != nil && rec.Group.CompositeID != 0 && rec.Group.CompositeID != rec.ID {
+			return domain.Aborted(domain.ReasonVersionConflict, "调研已合并或归档，请刷新", nil)
+		}
 		// 乐观锁版本校验
 		if rec.Version != meta.ExpectedVersion {
 			v := rec.Version
@@ -268,11 +271,27 @@ func (s *Service) runRootMutation(
 		rec.Version++
 		rec.UpdatedBy = actor.ActorID
 		rec.UpdatedAt = now
-		if err := st.Research.UpdateRecordVersioned(ctx, rec, expectedVer); err != nil {
-			return err
+		next, transition := afterObj.(roundTransition)
+		if transition {
+			afterObj = next.Payload
 		}
+		if !next.Archived {
+			if err := st.Research.UpdateRecordVersioned(ctx, rec, expectedVer); err != nil {
+				return err
+			}
 
-		out = MutationResultDTO{Version: rec.Version, UpdatedAt: now}
+		}
+		out = MutationResultDTO{Version: rec.Version, UpdatedAt: now, EffectiveResearchID: next.ID, EffectiveVersion: next.Version}
+		if m, ok := afterObj.(map[string]any); ok {
+			out.SavedID, _ = m["group_id"].(uint64)
+			out.PreviousASIN, _ = m["previous_target_asin"].(string)
+			if out.SavedID == 0 {
+				out.SavedID, _ = m["plan_id"].(uint64)
+			}
+			if out.SavedID == 0 {
+				out.SavedID, _ = m["insight_id"].(uint64)
+			}
+		}
 		logEntry := &AuditLogEntry{
 			WorkspaceID:      actor.WorkspaceID,
 			Marketplace:      spec.Code,
@@ -348,6 +367,11 @@ func (s *Service) SetCompetitor(ctx context.Context, actor Actor, in SetCompetit
 		}
 		if err := st.Facts.EnsureProductPlaceholder(ctx, actor.WorkspaceID, spec.Code, spec.Currency, normASIN, now); err != nil {
 			return nil, nil, err
+		}
+		if rec.Group != nil && !existed {
+			if err := appendToMember(ctx, st, actor, rec, in.Meta.OwnerResearchID, rel, now); err != nil {
+				return nil, nil, err
+			}
 		}
 		if err := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rec.ID, rel); err != nil {
 			return nil, nil, err
@@ -557,7 +581,7 @@ func (s *Service) BatchSetCompetitors(ctx context.Context, actor Actor, in Batch
 				newCount++
 			}
 		}
-		if len(existing)+newCount > domain.MaxCompetitorsPerResearch {
+		if rec.Group == nil && len(existing)+newCount > domain.MaxCompetitorsPerResearch {
 			remaining := domain.MaxCompetitorsPerResearch - len(existing)
 			if remaining < 0 {
 				remaining = 0
@@ -604,6 +628,12 @@ func (s *Service) BatchSetCompetitors(ctx context.Context, actor Actor, in Batch
 			if err := st.Facts.EnsureProductPlaceholder(ctx, actor.WorkspaceID, spec.Code, spec.Currency, item.ASIN, now); err != nil {
 				return nil, nil, err
 			}
+			_, alreadyPresent := existingMap[item.ASIN]
+			if rec.Group != nil && !alreadyPresent {
+				if err := appendToMember(ctx, st, actor, rec, in.Meta.OwnerResearchID, rel, now); err != nil {
+					return nil, nil, err
+				}
+			}
 			if err := st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, spec.Code, rec.ID, rel); err != nil {
 				return nil, nil, err
 			}
@@ -649,7 +679,10 @@ func (s *Service) RemoveCompetitor(ctx context.Context, actor Actor, in RemoveCo
 			}
 			targetIDs := []uint64{rec.ID}
 			if rec.Group != nil {
-				targetIDs = make([]uint64, 0, len(rec.Group.Members))
+				targetIDs = make([]uint64, 0, len(rec.Group.Members)+1)
+				if rec.Group.CompositeID == rec.ID {
+					targetIDs = append(targetIDs, rec.ID)
+				}
 				for _, m := range rec.Group.Members {
 					if m.ASIN == normASIN {
 						return nil, nil, domain.InvalidArgument("合并组成员不能直接移除，请先拆分调研")
@@ -804,7 +837,10 @@ func (s *Service) BatchUpdateCompetitorValueMetrics(ctx context.Context, actor A
 	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
 		targetIDs := []uint64{rec.ID}
 		if rec.Group != nil && len(rec.Group.Members) > 0 {
-			targetIDs = make([]uint64, 0, len(rec.Group.Members))
+			targetIDs = make([]uint64, 0, len(rec.Group.Members)+1)
+			if rec.Group.CompositeID == rec.ID {
+				targetIDs = append(targetIDs, rec.ID)
+			}
 			for _, m := range rec.Group.Members {
 				targetIDs = append(targetIDs, m.ID)
 			}
@@ -829,11 +865,11 @@ func (s *Service) BatchUpdateCompetitorValueMetrics(ctx context.Context, actor A
 				rec.TargetValuePriceOverrideMinor = &v
 			}
 			productPatchMap[rec.TargetASIN] = ProductValueFactsPatch{
-				ASIN:                rec.TargetASIN,
-				Spec:                patch.Spec,
-				Material:            patch.Material,
-				PackQty:             patch.PackQty,
-				ClearPackQty:        patch.ClearPackQty,
+				ASIN:                     rec.TargetASIN,
+				Spec:                     patch.Spec,
+				Material:                 patch.Material,
+				PackQty:                  patch.PackQty,
+				ClearPackQty:             patch.ClearPackQty,
 				TotalSales:               patch.TotalSales,
 				ClearTotalSales:          patch.ClearTotalSales,
 				FBAFeeMinor:              patch.FBAFeeMinor,
@@ -1027,7 +1063,10 @@ func (s *Service) CleanupCompetitors(ctx context.Context, actor Actor, in Cleanu
 		protectedGroup := map[string]bool{rec.TargetASIN: true}
 		targetIDs := []uint64{rec.ID}
 		if rec.Group != nil && len(rec.Group.Members) > 0 {
-			targetIDs = make([]uint64, 0, len(rec.Group.Members))
+			targetIDs = make([]uint64, 0, len(rec.Group.Members)+1)
+			if rec.Group.CompositeID == rec.ID {
+				targetIDs = append(targetIDs, rec.ID)
+			}
 			for _, m := range rec.Group.Members {
 				protectedGroup[m.ASIN] = true
 				targetIDs = append(targetIDs, m.ID)
@@ -1295,7 +1334,7 @@ func (s *Service) SwitchPrimarySubject(ctx context.Context, actor Actor, in Swit
 	return &SwitchPrimarySubjectResultDTO{
 		Result:             *res,
 		TargetASIN:         normASIN,
-		PreviousTargetASIN: prevTargetASIN,
+		PreviousTargetASIN: res.PreviousASIN,
 	}, nil
 }
 
@@ -1538,7 +1577,7 @@ func (s *Service) SaveConclusion(ctx context.Context, actor Actor, in SaveConclu
 		if err := rec.ApplyConclusion(in.Status, in.NoteTrend, in.NoteDiff, in.NoteSummary, actor.ActorID, now); err != nil {
 			return nil, nil, err
 		}
-		if rec.Group != nil {
+		if rec.Group != nil && rec.Group.CompositeID == 0 {
 			if err := syncMembers(ctx, st, actor, rec, now, false, in.Meta.OperationID); err != nil {
 				return nil, nil, err
 			}
@@ -1574,6 +1613,13 @@ func (s *Service) SaveConclusion(ctx context.Context, actor Actor, in SaveConclu
 				if summary := strings.TrimSpace(rec.NoteSummary); summary != "" {
 					compNote = fmt.Sprintf("随主品 %s 调研放弃：%s", rec.TargetASIN, summary)
 				}
+				if repo, ok := st.Research.(interface {
+					SetRejectionSource(context.Context, uint64, string, uint64) error
+				}); ok {
+					if err := repo.SetRejectionSource(ctx, actor.WorkspaceID, rec.Marketplace, rec.ID); err != nil {
+						return nil, nil, err
+					}
+				}
 				rejectedCompetitors, err = st.Research.RejectCompetitorsFromConclusion(
 					ctx, actor.WorkspaceID, rec.Marketplace, targets, compNote, actor.ActorID, now,
 				)
@@ -1590,4 +1636,42 @@ func (s *Service) SaveConclusion(ctx context.Context, actor Actor, in SaveConclu
 		}
 		return before, after, nil
 	})
+}
+
+// appendToMember 将新增竞品同步到指定单款，通用入口优先使用首个有余量的成员。
+func appendToMember(ctx context.Context, st Stores, actor Actor, rec *domain.ResearchAggregate, owner uint64, rel domain.CompetitorRel, now time.Time) error {
+	for _, member := range rec.Group.Members {
+		if owner != 0 && owner != member.ID && owner != rec.ID {
+			continue
+		}
+		src, e := st.Research.GetByIDForUpdate(ctx, actor.WorkspaceID, rec.Marketplace, member.ID)
+		if e != nil {
+			return e
+		}
+		if src == nil || src.Archived || src.Group == nil || src.Group.CompositeID != rec.ID {
+			return scopeConflict()
+		}
+		list, e := st.Research.ListCompetitors(ctx, actor.WorkspaceID, rec.Marketplace, member.ID)
+		if e != nil {
+			return e
+		}
+		if len(list) >= domain.MaxCompetitorsPerResearch {
+			continue
+		}
+		next, existed, e := src.ValidateSetCompetitor(list, rel.CompetitorASIN, rel.Role, &rel.IsSelected, nil)
+		if e != nil {
+			return e
+		}
+		if existed {
+			return scopeConflict()
+		}
+		if e = st.Research.UpsertCompetitor(ctx, actor.WorkspaceID, rec.Marketplace, member.ID, next); e != nil {
+			return e
+		}
+		src.Version++
+		src.UpdatedBy = actor.ActorID
+		src.UpdatedAt = now
+		return st.Research.UpdateRecordVersioned(ctx, src, src.Version-1)
+	}
+	return domain.InvalidArgument("指定成员不在组合内或单款竞品已满 50 个")
 }

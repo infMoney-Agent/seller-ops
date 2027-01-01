@@ -1,3 +1,4 @@
+import { newOperationId } from '../research/types';
 import {
   ResearchApiError,
   type AnalyzeResearchReviewsResult,
@@ -433,6 +434,9 @@ export async function saveConclusion(params: {
 }
 
 export async function saveCostPlan(params: {
+  ownerResearchId?: string;
+  targetGroupId?: string;
+  updateBenchmark?: boolean;
   marketplace: string;
   researchId: string;
   expectedVersion: string;
@@ -449,6 +453,9 @@ export async function saveCostPlan(params: {
       marketplace: params.marketplace,
       expectedVersion: params.expectedVersion,
       operationId: params.operationId,
+      ownerResearchId: params.ownerResearchId,
+      targetGroupId: params.targetGroupId,
+      updateBenchmark: params.updateBenchmark,
       ...(params.planId ? { planId: params.planId } : {}),
       input: params.input
     })
@@ -498,6 +505,7 @@ export async function setActiveCostPlan(params: {
 }
 
 export async function saveReviewInsight(params: {
+  ownerResearchId?: string;
   marketplace: string;
   researchId: string;
   expectedVersion: string;
@@ -514,6 +522,7 @@ export async function saveReviewInsight(params: {
       marketplace: params.marketplace,
       expectedVersion: params.expectedVersion,
       operationId: params.operationId,
+      ownerResearchId: params.ownerResearchId,
       ...(params.insightId ? { insightId: params.insightId } : {}),
       input: params.input
     })
@@ -928,4 +937,24 @@ export function cleanupCompetitors(params: {
       screeningSync: params.screeningSync
     })
   });
+}
+
+export function saveResearchGroup(
+  record: ResearchRecord,
+  group: import('./types').ResearchLabelGroup,
+  archive: boolean
+) {
+  return researchFetch<{ result: MutationResult }>(
+    `records/${encodeURIComponent(record.id)}/groups`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        marketplace: record.marketplace,
+        expectedVersion: record.version,
+        operationId: newOperationId(),
+        group,
+        archive
+      })
+    }
+  );
 }

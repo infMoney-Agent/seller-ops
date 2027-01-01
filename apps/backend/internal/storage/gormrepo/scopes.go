@@ -8,7 +8,7 @@ import (
 	"seller-ops/backend/internal/model"
 )
 
-// ScreeningSelectColumns 返回初筛商品联合投影所需的全部列（products + product_evaluations）。
+// ScreeningSelectColumns 返回初筛商品联合投影所需的全部列（products + product_evaluations + 派生调研状态）。
 const ScreeningSelectColumns = "products.id, products.created_at, products.updated_at, products.deleted_at, " +
 	"products.workspace_id, products.asin, products.parent_asin, products.is_parent, products.child_count, " +
 	"products.title_zh, products.title_en, products.brand, products.brand_category, products.category_path, " +
@@ -18,7 +18,10 @@ const ScreeningSelectColumns = "products.id, products.created_at, products.updat
 	"products.last_import_task_id, products.source_data, products.source_family_rank, products.profit_source_data, " +
 	"product_evaluations.machine_result, product_evaluations.machine_rule_version, product_evaluations.machine_reasons, " +
 	"product_evaluations.manual_status, product_evaluations.manual_reason, product_evaluations.manual_note, product_evaluations.reviewed_by, product_evaluations.reviewed_at, " +
-	"product_evaluations.has_research, product_evaluations.research_status, product_evaluations.note_summary, product_evaluations.profit_calc_status, product_evaluations.latest_calc_id, product_evaluations.profit_margin, product_evaluations.estimated_profit"
+	"CASE WHEN rs.id IS NOT NULL THEN 1 ELSE 0 END AS has_research, " +
+	"CASE WHEN rc.id IS NOT NULL THEN rc.status WHEN rs.id IS NOT NULL THEN rs.status WHEN product_evaluations.linked_rejected_at IS NOT NULL THEN 'rejected' ELSE 'pending' END AS research_status, " +
+	"CASE WHEN rc.id IS NOT NULL THEN rc.note_summary WHEN rs.id IS NOT NULL THEN rs.note_summary WHEN product_evaluations.linked_rejected_at IS NOT NULL THEN COALESCE(product_evaluations.linked_rejection_note, '') ELSE '' END AS note_summary, " +
+	"product_evaluations.profit_calc_status, product_evaluations.latest_calc_id, product_evaluations.profit_margin, product_evaluations.estimated_profit"
 
 // WithWorkspace 强制注入工作空间隔离条件，杜绝跨空间越权读写。
 func WithWorkspace(workspaceID uint64) func(*gorm.DB) *gorm.DB {
@@ -31,10 +34,14 @@ func WithWorkspace(workspaceID uint64) func(*gorm.DB) *gorm.DB {
 }
 
 // ScreeningJoinedFrom 构建初筛商品联合表与隔离条件（不含 Select，供自定义投影、Count 与子查询使用，防止覆盖调用方 Select）。
+// 关联 researches/research_relations 派生调研状态（合并优先取组合 C，其次取有效单款，无有效调研时以 linked_rejected_at 判定联动放弃）。
 func ScreeningJoinedFrom(workspaceID uint64) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		return db.Table("products").
 			Joins("INNER JOIN product_evaluations ON product_evaluations.product_id = products.id AND product_evaluations.workspace_id = products.workspace_id AND product_evaluations.marketplace = products.marketplace AND product_evaluations.in_screening = ? AND product_evaluations.deleted_at IS NULL", true).
+			Joins("LEFT JOIN researches AS rs ON rs.workspace_id = products.workspace_id AND rs.marketplace = products.marketplace AND rs.active_target_product_id = products.id").
+			Joins("LEFT JOIN research_relations AS rr ON rr.active_child_id = rs.id AND rr.workspace_id = rs.workspace_id AND rr.marketplace = rs.marketplace").
+			Joins("LEFT JOIN researches AS rc ON rc.id = rr.parent_research_id AND rc.workspace_id = rs.workspace_id AND rc.marketplace = rs.marketplace AND rc.archived_at IS NULL").
 			Where("products.workspace_id = ? AND products.marketplace = ? AND products.in_screening = ? AND products.deleted_at IS NULL", workspaceID, "US", true)
 	}
 }
@@ -49,7 +56,10 @@ const ScreeningSlimSelectColumns = "products.id, products.created_at, products.u
 	"products.last_import_task_id, products.source_data, products.source_family_rank, " +
 	"product_evaluations.machine_result, product_evaluations.machine_rule_version, product_evaluations.machine_reasons, " +
 	"product_evaluations.manual_status, product_evaluations.manual_reason, product_evaluations.manual_note, product_evaluations.reviewed_by, product_evaluations.reviewed_at, " +
-	"product_evaluations.has_research, product_evaluations.research_status, product_evaluations.note_summary, product_evaluations.profit_calc_status, product_evaluations.latest_calc_id, product_evaluations.profit_margin, product_evaluations.estimated_profit"
+	"CASE WHEN rs.id IS NOT NULL THEN 1 ELSE 0 END AS has_research, " +
+	"CASE WHEN rc.id IS NOT NULL THEN rc.status WHEN rs.id IS NOT NULL THEN rs.status WHEN product_evaluations.linked_rejected_at IS NOT NULL THEN 'rejected' ELSE 'pending' END AS research_status, " +
+	"CASE WHEN rc.id IS NOT NULL THEN rc.note_summary WHEN rs.id IS NOT NULL THEN rs.note_summary WHEN product_evaluations.linked_rejected_at IS NOT NULL THEN COALESCE(product_evaluations.linked_rejection_note, '') ELSE '' END AS note_summary, " +
+	"product_evaluations.profit_calc_status, product_evaluations.latest_calc_id, product_evaluations.profit_margin, product_evaluations.estimated_profit"
 
 // ScreeningJoined 构建初筛商品默认全列投影联合查询（仅用于读取完整 ScreeningItem）。
 func ScreeningJoined(workspaceID uint64) func(*gorm.DB) *gorm.DB {
@@ -149,25 +159,25 @@ func WithManualStatus(status string) func(*gorm.DB) *gorm.DB {
 }
 
 // WithResearchStatus 按深度调研结论过滤（none / in_progress / approved / rejected）。
-// none 匹配未建调研主档且未顺手放弃的商品；in_progress 合并已入池的 pending 与 in_progress；
-// rejected 同时匹配独立调研放弃与随主品顺手放弃的同质竞品。
+// none 匹配无有效调研且无联动放弃标记的商品；in_progress 合并已入池的 pending 与 in_progress；
+// rejected 同时匹配有效调研放弃与随主品联动放弃（linked_rejected_at 非空）的同质竞品。
 func WithResearchStatus(status string) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		switch strings.TrimSpace(status) {
 		case "":
 			return db
 		case "none":
-			return db.Where("product_evaluations.has_research = ? AND product_evaluations.research_status = ?", false, "pending")
+			return db.Where("rs.id IS NULL AND product_evaluations.linked_rejected_at IS NULL")
 		case "in_progress":
-			return db.Where("product_evaluations.has_research = ? AND product_evaluations.research_status IN ?", true, []string{"pending", "in_progress"})
+			return db.Where("rs.id IS NOT NULL AND COALESCE(rc.status, rs.status) IN ?", []string{"pending", "in_progress"})
 		case "pending":
-			return db.Where("product_evaluations.has_research = ? AND product_evaluations.research_status = ?", true, "pending")
+			return db.Where("rs.id IS NOT NULL AND COALESCE(rc.status, rs.status) = ?", "pending")
 		case "approved":
-			return db.Where("product_evaluations.has_research = ? AND product_evaluations.research_status = ?", true, "approved")
+			return db.Where("rs.id IS NOT NULL AND COALESCE(rc.status, rs.status) = ?", "approved")
 		case "rejected":
-			return db.Where("product_evaluations.research_status = ?", "rejected")
+			return db.Where("(rs.id IS NOT NULL AND COALESCE(rc.status, rs.status) = ?) OR (rs.id IS NULL AND product_evaluations.linked_rejected_at IS NOT NULL)", "rejected")
 		default:
-			return db.Where("product_evaluations.research_status = ?", strings.TrimSpace(status))
+			return db.Where("CASE WHEN rc.id IS NOT NULL THEN rc.status WHEN rs.id IS NOT NULL THEN rs.status WHEN product_evaluations.linked_rejected_at IS NOT NULL THEN 'rejected' ELSE 'pending' END = ?", strings.TrimSpace(status))
 		}
 	}
 }

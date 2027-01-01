@@ -21,6 +21,7 @@ export type ConflictChoice =
 export type ResearchImportKind = 'product_profile' | 'product_monthly' | 'keyword_monthly';
 
 export interface ResearchRecord {
+  archived?: boolean;
   groupName?: string;
   groupMembers?: { id: string; asin: string }[];
   id: string;
@@ -51,6 +52,8 @@ export interface ResearchProduct {
   launchDate?: string;
   ratingHundredths?: number;
   reviewCount?: string;
+  netWeightGrams?: number;
+  grossWeightGrams?: number;
 }
 
 export interface MonthlyPoint {
@@ -347,6 +350,10 @@ export interface CostPlanComputed {
 }
 
 export interface CostPlan {
+  ownerResearchId?: string;
+  snapshotAsin?: string;
+  targetGroupId?: string;
+  benchmarkSnapshot?: string;
   id: string;
   sortOrder: number;
   input: CostPlanInput;
@@ -668,7 +675,16 @@ export interface ResearchDetailCounts {
   logCount: number;
 }
 
+export interface ResearchLabelGroup {
+  id: string;
+  name: string;
+  color: string;
+  sortOrder: number;
+  asins: string[];
+}
 export interface ResearchDetail {
+  labelGroups?: ResearchLabelGroup[];
+  historicalGroupIds?: string[];
   record: ResearchRecord;
   product: ResearchProduct;
   targetValueMetrics?: CompetitorValueMetrics;
@@ -690,6 +706,9 @@ export interface ResearchDetail {
 }
 
 export interface MutationResult {
+  effectiveResearchId?: string;
+  effectiveVersion?: string;
+  savedId?: string;
   version: string;
   updatedAt?: string;
 }

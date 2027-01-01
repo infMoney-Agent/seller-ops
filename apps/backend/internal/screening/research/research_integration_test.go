@@ -471,7 +471,7 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 			return d
 		}
 		meta := func(id uint64, op string) application.MutationMetaInput {
-			return application.MutationMetaInput{Marketplace: "US", ResearchID: id, ExpectedVersion: detail(id).Record.Version, OperationID: "detail-" + op}
+			return application.MutationMetaInput{Marketplace: "US", ResearchID: detail(id).Record.ID, ExpectedVersion: detail(id).Record.Version, OperationID: "detail-" + op}
 		}
 		root, member, other := ensure("B0DETAIL01"), ensure("B0DETAIL02"), ensure("B0DETAIL03")
 		createPlan := func(id uint64, name string) uint64 {
@@ -501,6 +501,19 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 			t.Fatal(err)
 		}
 		group := detail(root)
+		if group.Record.ID == root || detail(member).Record.ID != group.Record.ID {
+			t.Fatal("member links must resolve to composite")
+		}
+		chosen := true
+		if _, e := svc.SetCompetitor(ctx, actor1, application.SetCompetitorInput{Meta: meta(member, "add-source"), ASIN: "B0DETAIL04", Role: domain.RoleDirect, Selected: &chosen}); e != nil {
+			t.Fatal(e)
+		}
+		if _, e := svc.SaveResearchGroup(ctx, actor1, meta(root, "group-label"), application.LabelGroup{Name: "对标组", Color: "#128acf", ASINs: []string{"B0DETAIL04"}}, false); e != nil {
+			t.Fatal(e)
+		}
+		if rows := detail(root).LabelGroups; len(rows) != 1 || len(rows[0].ASINs) != 1 {
+			t.Fatalf("group readback: %#v", rows)
+		}
 		if len(group.CostPlans) != 2 || len(group.ReviewInsights) != 2 {
 			t.Fatal("member details missing")
 		}
@@ -546,6 +559,15 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 		}
 		if d := detail(root); len(d.CostPlans) != 0 || len(d.ReviewInsights) != 0 {
 			t.Fatal("split left copies on root")
+		}
+		if len(detail(root).Competitors) != 1 || len(detail(member).Competitors) != 0 {
+			t.Fatal("competitor ownership after split")
+		}
+		if h := detail(group.Record.ID); !h.Record.Archived || len(h.CostPlans) != 0 || len(h.ReviewInsights) != 0 {
+			t.Fatal("composite must be archived")
+		}
+		if _, e := svc.SaveResearchGroup(ctx, actor1, meta(group.Record.ID, "stale-label"), application.LabelGroup{Name: "过期", Color: "#123456"}, false); e == nil {
+			t.Fatal("archived round writable")
 		}
 		d := detail(member)
 		if len(d.CostPlans) != 1 || d.CostPlans[0].ID != plan || !d.CostPlans[0].Input.IsActive || d.CostPlans[0].Input.Name != "edited" {
@@ -604,7 +626,7 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 			t.Fatal("split did not restore original")
 		}
 		var before, after model.ProductEvaluation
-		if err := gdb.Where("workspace_id=? AND research_public_id=?", ws1.ID, first.ID).First(&before).Error; err != nil {
+		if err := gdb.Where("workspace_id=? AND asin=?", ws1.ID, first.TargetASIN).First(&before).Error; err != nil {
 			t.Fatal(err)
 		}
 		if _, err := svc.ManageResearch(ctx, actor1, application.ManageInput{Meta: metaFor(restored, "op-group-withdraw"), Action: "withdraw"}); err != nil {

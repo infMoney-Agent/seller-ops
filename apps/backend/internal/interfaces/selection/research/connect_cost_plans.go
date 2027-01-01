@@ -196,7 +196,11 @@ func toProtoCostPlanComputed(c domain.CostPlanComputed) *researchv1.CostPlanComp
 
 // toProtoCostPlan 将领域成本方案转换为 Proto 协议结构。
 func toProtoCostPlan(p application.CostPlanDTO) *researchv1.CostPlan {
-	return &researchv1.CostPlan{
+	var gid uint64
+	if p.TargetGroupID != nil {
+		gid = *p.TargetGroupID
+	}
+	return &researchv1.CostPlan{OwnerResearchId: p.OwnerResearchID, SnapshotAsin: p.SnapshotASIN, TargetGroupId: gid, BenchmarkSnapshot: p.BenchmarkSnapshot,
 		Id:        p.ID,
 		SortOrder: p.SortOrder,
 		Input:     toProtoCostPlanInput(p.Input),
@@ -229,7 +233,7 @@ func (h *ConnectHandler) SaveCostPlan(ctx context.Context, req *connect.Request[
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	out, err := h.svc.SaveCostPlan(ctx, actor, application.SaveCostPlanInput{
+	out, err := h.svc.SaveCostPlan(ctx, actor, application.SaveCostPlanInput{TargetGroupID: req.Msg.TargetGroupId, UpdateBenchmark: req.Msg.UpdateBenchmark,
 		Meta:   extractMeta(req.Msg.Meta),
 		PlanID: req.Msg.PlanId,
 		Input:  fromProtoCostPlanInput(req.Msg.Input),

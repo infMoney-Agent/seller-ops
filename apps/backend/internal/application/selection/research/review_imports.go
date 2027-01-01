@@ -99,6 +99,20 @@ func (s *Service) FetchReviewsFromAmazonWithSnapshot(ctx context.Context, actor 
 		return nil, err
 	}
 
+	var revision uint64
+	if err := s.uow.WithinReadOnly(ctx, func(rs ReadStores) error {
+		rec, err := rs.Research.GetByID(ctx, actor.WorkspaceID, mkt, researchID)
+		if err != nil {
+			return err
+		}
+		if rec == nil || rec.Archived || rec.ID != researchID {
+			return scopeConflict()
+		}
+		revision = rec.Version
+		return nil
+	}); err != nil {
+		return nil, err
+	}
 	// 扩展快照解析在数据库事务之外执行
 	query := amazon.ReviewQuery{
 		WorkspaceID: actor.WorkspaceID,
@@ -168,7 +182,11 @@ func (s *Service) FetchReviewsFromAmazonWithSnapshot(ctx context.Context, actor 
 	)
 
 	err = s.uow.Within(ctx, func(st Stores) error {
-		existing, err := st.Research.ListReviewInsightsByASINForUpdate(ctx, actor.WorkspaceID, mkt, researchID, asin)
+		owner, err := reviewDestination(ctx, st.Research, actor.WorkspaceID, mkt, researchID, revision, asin)
+		if err != nil {
+			return err
+		}
+		existing, err := st.Research.ListReviewInsightsByASINForUpdate(ctx, actor.WorkspaceID, mkt, owner, asin)
 		if err != nil {
 			return err
 		}
@@ -217,7 +235,7 @@ func (s *Service) FetchReviewsFromAmazonWithSnapshot(ctx context.Context, actor 
 					CreatedAt:        now,
 					UpdatedAt:        now,
 				}
-				if err := st.Research.SaveReviewInsight(ctx, actor.WorkspaceID, mkt, researchID, &dto); err != nil {
+				if err := st.Research.SaveReviewInsight(ctx, actor.WorkspaceID, mkt, owner, &dto); err != nil {
 					return err
 				}
 				existing = append(existing, dto)
@@ -267,7 +285,7 @@ func (s *Service) FetchReviewsFromAmazonWithSnapshot(ctx context.Context, actor 
 					ObservedAt:       &obsAt,
 					UpdatedAt:        now,
 				}
-				if err := st.Research.OverwriteReviewInsightFromScrape(ctx, actor.WorkspaceID, mkt, researchID, &updated); err != nil {
+				if err := st.Research.OverwriteReviewInsightFromScrape(ctx, actor.WorkspaceID, mkt, owner, &updated); err != nil {
 					return err
 				}
 				existing[matchedIdx] = updated
@@ -318,10 +336,10 @@ func (s *Service) FetchReviewsFromAmazonWithSnapshot(ctx context.Context, actor 
 	var token string
 	if len(pendingDiffs) > 0 {
 		signed, err := amazon.SignConfirmToken(s.confirmSecret, amazon.ConfirmTokenPayload{
-			TargetType:     amazon.ConfirmTargetResearchReview,
-			WorkspaceID:    actor.WorkspaceID,
-			Marketplace:    mkt,
-			TargetID:       researchID,
+			TargetType:  amazon.ConfirmTargetResearchReview,
+			WorkspaceID: actor.WorkspaceID,
+			Marketplace: mkt,
+			TargetID:    researchID, ResearchVersion: revision,
 			ASIN:           asin,
 			Source:         pageObs.Source,
 			ObservedAtUnix: pageObs.ObservedAt.UTC().Unix(),
@@ -440,7 +458,11 @@ func (s *Service) ConfirmAmazonReviewDiffs(ctx context.Context, actor Actor, mar
 	)
 
 	err = s.uow.Within(ctx, func(st Stores) error {
-		rows, err := st.Research.ListReviewInsightsByASINForUpdate(ctx, actor.WorkspaceID, mkt, researchID, asin)
+		owner, err := reviewDestination(ctx, st.Research, actor.WorkspaceID, mkt, researchID, payload.ResearchVersion, asin)
+		if err != nil {
+			return err
+		}
+		rows, err := st.Research.ListReviewInsightsByASINForUpdate(ctx, actor.WorkspaceID, mkt, owner, asin)
 		if err != nil {
 			return err
 		}
@@ -514,7 +536,7 @@ func (s *Service) ConfirmAmazonReviewDiffs(ctx context.Context, actor Actor, mar
 				ObservedAt:       &obsAt,
 				UpdatedAt:        now,
 			}
-			if err := st.Research.OverwriteReviewInsightFromScrape(ctx, actor.WorkspaceID, mkt, researchID, &updated); err != nil {
+			if err := st.Research.OverwriteReviewInsightFromScrape(ctx, actor.WorkspaceID, mkt, owner, &updated); err != nil {
 				return err
 			}
 			applied = append(applied, diff.ReviewID)
@@ -528,10 +550,10 @@ func (s *Service) ConfirmAmazonReviewDiffs(ctx context.Context, actor Actor, mar
 	var nextToken string
 	if len(stale) > 0 {
 		signed, err := amazon.SignConfirmToken(s.confirmSecret, amazon.ConfirmTokenPayload{
-			TargetType:     amazon.ConfirmTargetResearchReview,
-			WorkspaceID:    actor.WorkspaceID,
-			Marketplace:    mkt,
-			TargetID:       researchID,
+			TargetType:  amazon.ConfirmTargetResearchReview,
+			WorkspaceID: actor.WorkspaceID,
+			Marketplace: mkt,
+			TargetID:    researchID, ResearchVersion: payload.ResearchVersion,
 			ASIN:           asin,
 			Source:         payload.Source,
 			ObservedAtUnix: payload.ObservedAtUnix,
@@ -576,7 +598,7 @@ func (s *Service) ListReviews(ctx context.Context, actor Actor, marketplace stri
 		if rec == nil {
 			return domain.NotFound("未找到对应的商品调研记录")
 		}
-		rows, err := st.Research.ListReviewInsights(ctx, actor.WorkspaceID, mkt, researchID)
+		rows, _, err := roundReviews(ctx, st.Research, actor.WorkspaceID, mkt, rec, nil)
 		if err != nil {
 			return err
 		}

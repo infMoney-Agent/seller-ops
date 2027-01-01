@@ -4,8 +4,9 @@ import "time"
 
 // Members are ordered primary first. Prior conclusions are kept for explicit split.
 type ResearchGroup struct {
-	Name    string
-	Members []GroupMember
+	CompositeID uint64
+	Name        string
+	Members     []GroupMember
 }
 type GroupMember struct {
 	ID                   uint64

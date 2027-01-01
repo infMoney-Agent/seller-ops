@@ -48,10 +48,6 @@ func (s *Service) QueryReviews(ctx context.Context, actor Actor, marketplace str
 			return domain.NotFound("未找到对应的商品调研记录")
 		}
 		ids := groupMemberIDs(rec)
-		// 翻译写入限定在当前调研，队列与写入范围保持一致。
-		if q.TranslationQueue {
-			ids = []uint64{id}
-		}
 		result, e = st.Research.QueryReviews(ctx, actor.WorkspaceID, spec.Code, ids, q)
 		return e
 	})
@@ -62,4 +58,105 @@ type ReviewIndexRow struct {
 	ID          uint64
 	SortOrder   int32
 	InsightType string
+}
+
+// reviewScopeChanged 校验异步请求所对应的轮次、成员关系及版本。
+func reviewScopeChanged(rec *domain.ResearchAggregate, id, version uint64) bool {
+	return rec == nil || rec.Archived || rec.ID != id || rec.Version != version || (rec.Group != nil && rec.Group.CompositeID != 0 && rec.Group.CompositeID != id)
+}
+
+// scopeConflict 提示重新打开当前有效调研。
+func scopeConflict() error {
+	return domain.Aborted(domain.ReasonVersionConflict, "商品或组合已变化，请刷新后重新操作", nil)
+}
+
+// roundReviews 汇总可见来源；有外部编号的同一商品评论取最早一行，保留各条的写入归属。
+func roundReviews(ctx context.Context, repo ResearchRepo, ws uint64, mp string, rec *domain.ResearchAggregate, filter []uint64) ([]ReviewInsightDTO, map[uint64]uint64, error) {
+	owners := map[uint64]uint64{}
+	var rows []ReviewInsightDTO
+	for _, id := range groupMemberIDs(rec) {
+		var list []ReviewInsightDTO
+		var err error
+		if len(filter) > 0 {
+			page, e := repo.QueryReviews(ctx, ws, mp, []uint64{id}, ReviewQuery{IDs: filter})
+			if e != nil {
+				return nil, nil, e
+			}
+			list = page.Reviews
+		} else {
+			list, err = repo.ListReviewInsights(ctx, ws, mp, id)
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, v := range list {
+			owners[v.ID] = id
+			rows = append(rows, v)
+		}
+	}
+	if rec.Group != nil && len(filter) == 0 {
+		rows = uniqueReviews(rows)
+	}
+	return rows, owners, nil
+}
+
+// uniqueReviews 仅按完整外部身份去重，正文相同不等于同一评论。
+func uniqueReviews(rows []ReviewInsightDTO) []ReviewInsightDTO {
+	type key struct{ asin, source, external string }
+	keep := map[key]int{}
+	out := make([]ReviewInsightDTO, 0, len(rows))
+	for _, v := range rows {
+		if v.InsightType == "review" && strings.TrimSpace(v.ExternalReviewID) != "" {
+			k := key{v.CompetitorASIN, v.Source, v.ExternalReviewID}
+			if i, ok := keep[k]; ok {
+				if out[i].ID > v.ID {
+					out[i] = v
+				}
+				continue
+			}
+			keep[k] = len(out)
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// reviewDestination 按成员主款或唯一来源选择抓取目标；多来源竞品禁止猜测归属。
+func reviewDestination(ctx context.Context, repo ResearchRepo, ws uint64, mp string, id, version uint64, asin string) (uint64, error) {
+	var rec *domain.ResearchAggregate
+	var err error
+	rec, err = repo.GetByIDForUpdate(ctx, ws, mp, id)
+	if err != nil {
+		return 0, err
+	}
+	if reviewScopeChanged(rec, id, version) {
+		return 0, scopeConflict()
+	}
+	if rec.Group == nil {
+		return id, nil
+	}
+	for _, m := range rec.Group.Members {
+		if m.ASIN == asin {
+			return m.ID, nil
+		}
+	}
+	var target uint64
+	for _, m := range rec.Group.Members {
+		items, e := repo.ListCompetitors(ctx, ws, mp, m.ID)
+		if e != nil {
+			return 0, e
+		}
+		for _, item := range items {
+			if item.CompetitorASIN == asin {
+				if target != 0 && target != m.ID {
+					return 0, domain.InvalidArgument("该竞品存在多个来源，无法唯一确定评论归属")
+				}
+				target = m.ID
+			}
+		}
+	}
+	if target == 0 {
+		return 0, scopeConflict()
+	}
+	return target, nil
 }

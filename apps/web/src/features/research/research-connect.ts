@@ -50,6 +50,8 @@ import {
   ResearchService,
   ResolveImportConflictsRequestSchema,
   ResolveImportConflictsResponseSchema,
+  SaveResearchGroupRequestSchema,
+  SaveResearchGroupResponseSchema,
   ManageResearchRequestSchema,
   ManageResearchResponseSchema,
   CleanupCompetitorsRequestSchema,
@@ -168,6 +170,7 @@ function buildMutationMeta(
 ): JsonObject {
   return {
     key: buildRecordKey(marketplace, researchId),
+    ownerResearchId: String(body.ownerResearchId || '0'),
     expectedVersion: String(body.expectedVersion ?? body.expected_version ?? '0'),
     operationId: String(body.operationId ?? body.operation_id ?? '')
   };
@@ -484,6 +487,20 @@ export async function dispatchResearchRPC(
     );
     return { status: 200, body: toJson(ReorderKeywordsResponseSchema, res, TO_JSON_OPTS) };
   }
+  m = method === 'PUT' ? new RegExp(`^records/${uintId}/groups$`).exec(path) : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const req = fromJson(SaveResearchGroupRequestSchema, {
+      meta: buildMutationMeta(String(body.marketplace || mp), m[1], body),
+      group: body.group as JsonObject,
+      archive: body.archive === true
+    });
+    const res = await client.saveResearchGroup(
+      req,
+      rpcCallOptions('SaveResearchGroup', session, secret, signal)
+    );
+    return { status: 200, body: toJson(SaveResearchGroupResponseSchema, res, TO_JSON_OPTS) };
+  }
   m = method === 'PUT' ? new RegExp(`^records/${uintId}/manage$`).exec(path) : null;
   if (m) {
     const body = await readJsonBody(request);
@@ -585,6 +602,8 @@ export async function dispatchResearchRPC(
       input: (body.input as JsonObject) || {}
     };
     if (planId) payload.planId = planId;
+    payload.targetGroupId = String(body.targetGroupId || '0');
+    payload.updateBenchmark = body.updateBenchmark === true;
     const req = fromJson(SaveCostPlanRequestSchema, payload, { ignoreUnknownFields: true });
     const res = await client.saveCostPlan(
       req,

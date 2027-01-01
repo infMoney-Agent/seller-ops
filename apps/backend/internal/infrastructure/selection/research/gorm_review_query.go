@@ -12,7 +12,7 @@ import (
 
 // QueryReviews 按组成员顺序取回结构化洞察或当前页，仅在定位证据时计算行号。
 func (r *gormResearchRepo) QueryReviews(ctx context.Context, ws uint64, market string, publicIDs []uint64, q application.ReviewQuery) (*application.ListResearchReviewsResult, error) {
-	ids, owners, err := resolveEvaluationMapByPublicIDs(ctx, r.db, ws, market, publicIDs)
+	ids, owners, err := resolveRoundMap(ctx, r.db, ws, market, publicIDs)
 	if err != nil {
 		return nil, translateErr(err)
 	}
@@ -20,7 +20,17 @@ func (r *gormResearchRepo) QueryReviews(ctx context.Context, ws uint64, market s
 	if len(ids) == 0 {
 		return out, nil
 	}
-	base := r.db.WithContext(ctx).Model(&model.ProductEvaluationReview{}).Where("workspace_id = ? AND marketplace = ? AND evaluation_id IN ?", ws, market, ids)
+	base := r.db.WithContext(ctx).Model(&model.ProductEvaluationReview{}).Where("workspace_id = ? AND marketplace = ? AND research_id IN ?", ws, market, ids)
+	if len(ids) > 1 && len(q.IDs) == 0 {
+		var dup []uint64
+		ranked := base.Session(&gorm.Session{}).Select("id, ROW_NUMBER() OVER (PARTITION BY competitor_asin,BINARY source,BINARY external_review_id ORDER BY id) AS rn").Where("insight_type='review' AND TRIM(external_review_id)<>''")
+		if err := r.db.WithContext(ctx).Table("(?) ranked", ranked).Where("rn>1").Pluck("id", &dup).Error; err != nil {
+			return nil, translateErr(err)
+		}
+		if len(dup) > 0 {
+			base = base.Where("id NOT IN ?", dup)
+		}
+	}
 	if q.TranslationQueue {
 		err = base.Where("((TRIM(COALESCE(review_title_zh,''))='' AND review_title REGEXP '[A-Za-z]') OR (TRIM(COALESCE(sample_quote_zh,''))='' AND sample_quote REGEXP '[A-Za-z]'))").Order("id DESC").Pluck("id", &out.PendingIDs).Error
 		if err != nil {
@@ -39,7 +49,7 @@ func (r *gormResearchRepo) QueryReviews(ctx context.Context, ws uint64, market s
 		for _, id := range ids {
 			fmt.Fprintf(&cases, " WHEN %d THEN %d", id, positions[owners[id]])
 		}
-		order = "CASE evaluation_id" + cases.String() + " END, " + order
+		order = "CASE research_id" + cases.String() + " END, " + order
 	}
 	switch {
 	case len(q.IDs) > 0:
@@ -117,7 +127,7 @@ func (r *gormResearchRepo) QueryReviews(ctx context.Context, ws uint64, market s
 
 // ListReviewIndex 仅读取核对证据、排序与类型数量所需的列。
 func (r *gormResearchRepo) ListReviewIndex(ctx context.Context, ws uint64, market string, id uint64) ([]application.ReviewIndexRow, error) {
-	ids, _, err := resolveEvaluationMapByPublicIDs(ctx, r.db, ws, market, []uint64{id})
+	ids, _, err := resolveRoundMap(ctx, r.db, ws, market, []uint64{id})
 	if err != nil {
 		return nil, translateErr(err)
 	}
@@ -125,7 +135,7 @@ func (r *gormResearchRepo) ListReviewIndex(ctx context.Context, ws uint64, marke
 		return nil, nil
 	}
 	var rows []application.ReviewIndexRow
-	err = r.db.WithContext(ctx).Model(&model.ProductEvaluationReview{}).Select("id, sort_order, insight_type").Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ?", ws, market, ids[0]).Scan(&rows).Error
+	err = r.db.WithContext(ctx).Model(&model.ProductEvaluationReview{}).Select("id, sort_order, insight_type").Where("workspace_id = ? AND marketplace = ? AND research_id = ?", ws, market, ids[0]).Scan(&rows).Error
 	if err != nil {
 		return nil, translateErr(err)
 	}

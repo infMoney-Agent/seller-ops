@@ -118,9 +118,9 @@ func (a *gormUpstreamAdapter) GetByASINs(ctx context.Context, wsID uint64, asins
 	for _, chunk := range chunkUint64s(itemIDs, batchChunkSize) {
 		var calcs []model.ProfitCalculation
 		if err := a.db.WithContext(ctx).
-			Select("item_id", "created_at", "profit_margin", "estimated_profit").
-			Where("workspace_id = ? AND calc_kind = ? AND item_id IN ? AND is_active = ? AND deleted_at IS NULL", wsID, model.CalcKindScreening, chunk, true).
-			Order("id DESC").
+			Select("profit_calculations.item_id, profit_calculations.updated_at AS created_at, profit_calculations.profit_margin, profit_calculations.estimated_profit").
+			Joins("JOIN product_evaluations AS pe ON pe.latest_calc_id=profit_calculations.id AND pe.id=profit_calculations.evaluation_id AND pe.workspace_id=profit_calculations.workspace_id AND pe.marketplace=profit_calculations.marketplace AND pe.product_id=profit_calculations.item_id AND pe.deleted_at IS NULL").
+			Where("pe.workspace_id=? AND pe.product_id IN ? AND profit_calculations.calc_kind=? AND pe.profit_calc_status='calculated'", wsID, chunk, model.CalcKindScreening).
 			Find(&calcs).Error; err != nil {
 			return nil, err
 		}

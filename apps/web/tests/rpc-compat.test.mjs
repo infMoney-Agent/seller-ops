@@ -1,5 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { test, expect } from 'bun:test';
+import { test, expect } from './_test-compat.mjs';
 import {
   ProductSchema,
   ReviewInputSchema,

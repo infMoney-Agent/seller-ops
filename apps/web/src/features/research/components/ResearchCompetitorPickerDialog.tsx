@@ -48,6 +48,7 @@ export interface ResearchCompetitorPickerDialogProps {
   targetAsin: string;
   targetParentAsin?: string;
   targetCategoryPath?: string[];
+  combined?: boolean;
   existingCompetitors: CompetitorItem[];
   submitting: boolean;
   onClose: () => void;
@@ -60,6 +61,7 @@ export default function ResearchCompetitorPickerDialog({
   targetAsin,
   targetParentAsin,
   targetCategoryPath,
+  combined,
   existingCompetitors,
   submitting,
   onClose,
@@ -142,6 +144,7 @@ export default function ResearchCompetitorPickerDialog({
             targetAsin={targetAsin}
             targetParentAsin={targetParentAsin}
             targetCategoryPath={targetCategoryPath}
+            combined={combined}
             existingCompetitors={existingCompetitors}
             submitting={submitting}
             onClose={handleRequestClose}
@@ -157,6 +160,7 @@ function CompetitorPickerContent({
   targetAsin,
   targetParentAsin,
   targetCategoryPath,
+  combined,
   existingCompetitors,
   submitting,
   onClose,
@@ -165,6 +169,7 @@ function CompetitorPickerContent({
   targetAsin: string;
   targetParentAsin?: string;
   targetCategoryPath?: string[];
+  combined?: boolean;
   existingCompetitors: CompetitorItem[];
   submitting: boolean;
   onClose: () => void;
@@ -203,7 +208,10 @@ function CompetitorPickerContent({
     return map;
   }, [existingCompetitors]);
 
-  const remainingCapacity = Math.max(0, MAX_COMPETITORS - existingCompetitors.length);
+  const remainingCapacity = Math.max(
+    0,
+    combined ? MAX_COMPETITORS : MAX_COMPETITORS - existingCompetitors.length
+  );
   const selectedDrafts = useMemo(() => Object.values(draftMap), [draftMap]);
 
   const baseParams = useMemo(() => {

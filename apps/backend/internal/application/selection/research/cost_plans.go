@@ -17,8 +17,8 @@ func (s *Service) SaveCostPlan(ctx context.Context, actor Actor, in SaveCostPlan
 	var saved CostPlanDTO
 
 	res, err := s.runDetailMutation(ctx, actor, in.Meta, "SaveCostPlan", in.PlanID, ResearchRepo.FindCostPlanOwner, map[string]any{
-		"plan_id": in.PlanID,
-		"input":   normInput,
+		"plan_id": in.PlanID, "target_group": in.TargetGroupID, "change_benchmark": in.UpdateBenchmark,
+		"input": normInput,
 	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
 		existing, err := st.Research.ListCostPlans(ctx, actor.WorkspaceID, rec.Marketplace, rec.ID)
 		if err != nil {
@@ -70,8 +70,31 @@ func (s *Service) SaveCostPlan(ctx context.Context, actor Actor, in SaveCostPlan
 			plan.ID = target.ID
 			plan.SortOrder = target.SortOrder
 			plan.CreatedAt = target.CreatedAt
+			plan.TargetGroupID = target.TargetGroupID
+			plan.BenchmarkSnapshot = target.BenchmarkSnapshot
+			plan.SnapshotASIN = target.SnapshotASIN
 		}
 
+		plan.OwnerResearchID = rec.ID
+		if target == nil {
+			plan.SnapshotASIN = rec.TargetASIN
+		}
+		if in.UpdateBenchmark || target == nil {
+			plan.TargetGroupID = nil
+			plan.BenchmarkSnapshot = `{"mode":"all","version":1}`
+			if in.TargetGroupID != 0 {
+				repo, ok := st.Research.(labelStore)
+				if !ok {
+					return nil, nil, domain.InvalidArgument("不支持对标分组")
+				}
+				key, snapshot, err := repo.Benchmark(ctx, actor.WorkspaceID, rec.Marketplace, in.Meta.ResearchID, rec.ID, in.TargetGroupID, now)
+				if err != nil {
+					return nil, nil, err
+				}
+				plan.TargetGroupID = key
+				plan.BenchmarkSnapshot = snapshot
+			}
+		}
 		if err := st.Research.SaveCostPlan(ctx, actor.WorkspaceID, rec.Marketplace, rec.ID, &plan); err != nil {
 			return nil, nil, err
 		}
@@ -96,6 +119,9 @@ func (s *Service) SaveCostPlan(ctx context.Context, actor Actor, in SaveCostPlan
 		return nil, err
 	}
 	// 幂等重放时 saved 可能为空，尝试回读最新方案
+	if saved.ID == 0 && in.PlanID == nil && res.SavedID != 0 {
+		in.PlanID = &res.SavedID
+	}
 	if saved.ID == 0 && in.PlanID != nil && *in.PlanID > 0 {
 		_ = s.uow.WithinReadOnly(ctx, func(rs ReadStores) error {
 			spec, serr := domain.NormalizeMarketplace(in.Meta.Marketplace)

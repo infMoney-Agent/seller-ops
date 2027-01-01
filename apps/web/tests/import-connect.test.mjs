@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, test } from './_test-compat.mjs';
 import { create } from '@bufbuild/protobuf';
 import {
   ImportRecordSchema,

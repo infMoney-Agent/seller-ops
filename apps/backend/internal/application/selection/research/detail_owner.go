@@ -27,12 +27,30 @@ func (s *Service) runDetailMutation(ctx context.Context, actor Actor, meta Mutat
 	apply func(Stores, *domain.ResearchAggregate, time.Time) (any, any, error),
 ) (*MutationResultDTO, error) {
 	return s.runRootMutation(ctx, actor, meta, command, request, func(st Stores, root *domain.ResearchAggregate, now time.Time) (any, any, error) {
-		if root.Group == nil || id == nil || *id == 0 {
+		ownerID := meta.OwnerResearchID
+		if root.Group == nil {
+			if ownerID != 0 && ownerID != root.ID {
+				return nil, nil, domain.InvalidArgument("明细归属不在本次调研")
+			}
 			return apply(st, root, now)
 		}
-		ownerID, err := lookup(st.Research, ctx, actor.WorkspaceID, root.Marketplace, groupMemberIDs(root), *id)
-		if err != nil {
-			return nil, nil, err
+		if id != nil && *id > 0 {
+			actual, err := lookup(st.Research, ctx, actor.WorkspaceID, root.Marketplace, groupMemberIDs(root), *id)
+			if err != nil {
+				return nil, nil, err
+			}
+			ownerID = actual
+		} else {
+			if ownerID == 0 {
+				ownerID = root.Group.Members[0].ID
+			}
+			allowed := ownerID == root.ID
+			for _, m := range root.Group.Members {
+				allowed = allowed || m.ID == ownerID
+			}
+			if !allowed {
+				return nil, nil, domain.InvalidArgument("明细归属不在本次组合")
+			}
 		}
 		if ownerID == 0 {
 			return nil, nil, domain.NotFound("当前调研组中不存在该记录")

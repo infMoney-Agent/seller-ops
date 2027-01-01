@@ -9,15 +9,15 @@ import (
 
 // 商品、月度销量与关键词事实类型由跨场景共享域 marketdata 统一定义。
 type (
-	FieldProvenanceEntry = marketdata.FieldProvenanceEntry
-	FieldProvenanceMap   = marketdata.FieldProvenanceMap
+	FieldProvenanceEntry   = marketdata.FieldProvenanceEntry
+	FieldProvenanceMap     = marketdata.FieldProvenanceMap
 	ProductFact            = marketdata.ProductFact
 	ProductValueFactsPatch = marketdata.ProductValueFactsPatch
 	ProductMonthlyKey      = marketdata.ProductMonthlyKey
-	ProductMonthlyFact   = marketdata.ProductMonthlyFact
-	KeywordFact          = marketdata.KeywordFact
-	KeywordMonthlyKey    = marketdata.KeywordMonthlyKey
-	KeywordMonthlyFact   = marketdata.KeywordMonthlyFact
+	ProductMonthlyFact     = marketdata.ProductMonthlyFact
+	KeywordFact            = marketdata.KeywordFact
+	KeywordMonthlyKey      = marketdata.KeywordMonthlyKey
+	KeywordMonthlyFact     = marketdata.KeywordMonthlyFact
 )
 
 type UpstreamSummary struct {
@@ -48,11 +48,17 @@ type AuditLogEntry struct {
 }
 
 type MutationResultDTO struct {
+	EffectiveResearchID uint64 `json:"effective_research_id,omitempty"`
+	EffectiveVersion    uint64 `json:"effective_version,omitempty"`
+	PreviousASIN        string `json:"previous_asin,omitempty"`
+	SavedID             uint64 `json:"saved_id,omitempty"`
+
 	Version   uint64    `json:"version"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type MutationMetaInput struct {
+	OwnerResearchID uint64
 	Marketplace     string
 	ResearchID      uint64
 	ExpectedVersion uint64
@@ -96,13 +102,13 @@ type BatchSetCompetitorsResultDTO struct {
 }
 
 type CompetitorValueMetricsPatchItem struct {
-	ASIN                string
-	Spec                *string
-	Material            *string
-	PackQty             *int32
-	ClearPackQty        bool
-	PriceOverrideMinor  *int64
-	ClearPriceOverride  bool
+	ASIN                     string
+	Spec                     *string
+	Material                 *string
+	PackQty                  *int32
+	ClearPackQty             bool
+	PriceOverrideMinor       *int64
+	ClearPriceOverride       bool
 	TotalSales               *int64
 	ClearTotalSales          bool
 	FBAFeeMinor              *int64
@@ -336,24 +342,26 @@ type CompetitorDetailDTO struct {
 }
 
 type ResearchDetailDTO struct {
+	LabelGroups        []LabelGroup
+	HistoricalGroupIDs []uint64
 	Record             domain.ResearchAggregate
 	Product            ProductFact
 	TargetValueMetrics *domain.CompetitorValueMetrics
 	TargetSelected     bool
 	Upstream           UpstreamSummary
-	Stats12m        domain.WindowStats
-	Stats24m        domain.WindowStats
-	EndMonth        string
-	Points          []domain.MonthlyPointView
-	Keywords        []KeywordLinkDetailDTO
-	Competitors     []CompetitorDetailDTO
-	Comparison      domain.PriceComparison
-	RecentLogs      []AuditLogEntry
-	Warnings        []string
-	CostPlans       []CostPlanDTO
-	ReviewInsights  []ReviewInsightDTO
-	SubjectKeywords []SubjectKeywordsDTO
-	Counts          *DetailCountsDTO
+	Stats12m           domain.WindowStats
+	Stats24m           domain.WindowStats
+	EndMonth           string
+	Points             []domain.MonthlyPointView
+	Keywords           []KeywordLinkDetailDTO
+	Competitors        []CompetitorDetailDTO
+	Comparison         domain.PriceComparison
+	RecentLogs         []AuditLogEntry
+	Warnings           []string
+	CostPlans          []CostPlanDTO
+	ReviewInsights     []ReviewInsightDTO
+	SubjectKeywords    []SubjectKeywordsDTO
+	Counts             *DetailCountsDTO
 }
 
 type ReviewInsightDTO struct {
@@ -399,12 +407,16 @@ type DeleteReviewInsightInput struct {
 }
 
 type CostPlanDTO struct {
-	ID        uint64
-	SortOrder int32
-	Input     domain.CostPlanInput
-	Computed  domain.CostPlanComputed
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	OwnerResearchID   uint64
+	TargetGroupID     *uint64
+	BenchmarkSnapshot string
+	SnapshotASIN      string
+	ID                uint64
+	SortOrder         int32
+	Input             domain.CostPlanInput
+	Computed          domain.CostPlanComputed
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
 type CostPlanSummaryDTO struct {
@@ -419,9 +431,11 @@ type CostPlanSummaryDTO struct {
 }
 
 type SaveCostPlanInput struct {
-	Meta   MutationMetaInput
-	PlanID *uint64
-	Input  domain.CostPlanInput
+	TargetGroupID   uint64
+	UpdateBenchmark bool
+	Meta            MutationMetaInput
+	PlanID          *uint64
+	Input           domain.CostPlanInput
 }
 
 type SaveCostPlanOutput struct {

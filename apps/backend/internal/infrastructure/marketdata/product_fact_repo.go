@@ -103,6 +103,15 @@ func (r *gormFactRepo) ExcludeProductInLibrary(ctx context.Context, wsID uint64,
 	return nil
 }
 
+// positiveFloatPtr 仅在数值大于 0 时返回指针（0 视为缺失，绝不交换净重与毛重）。
+func positiveFloatPtr(v float64) *float64 {
+	if v <= 0 {
+		return nil
+	}
+	cp := v
+	return &cp
+}
+
 type sourceDataSellerMeta struct {
 	SellerRegion string `json:"seller_region"`
 	SellerName   string `json:"seller_name"`
@@ -234,6 +243,8 @@ func toProductFact(m model.Product) md.ProductFact {
 		LaunchDate:          m.LaunchDate,
 		RatingHundredths:    m.RatingHundredths,
 		ReviewCount:         m.ResearchReviewCount,
+		NetWeightGrams:      positiveFloatPtr(m.NetWeightGrams),
+		GrossWeightGrams:    positiveFloatPtr(m.GrossWeightGrams),
 		SizeSpec:            trimOptionalString(m.SizeSpec),
 		Material:            trimOptionalString(m.Material),
 		PackQty:             packQtyPtr,
@@ -261,7 +272,7 @@ type productFactSelectRow struct {
 
 const productFactLiteSelectCols = `id, updated_at, workspace_id, marketplace, asin, in_screening, has_research_fact,
 	parent_asin, child_count, title_zh, title_en, image_url, listing_period, latest_price, currency, latest_sales,
-	rating, review_count, size_spec, material, pack_qty, fba_fee_minor,
+	rating, review_count, net_weight_grams, gross_weight_grams, size_spec, material, pack_qty, fba_fee_minor,
 	all_traffic_keywords, organic_keywords, ad_keywords, recommended_keywords,
 	research_parent_asin, research_title, research_currency, price_minor, price_as_of, fulfillment, launch_date,
 	rating_hundredths, research_review_count, fact_source, fact_source_as_of, fact_import_batch_id, fact_revision,
@@ -647,6 +658,8 @@ func mapProductFactRow(wsID uint64, marketplace string, m model.Product, sellerR
 			Source:              "screening",
 			SellerRegion:        sellerRegion,
 			SellerName:          sellerName,
+			NetWeightGrams:      positiveFloatPtr(m.NetWeightGrams),
+			GrossWeightGrams:    positiveFloatPtr(m.GrossWeightGrams),
 			SizeSpec:            trimOptionalString(m.SizeSpec),
 			Material:            trimOptionalString(m.Material),
 			PackQty:             packQtyPtr,
