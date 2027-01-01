@@ -865,6 +865,11 @@ export async function dispatchResearchRPC(
     const req = fromJson(
       ListReviewsRequestSchema,
       {
+        page: parseIntParam(url.searchParams.get('page'), 0) ?? 0,
+        pageSize: parseIntParam(url.searchParams.get('page_size'), 0) ?? 0,
+        summaryOnly: url.searchParams.get('summary_only') === '1',
+        translationQueue: url.searchParams.get('translation_queue') === '1',
+        anchorId: url.searchParams.get('anchor_id') || '0',
         key: { marketplace: mp, researchId: m[1] },
         asin: (url.searchParams.get('asin') || '').toUpperCase(),
         insightType: url.searchParams.get('insight_type') || '',

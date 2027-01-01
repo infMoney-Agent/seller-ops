@@ -38,7 +38,7 @@ let configWithPlugins = baseConfig;
 // Conditionally enable Sentry only when DSN or org+project is explicitly configured.
 const sentryConfigured = Boolean(
   process.env.NEXT_PUBLIC_SENTRY_DSN ||
-    (process.env.NEXT_PUBLIC_SENTRY_ORG && process.env.NEXT_PUBLIC_SENTRY_PROJECT)
+  (process.env.NEXT_PUBLIC_SENTRY_ORG && process.env.NEXT_PUBLIC_SENTRY_PROJECT)
 );
 if (!process.env.NEXT_PUBLIC_SENTRY_DISABLED && sentryConfigured) {
   configWithPlugins = withSentryConfig(configWithPlugins, {

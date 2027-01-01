@@ -633,7 +633,19 @@ export interface ReviewSampleStats {
   verifiedTrueCount: number;
 }
 
+export interface ReviewBucket {
+  asin: string;
+  insightType: ReviewInsightType;
+  rating: number;
+  count: number;
+  verifiedKnown: number;
+  verifiedTrue: number;
+}
+
 export interface ListResearchReviewsResult {
+  buckets: ReviewBucket[];
+  page: number;
+  pendingIds: string[];
   reviews: ReviewInsight[];
   stats: ReviewSampleStats;
 }

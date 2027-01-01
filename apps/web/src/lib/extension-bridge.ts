@@ -153,7 +153,10 @@ export function fetchAmazonProductViaExtension(asin: string, marketplace = 'US')
 }
 
 export function fetchSellerSpriteProfilesViaExtension(asins: string[], marketplace: string) {
-  return sendBridgeRequest<{ dates: Record<string, string>; profiles?: Record<string, SellerSpriteProfile> }>({
+  return sendBridgeRequest<{
+    dates: Record<string, string>;
+    profiles?: Record<string, SellerSpriteProfile>;
+  }>({
     action: 'FETCH_SELLERSPRITE_LAUNCH_DATES',
     payload: { asins, marketplace }
   });

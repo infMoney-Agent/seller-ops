@@ -384,6 +384,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
   const query = new URLSearchParams({
     ...filters,
     show_merged: 'false',
+    include_family_items: '0',
     page: String(page),
     page_size: String(pageSize)
   }).toString();
@@ -404,6 +405,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
     const params = new URLSearchParams({
       ...filters,
       show_merged: 'false',
+      include_family_items: '0',
       page: String(page + 1),
       page_size: String(pageSize)
     });

@@ -69,20 +69,17 @@ export interface ResearchValueAnalysisPanelProps {
 }
 
 type ViewMode = 'core' | 'all' | 'traffic';
-type ChartMode = 'scatter' | 'bar';
 type SortKey =
-  | 'value_desc'
-  | 'value_asc'
+  | 'unit_desc'
+  | 'unit_asc'
   | 'price_asc'
   | 'price_desc'
-  | 'unit_asc'
-  | 'unit_desc'
   | 'asinSales_desc'
   | 'asinSales_asc'
   | 'totalSales_desc'
   | 'totalSales_asc';
 
-type SortColumn = 'value' | 'price' | 'unit' | 'asinSales' | 'totalSales';
+type SortColumn = 'price' | 'unit' | 'asinSales' | 'totalSales';
 
 interface HoverTooltipState {
   kind: 'comp' | 'plan';
@@ -368,10 +365,9 @@ export function ResearchValueAnalysisPanel({
   const [selectedCombos, setSelectedCombos] = useState<string[]>([]);
   const [missingOnly, setMissingOnly] = useState<boolean>(false);
   const [searchText, setSearchText] = useState<string>('');
-  const [sortBy, setSortBy] = useState<SortKey>('value_desc');
+  const [sortBy, setSortBy] = useState<SortKey>('unit_desc');
   const [sortStatus, setSortStatus] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('core');
-  const [chartMode, setChartMode] = useState<ChartMode>('scatter');
   const [showChart, setShowChart] = useState<boolean>(true);
   const [selectedAsin, setSelectedAsin] = useState<string | null>(null);
   const [notice, setNotice] = useState<string>('');
@@ -586,12 +582,10 @@ export function ResearchValueAnalysisPanel({
       : [...cohortRows];
 
     const sortFns: Record<SortKey, (a: ComputedValueRow, b: ComputedValueRow) => number> = {
-      value_desc: (a, b) => (b.valueScore ?? -Infinity) - (a.valueScore ?? -Infinity),
-      value_asc: (a, b) => (a.valueScore ?? Infinity) - (b.valueScore ?? Infinity),
+      unit_desc: (a, b) => (b.unitPrice ?? -Infinity) - (a.unitPrice ?? -Infinity),
+      unit_asc: (a, b) => (a.unitPrice ?? Infinity) - (b.unitPrice ?? Infinity),
       price_asc: (a, b) => (a.price ?? Infinity) - (b.price ?? Infinity),
       price_desc: (a, b) => (b.price ?? -Infinity) - (a.price ?? -Infinity),
-      unit_asc: (a, b) => (a.unitPrice ?? Infinity) - (b.unitPrice ?? Infinity),
-      unit_desc: (a, b) => (b.unitPrice ?? -Infinity) - (a.unitPrice ?? -Infinity),
       asinSales_desc: (a, b) => (b.asinSales ?? -Infinity) - (a.asinSales ?? -Infinity),
       asinSales_asc: (a, b) => (a.asinSales ?? Infinity) - (b.asinSales ?? Infinity),
       totalSales_desc: (a, b) => (b.totalSales ?? -Infinity) - (a.totalSales ?? -Infinity),
@@ -1378,7 +1372,7 @@ export function ResearchValueAnalysisPanel({
           <div className='flex flex-wrap items-center gap-2'>
             <h3 className='text-xs font-semibold text-foreground'>我方产品方案</h3>
             <span className='text-[11px] text-muted-foreground'>
-              点击卡片切换下方折算基准 · 自动读取「利润测算」方案并支持轻量试算
+              点击卡片切换当前对比方案 · 自动读取「利润测算」方案并支持轻量试算
             </span>
           </div>
           <div className='flex items-center gap-1.5'>
@@ -1664,14 +1658,6 @@ export function ResearchValueAnalysisPanel({
                     {fmtUsd(market.weightedUnit, 3)}/件
                   </strong>
                 </span>
-                {activePlan ? (
-                  <span className='text-muted-foreground'>
-                    折算均价({activePlan.qty}件){' '}
-                    <strong className='font-mono text-foreground'>
-                      {fmtUsd(market.avgValueScore)}
-                    </strong>
-                  </span>
-                ) : null}
               </>
             ) : (
               <span className='text-muted-foreground'>
@@ -1715,27 +1701,12 @@ export function ResearchValueAnalysisPanel({
         ) : null}
       </section>
 
-      {/* 3. 双维定位图 / 同规格折算条形图 */}
+      {/* 3. 双维定位图 */}
       <section className='rounded-lg border bg-card p-3.5'>
         <div className='mb-2 flex flex-wrap items-center justify-between gap-2'>
-          <div className='inline-flex items-center rounded-md border bg-muted/50 p-0.5 text-xs'>
-            <Button
-              type='button'
-              variant={chartMode === 'scatter' ? 'secondary' : 'ghost'}
-              size='xs'
-              onClick={() => setChartMode('scatter')}
-            >
-              双维定位图（总价金额 × 单个价格）
-            </Button>
-            <Button
-              type='button'
-              variant={chartMode === 'bar' ? 'secondary' : 'ghost'}
-              size='xs'
-              onClick={() => setChartMode('bar')}
-            >
-              同规格折算价条形图{activePlan ? `（按 ${activePlan.qty} 件）` : ''}
-            </Button>
-          </div>
+          <h3 className='text-xs font-semibold text-foreground'>
+            双维定位图（总价金额 × 单个价格）
+          </h3>
           <div className='flex items-center gap-2 text-xs'>
             <span className='hidden text-[11px] text-muted-foreground sm:inline'>
               点击气泡可定位下方对应竞品行 · 点击菱形切换方案基准
@@ -1752,583 +1723,467 @@ export function ResearchValueAnalysisPanel({
         </div>
 
         {showChart ? (
-          chartMode === 'scatter' ? (
-            scatterData ? (
-              <div ref={chartWrapRef} className='relative w-full overflow-x-auto'>
-                <svg
-                  viewBox={`0 0 ${scatterData.W} ${scatterData.H}`}
-                  className='h-auto w-full min-w-[640px] select-none'
-                  role='img'
-                  aria-label='竞品总价金额与单个价格双维定位图'
+          scatterData ? (
+            <div ref={chartWrapRef} className='relative w-full overflow-x-auto'>
+              <svg
+                viewBox={`0 0 ${scatterData.W} ${scatterData.H}`}
+                className='h-auto w-full min-w-[640px] select-none'
+                role='img'
+                aria-label='竞品总价金额与单个价格双维定位图'
+              >
+                <text
+                  x={scatterData.pad.left}
+                  y={15}
+                  textAnchor='start'
+                  fill='currentColor'
+                  className='fill-muted-foreground text-[12px] font-medium'
                 >
-                  <text
-                    x={scatterData.pad.left}
-                    y={15}
-                    textAnchor='start'
-                    fill='currentColor'
-                    className='fill-muted-foreground text-[12px] font-medium'
-                  >
-                    ↑ 单个价格 ($/件) · 越靠下性价比越高
-                  </text>
+                  ↑ 单个价格 ($/件) · 越靠下性价比越高
+                </text>
 
-                  {/* 主销总价带高亮 */}
-                  {market && (
-                    <g>
-                      <rect
-                        x={scatterData.sweetX1}
-                        y={scatterData.pad.top}
-                        width={Math.max(4, scatterData.sweetX2 - scatterData.sweetX1)}
-                        height={scatterData.plotH}
-                        className='fill-primary/[0.07]'
-                        rx={2}
-                      />
-                      <rect
-                        x={(scatterData.sweetX1 + scatterData.sweetX2) / 2 - 92}
-                        y={scatterData.pad.top + 5}
-                        width={184}
-                        height={19}
-                        rx={9}
-                        className='fill-card stroke-primary/30'
+                {/* 主销总价带高亮 */}
+                {market && (
+                  <g>
+                    <rect
+                      x={scatterData.sweetX1}
+                      y={scatterData.pad.top}
+                      width={Math.max(4, scatterData.sweetX2 - scatterData.sweetX1)}
+                      height={scatterData.plotH}
+                      className='fill-primary/[0.07]'
+                      rx={2}
+                    />
+                    <rect
+                      x={(scatterData.sweetX1 + scatterData.sweetX2) / 2 - 92}
+                      y={scatterData.pad.top + 5}
+                      width={184}
+                      height={19}
+                      rx={9}
+                      className='fill-card stroke-primary/30'
+                    />
+                    <text
+                      x={(scatterData.sweetX1 + scatterData.sweetX2) / 2}
+                      y={scatterData.pad.top + 18}
+                      textAnchor='middle'
+                      className='fill-primary text-[12px] font-medium'
+                    >
+                      主销总价带 ${market.sweetMin.toFixed(2)}~${market.sweetMax.toFixed(2)}
+                    </text>
+                  </g>
+                )}
+
+                {/* X / Y 网格线 */}
+                {scatterData.xScale.ticks.map((val) => {
+                  const x = scatterData.xPos(val);
+                  return (
+                    <g key={`x-${val}`}>
+                      <line
+                        x1={x}
+                        y1={scatterData.pad.top}
+                        x2={x}
+                        y2={scatterData.pad.top + scatterData.plotH}
+                        className='stroke-border/70'
+                        strokeDasharray='3 3'
                       />
                       <text
-                        x={(scatterData.sweetX1 + scatterData.sweetX2) / 2}
-                        y={scatterData.pad.top + 18}
+                        x={x}
+                        y={scatterData.pad.top + scatterData.plotH + 17}
                         textAnchor='middle'
-                        className='fill-primary text-[12px] font-medium'
+                        className='fill-muted-foreground font-mono text-[12px]'
                       >
-                        主销总价带 ${market.sweetMin.toFixed(2)}~${market.sweetMax.toFixed(2)}
+                        ${Number.isInteger(val) ? val : val.toFixed(1)}
                       </text>
                     </g>
-                  )}
-
-                  {/* X / Y 网格线 */}
-                  {scatterData.xScale.ticks.map((val) => {
-                    const x = scatterData.xPos(val);
-                    return (
-                      <g key={`x-${val}`}>
-                        <line
-                          x1={x}
-                          y1={scatterData.pad.top}
-                          x2={x}
-                          y2={scatterData.pad.top + scatterData.plotH}
-                          className='stroke-border/70'
-                          strokeDasharray='3 3'
-                        />
-                        <text
-                          x={x}
-                          y={scatterData.pad.top + scatterData.plotH + 17}
-                          textAnchor='middle'
-                          className='fill-muted-foreground font-mono text-[12px]'
-                        >
-                          ${Number.isInteger(val) ? val : val.toFixed(1)}
-                        </text>
-                      </g>
-                    );
-                  })}
-                  {scatterData.yScale.ticks.map((val) => {
-                    const y = scatterData.yPos(val);
-                    return (
-                      <g key={`y-${val}`}>
-                        <line
-                          x1={scatterData.pad.left}
-                          y1={y}
-                          x2={scatterData.pad.left + scatterData.plotW}
-                          y2={y}
-                          className='stroke-border/70'
-                          strokeDasharray='3 3'
-                        />
-                        <text
-                          x={scatterData.pad.left - 10}
-                          y={y + 4}
-                          textAnchor='end'
-                          className='fill-muted-foreground font-mono text-[12px]'
-                        >
-                          ${val.toFixed(2)}
-                        </text>
-                      </g>
-                    );
-                  })}
-
-                  {/* 市场加权单价水平参考线 */}
-                  {market && (
-                    <g>
+                  );
+                })}
+                {scatterData.yScale.ticks.map((val) => {
+                  const y = scatterData.yPos(val);
+                  return (
+                    <g key={`y-${val}`}>
                       <line
                         x1={scatterData.pad.left}
-                        y1={scatterData.avgUnitY}
+                        y1={y}
                         x2={scatterData.pad.left + scatterData.plotW}
-                        y2={scatterData.avgUnitY}
-                        stroke='#d97706'
-                        strokeOpacity={0.7}
-                        strokeWidth={1.2}
-                        strokeDasharray='5 4'
+                        y2={y}
+                        className='stroke-border/70'
+                        strokeDasharray='3 3'
                       />
                       <text
-                        x={scatterData.pad.left + scatterData.plotW - 4}
-                        y={scatterData.avgUnitY - 5}
+                        x={scatterData.pad.left - 10}
+                        y={y + 4}
                         textAnchor='end'
-                        fill='#d97706'
-                        className='text-[12px]'
-                        style={{ paintOrder: 'stroke', stroke: 'var(--card)', strokeWidth: 3 }}
+                        className='fill-muted-foreground font-mono text-[12px]'
                       >
-                        市场加权单价 ${market.weightedUnit.toFixed(2)}/件
-                      </text>
-
-                      {/* 黄金甜点区角标 */}
-                      <text
-                        x={scatterData.sweetX1 + 8}
-                        y={scatterData.pad.top + scatterData.plotH - 8}
-                        textAnchor='start'
-                        fill='#16a34a'
-                        className='text-[12px] font-medium'
-                      >
-                        ★ 黄金甜点区（主销总价 + 高性价比）
+                        ${val.toFixed(2)}
                       </text>
                     </g>
-                  )}
+                  );
+                })}
 
-                  {/* 坐标轴线 */}
-                  <line
-                    x1={scatterData.pad.left}
-                    y1={scatterData.pad.top + scatterData.plotH}
-                    x2={scatterData.pad.left + scatterData.plotW}
-                    y2={scatterData.pad.top + scatterData.plotH}
-                    className='stroke-border'
-                    strokeWidth={1.2}
-                  />
-                  <line
-                    x1={scatterData.pad.left}
-                    y1={scatterData.pad.top}
-                    x2={scatterData.pad.left}
-                    y2={scatterData.pad.top + scatterData.plotH}
-                    className='stroke-border'
-                    strokeWidth={1.2}
-                  />
-                  <text
-                    x={scatterData.pad.left + scatterData.plotW / 2}
-                    y={scatterData.H - 5}
-                    textAnchor='middle'
-                    className='fill-muted-foreground text-[12px]'
-                  >
-                    销售总价金额 ($) →（越靠左客单门槛越低）
-                  </text>
+                {/* 市场加权单价水平参考线 */}
+                {market && (
+                  <g>
+                    <line
+                      x1={scatterData.pad.left}
+                      y1={scatterData.avgUnitY}
+                      x2={scatterData.pad.left + scatterData.plotW}
+                      y2={scatterData.avgUnitY}
+                      stroke='#d97706'
+                      strokeOpacity={0.7}
+                      strokeWidth={1.2}
+                      strokeDasharray='5 4'
+                    />
+                    <text
+                      x={scatterData.pad.left + scatterData.plotW - 4}
+                      y={scatterData.avgUnitY - 5}
+                      textAnchor='end'
+                      fill='#d97706'
+                      className='text-[12px]'
+                      style={{ paintOrder: 'stroke', stroke: 'var(--card)', strokeWidth: 3 }}
+                    >
+                      市场加权单价 ${market.weightedUnit.toFixed(2)}/件
+                    </text>
 
-                  {/* 竞品气泡 */}
-                  {scatterData.compNodes.map(({ row, cx, cy, rad, label, pos }) => {
-                    const nodeKey = `comp:${row.asin}`;
-                    const dimmed = hoveredNodeKey != null && hoveredNodeKey !== nodeKey;
-                    const isSelected = selectedAsin === row.asin;
-                    const shortSales = fmtShortSales(row.asinSales);
-                    return (
-                      <g
-                        key={row.asin}
-                        className='cursor-pointer transition-opacity'
-                        style={{ opacity: dimmed ? 0.35 : 1 }}
-                        onMouseEnter={(e) => {
-                          setHoveredNodeKey(nodeKey);
-                          const rect = chartWrapRef.current?.getBoundingClientRect();
-                          if (rect) {
-                            setTooltip({
-                              kind: 'comp',
-                              id: row.asin,
-                              x: e.clientX - rect.left,
-                              y: e.clientY - rect.top
-                            });
-                          }
-                        }}
-                        onMouseMove={(e) => {
-                          const rect = chartWrapRef.current?.getBoundingClientRect();
-                          if (rect) {
-                            setTooltip({
-                              kind: 'comp',
-                              id: row.asin,
-                              x: e.clientX - rect.left,
-                              y: e.clientY - rect.top
-                            });
-                          }
-                        }}
-                        onMouseLeave={() => {
-                          setHoveredNodeKey(null);
-                          setTooltip(null);
-                        }}
-                        onClick={() => handleSelectAsinFromChart(row.asin)}
-                      >
-                        {pos.far ? (
-                          <line
-                            x1={cx}
-                            y1={cy + (pos.y < cy ? -rad : rad)}
-                            x2={pos.x}
-                            y2={pos.y + (pos.y < cy ? 3 : -12)}
-                            className='stroke-border'
-                            strokeWidth={1}
-                          />
-                        ) : null}
-                        {isSelected ? (
-                          <circle
-                            cx={cx}
-                            cy={cy}
-                            r={rad + 5}
-                            fill='none'
-                            className='stroke-primary'
-                            strokeWidth={2}
-                          />
-                        ) : activeAsin === row.asin ? (
-                          <circle
-                            cx={cx}
-                            cy={cy}
-                            r={rad + 4}
-                            fill='none'
-                            className='stroke-blue-600 dark:stroke-blue-400'
-                            strokeWidth={1.8}
-                            strokeDasharray='3 2'
-                          />
-                        ) : null}
+                    {/* 黄金甜点区角标 */}
+                    <text
+                      x={scatterData.sweetX1 + 8}
+                      y={scatterData.pad.top + scatterData.plotH - 8}
+                      textAnchor='start'
+                      fill='#16a34a'
+                      className='text-[12px] font-medium'
+                    >
+                      ★ 黄金甜点区（主销总价 + 高性价比）
+                    </text>
+                  </g>
+                )}
+
+                {/* 坐标轴线 */}
+                <line
+                  x1={scatterData.pad.left}
+                  y1={scatterData.pad.top + scatterData.plotH}
+                  x2={scatterData.pad.left + scatterData.plotW}
+                  y2={scatterData.pad.top + scatterData.plotH}
+                  className='stroke-border'
+                  strokeWidth={1.2}
+                />
+                <line
+                  x1={scatterData.pad.left}
+                  y1={scatterData.pad.top}
+                  x2={scatterData.pad.left}
+                  y2={scatterData.pad.top + scatterData.plotH}
+                  className='stroke-border'
+                  strokeWidth={1.2}
+                />
+                <text
+                  x={scatterData.pad.left + scatterData.plotW / 2}
+                  y={scatterData.H - 5}
+                  textAnchor='middle'
+                  className='fill-muted-foreground text-[12px]'
+                >
+                  销售总价金额 ($) →（越靠左客单门槛越低）
+                </text>
+
+                {/* 竞品气泡 */}
+                {scatterData.compNodes.map(({ row, cx, cy, rad, label, pos }) => {
+                  const nodeKey = `comp:${row.asin}`;
+                  const dimmed = hoveredNodeKey != null && hoveredNodeKey !== nodeKey;
+                  const isSelected = selectedAsin === row.asin;
+                  const shortSales = fmtShortSales(row.asinSales);
+                  return (
+                    <g
+                      key={row.asin}
+                      className='cursor-pointer transition-opacity'
+                      style={{ opacity: dimmed ? 0.35 : 1 }}
+                      onMouseEnter={(e) => {
+                        setHoveredNodeKey(nodeKey);
+                        const rect = chartWrapRef.current?.getBoundingClientRect();
+                        if (rect) {
+                          setTooltip({
+                            kind: 'comp',
+                            id: row.asin,
+                            x: e.clientX - rect.left,
+                            y: e.clientY - rect.top
+                          });
+                        }
+                      }}
+                      onMouseMove={(e) => {
+                        const rect = chartWrapRef.current?.getBoundingClientRect();
+                        if (rect) {
+                          setTooltip({
+                            kind: 'comp',
+                            id: row.asin,
+                            x: e.clientX - rect.left,
+                            y: e.clientY - rect.top
+                          });
+                        }
+                      }}
+                      onMouseLeave={() => {
+                        setHoveredNodeKey(null);
+                        setTooltip(null);
+                      }}
+                      onClick={() => handleSelectAsinFromChart(row.asin)}
+                    >
+                      {pos.far ? (
+                        <line
+                          x1={cx}
+                          y1={cy + (pos.y < cy ? -rad : rad)}
+                          x2={pos.x}
+                          y2={pos.y + (pos.y < cy ? 3 : -12)}
+                          className='stroke-border'
+                          strokeWidth={1}
+                        />
+                      ) : null}
+                      {isSelected ? (
                         <circle
                           cx={cx}
                           cy={cy}
-                          r={rad}
-                          className={
-                            isSelected
-                              ? 'fill-primary/25 stroke-primary'
-                              : activeAsin === row.asin
-                                ? 'fill-blue-500/20 stroke-blue-600 dark:stroke-blue-400'
-                                : row.isPrimary
-                                  ? 'fill-slate-800/20 stroke-slate-800 dark:fill-slate-200/20 dark:stroke-slate-200'
-                                  : 'fill-muted-foreground/20 stroke-foreground/50'
-                          }
-                          strokeWidth={
-                            isSelected || activeAsin === row.asin || row.isPrimary ? 2 : 1.3
-                          }
+                          r={rad + 5}
+                          fill='none'
+                          className='stroke-primary'
+                          strokeWidth={2}
                         />
-                        {rad >= 14 && shortSales ? (
-                          <text
-                            x={cx}
-                            y={cy + 4}
-                            textAnchor='middle'
-                            className='pointer-events-none fill-foreground/80 font-mono text-[11px] font-semibold'
-                          >
-                            {shortSales}
-                          </text>
-                        ) : null}
-                        <text
-                          x={pos.x}
-                          y={pos.y}
-                          textAnchor={pos.anchor}
-                          className={cn(
-                            'pointer-events-none text-[12px]',
-                            isSelected ? 'fill-primary font-semibold' : 'fill-muted-foreground'
-                          )}
-                          style={{
-                            paintOrder: 'stroke',
-                            stroke: 'var(--card)',
-                            strokeWidth: 3,
-                            strokeLinejoin: 'round'
-                          }}
-                        >
-                          {label}
-                        </text>
-                      </g>
-                    );
-                  })}
-
-                  {/* 我方方案菱形 */}
-                  {scatterData.planNodes.map(({ plan, cx, cy, isCurrent, label, pos }) => {
-                    const nodeKey = `plan:${plan.id}`;
-                    const dimmed = hoveredNodeKey != null && hoveredNodeKey !== nodeKey;
-                    const sz = isCurrent ? 9.5 : 7.5;
-                    const pts = `${cx},${cy - sz} ${cx + sz},${cy} ${cx},${cy + sz} ${cx - sz},${cy}`;
-                    return (
-                      <g
-                        key={plan.id}
-                        className='cursor-pointer transition-opacity'
-                        style={{ opacity: dimmed ? 0.35 : 1 }}
-                        onMouseEnter={(e) => {
-                          setHoveredNodeKey(nodeKey);
-                          const rect = chartWrapRef.current?.getBoundingClientRect();
-                          if (rect) {
-                            setTooltip({
-                              kind: 'plan',
-                              id: plan.id,
-                              x: e.clientX - rect.left,
-                              y: e.clientY - rect.top
-                            });
-                          }
-                        }}
-                        onMouseMove={(e) => {
-                          const rect = chartWrapRef.current?.getBoundingClientRect();
-                          if (rect) {
-                            setTooltip({
-                              kind: 'plan',
-                              id: plan.id,
-                              x: e.clientX - rect.left,
-                              y: e.clientY - rect.top
-                            });
-                          }
-                        }}
-                        onMouseLeave={() => {
-                          setHoveredNodeKey(null);
-                          setTooltip(null);
-                        }}
-                        onClick={() => setActivePlanId(plan.id)}
-                      >
-                        {isCurrent ? (
-                          <circle
-                            cx={cx}
-                            cy={cy}
-                            r={15}
-                            fill={plan.colorHex}
-                            fillOpacity={0.14}
-                            stroke={plan.colorHex}
-                            strokeWidth={1.5}
-                            strokeDasharray='3 2'
-                          />
-                        ) : null}
-                        <polygon
-                          points={pts}
-                          fill={plan.colorHex}
-                          stroke='var(--card)'
+                      ) : activeAsin === row.asin ? (
+                        <circle
+                          cx={cx}
+                          cy={cy}
+                          r={rad + 4}
+                          fill='none'
+                          className='stroke-blue-600 dark:stroke-blue-400'
                           strokeWidth={1.8}
+                          strokeDasharray='3 2'
                         />
+                      ) : null}
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={rad}
+                        className={
+                          isSelected
+                            ? 'fill-primary/25 stroke-primary'
+                            : activeAsin === row.asin
+                              ? 'fill-blue-500/20 stroke-blue-600 dark:stroke-blue-400'
+                              : row.isPrimary
+                                ? 'fill-slate-800/20 stroke-slate-800 dark:fill-slate-200/20 dark:stroke-slate-200'
+                                : 'fill-muted-foreground/20 stroke-foreground/50'
+                        }
+                        strokeWidth={
+                          isSelected || activeAsin === row.asin || row.isPrimary ? 2 : 1.3
+                        }
+                      />
+                      {rad >= 14 && shortSales ? (
                         <text
-                          x={pos.x}
-                          y={pos.y}
-                          textAnchor={pos.anchor}
-                          className={cn(
-                            'pointer-events-none fill-foreground text-[12px]',
-                            isCurrent ? 'font-bold' : 'font-semibold'
-                          )}
-                          style={{
-                            paintOrder: 'stroke',
-                            stroke: 'var(--card)',
-                            strokeWidth: 3.5,
-                            strokeLinejoin: 'round'
-                          }}
+                          x={cx}
+                          y={cy + 4}
+                          textAnchor='middle'
+                          className='pointer-events-none fill-foreground/80 font-mono text-[11px] font-semibold'
                         >
-                          {label}
+                          {shortSales}
                         </text>
-                      </g>
-                    );
-                  })}
-                </svg>
-
-                {/* Floating HTML Tooltip */}
-                {tooltip && (activeTooltipComp || activeTooltipPlan) ? (
-                  <div
-                    className='pointer-events-none absolute z-30 w-56 rounded-lg border bg-card p-2.5 text-xs shadow-lg'
-                    style={{
-                      left: Math.min(
-                        Math.max(8, tooltip.x + 14),
-                        Math.max(8, (chartWrapRef.current?.clientWidth || 600) - 240)
-                      ),
-                      top: Math.max(8, tooltip.y - 12)
-                    }}
-                  >
-                    {activeTooltipComp ? (
-                      <>
-                        <div className='flex items-center justify-between gap-1 font-mono font-semibold text-foreground'>
-                          <span className='flex flex-wrap items-center gap-1'>
-                            <span>{activeTooltipComp.asin}</span>
-                            {activeTooltipComp.isPrimary ? (
-                              <span className='rounded bg-slate-800 px-1 py-0.5 font-sans text-[10px] font-medium text-white dark:bg-slate-200 dark:text-slate-900'>
-                                调研主款
-                              </span>
-                            ) : null}
-                            {activeAsin === activeTooltipComp.asin ? (
-                              <span className='rounded bg-blue-600 px-1 py-0.5 font-sans text-[10px] font-semibold text-white'>
-                                对比基准
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className='font-sans text-[11px] font-normal text-muted-foreground'>
-                            {activeTooltipComp.packQty}件装
-                          </span>
-                        </div>
-                        <div className='mt-0.5 truncate text-[11px] text-muted-foreground'>
-                          {activeTooltipComp.title}
-                        </div>
-                        <div className='mt-2 grid grid-cols-2 gap-1.5 border-t pt-2 tabular-nums'>
-                          <div>
-                            <span className='text-[10px] text-muted-foreground'>销售总价</span>
-                            <div className='font-mono font-semibold'>
-                              {fmtUsd(activeTooltipComp.price)}
-                            </div>
-                          </div>
-                          <div>
-                            <span className='text-[10px] text-muted-foreground'>单个价格</span>
-                            <div className='font-mono font-semibold'>
-                              {fmtUsd(activeTooltipComp.unitPrice, 3)}/件
-                            </div>
-                          </div>
-                          <div>
-                            <span className='text-[10px] text-muted-foreground'>ASIN 月销</span>
-                            <div className='font-mono font-medium'>
-                              {fmtInt(activeTooltipComp.asinSales)}
-                            </div>
-                          </div>
-                          <div>
-                            <span className='text-[10px] text-muted-foreground'>
-                              折算({activePlan?.qty ?? 1}件)
-                            </span>
-                            <div className='font-mono font-medium'>
-                              {fmtUsd(activeTooltipComp.valueScore)}
-                            </div>
-                          </div>
-                        </div>
-                      </>
-                    ) : activeTooltipPlan ? (
-                      <>
-                        <div className='flex items-center gap-1.5 font-semibold text-foreground'>
-                          <span
-                            className='inline-block size-2.5 shrink-0 rotate-45'
-                            style={{ backgroundColor: activeTooltipPlan.colorHex }}
-                          />
-                          <span className='truncate'>{activeTooltipPlan.name}</span>
-                        </div>
-                        <div className='mt-2 grid grid-cols-2 gap-1.5 border-t pt-2 tabular-nums'>
-                          <div>
-                            <span className='text-[10px] text-muted-foreground'>方案总价</span>
-                            <div className='font-mono font-semibold'>
-                              {fmtUsd(activeTooltipPlan.price)} ({activeTooltipPlan.qty}件)
-                            </div>
-                          </div>
-                          <div>
-                            <span className='text-[10px] text-muted-foreground'>单个价格</span>
-                            <div className='font-mono font-semibold'>
-                              {fmtUsd(activeTooltipPlan.price / activeTooltipPlan.qty, 3)}/件
-                            </div>
-                          </div>
-                          <div>
-                            <span className='text-[10px] text-muted-foreground'>净利率</span>
-                            <div className='font-mono font-medium'>
-                              {activeTooltipPlan.netMarginPct != null
-                                ? `${activeTooltipPlan.netMarginPct.toFixed(1)}%`
-                                : '未测算'}
-                            </div>
-                          </div>
-                          <div>
-                            <span className='text-[10px] text-muted-foreground'>胜率</span>
-                            <div className='font-mono font-medium'>
-                              {market
-                                ? `${Math.round(evaluateValuePlan(activeTooltipPlan, market).winRate)}%`
-                                : '暂无样本'}
-                            </div>
-                          </div>
-                        </div>
-                      </>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <div className='py-6 text-center text-xs text-muted-foreground'>
-                暂无已补全「销售数量」与售价的纳入竞品，补全后将自动生成双维定位图。
-              </div>
-            )
-          ) : (
-            /* 同规格折算价横向对比条形图 */
-            (() => {
-              const active = tableRows.filter((r) => r.comp.selected && r.valueScore != null);
-              if (active.length === 0) {
-                return (
-                  <div className='py-6 text-center text-xs text-muted-foreground'>
-                    暂无已补全「销售数量」的纳入竞品。
-                  </div>
-                );
-              }
-              const refPrice = activePlan?.price ?? 0;
-              const maxVal =
-                Math.max(refPrice * 1.15, ...active.map((r) => r.valueScore || 0)) * 1.05 || 1;
-              const targetPct = Math.min(100, (refPrice / maxVal) * 100);
-
-              return (
-                <div className='space-y-1.5 pt-1'>
-                  {active.map((r) => {
-                    const pct = Math.min(100, ((r.valueScore || 0) / maxVal) * 100);
-                    const isWin = activePlan ? (r.valueScore || 0) >= activePlan.price : true;
-                    return (
-                      <div
-                        key={r.asin}
-                        role='button'
-                        tabIndex={0}
-                        onClick={() => handleSelectAsinFromChart(r.asin)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            handleSelectAsinFromChart(r.asin);
-                          }
-                        }}
+                      ) : null}
+                      <text
+                        x={pos.x}
+                        y={pos.y}
+                        textAnchor={pos.anchor}
                         className={cn(
-                          'grid cursor-pointer grid-cols-12 items-center gap-2 rounded px-1 py-0.5 text-xs',
-                          selectedAsin === r.asin ? 'bg-primary/10' : 'hover:bg-muted/40'
+                          'pointer-events-none text-[12px]',
+                          isSelected ? 'fill-primary font-semibold' : 'fill-muted-foreground'
                         )}
+                        style={{
+                          paintOrder: 'stroke',
+                          stroke: 'var(--card)',
+                          strokeWidth: 3,
+                          strokeLinejoin: 'round'
+                        }}
                       >
-                        <div className='col-span-4 flex items-center gap-1.5 truncate sm:col-span-3'>
-                          <span className='font-mono font-medium'>{r.asin}</span>
-                          {r.isPrimary ? (
-                            <span className='shrink-0 rounded bg-slate-800 px-1 py-0.5 text-[10px] font-medium text-white dark:bg-slate-200 dark:text-slate-900'>
-                              主款
+                        {label}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {/* 我方方案菱形 */}
+                {scatterData.planNodes.map(({ plan, cx, cy, isCurrent, label, pos }) => {
+                  const nodeKey = `plan:${plan.id}`;
+                  const dimmed = hoveredNodeKey != null && hoveredNodeKey !== nodeKey;
+                  const sz = isCurrent ? 9.5 : 7.5;
+                  const pts = `${cx},${cy - sz} ${cx + sz},${cy} ${cx},${cy + sz} ${cx - sz},${cy}`;
+                  return (
+                    <g
+                      key={plan.id}
+                      className='cursor-pointer transition-opacity'
+                      style={{ opacity: dimmed ? 0.35 : 1 }}
+                      onMouseEnter={(e) => {
+                        setHoveredNodeKey(nodeKey);
+                        const rect = chartWrapRef.current?.getBoundingClientRect();
+                        if (rect) {
+                          setTooltip({
+                            kind: 'plan',
+                            id: plan.id,
+                            x: e.clientX - rect.left,
+                            y: e.clientY - rect.top
+                          });
+                        }
+                      }}
+                      onMouseMove={(e) => {
+                        const rect = chartWrapRef.current?.getBoundingClientRect();
+                        if (rect) {
+                          setTooltip({
+                            kind: 'plan',
+                            id: plan.id,
+                            x: e.clientX - rect.left,
+                            y: e.clientY - rect.top
+                          });
+                        }
+                      }}
+                      onMouseLeave={() => {
+                        setHoveredNodeKey(null);
+                        setTooltip(null);
+                      }}
+                      onClick={() => setActivePlanId(plan.id)}
+                    >
+                      {isCurrent ? (
+                        <circle
+                          cx={cx}
+                          cy={cy}
+                          r={15}
+                          fill={plan.colorHex}
+                          fillOpacity={0.14}
+                          stroke={plan.colorHex}
+                          strokeWidth={1.5}
+                          strokeDasharray='3 2'
+                        />
+                      ) : null}
+                      <polygon
+                        points={pts}
+                        fill={plan.colorHex}
+                        stroke='var(--card)'
+                        strokeWidth={1.8}
+                      />
+                      <text
+                        x={pos.x}
+                        y={pos.y}
+                        textAnchor={pos.anchor}
+                        className={cn(
+                          'pointer-events-none fill-foreground text-[12px]',
+                          isCurrent ? 'font-bold' : 'font-semibold'
+                        )}
+                        style={{
+                          paintOrder: 'stroke',
+                          stroke: 'var(--card)',
+                          strokeWidth: 3.5,
+                          strokeLinejoin: 'round'
+                        }}
+                      >
+                        {label}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+
+              {/* Floating HTML Tooltip */}
+              {tooltip && (activeTooltipComp || activeTooltipPlan) ? (
+                <div
+                  className='pointer-events-none absolute z-30 w-56 rounded-lg border bg-card p-2.5 text-xs shadow-lg'
+                  style={{
+                    left: Math.min(
+                      Math.max(8, tooltip.x + 14),
+                      Math.max(8, (chartWrapRef.current?.clientWidth || 600) - 240)
+                    ),
+                    top: Math.max(8, tooltip.y - 12)
+                  }}
+                >
+                  {activeTooltipComp ? (
+                    <>
+                      <div className='flex items-center justify-between gap-1 font-mono font-semibold text-foreground'>
+                        <span className='flex flex-wrap items-center gap-1'>
+                          <span>{activeTooltipComp.asin}</span>
+                          {activeTooltipComp.isPrimary ? (
+                            <span className='rounded bg-slate-800 px-1 py-0.5 font-sans text-[10px] font-medium text-white dark:bg-slate-200 dark:text-slate-900'>
+                              调研主款
                             </span>
                           ) : null}
-                          {activeAsin === r.asin ? (
-                            <span className='shrink-0 rounded bg-blue-600 px-1 py-0.5 text-[10px] font-semibold text-white'>
+                          {activeAsin === activeTooltipComp.asin ? (
+                            <span className='rounded bg-blue-600 px-1 py-0.5 font-sans text-[10px] font-semibold text-white'>
                               对比基准
                             </span>
                           ) : null}
-                          <span className='hidden truncate text-muted-foreground sm:inline'>
-                            ({r.packQty}件·{fmtUsd(r.price)})
-                          </span>
-                        </div>
-                        <div className='relative col-span-5 h-5 rounded border bg-background sm:col-span-6'>
-                          <div
-                            className={cn(
-                              'h-full rounded-l opacity-80',
-                              isWin ? 'bg-emerald-500' : 'bg-rose-500'
-                            )}
-                            style={{ width: `${pct.toFixed(1)}%` }}
-                          />
-                          {activePlan ? (
-                            <div
-                              className='pointer-events-none absolute top-0 bottom-0 z-10 border-l-2 border-dashed border-foreground'
-                              style={{ left: `${targetPct.toFixed(1)}%` }}
-                            />
-                          ) : null}
-                        </div>
-                        <div className='col-span-3 flex items-center justify-end gap-2 tabular-nums'>
-                          <span className='font-mono font-semibold'>{fmtUsd(r.valueScore)}</span>
-                          {r.diffVsPlan != null ? (
-                            <span
-                              className={cn(
-                                'hidden text-[11px] md:inline',
-                                isWin
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-rose-600 dark:text-rose-400'
-                              )}
-                            >
-                              {isWin
-                                ? `便宜 ${fmtUsd(r.diffVsPlan)}`
-                                : `贵 ${fmtUsd(Math.abs(r.diffVsPlan))}`}
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {activePlan ? (
-                    <div className='grid grid-cols-12 items-center gap-2 pt-1 text-xs text-muted-foreground'>
-                      <div className='col-span-4 sm:col-span-3' />
-                      <div className='relative col-span-5 h-4 sm:col-span-6'>
-                        <span
-                          className='absolute -translate-x-1/2 font-mono whitespace-nowrap text-foreground'
-                          style={{ left: `${targetPct.toFixed(1)}%` }}
-                        >
-                          ▲ {activePlan.name} {fmtUsd(activePlan.price)}
+                        </span>
+                        <span className='font-sans text-[11px] font-normal text-muted-foreground'>
+                          {activeTooltipComp.packQty}件装
                         </span>
                       </div>
-                      <div className='col-span-3 text-right'>按 {activePlan.qty} 件折算</div>
-                    </div>
+                      <div className='mt-0.5 truncate text-[11px] text-muted-foreground'>
+                        {activeTooltipComp.title}
+                      </div>
+                      <div className='mt-2 grid grid-cols-3 gap-1.5 border-t pt-2 tabular-nums'>
+                        <div>
+                          <span className='text-[10px] text-muted-foreground'>销售总价</span>
+                          <div className='font-mono font-semibold'>
+                            {fmtUsd(activeTooltipComp.price)}
+                          </div>
+                        </div>
+                        <div>
+                          <span className='text-[10px] text-muted-foreground'>单个价格</span>
+                          <div className='font-mono font-semibold'>
+                            {fmtUsd(activeTooltipComp.unitPrice, 3)}/件
+                          </div>
+                        </div>
+                        <div>
+                          <span className='text-[10px] text-muted-foreground'>ASIN 月销</span>
+                          <div className='font-mono font-medium'>
+                            {fmtInt(activeTooltipComp.asinSales)}
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  ) : activeTooltipPlan ? (
+                    <>
+                      <div className='flex items-center gap-1.5 font-semibold text-foreground'>
+                        <span
+                          className='inline-block size-2.5 shrink-0 rotate-45'
+                          style={{ backgroundColor: activeTooltipPlan.colorHex }}
+                        />
+                        <span className='truncate'>{activeTooltipPlan.name}</span>
+                      </div>
+                      <div className='mt-2 grid grid-cols-2 gap-1.5 border-t pt-2 tabular-nums'>
+                        <div>
+                          <span className='text-[10px] text-muted-foreground'>方案总价</span>
+                          <div className='font-mono font-semibold'>
+                            {fmtUsd(activeTooltipPlan.price)} ({activeTooltipPlan.qty}件)
+                          </div>
+                        </div>
+                        <div>
+                          <span className='text-[10px] text-muted-foreground'>单个价格</span>
+                          <div className='font-mono font-semibold'>
+                            {fmtUsd(activeTooltipPlan.price / activeTooltipPlan.qty, 3)}/件
+                          </div>
+                        </div>
+                        <div>
+                          <span className='text-[10px] text-muted-foreground'>净利率</span>
+                          <div className='font-mono font-medium'>
+                            {activeTooltipPlan.netMarginPct != null
+                              ? `${activeTooltipPlan.netMarginPct.toFixed(1)}%`
+                              : '未测算'}
+                          </div>
+                        </div>
+                        <div>
+                          <span className='text-[10px] text-muted-foreground'>胜率</span>
+                          <div className='font-mono font-medium'>
+                            {market
+                              ? `${Math.round(evaluateValuePlan(activeTooltipPlan, market).winRate)}%`
+                              : '暂无样本'}
+                          </div>
+                        </div>
+                      </div>
+                    </>
                   ) : null}
                 </div>
-              );
-            })()
+              ) : null}
+            </div>
+          ) : (
+            <div className='py-6 text-center text-xs text-muted-foreground'>
+              暂无已补全「销售数量」与售价的纳入竞品，补全后将自动生成双维定位图。
+            </div>
           )
         ) : null}
       </section>
@@ -2379,12 +2234,10 @@ export function ResearchValueAnalysisPanel({
               onChange={(e) => setSortBy(e.target.value as SortKey)}
               className='rounded-md border bg-background px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none'
             >
-              <option value='value_desc'>折算价：高 → 低</option>
-              <option value='value_asc'>折算价：低 → 高</option>
+              <option value='unit_desc'>单个价格：高 → 低</option>
+              <option value='unit_asc'>单个价格：低 → 高</option>
               <option value='price_asc'>销售总价：低 → 高</option>
               <option value='price_desc'>销售总价：高 → 低</option>
-              <option value='unit_asc'>单个价格：低 → 高</option>
-              <option value='unit_desc'>单个价格：高 → 低</option>
               <option value='asinSales_desc'>ASIN 销量：高 → 低</option>
               <option value='asinSales_asc'>ASIN 销量：低 → 高</option>
               <option value='totalSales_desc'>总销量：高 → 低</option>
@@ -2563,29 +2416,6 @@ export function ResearchValueAnalysisPanel({
                         </span>
                       </button>
                     </th>
-                    <th
-                      scope='col'
-                      aria-sort={getColumnAriaSort('value')}
-                      className='min-w-[112px] border-b p-0 text-right font-semibold text-foreground'
-                    >
-                      {/* ui-guard-ignore: sortable table column header trigger */}
-                      <button
-                        type='button'
-                        onClick={() => handleToggleColumnSort('value', '折算价', 'desc')}
-                        className='inline-flex min-h-8 w-full items-center justify-end gap-1 px-2.5 py-2 font-semibold text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
-                      >
-                        <span>折算价{activePlan ? `(${activePlan.qty}件)` : ''}</span>
-                        <span aria-hidden='true' className='text-muted-foreground'>
-                          {getColumnSortIndicator('value')}
-                        </span>
-                      </button>
-                    </th>
-                    <th
-                      scope='col'
-                      className='min-w-[84px] border-b px-2.5 py-2 text-right font-medium'
-                    >
-                      对比差价
-                    </th>
                   </>
                 ) : null}
                 {showOpsCols ? (
@@ -2688,7 +2518,7 @@ export function ResearchValueAnalysisPanel({
             <tbody className='divide-y'>
               {tableRows.length === 0 ? (
                 <tr>
-                  <td colSpan={18} className='px-4 py-8 text-center text-xs text-muted-foreground'>
+                  <td colSpan={16} className='px-4 py-8 text-center text-xs text-muted-foreground'>
                     {allComputedRows.length === 0
                       ? '当前调研尚未添加商品，请先添加竞品 ASIN。'
                       : '当前筛选条件下暂无匹配商品。'}
@@ -2698,7 +2528,6 @@ export function ResearchValueAnalysisPanel({
                 tableRows.map((row) => {
                   const isSel = selectedAsin === row.asin;
                   const isBenchmark = Boolean(activeAsin && row.asin === activeAsin);
-                  const isWin = row.diffVsPlan != null && row.diffVsPlan >= 0;
                   const roleBadgeClass = row.isPrimary
                     ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900 font-medium'
                     : row.roleLabel === '同父体子体'
@@ -2975,30 +2804,6 @@ export function ResearchValueAnalysisPanel({
                           })()}
                           <td className='border-b px-2.5 py-2 text-right align-middle font-mono font-medium tabular-nums'>
                             {fmtUsd(row.unitPrice, 3)}
-                          </td>
-                          <td className='border-b px-2.5 py-2 text-right align-middle font-mono font-semibold tabular-nums'>
-                            {fmtUsd(row.valueScore, 2)}
-                          </td>
-                          <td className='border-b px-2.5 py-2 text-right align-middle whitespace-nowrap'>
-                            {!row.hasQty ? (
-                              <span className='inline-flex rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] text-amber-700 dark:text-amber-300'>
-                                待补数量
-                              </span>
-                            ) : row.diffVsPlan != null ? (
-                              <span
-                                className={cn(
-                                  'inline-flex rounded px-1.5 py-0.5 font-mono text-xs tabular-nums',
-                                  isWin
-                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                    : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                                )}
-                              >
-                                {isWin ? '+' : ''}
-                                {fmtUsd(row.diffVsPlan, 2)}
-                              </span>
-                            ) : (
-                              '—'
-                            )}
                           </td>
                         </>
                       ) : null}

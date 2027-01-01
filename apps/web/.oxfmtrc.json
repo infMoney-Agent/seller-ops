@@ -12,6 +12,7 @@
   "experimentalSortTailwindcss": true,
   "ignorePatterns": [
     ".next/**",
+    "next-env.d.ts",
     "out/**",
     "build/**",
     "node_modules/**",

@@ -762,6 +762,12 @@ export async function confirmResearchAmazonReviewDiffs(params: {
 }
 
 export async function listResearchReviews(params: {
+  page?: number;
+  pageSize?: number;
+  summaryOnly?: boolean;
+  translationQueue?: boolean;
+  anchorId?: string;
+  signal?: AbortSignal;
   marketplace: string;
   researchId: string;
   asin?: string;
@@ -771,12 +777,17 @@ export async function listResearchReviews(params: {
 }): Promise<ListResearchReviewsResult> {
   const qs = new URLSearchParams({ marketplace: params.marketplace });
   if (params.asin) qs.set('asin', params.asin);
+  if (params.page) qs.set('page', String(params.page));
+  if (params.pageSize) qs.set('page_size', String(params.pageSize));
+  if (params.summaryOnly) qs.set('summary_only', '1');
+  if (params.translationQueue) qs.set('translation_queue', '1');
+  if (params.anchorId) qs.set('anchor_id', params.anchorId);
   if (params.insightType) qs.set('insight_type', params.insightType);
   if (params.rating) qs.set('rating', String(params.rating));
   if (params.keyword) qs.set('keyword', params.keyword);
   return researchFetch<ListResearchReviewsResult>(
     `records/${encodeURIComponent(params.researchId)}/reviews?${qs.toString()}`,
-    { method: 'GET' }
+    { method: 'GET', signal: params.signal }
   );
 }
 

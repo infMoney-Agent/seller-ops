@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { useMutation, useQuery, useQueryClient, queryOptions } from '@tanstack/react-query';
 import { useSellerSession } from '@/features/auth/session';
 import {
   analyzeResearchReviews,
@@ -130,6 +131,92 @@ export function useResearchDetail(
   });
 }
 
+// The review pool does not depend on the sales window. Keep it under the
+// section prefix so targeted invalidation covers all filters and cached pages.
+type ReviewRequest = Omit<Parameters<typeof listResearchReviews>[0], 'signal'>;
+
+function reviewQuery(workspaceId: number, params: ReviewRequest) {
+  return queryOptions({
+    queryKey: [
+      'research',
+      workspaceId,
+      'detail',
+      params.marketplace,
+      params.researchId,
+      'pool',
+      '',
+      'reviews',
+      params
+    ],
+    queryFn: ({ signal }) => listResearchReviews({ ...params, signal }),
+    staleTime: 60_000,
+    gcTime: 180_000,
+    refetchOnWindowFocus: false
+  });
+}
+
+export function useReviewPool(params: ReviewRequest, enabled = true) {
+  const { workspaceId } = useSellerSession();
+  const client = useQueryClient();
+  const query = useQuery({
+    ...reviewQuery(workspaceId, params),
+    enabled: enabled && Boolean(params.researchId)
+  });
+  const { marketplace, researchId, pageSize, asin, insightType, rating, keyword, anchorId } =
+    params;
+  const page = query.data?.page ?? 0;
+  const total = query.data?.stats.totalCount ?? 0;
+  useEffect(() => {
+    if (
+      !enabled ||
+      !page ||
+      !pageSize ||
+      page * pageSize >= total ||
+      keyword ||
+      anchorId ||
+      query.isFetching
+    )
+      return;
+    // 搜索、证据跳转、隐藏标签及节省流量模式不预取。
+    const timer = window.setTimeout(() => {
+      if (
+        document.hidden ||
+        (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+      )
+        return;
+      void client.prefetchQuery(
+        reviewQuery(workspaceId, {
+          marketplace,
+          researchId,
+          asin,
+          insightType,
+          rating,
+          keyword,
+          page: page + 1,
+          pageSize
+        })
+      );
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [
+    client,
+    workspaceId,
+    marketplace,
+    researchId,
+    pageSize,
+    asin,
+    insightType,
+    rating,
+    keyword,
+    anchorId,
+    enabled,
+    page,
+    total,
+    query.isFetching
+  ]);
+  return query;
+}
+
 export function useKeywordSearch(marketplace: string, query: string, enabled: boolean) {
   const session = useSellerSession();
   return useQuery({
@@ -254,7 +341,7 @@ export function useResearchMutations(marketplace: string, researchId: string) {
           qc.setQueriesData<ResearchDetail>(
             { queryKey: ['research', session.workspaceId, 'detail', marketplace, researchId] },
             (prev) => {
-              if (!prev) return prev;
+              if (!prev?.record) return prev;
               return {
                 ...prev,
                 record: {
@@ -284,7 +371,7 @@ export function useResearchMutations(marketplace: string, researchId: string) {
           qc.setQueriesData<ResearchDetail>(
             { queryKey: ['research', session.workspaceId, 'detail', marketplace, researchId] },
             (prev) => {
-              if (!prev) return prev;
+              if (!prev?.record) return prev;
               const asin = nextCompetitor.product.asin;
               const prevComps = prev.competitors || [];
               const idx = prevComps.findIndex((c) => c.product.asin === asin);
@@ -347,7 +434,8 @@ export function useResearchMutations(marketplace: string, researchId: string) {
         // 直接局部合并详情缓存并仅标脏日志，避免阻塞等待全量 GetResearch 与 ListAuditLogs 重查。
         qc.setQueriesData<ResearchDetail>(
           { queryKey: ['research', session.workspaceId, 'detail', marketplace, researchId] },
-          (prev) => (prev ? applyCompetitorValueMetricsPatches(prev, variables.items, res) : prev)
+          (prev) =>
+            prev?.record ? applyCompetitorValueMetricsPatches(prev, variables.items, res) : prev
         );
         markLogsStale();
         void markListsStale();
@@ -430,23 +518,34 @@ export function useResearchMutations(marketplace: string, researchId: string) {
     }),
     fetchProductFromAmazon: useMutation({
       mutationFn: fetchResearchProductFromAmazon,
-      onSuccess: invalidateRecord
+      onSuccess: () => invalidateSectionsAndMarkLists(['overview', 'competitor_points', 'logs'])
     }),
     confirmAmazonProductDiffs: useMutation({
       mutationFn: confirmResearchAmazonProductDiffs,
-      onSuccess: invalidateRecord
+      onSuccess: () => invalidateSectionsAndMarkLists(['overview', 'competitor_points', 'logs'])
     }),
+    fetchProductBatch: useMutation({ mutationFn: fetchResearchProductFromAmazon }),
+    refreshProductBatch: () =>
+      invalidateSectionsAndMarkLists(['overview', 'competitor_points', 'logs']),
     fetchReviewsFromAmazon: useMutation({
-      mutationFn: fetchResearchReviewsFromAmazon,
-      onSuccess: () => invalidateSectionsAndMarkLists(['overview', 'reviews', 'logs'])
+      mutationFn: fetchResearchReviewsFromAmazon
     }),
+    translateReviewBatch: useMutation({ mutationFn: translateResearchContent }),
+    refreshReviewBatch: (titles = false) =>
+      invalidateSectionsAndMarkLists(
+        titles
+          ? ['overview', 'competitor_points', 'reviews', 'logs']
+          : ['overview', 'reviews', 'logs']
+      ),
     confirmAmazonReviewDiffs: useMutation({
-      mutationFn: confirmResearchAmazonReviewDiffs,
-      onSuccess: () => invalidateSectionsAndMarkLists(['overview', 'reviews', 'logs'])
+      mutationFn: confirmResearchAmazonReviewDiffs
     }),
     translateContent: useMutation({
       mutationFn: translateResearchContent,
-      onSuccess: invalidateRecord
+      onSuccess: (_, v) =>
+        v.includeKeywords && v.includeReviews === false && v.includeTitles === false
+          ? invalidateSectionsAndMarkLists(['keywords', 'logs', 'overview'])
+          : invalidateRecord()
     }),
     analyzeReviews: useMutation({
       mutationFn: analyzeResearchReviews,

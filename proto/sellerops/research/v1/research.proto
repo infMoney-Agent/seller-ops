@@ -998,6 +998,20 @@ message ListReviewsRequest {
   string insight_type = 3; // "", "review", "pain_point", "delight_point"
   int32 rating = 4; // 0 = all, 1..5 = specific star
   string keyword = 5;
+  int32 page = 6;
+  int32 page_size = 7;
+  bool summary_only = 8;
+  uint64 anchor_id = 9;
+  bool translation_queue = 10;
+}
+
+message ReviewBucket {
+  string asin = 1;
+  string insight_type = 2;
+  int32 rating = 3;
+  int32 count = 4;
+  int32 verified_known = 5;
+  int32 verified_true = 6;
 }
 
 message ReviewSampleStats {
@@ -1011,6 +1025,9 @@ message ReviewSampleStats {
 message ListReviewsResponse {
   repeated ReviewInsight reviews = 1;
   ReviewSampleStats stats = 2;
+  repeated ReviewBucket buckets = 3;
+  int32 page = 4;
+  repeated uint64 pending_ids = 5;
 }
 
 message TranslateResearchContentRequest {

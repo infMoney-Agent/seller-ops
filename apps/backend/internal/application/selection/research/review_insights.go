@@ -19,7 +19,7 @@ func (s *Service) SaveReviewInsight(ctx context.Context, actor Actor, in SaveRev
 		"insight_id": in.InsightID,
 		"input":      normInput,
 	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
-		existing, err := st.Research.ListReviewInsights(ctx, actor.WorkspaceID, rec.Marketplace, rec.ID)
+		existing, err := st.Research.ListReviewIndex(ctx, actor.WorkspaceID, rec.Marketplace, rec.ID)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -38,12 +38,15 @@ func (s *Service) SaveReviewInsight(ctx context.Context, actor Actor, in SaveRev
 			} else {
 				curatedInsightCount++
 			}
-			if in.InsightID != nil && *in.InsightID > 0 && existing[i].ID == *in.InsightID {
-				cp := existing[i]
-				target = &cp
-			}
+
 		}
 
+		if in.InsightID != nil && *in.InsightID > 0 {
+			target, err = st.Research.GetReviewInsight(ctx, actor.WorkspaceID, rec.Marketplace, rec.ID, *in.InsightID)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
 		if in.InsightID != nil && *in.InsightID > 0 && target == nil {
 			return nil, nil, domain.NotFound("指定的评论洞察不存在")
 		}

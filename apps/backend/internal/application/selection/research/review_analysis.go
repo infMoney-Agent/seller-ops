@@ -529,7 +529,7 @@ func (s *Service) GetLatestReviewAnalysis(ctx context.Context, actor Actor, in G
 	var (
 		latest     *ReviewAnalysisRecordDTO
 		adoptions  []ReviewAnalysisAdoptionDTO
-		allReviews []ReviewInsightDTO
+		allReviews []ReviewIndexRow
 	)
 	err = s.uow.WithinReadOnly(ctx, func(st ReadStores) error {
 		rec, err := st.Research.GetByID(ctx, actor.WorkspaceID, spec.Code, in.ResearchID)
@@ -550,7 +550,7 @@ func (s *Service) GetLatestReviewAnalysis(ctx context.Context, actor Actor, in G
 		if err != nil {
 			return err
 		}
-		allReviews, err = st.Research.ListReviewInsights(ctx, actor.WorkspaceID, spec.Code, in.ResearchID)
+		allReviews, err = st.Research.ListReviewIndex(ctx, actor.WorkspaceID, spec.Code, in.ResearchID)
 		return err
 	})
 	if err != nil {
@@ -640,7 +640,7 @@ func (s *Service) ApplyReviewAnalysisInsights(ctx context.Context, actor Actor, 
 			adoptedMap[a.CandidateID] = a
 		}
 
-		existingRows, err := st.Research.ListReviewInsights(ctx, actor.WorkspaceID, rec.Marketplace, rec.ID)
+		existingRows, err := st.Research.ListReviewIndex(ctx, actor.WorkspaceID, rec.Marketplace, rec.ID)
 		if err != nil {
 			return nil, nil, err
 		}
