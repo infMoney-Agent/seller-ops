@@ -662,6 +662,8 @@ type EnsureResearchRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Marketplace   string                 `protobuf:"bytes,1,opt,name=marketplace,proto3" json:"marketplace,omitempty"`
 	Asin          string                 `protobuf:"bytes,2,opt,name=asin,proto3" json:"asin,omitempty"`
+	Name          *string                `protobuf:"bytes,3,opt,name=name,proto3,oneof" json:"name,omitempty"`
+	CreateNew     bool                   `protobuf:"varint,4,opt,name=create_new,json=createNew,proto3" json:"create_new,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -708,6 +710,20 @@ func (x *EnsureResearchRequest) GetAsin() string {
 		return x.Asin
 	}
 	return ""
+}
+
+func (x *EnsureResearchRequest) GetName() string {
+	if x != nil && x.Name != nil {
+		return *x.Name
+	}
+	return ""
+}
+
+func (x *EnsureResearchRequest) GetCreateNew() bool {
+	if x != nil {
+		return x.CreateNew
+	}
+	return false
 }
 
 type EnsureResearchResponse struct {
@@ -937,6 +953,7 @@ func (x *ManageResearchResponse) GetResult() *MutationResult {
 type Record struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Archived        bool                   `protobuf:"varint,13,opt,name=archived,proto3" json:"archived,omitempty"`
+	Name            string                 `protobuf:"bytes,14,opt,name=name,proto3" json:"name,omitempty"`
 	GroupName       string                 `protobuf:"bytes,11,opt,name=group_name,json=groupName,proto3" json:"group_name,omitempty"`
 	GroupMembers    []*ResearchMember      `protobuf:"bytes,12,rep,name=group_members,json=groupMembers,proto3" json:"group_members,omitempty"`
 	Id              uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -988,6 +1005,13 @@ func (x *Record) GetArchived() bool {
 		return x.Archived
 	}
 	return false
+}
+
+func (x *Record) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
 }
 
 func (x *Record) GetGroupName() string {
@@ -10525,10 +10549,14 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\x11owner_research_id\x18\x04 \x01(\x04R\x0fownerResearchId\x122\n" +
 	"\x03key\x18\x01 \x01(\v2 .sellerops.research.v1.RecordKeyR\x03key\x12)\n" +
 	"\x10expected_version\x18\x02 \x01(\x04R\x0fexpectedVersion\x12!\n" +
-	"\foperation_id\x18\x03 \x01(\tR\voperationId\"M\n" +
+	"\foperation_id\x18\x03 \x01(\tR\voperationId\"\x8e\x01\n" +
 	"\x15EnsureResearchRequest\x12 \n" +
 	"\vmarketplace\x18\x01 \x01(\tR\vmarketplace\x12\x12\n" +
-	"\x04asin\x18\x02 \x01(\tR\x04asin\"O\n" +
+	"\x04asin\x18\x02 \x01(\tR\x04asin\x12\x17\n" +
+	"\x04name\x18\x03 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x1d\n" +
+	"\n" +
+	"create_new\x18\x04 \x01(\bR\tcreateNewB\a\n" +
+	"\x05_name\"O\n" +
 	"\x16EnsureResearchResponse\x125\n" +
 	"\x06record\x18\x01 \x01(\v2\x1d.sellerops.research.v1.RecordR\x06record\"N\n" +
 	"\x0eResearchMember\x12\x0e\n" +
@@ -10542,9 +10570,10 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x125\n" +
 	"\x06status\x18\x05 \x01(\x0e2\x1d.sellerops.research.v1.StatusR\x06status\"W\n" +
 	"\x16ManageResearchResponse\x12=\n" +
-	"\x06result\x18\x01 \x01(\v2%.sellerops.research.v1.MutationResultR\x06result\"\xb0\x04\n" +
+	"\x06result\x18\x01 \x01(\v2%.sellerops.research.v1.MutationResultR\x06result\"\xc4\x04\n" +
 	"\x06Record\x12\x1a\n" +
-	"\barchived\x18\r \x01(\bR\barchived\x12\x1d\n" +
+	"\barchived\x18\r \x01(\bR\barchived\x12\x12\n" +
+	"\x04name\x18\x0e \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
 	"group_name\x18\v \x01(\tR\tgroupName\x12J\n" +
 	"\rgroup_members\x18\f \x03(\v2%.sellerops.research.v1.ResearchMemberR\fgroupMembers\x12\x0e\n" +
@@ -12098,6 +12127,7 @@ func file_sellerops_research_v1_research_proto_init() {
 		return
 	}
 	file_sellerops_research_v1_research_proto_msgTypes[1].OneofWrappers = []any{}
+	file_sellerops_research_v1_research_proto_msgTypes[6].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[11].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[12].OneofWrappers = []any{}
 	file_sellerops_research_v1_research_proto_msgTypes[13].OneofWrappers = []any{}

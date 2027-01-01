@@ -35,10 +35,33 @@ func (r *gormResearchRepo) ListEvaluationStatesByASINs(ctx context.Context, wsID
 	}
 	if err := r.db.WithContext(ctx).
 		Table("product_evaluations AS pe").
-		Select("pe.asin, CASE WHEN rs.id IS NOT NULL THEN 1 ELSE 0 END AS has_research, CASE WHEN rc.id IS NOT NULL THEN rc.status WHEN rs.id IS NOT NULL THEN rs.status WHEN pe.linked_rejected_at IS NOT NULL THEN 'rejected' ELSE 'pending' END AS research_status, pe.in_screening, pe.manual_status").
-		Joins("LEFT JOIN researches AS rs ON rs.workspace_id = pe.workspace_id AND rs.marketplace = pe.marketplace AND rs.active_target_product_id = pe.product_id").
-		Joins("LEFT JOIN research_relations AS rr ON rr.active_child_id = rs.id AND rr.workspace_id = rs.workspace_id AND rr.marketplace = rs.marketplace").
-		Joins("LEFT JOIN researches AS rc ON rc.id = rr.parent_research_id AND rc.workspace_id = rs.workspace_id AND rc.marketplace = rs.marketplace AND rc.archived_at IS NULL").
+		Select("pe.asin, CASE WHEN rm.product_id IS NOT NULL THEN 1 ELSE 0 END AS has_research, CASE WHEN rm.product_id IS NOT NULL THEN rm.research_status WHEN pe.linked_rejected_at IS NOT NULL THEN 'rejected' ELSE 'pending' END AS research_status, pe.in_screening, pe.manual_status").
+		Joins(`LEFT JOIN (
+			SELECT
+				ri.product_id,
+				SUBSTRING_INDEX(
+					GROUP_CONCAT(
+						COALESCE(rc.status, rs.status)
+						ORDER BY (CASE COALESCE(rc.status, rs.status)
+							WHEN 'approved' THEN 3
+							WHEN 'in_progress' THEN 2
+							WHEN 'pending' THEN 2
+							WHEN 'rejected' THEN 1
+							ELSE 0 END) DESC,
+							COALESCE(rc.updated_at, rs.updated_at) DESC
+						SEPARATOR ','
+					), ',', 1
+				) AS research_status
+			FROM research_items AS ri
+			JOIN researches AS rs ON rs.id = ri.research_id
+				AND rs.workspace_id = ? AND rs.marketplace = ? AND rs.archived_at IS NULL
+			LEFT JOIN research_relations AS rr ON rr.active_child_id = rs.id
+				AND rr.workspace_id = rs.workspace_id AND rr.marketplace = rs.marketplace
+			LEFT JOIN researches AS rc ON rc.id = rr.parent_research_id
+				AND rc.workspace_id = rs.workspace_id AND rc.marketplace = rs.marketplace AND rc.archived_at IS NULL
+			WHERE ri.removed_at IS NULL
+			GROUP BY ri.product_id
+		) AS rm ON rm.product_id = pe.product_id`, wsID, marketplace).
 		Where("pe.workspace_id = ? AND pe.marketplace = ? AND pe.asin IN ? AND pe.deleted_at IS NULL", wsID, marketplace, asins).
 		Scan(&rows).Error; err != nil {
 		return nil, translateErr(err)
@@ -82,8 +105,7 @@ func (r *gormResearchRepo) RejectCompetitorsFromConclusion(ctx context.Context, 
 	if err := r.db.WithContext(ctx).
 		Table("product_evaluations AS pe").
 		Select("pe.id, pe.asin").
-		Joins("LEFT JOIN researches AS rs ON rs.workspace_id = pe.workspace_id AND rs.marketplace = pe.marketplace AND rs.active_target_product_id = pe.product_id").
-		Where("pe.workspace_id = ? AND pe.marketplace = ? AND pe.asin IN ? AND pe.deleted_at IS NULL AND rs.id IS NULL", wsID, marketplace, asins).
+		Where("pe.workspace_id = ? AND pe.marketplace = ? AND pe.asin IN ? AND pe.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM researches AS rs WHERE rs.workspace_id = pe.workspace_id AND rs.marketplace = pe.marketplace AND rs.kind = 'single' AND rs.archived_at IS NULL AND rs.target_product_id = pe.product_id)", wsID, marketplace, asins).
 		Scan(&rows).Error; err != nil {
 		return nil, translateErr(err)
 	}

@@ -33,6 +33,7 @@ import { useDebounce } from '@/hooks/use-debounce';
 import {
   listLogs,
   registerOpenResearchDrawer,
+  researchKeys,
   useKeywordSearch,
   useReviewPool,
   useResearchDetail,
@@ -52,6 +53,7 @@ import {
   savePreferredCompetitorChildren
 } from '../competitor-groups';
 import { useSellerSession } from '@/features/auth/session';
+import { manageResearch } from '../service';
 import {
   deleteBatchFetchTask,
   hasResumableWork,
@@ -262,10 +264,15 @@ export default function ResearchDetailDrawer({
   const [historyId, setHistoryId] = useState('');
   const [owner, setOwner] = useState('');
   const [benchmark, setBenchmark] = useState('');
+  const [editingMarketName, setEditingMarketName] = useState(false);
+  const [marketNameDraft, setMarketNameDraft] = useState('');
+  const [savingMarketName, setSavingMarketName] = useState(false);
   useEffect(() => {
     setHistoryId('');
     setOwner('');
     setBenchmark('');
+    setEditingMarketName(false);
+    setMarketNameDraft('');
   }, [open, researchId]);
   const activeResearchId = open ? historyId || researchId : null;
   const detailQuery = useResearchDetail(marketplace, activeResearchId, months, endMonth, {
@@ -1260,10 +1267,10 @@ export default function ResearchDetailDrawer({
       setActiveAsin(res.targetAsin);
       setPendingPrimarySwitchAsin(null);
       setActionNotice(
-        `已将调研主款切换为 ${res.targetAsin}，原主款 ${res.previousTargetAsin} 已保留在竞品池中。`
+        `已将市场代表商品切换为 ${res.targetAsin}，原代表商品 ${res.previousTargetAsin} 已保留在样本池中。`
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '切换调研主款失败';
+      const msg = err instanceof Error ? err.message : '切换代表商品失败';
       setSwitchPrimaryError(msg);
       handleMutationError(err);
     } finally {
@@ -2126,6 +2133,86 @@ export default function ResearchDetailDrawer({
                   />
                 ) : null}
                 <div className='min-w-0 flex-1'>
+                  {detail ? (
+                    <div className='mb-1 flex flex-wrap items-center gap-1.5'>
+                      <span className='rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary'>
+                        市场
+                      </span>
+                      {editingMarketName ? (
+                        <>
+                          <input
+                            aria-label='编辑市场名称'
+                            type='text'
+                            value={marketNameDraft}
+                            onChange={(e) => setMarketNameDraft(e.target.value)}
+                            maxLength={128}
+                            placeholder='输入细分市场名称（如：毛巾市场）'
+                            className='w-56 rounded border bg-background px-2 py-0.5 text-xs'
+                            disabled={savingMarketName}
+                          />
+                          <Button
+                            type='button'
+                            size='xs'
+                            disabled={savingMarketName}
+                            onClick={async () => {
+                              if (!detail) return;
+                              setSavingMarketName(true);
+                              try {
+                                await manageResearch(detail.record, {
+                                  action: 'rename',
+                                  members: [],
+                                  name: marketNameDraft.trim(),
+                                  operationId: newOperationId()
+                                });
+                                setEditingMarketName(false);
+                                await detailQuery.refetch();
+                                void qc.invalidateQueries({
+                                  queryKey: researchKeys.lists(session.workspaceId, marketplace)
+                                });
+                              } finally {
+                                setSavingMarketName(false);
+                              }
+                            }}
+                          >
+                            保存
+                          </Button>
+                          <Button
+                            type='button'
+                            size='xs'
+                            variant='ghost'
+                            disabled={savingMarketName}
+                            onClick={() => setEditingMarketName(false)}
+                          >
+                            取消
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <span className='text-sm font-semibold text-foreground'>
+                            {detail.record.name || detail.record.groupName || '未命名市场'}
+                          </span>
+                          {canWriteResearch && !detail.record.archived ? (
+                            <Button
+                              type='button'
+                              size='xs'
+                              variant='ghost'
+                              className='h-6 px-1.5 text-[11px] text-muted-foreground hover:text-foreground'
+                              onClick={() => {
+                                setMarketNameDraft(
+                                  detail.record.name || detail.record.groupName || ''
+                                );
+                                setEditingMarketName(true);
+                              }}
+                            >
+                              {detail.record.name || detail.record.groupName
+                                ? '重命名'
+                                : '命名市场'}
+                            </Button>
+                          ) : null}
+                        </>
+                      )}
+                    </div>
+                  ) : null}
                   <div className='flex flex-wrap items-center gap-2'>
                     <h2 id={titleId} className='font-mono text-base font-semibold'>
                       {headerAsin || '加载中...'}
@@ -2160,7 +2247,7 @@ export default function ResearchDetailDrawer({
                             onClick={() => setActiveAsin('')}
                             className='text-[11px] text-muted-foreground hover:text-foreground'
                           >
-                            返回主款
+                            返回代表商品
                           </Button>
                         ) : null}
                       </div>
@@ -3929,13 +4016,13 @@ export default function ResearchDetailDrawer({
                                         >
                                           <td
                                             className='px-2.5 py-2 align-middle text-center text-[11px] text-muted-foreground'
-                                            title='调研主款不计入竞品均价'
+                                            title='当前市场代表商品'
                                           >
-                                            主款
+                                            代表
                                           </td>
                                           <th
                                             scope='row'
-                                            aria-label={`调研主款 ${detail.product.asin}`}
+                                            aria-label={`代表商品 ${detail.product.asin}`}
                                             className='px-2.5 py-2 text-left align-top font-normal'
                                           >
                                             <div className='flex min-h-[78px] items-start gap-2.5'>
@@ -3966,7 +4053,7 @@ export default function ResearchDetailDrawer({
                                                     sellerName={detail.product.sellerName}
                                                   />
                                                   <span className='rounded bg-slate-800 px-1.5 py-0.5 font-sans text-[10px] font-medium text-white dark:bg-slate-200 dark:text-slate-900'>
-                                                    调研主款
+                                                    代表商品
                                                   </span>
                                                   {isTargetBenchmark ? (
                                                     <span className='rounded bg-blue-600 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white'>
@@ -4024,7 +4111,7 @@ export default function ResearchDetailDrawer({
                                           </th>
                                           <td className='px-2.5 py-2'>
                                             <span className='inline-flex rounded bg-slate-800 px-1.5 py-0.5 text-[11px] font-medium text-white dark:bg-slate-200 dark:text-slate-900'>
-                                              调研主款
+                                              代表商品
                                             </span>
                                           </td>
                                           <td className='px-2.5 py-2'>
@@ -5122,7 +5209,7 @@ export default function ResearchDetailDrawer({
         <div className='space-y-4'>
           <div className='space-y-1.5'>
             <h3 id={switchPrimaryTitleId} className='text-sm font-semibold text-foreground'>
-              确认切换调研主款
+              确认切换代表商品
             </h3>
             <p className='text-xs leading-relaxed text-muted-foreground'>
               确定将{' '}

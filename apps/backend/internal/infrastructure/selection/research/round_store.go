@@ -31,7 +31,7 @@ func roundQuery(db *gorm.DB, ws uint64, mp string) *gorm.DB {
 
 // aggregate 公开编号作为业务标识，内部编号不对外暴露。
 func (row roundRow) aggregate() domain.ResearchAggregate {
-	return domain.ResearchAggregate{ID: row.PublicID, WorkspaceID: row.WorkspaceID, Marketplace: row.Marketplace, TargetASIN: row.ASIN, TargetSelected: row.IsSelected, TargetValuePriceOverrideMinor: row.PriceOverrideMinor, Status: domain.Status(row.Status), NoteTrend: row.NoteTrend, NoteDiff: row.NoteDiff, NoteSummary: row.NoteSummary, Version: row.Version, UpdatedBy: row.UpdatedBy, UpdatedAt: row.UpdatedAt, LastConcludedAt: row.ConcludedAt, Archived: row.ArchivedAt != nil}
+	return domain.ResearchAggregate{ID: row.PublicID, WorkspaceID: row.WorkspaceID, Marketplace: row.Marketplace, Name: row.Name, TargetASIN: row.ASIN, TargetSelected: row.IsSelected, TargetValuePriceOverrideMinor: row.PriceOverrideMinor, Status: domain.Status(row.Status), NoteTrend: row.NoteTrend, NoteDiff: row.NoteDiff, NoteSummary: row.NoteSummary, Version: row.Version, UpdatedBy: row.UpdatedBy, UpdatedAt: row.UpdatedAt, LastConcludedAt: row.ConcludedAt, Archived: row.ArchivedAt != nil}
 }
 
 // hydrate 批量加载成员快照，避免逐条查日志。
@@ -92,7 +92,7 @@ func (r *gormResearchRepo) round(ctx context.Context, ws uint64, mp string, id u
 	db := r.db.WithContext(ctx)
 	q := roundQuery(db, ws, mp)
 	if asin != "" {
-		q = q.Where("h.active_target_product_id=p.id AND p.asin=?", asin)
+		q = q.Where("h.kind='single' AND h.archived_at IS NULL AND p.asin=?", asin).Order("h.updated_at DESC, h.id DESC")
 	} else {
 		q = q.Where("h.public_id=?", id)
 	}
@@ -136,10 +136,10 @@ func (r *gormResearchRepo) GetByASIN(ctx context.Context, ws uint64, mp, asin st
 	return r.round(ctx, ws, mp, 0, asin, false)
 }
 
-// CountForUpdate 按有效单款而非列表行计算名额。
+// CountForUpdate 按有效单款市场数计算名额。
 func (r *gormResearchRepo) CountForUpdate(ctx context.Context, ws uint64, mp string) (int64, error) {
 	var ids []uint64
-	err := r.db.WithContext(ctx).Model(&model.Research{}).Clauses(clause.Locking{Strength: "UPDATE"}).Where("workspace_id=? AND marketplace=? AND active_target_product_id IS NOT NULL", ws, mp).Order("id").Pluck("id", &ids).Error
+	err := r.db.WithContext(ctx).Model(&model.Research{}).Clauses(clause.Locking{Strength: "UPDATE"}).Where("workspace_id=? AND marketplace=? AND kind='single' AND archived_at IS NULL", ws, mp).Order("id").Pluck("id", &ids).Error
 	return int64(len(ids)), err
 }
 
@@ -188,7 +188,7 @@ func (r *gormResearchRepo) CreateRecord(ctx context.Context, rec *domain.Researc
 	if err = db.Model(&e).UpdateColumns(clearLinked()).Error; err != nil {
 		return err
 	}
-	if _, err = r.insertRound(ctx, rec, e.ProductID, "single", ""); err != nil {
+	if _, err = r.insertRound(ctx, rec, e.ProductID, "single", rec.Name); err != nil {
 		return err
 	}
 	return r.badge(ctx, rec, false)
@@ -215,7 +215,7 @@ func (r *gormResearchRepo) insertRound(ctx context.Context, rec *domain.Research
 func (r *gormResearchRepo) UpdateRecordVersioned(ctx context.Context, rec *domain.ResearchAggregate, expected uint64) error {
 	db := r.db.WithContext(ctx)
 	x := db.Model(&model.Research{}).Where("workspace_id=? AND marketplace=? AND public_id=? AND version=? AND archived_at IS NULL", rec.WorkspaceID, rec.Marketplace, rec.ID, expected).
-		UpdateColumns(map[string]any{"version": rec.Version, "updated_by": rec.UpdatedBy, "updated_at": rec.UpdatedAt, "status": rec.Status, "note_diff": rec.NoteDiff, "note_trend": rec.NoteTrend, "note_summary": rec.NoteSummary, "concluded_at": rec.LastConcludedAt})
+		UpdateColumns(map[string]any{"name": rec.Name, "version": rec.Version, "updated_by": rec.UpdatedBy, "updated_at": rec.UpdatedAt, "status": rec.Status, "note_diff": rec.NoteDiff, "note_trend": rec.NoteTrend, "note_summary": rec.NoteSummary, "concluded_at": rec.LastConcludedAt})
 	if x.Error != nil {
 		return x.Error
 	}

@@ -5,17 +5,16 @@ import (
 	"time"
 )
 
-// Research owns a round. PublicID is stable across changes of the target product.
+// Research owns a market research round. TargetProductID points to the representative display product.
 type Research struct {
-	ID                    uint64     `gorm:"primaryKey;uniqueIndex:uk_research_scope_id,priority:3"`
-	WorkspaceID           uint64     `gorm:"not null;uniqueIndex:uk_research_scope_id,priority:1;uniqueIndex:uk_active_target,priority:1;index:idx_research_target,priority:1;index:idx_research_list,priority:1"`
-	Marketplace           string     `gorm:"type:varchar(16);not null;uniqueIndex:uk_research_scope_id,priority:2;uniqueIndex:uk_active_target,priority:2;index:idx_research_target,priority:2;index:idx_research_list,priority:2"`
-	PublicID              uint64     `gorm:"not null;uniqueIndex:uk_research_public"`
-	Name                  string     `gorm:"type:varchar(128);not null;default:''"`
-	Kind                  string     `gorm:"type:varchar(16);not null;default:'single';check:chk_round_kind,kind IN ('single','merged')"`
-	TargetProductID       uint64     `gorm:"not null;index:idx_research_target,priority:3"`
-	ActiveTargetProductID *uint64    `gorm:"->;type:bigint unsigned GENERATED ALWAYS AS (IF(kind='single' AND archived_at IS NULL,target_product_id,NULL)) STORED;uniqueIndex:uk_active_target,priority:3"`
-	Status                string     `gorm:"type:varchar(32);not null;index:idx_research_list,priority:4"`
+	ID              uint64     `gorm:"primaryKey;uniqueIndex:uk_research_scope_id,priority:3"`
+	WorkspaceID     uint64     `gorm:"not null;uniqueIndex:uk_research_scope_id,priority:1;index:idx_research_target,priority:1;index:idx_research_list,priority:1"`
+	Marketplace     string     `gorm:"type:varchar(16);not null;uniqueIndex:uk_research_scope_id,priority:2;index:idx_research_target,priority:2;index:idx_research_list,priority:2"`
+	PublicID        uint64     `gorm:"not null;uniqueIndex:uk_research_public"`
+	Name            string     `gorm:"type:varchar(128);not null;default:''"`
+	Kind            string     `gorm:"type:varchar(16);not null;default:'single';check:chk_round_kind,kind IN ('single','merged')"`
+	TargetProductID uint64     `gorm:"not null;index:idx_research_target,priority:3"`
+	Status          string     `gorm:"type:varchar(32);not null;index:idx_research_list,priority:4"`
 	NoteTrend             string     `gorm:"type:text;not null"`
 	NoteDiff              string     `gorm:"type:text;not null"`
 	NoteSummary           string     `gorm:"type:text;not null"`

@@ -26,14 +26,26 @@ type roundTransition struct {
 	Archived    bool
 }
 
-// ManageResearch 在同一事务中执行合并、拆分或单条移除。
+// ManageResearch 在同一事务中执行合并、拆分、重命名或单条移除。
 func (s *Service) ManageResearch(ctx context.Context, actor Actor, in ManageInput) (*MutationResultDTO, error) {
-	command := map[string]string{"merge": "MergeResearch", "split": "SplitResearch", "withdraw": "WithdrawResearch"}[in.Action]
+	command := map[string]string{"merge": "MergeResearch", "split": "SplitResearch", "withdraw": "WithdrawResearch", "rename": "RenameResearch"}[in.Action]
 	if command == "" || (in.Action != "merge" && len(in.Members) != 0) {
 		return nil, domain.InvalidArgument("无效的调研操作")
 	}
 	return s.runRootMutation(ctx, actor, in.Meta, command, in, func(st Stores, root *domain.ResearchAggregate, now time.Time) (any, any, error) {
 		before := root.Snapshot()
+		if in.Action == "rename" {
+			name := strings.TrimSpace(in.Name)
+			if len([]rune(name)) > 128 {
+				return nil, nil, domain.InvalidArgument("市场名称不能超过 128 字")
+			}
+			prevName := root.Name
+			root.Name = name
+			if root.Group != nil {
+				root.Group.Name = name
+			}
+			return map[string]string{"name": prevName}, map[string]string{"name": name}, nil
+		}
 		if in.Action == "split" {
 			if root.Group == nil {
 				return nil, nil, domain.InvalidArgument("该调研未合并")

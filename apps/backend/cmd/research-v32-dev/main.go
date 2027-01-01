@@ -235,7 +235,6 @@ func rebuildGroups(tx *gorm.DB) error {
 		c.CreatedAt = l.CreatedAt
 		c.ArchivedAt = end
 		c.CreatedBy = l.OperatorID
-		c.ActiveTargetProductID = nil
 		if end != nil {
 			// The legacy merge event did not store the combined verdict. Do not invent it.
 			c.NoteTrend = ""

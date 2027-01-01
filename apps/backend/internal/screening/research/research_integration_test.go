@@ -833,10 +833,10 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 			Where("products.asin = ?", compASIN).Find(&rejectedItems).Error; err != nil {
 			t.Fatalf("query screening rejected: %v", err)
 		}
-		const wantLinkedNote = "随主品 " + mainASIN + " 调研放弃：同质化严重联动放弃"
-		if len(rejectedItems) != 1 || rejectedItems[0].HasResearch || rejectedItems[0].ResearchStatus != "rejected" ||
-			rejectedItems[0].ResearchNote != wantLinkedNote || rejectedItems[0].ManualStatus != "kept" {
-			t.Fatalf("unexpected linked-rejected screening item: %+v", rejectedItems)
+		// 市场模型 A3：只要商品在任意有效市场样本池中即视为 HasResearch=true，按市场状态聚合
+		if len(rejectedItems) != 1 || !rejectedItems[0].HasResearch || rejectedItems[0].ResearchStatus != "rejected" ||
+			rejectedItems[0].ManualStatus != "kept" {
+			t.Fatalf("unexpected market-sample screening item: %+v", rejectedItems)
 		}
 		var noneCount int64
 		if err := gdb.Scopes(gormrepo.ScreeningJoinedFrom(ws1.ID), gormrepo.WithResearchStatus("none")).
@@ -844,10 +844,68 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 			t.Fatalf("count screening none: %v", err)
 		}
 		if noneCount != 0 {
-			t.Fatalf("linked-rejected product must be excluded from none filter, got count=%d", noneCount)
+			t.Fatalf("product in rejected market must be excluded from none filter, got count=%d", noneCount)
 		}
 
-		// 3. 新建独立调研沿用联动放弃说明并消费标记；零重商品返回 nil；撤回后不复活旧联动放弃
+		// 2b. A1 + A3：允许用同一代表商品新建第二个市场（命名+重命名），多市场按 已通过 > 调研中 > 已放弃 聚合
+		secondMarket, err := svc.EnsureResearchWithOptions(ctx, actor1, "US", mainASIN, "面部刷细分市场", true)
+		if err != nil {
+			t.Fatalf("EnsureResearchWithOptions(createNew same ASIN): %v", err)
+		}
+		if secondMarket.ID == mainRec.ID || secondMarket.Name != "面部刷细分市场" {
+			t.Fatalf("expected distinct second market with name, got id=%d name=%q", secondMarket.ID, secondMarket.Name)
+		}
+		if _, err := svc.ManageResearch(ctx, actor1, application.ManageInput{
+			Meta:   application.MutationMetaInput{Marketplace: "US", ResearchID: secondMarket.ID, ExpectedVersion: secondMarket.Version, OperationID: "op-v32-rename"},
+			Action: "rename",
+			Name:   "淋巴面部刷市场",
+		}); err != nil {
+			t.Fatalf("ManageResearch(rename): %v", err)
+		}
+		if _, err := svc.SetCompetitor(ctx, actor1, application.SetCompetitorInput{
+			Meta: application.MutationMetaInput{Marketplace: "US", ResearchID: secondMarket.ID, ExpectedVersion: secondMarket.Version + 1, OperationID: "op-v32-add-comp-m2"},
+			ASIN: compASIN, Role: domain.RoleDirect, Selected: &selTrue,
+		}); err != nil {
+			t.Fatalf("SetCompetitor(secondMarket, comp): %v", err)
+		}
+		if _, err := svc.SaveConclusion(ctx, actor1, application.SaveConclusionInput{
+			Meta:        application.MutationMetaInput{Marketplace: "US", ResearchID: secondMarket.ID, ExpectedVersion: secondMarket.Version + 2, OperationID: "op-v32-approve-m2"},
+			Status:      domain.StatusApproved,
+			NoteSummary: "高增长细分市场通过",
+		}); err != nil {
+			t.Fatalf("SaveConclusion(approved): %v", err)
+		}
+		var approvedItems []model.ScreeningItem
+		if err := gdb.Scopes(gormrepo.ScreeningJoined(ws1.ID), gormrepo.WithResearchStatus("approved")).
+			Where("products.asin = ?", compASIN).Find(&approvedItems).Error; err != nil {
+			t.Fatalf("query screening approved: %v", err)
+		}
+		if len(approvedItems) != 1 || !approvedItems[0].HasResearch || approvedItems[0].ResearchStatus != "approved" {
+			t.Fatalf("expected approved priority over rejected across markets, got %+v", approvedItems)
+		}
+
+		// 3. 归档两个市场后，compASIN 凭 linked_rejected_at 仍保持 HasResearch=false + rejected；新建市场沿用说明并消费，撤回不复活
+		if _, err := svc.ManageResearch(ctx, actor1, application.ManageInput{
+			Meta:   application.MutationMetaInput{Marketplace: "US", ResearchID: mainRec.ID, ExpectedVersion: mainRec.Version + 2, OperationID: "op-v32-withdraw-m1"},
+			Action: "withdraw",
+		}); err != nil {
+			t.Fatalf("WithdrawResearch(mainRec): %v", err)
+		}
+		if _, err := svc.ManageResearch(ctx, actor1, application.ManageInput{
+			Meta:   application.MutationMetaInput{Marketplace: "US", ResearchID: secondMarket.ID, ExpectedVersion: secondMarket.Version + 3, OperationID: "op-v32-withdraw-m2"},
+			Action: "withdraw",
+		}); err != nil {
+			t.Fatalf("WithdrawResearch(secondMarket): %v", err)
+		}
+		const wantLinkedNote = "随主品 " + mainASIN + " 调研放弃：同质化严重联动放弃"
+		var linkedOnly []model.ScreeningItem
+		if err := gdb.Scopes(gormrepo.ScreeningJoined(ws1.ID), gormrepo.WithResearchStatus("rejected")).
+			Where("products.asin = ?", compASIN).Find(&linkedOnly).Error; err != nil {
+			t.Fatalf("query screening linked-rejected: %v", err)
+		}
+		if len(linkedOnly) != 1 || linkedOnly[0].HasResearch || linkedOnly[0].ResearchStatus != "rejected" || linkedOnly[0].ResearchNote != wantLinkedNote {
+			t.Fatalf("expected linked-rejected fallback after archiving markets, got %+v", linkedOnly)
+		}
 		compRec, err := svc.EnsureResearch(ctx, actor1, "US", compASIN)
 		if err != nil {
 			t.Fatalf("EnsureResearch(comp): %v", err)

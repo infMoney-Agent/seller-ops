@@ -2099,7 +2099,7 @@ export function ResearchValueAnalysisPanel({
                           <span>{activeTooltipComp.asin}</span>
                           {activeTooltipComp.isPrimary ? (
                             <span className='rounded bg-slate-800 px-1 py-0.5 font-sans text-[10px] font-medium text-white dark:bg-slate-200 dark:text-slate-900'>
-                              调研主款
+                              代表商品
                             </span>
                           ) : null}
                           {activeAsin === activeTooltipComp.asin ? (

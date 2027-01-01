@@ -191,7 +191,7 @@ func toProtoRecord(r domain.ResearchAggregate) *researchv1.Record {
 		}
 	}
 	return &researchv1.Record{Archived: r.Archived,
-		GroupName: name, GroupMembers: members,
+		Name: r.Name, GroupName: name, GroupMembers: members,
 		Id:              r.ID,
 		Marketplace:     r.Marketplace,
 		TargetAsin:      r.TargetASIN,
@@ -393,7 +393,7 @@ func (h *ConnectHandler) EnsureResearch(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	rec, err := h.svc.EnsureResearch(ctx, actor, req.Msg.Marketplace, req.Msg.Asin)
+	rec, err := h.svc.EnsureResearchWithOptions(ctx, actor, req.Msg.Marketplace, req.Msg.Asin, req.Msg.GetName(), req.Msg.GetCreateNew())
 	if err != nil {
 		return nil, toConnectError(err)
 	}

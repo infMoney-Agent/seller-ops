@@ -278,7 +278,7 @@ export function computeValueRows(
       inScreening: false,
       valueMetrics: targetSubject.valueMetrics
     };
-    out.push(buildComputedRow(primaryComp, true, '调研主款', targetQty, targetPrice));
+    out.push(buildComputedRow(primaryComp, true, '代表商品', targetQty, targetPrice));
   }
 
   for (const comp of competitors) {

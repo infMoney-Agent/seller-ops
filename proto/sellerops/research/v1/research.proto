@@ -113,6 +113,8 @@ message MutationMeta {
 message EnsureResearchRequest {
   string marketplace = 1;
   string asin = 2;
+  optional string name = 3;
+  bool create_new = 4;
 }
 
 message EnsureResearchResponse {
@@ -139,6 +141,7 @@ message ManageResearchResponse {
 
 message Record {
   bool archived = 13;
+  string name = 14;
   string group_name = 11;
   repeated ResearchMember group_members = 12;
   uint64 id = 1;

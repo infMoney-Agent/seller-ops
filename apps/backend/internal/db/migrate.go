@@ -48,7 +48,7 @@ var requiredIndexes = map[string][]string{
 	"product_evaluations":     {"uk_eval_ws_mkt_prod", "uk_eval_ws_mkt_asin", "idx_eval_ws_status", "idx_eval_ws_mkt_res_status", "uk_eval_research_public_id"},
 	"product_evaluation_logs": {"uk_eval_log_ws_mkt_eval_op", "idx_eval_log_ws_mkt_eval_id", "idx_eval_log_ws_prod", "idx_eval_log_scope", "uk_eval_log_research_public_id"},
 
-	"researches":                                   {"uk_research_public", "uk_active_target"},
+	"researches":                                   {"uk_research_public", "idx_research_target"},
 	"research_items":                               {"uk_item_product", "uk_item_owner"},
 	"research_relations":                           {"uk_active_child", "uk_merge_order"},
 	"research_groups":                              {"uk_group_active_name"},
@@ -88,6 +88,9 @@ func Migrate(ctx context.Context, gdb *gorm.DB, opts MigrateOptions) (*MigrateRe
 			return nil, fmt.Errorf("gorm automigrate: %w", err)
 		}
 		if err := relaxLegacyEvaluationID(ctx, gdb); err != nil {
+			return nil, err
+		}
+		if err := dropLegacyActiveTargetConstraint(ctx, gdb); err != nil {
 			return nil, err
 		}
 		report.Applied = true
@@ -182,6 +185,27 @@ func relaxLegacyEvaluationID(ctx context.Context, gdb *gorm.DB) error {
 			if err := db.Exec("ALTER TABLE " + r.TableName + " MODIFY COLUMN evaluation_id BIGINT UNSIGNED NULL DEFAULT NULL").Error; err != nil {
 				return fmt.Errorf("relax legacy evaluation_id on %s: %w", r.TableName, err)
 			}
+		}
+	}
+	return nil
+}
+
+// dropLegacyActiveTargetConstraint 移除 researches 表上的单品唯一约束（uk_active_target / active_target_product_id），
+// 允许同一商品同时作为多个细分市场调研的样本或代表商品。
+func dropLegacyActiveTargetConstraint(ctx context.Context, gdb *gorm.DB) error {
+	db := gdb.WithContext(ctx)
+	migrator := db.Migrator()
+	if !migrator.HasTable("researches") {
+		return nil
+	}
+	if migrator.HasIndex("researches", "uk_active_target") {
+		if err := db.Exec("ALTER TABLE researches DROP INDEX uk_active_target").Error; err != nil {
+			return fmt.Errorf("drop legacy uk_active_target: %w", err)
+		}
+	}
+	if migrator.HasColumn("researches", "active_target_product_id") {
+		if err := db.Exec("ALTER TABLE researches DROP COLUMN active_target_product_id").Error; err != nil {
+			return fmt.Errorf("drop legacy active_target_product_id: %w", err)
 		}
 	}
 	return nil

@@ -570,7 +570,7 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
                           }}
                           className='min-h-6 rounded border border-primary/40 bg-primary/5 px-2 py-0.5 text-[11px] font-medium text-primary transition hover:bg-primary/15 disabled:cursor-not-allowed disabled:opacity-50'
                         >
-                          {switchingPrimaryAsin === p.asin ? '切换中...' : '设为调研主款'}
+                          {switchingPrimaryAsin === p.asin ? '切换中...' : '设为代表商品'}
                         </button>
                       ) : null}
                     </div>

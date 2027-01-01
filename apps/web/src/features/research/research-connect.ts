@@ -197,7 +197,9 @@ export async function dispatchResearchRPC(
       EnsureResearchRequestSchema,
       {
         marketplace: String(body.marketplace || mp).toUpperCase(),
-        asin: String(body.asin || '')
+        asin: String(body.asin || ''),
+        ...(typeof body.name === 'string' && body.name.trim() ? { name: body.name.trim() } : {}),
+        ...(body.createNew === true ? { createNew: true } : {})
       },
       { ignoreUnknownFields: true }
     );

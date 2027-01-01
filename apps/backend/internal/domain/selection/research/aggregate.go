@@ -137,6 +137,7 @@ type KeywordLinkRel struct {
 // ResearchAggregate 为命令侧领域聚合根。
 type ResearchAggregate struct {
 	Archived                      bool
+	Name                          string
 	Group                         *ResearchGroup
 	ID                            uint64
 	WorkspaceID                   uint64

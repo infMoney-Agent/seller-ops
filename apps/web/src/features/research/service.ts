@@ -65,10 +65,19 @@ async function researchFetch<T>(path: string, init: RequestInit = {}): Promise<T
   return json as T;
 }
 
-export async function ensureResearch(marketplace: string, asin: string): Promise<ResearchRecord> {
+export async function ensureResearch(
+  marketplace: string,
+  asin: string,
+  options?: { name?: string; createNew?: boolean }
+): Promise<ResearchRecord> {
   const res = await researchFetch<{ record: ResearchRecord }>('ensure', {
     method: 'POST',
-    body: JSON.stringify({ marketplace, asin })
+    body: JSON.stringify({
+      marketplace,
+      asin,
+      ...(options?.name ? { name: options.name } : {}),
+      ...(options?.createNew ? { createNew: true } : {})
+    })
   });
   return res.record;
 }
@@ -891,7 +900,7 @@ export async function applyReviewAnalysisInsights(params: {
 export function manageResearch(
   record: ResearchRecord,
   input: {
-    action: 'withdraw' | 'merge' | 'split';
+    action: 'withdraw' | 'merge' | 'split' | 'rename';
     members: Pick<ResearchRecord, 'id' | 'version'>[];
     name: string;
     status?: ResearchStatus;

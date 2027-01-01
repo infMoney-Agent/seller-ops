@@ -352,12 +352,12 @@ func TestSwitchPrimarySubject_ValidationAndConflict(t *testing.T) {
 		t.Fatalf("expected InvalidArgument for ASIN not in pool, got %v", err)
 	}
 
-	// Conflict: target already has its own research record
-	_, err = svc.SwitchPrimarySubject(context.Background(), actor, SwitchPrimarySubjectInput{
-		Meta:       MutationMetaInput{Marketplace: "US", ResearchID: 101, ExpectedVersion: 1, OperationID: "op-conflict"},
+	// Market model (A1): representative product may be shared across multiple markets
+	res, err := svc.SwitchPrimarySubject(context.Background(), actor, SwitchPrimarySubjectInput{
+		Meta:       MutationMetaInput{Marketplace: "US", ResearchID: 101, ExpectedVersion: 1, OperationID: "op-shared-rep"},
 		TargetASIN: "B0EXIST999",
 	})
-	if !errors.As(err, &domErr) || domErr.Code != domain.CodeAlreadyExists {
-		t.Fatalf("expected AlreadyExists for conflicting research record, got %v", err)
+	if err != nil || res == nil || res.TargetASIN != "B0EXIST999" {
+		t.Fatalf("expected shared representative product switch to succeed, got res=%+v err=%v", res, err)
 	}
 }

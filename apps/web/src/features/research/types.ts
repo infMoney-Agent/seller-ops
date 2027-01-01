@@ -22,6 +22,7 @@ export type ResearchImportKind = 'product_profile' | 'product_monthly' | 'keywor
 
 export interface ResearchRecord {
   archived?: boolean;
+  name?: string;
   groupName?: string;
   groupMembers?: { id: string; asin: string }[];
   id: string;
@@ -916,7 +917,8 @@ export const COMMAND_LABELS: Record<string, string> = {
   set_competitor: '更新竞品',
   BatchSetCompetitors: '批量添加竞品',
   remove_competitor: '移除竞品',
-  SwitchPrimarySubject: '切换调研主款',
+  SwitchPrimarySubject: '切换代表商品',
+  RenameResearch: '重命名市场',
   attach_keyword: '关联关键词',
   remove_keyword: '移除关键词',
   set_keyword_visibility: '切换关键词显隐',

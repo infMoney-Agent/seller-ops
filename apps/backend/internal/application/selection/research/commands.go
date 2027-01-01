@@ -104,6 +104,11 @@ func marshalJSON(v any) []byte {
 
 // EnsureResearch 幂等创建或返回已有调研记录，串行检查 2,000 条容量上限。
 func (s *Service) EnsureResearch(ctx context.Context, actor Actor, marketplace, asin string) (*domain.ResearchAggregate, error) {
+	return s.EnsureResearchWithOptions(ctx, actor, marketplace, asin, "", false)
+}
+
+// EnsureResearchWithOptions 支持按市场模式新建调研（createNew=true 时即使该代表商品已在其他市场中，也创建新市场并设置市场名称）。
+func (s *Service) EnsureResearchWithOptions(ctx context.Context, actor Actor, marketplace, asin, name string, createNew bool) (*domain.ResearchAggregate, error) {
 	if err := requireWriteAccess(actor); err != nil {
 		return nil, err
 	}
@@ -115,6 +120,10 @@ func (s *Service) EnsureResearch(ctx context.Context, actor Actor, marketplace, 
 	if err != nil {
 		return nil, err
 	}
+	trimmedName := strings.TrimSpace(name)
+	if len([]rune(trimmedName)) > 128 {
+		return nil, domain.InvalidArgument("市场名称不能超过 128 字", domain.FieldViolation{Field: "name", Description: "最多 128 个字符"})
+	}
 
 	var result *domain.ResearchAggregate
 	err = s.uow.Within(ctx, func(st Stores) error {
@@ -124,13 +133,15 @@ func (s *Service) EnsureResearch(ctx context.Context, actor Actor, marketplace, 
 		if err != nil {
 			return err
 		}
-		existing, err := st.Research.GetByASIN(ctx, actor.WorkspaceID, spec.Code, normASIN)
-		if err != nil {
-			return err
-		}
-		if existing != nil {
-			result = existing
-			return nil
+		if !createNew {
+			existing, err := st.Research.GetByASIN(ctx, actor.WorkspaceID, spec.Code, normASIN)
+			if err != nil {
+				return err
+			}
+			if existing != nil {
+				result = existing
+				return nil
+			}
 		}
 		if count >= domain.MaxResearchPerScope {
 			return domain.ResourceExhausted(domain.ReasonCapacityExceeded, "当前空间该站点调研池已达 2,000 条上限")
@@ -141,6 +152,7 @@ func (s *Service) EnsureResearch(ctx context.Context, actor Actor, marketplace, 
 		rec := &domain.ResearchAggregate{
 			WorkspaceID:    actor.WorkspaceID,
 			Marketplace:    spec.Code,
+			Name:           trimmedName,
 			TargetASIN:     normASIN,
 			TargetSelected: true,
 			Status:         domain.StatusPending,
@@ -1191,7 +1203,7 @@ func (s *Service) SwitchPrimarySubject(ctx context.Context, actor Actor, in Swit
 		"target_asin": normASIN,
 	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
 		if normASIN == rec.TargetASIN {
-			return nil, nil, domain.InvalidArgument("目标 ASIN 已是当前调研主款", domain.FieldViolation{Field: "target_asin", Description: "不能与当前主款相同"})
+			return nil, nil, domain.InvalidArgument("目标 ASIN 已是当前代表商品", domain.FieldViolation{Field: "target_asin", Description: "不能与当前代表商品相同"})
 		}
 		existing, err := st.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
 		if err != nil {
@@ -1205,18 +1217,7 @@ func (s *Service) SwitchPrimarySubject(ctx context.Context, actor Actor, in Swit
 			}
 		}
 		if matched == nil {
-			return nil, nil, domain.InvalidArgument("目标 ASIN 不在当前调研竞品池中", domain.FieldViolation{Field: "target_asin", Description: "须为已添加的竞品 ASIN"})
-		}
-
-		otherRec, err := st.Research.GetByASIN(ctx, actor.WorkspaceID, spec.Code, normASIN)
-		if err != nil {
-			return nil, nil, err
-		}
-		if otherRec != nil && otherRec.ID != rec.ID {
-			return nil, nil, domain.AlreadyExists(
-				"TARGET_ASIN_ALREADY_HAS_RESEARCH",
-				fmt.Sprintf("商品 %s 已存在独立深度调研记录（#%d），无法切换为主款", normASIN, otherRec.ID),
-			)
+			return nil, nil, domain.InvalidArgument("目标 ASIN 不在当前市场样本池中", domain.FieldViolation{Field: "target_asin", Description: "须为已添加的市场样本 ASIN"})
 		}
 
 		prevTargetASIN = rec.TargetASIN

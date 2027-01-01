@@ -460,6 +460,7 @@ export default function ResearchWorkspace({
   const [page, setPage] = useState(1);
   const pageSize = 20;
 
+  const [quickMarketName, setQuickMarketName] = useState('');
   const [quickAsin, setQuickAsin] = useState('');
   const [quickError, setQuickError] = useState('');
   const [importOpen, setImportOpen] = useState(false);
@@ -597,17 +598,24 @@ export default function ResearchWorkspace({
 
   async function handleQuickEnsure() {
     const asin = quickAsin.trim().toUpperCase();
+    const name = quickMarketName.trim();
     if (!asin) {
-      setQuickError('请输入 10 位 Amazon ASIN。');
+      setQuickError('请输入 10 位代表商品 Amazon ASIN。');
       return;
     }
     setQuickError('');
     try {
-      const rec = await ensureMutation.mutateAsync({ marketplace, asin });
+      const rec = await ensureMutation.mutateAsync({
+        marketplace,
+        asin,
+        name: name || undefined,
+        createNew: Boolean(name)
+      });
+      setQuickMarketName('');
       setQuickAsin('');
       setActiveRecordId(rec.id);
     } catch (err) {
-      setQuickError(err instanceof Error ? err.message : '创建或定位调研失败。');
+      setQuickError(err instanceof Error ? err.message : '创建或定位市场调研失败。');
     }
   }
 
@@ -706,14 +714,26 @@ export default function ResearchWorkspace({
           <div className='flex items-center gap-1.5'>
             <input
               type='text'
+              value={quickMarketName}
+              onChange={(e) => setQuickMarketName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void handleQuickEnsure();
+              }}
+              aria-label='市场名称（可选）'
+              placeholder='市场名称（填则新建市场）'
+              maxLength={128}
+              className='w-44 rounded-md border bg-background px-2.5 py-1.5 text-xs'
+            />
+            <input
+              type='text'
               value={quickAsin}
               onChange={(e) => setQuickAsin(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void handleQuickEnsure();
               }}
-              aria-label='新建或打开调研的 ASIN'
-              placeholder='输入 ASIN 新建/打开调研'
-              className='w-44 rounded-md border bg-background px-2.5 py-1.5 font-mono text-xs'
+              aria-label='代表商品 ASIN'
+              placeholder='代表商品 ASIN'
+              className='w-40 rounded-md border bg-background px-2.5 py-1.5 font-mono text-xs'
             />
             <Button
               type='button'
@@ -1084,6 +1104,22 @@ export default function ResearchWorkspace({
                           item={item}
                         />
                         <div className='min-w-0 flex-1 space-y-1.5'>
+                          {item.record.name || item.record.groupName ? (
+                            <div className='flex items-center gap-1.5'>
+                              <span className='rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary'>
+                                市场
+                              </span>
+                              <Button
+                                type='button'
+                                variant='link'
+                                size='xs'
+                                className='h-auto max-w-full justify-start truncate p-0 text-xs font-semibold text-foreground hover:text-primary'
+                                onClick={() => openRecord(item.record.id, 'overview')}
+                              >
+                                {item.record.name || item.record.groupName}
+                              </Button>
+                            </div>
+                          ) : null}
                           <div className='flex flex-wrap items-center gap-1.5 text-xs'>
                             <button
                               type='button'

@@ -248,8 +248,17 @@ export function useEnsureResearch() {
   const session = useSellerSession();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ marketplace, asin }: { marketplace: string; asin: string }) =>
-      ensureResearch(marketplace, asin),
+    mutationFn: ({
+      marketplace,
+      asin,
+      name,
+      createNew
+    }: {
+      marketplace: string;
+      asin: string;
+      name?: string;
+      createNew?: boolean;
+    }) => ensureResearch(marketplace, asin, { name, createNew }),
     onSuccess: (_, vars) => {
       void qc.invalidateQueries({
         queryKey: researchKeys.lists(session.workspaceId, vars.marketplace)
