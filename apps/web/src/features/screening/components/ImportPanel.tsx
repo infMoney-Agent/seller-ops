@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import ProductIdentity from '@/components/product/ProductIdentity';
+import ProductIdentity, { AsinHeaderCopyButton } from '@/components/product/ProductIdentity';
 import { useScreeningQuery } from '../queries';
 import { download, request } from '../service';
 import { sourceLabels } from './MonthlyHistory';
@@ -435,7 +435,18 @@ export default function ImportPanel({
                 <tr>
                   {['来源行', 'ASIN / 标题', '价格 USD', '月销量', '检查结果'].map((label) => (
                     <th scope='col' className='p-2' key={label}>
-                      {label}
+                      {label === 'ASIN / 标题' ? (
+                        <span className='inline-flex items-center gap-1'>
+                          <span>{label}</span>
+                          <AsinHeaderCopyButton
+                            allAsins={(preview.data?.items ?? []).map((row) =>
+                              String(row.normalized_data?.asin || '')
+                            )}
+                          />
+                        </span>
+                      ) : (
+                        label
+                      )}
                     </th>
                   ))}
                 </tr>

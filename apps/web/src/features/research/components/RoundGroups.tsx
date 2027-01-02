@@ -141,13 +141,17 @@ export function RoundGroups({
             size='sm'
             variant={activeGroupId ? 'outline' : 'default'}
             aria-pressed={!activeGroupId}
-            onClick={() => onSelectGroup('')}
+            onClick={() => {
+              setDraft(null);
+              onSelectGroup('');
+            }}
           >
             全部商品 ({items.length})
           </Button>
         ) : null}
         {groups.map((g) => {
           const selected = activeGroupId === g.id && Boolean(onSelectGroup);
+          const isEditingThis = draft?.id === g.id;
           return (
             <div key={g.id} className='inline-flex items-center gap-1'>
               <Button
@@ -155,7 +159,12 @@ export function RoundGroups({
                 size='sm'
                 variant={selected ? 'default' : 'outline'}
                 aria-pressed={onSelectGroup ? selected : undefined}
-                onClick={() => (onSelectGroup ? onSelectGroup(selected ? '' : g.id) : edit(g))}
+                disabled={!onSelectGroup}
+                onClick={() => {
+                  if (!onSelectGroup) return;
+                  setDraft(null);
+                  onSelectGroup(selected ? '' : g.id);
+                }}
               >
                 <span
                   aria-hidden='true'
@@ -164,15 +173,16 @@ export function RoundGroups({
                 />
                 {g.name} · {g.asins?.length || 0}
               </Button>
-              {onSelectGroup && canWrite ? (
+              {canWrite ? (
                 <Button
                   type='button'
                   size='xs'
-                  variant='ghost'
-                  aria-label={`编辑分组 ${g.name}`}
-                  onClick={() => edit(g)}
+                  variant={isEditingThis ? 'secondary' : 'ghost'}
+                  aria-expanded={isEditingThis}
+                  aria-label={`${isEditingThis ? '收起编辑' : '编辑分组'} ${g.name}`}
+                  onClick={() => (isEditingThis ? setDraft(null) : edit(g))}
                 >
-                  编辑
+                  {isEditingThis ? '收起' : '编辑'}
                 </Button>
               ) : null}
             </div>
@@ -182,9 +192,18 @@ export function RoundGroups({
           <Button
             type='button'
             size='sm'
-            variant='outline'
+            variant={draft?.id === '0' ? 'secondary' : 'outline'}
+            aria-expanded={draft?.id === '0'}
             onClick={() =>
-              edit({ id: '0', name: '', color: '#e11d48', sortOrder: groups.length, asins: [] })
+              draft?.id === '0'
+                ? setDraft(null)
+                : edit({
+                    id: '0',
+                    name: '',
+                    color: '#e11d48',
+                    sortOrder: groups.length,
+                    asins: []
+                  })
             }
           >
             新建分组

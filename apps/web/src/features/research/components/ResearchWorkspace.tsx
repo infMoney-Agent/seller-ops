@@ -11,8 +11,10 @@ import AsinTools, { ParentAsinBadge } from '@/features/screening/components/Asin
 import BilingualProductTitle from '@/features/screening/components/BilingualProductTitle';
 import ProductImagePreview from '@/features/screening/components/ProductImagePreview';
 import { Badge } from '@/features/screening/components/shared';
+import { AsinHeaderCopyButton } from '@/components/product/ProductIdentity';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { normalizeAsinSearchPaste } from '@/lib/asin';
 import {
   consumePendingExtensionPush,
   subscribeExtensionPushes,
@@ -832,15 +834,18 @@ export default function ResearchWorkspace({
               }}
               onPaste={(e) => {
                 const pasted = e.clipboardData?.getData('text');
-                if (!pasted || !/[\r\n]/.test(pasted)) return;
-                e.preventDefault();
-                const normalized = pasted.replace(/[\r\n]+/g, ' ').trim();
-                const el = e.currentTarget;
-                const start = el.selectionStart ?? keyword.length;
-                const end = el.selectionEnd ?? keyword.length;
-                const next = `${keyword.slice(0, start)}${normalized}${keyword.slice(end)}`;
-                setKeyword(next);
-                setPage(1);
+                if (!pasted) return;
+                const next = normalizeAsinSearchPaste(
+                  pasted,
+                  keyword,
+                  e.currentTarget.selectionStart,
+                  e.currentTarget.selectionEnd
+                );
+                if (next !== null) {
+                  e.preventDefault();
+                  setKeyword(next);
+                  setPage(1);
+                }
               }}
               autoCorrect='off'
               autoCapitalize='none'
@@ -1015,7 +1020,15 @@ export default function ResearchWorkspace({
             <thead className='sticky top-16 z-20 bg-muted text-muted-foreground md:top-14 [&_th]:bg-muted'>
               <tr>
                 <th scope='col' className='w-[20%] border-b px-3 py-3 font-medium'>
-                  商品信息
+                  <span className='inline-flex items-center gap-1'>
+                    <span>商品信息</span>
+                    <AsinHeaderCopyButton
+                      allAsins={visibleItems.map((item) => item.record.targetAsin)}
+                      selectedAsins={
+                        canManage ? selected.map((item) => item.record.targetAsin) : undefined
+                      }
+                    />
+                  </span>
                 </th>
                 <th scope='col' className='w-[11%] border-b px-2.5 py-3 font-medium'>
                   初筛与利润

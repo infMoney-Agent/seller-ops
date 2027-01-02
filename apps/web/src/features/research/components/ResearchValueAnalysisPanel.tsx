@@ -5,11 +5,13 @@
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Icons } from '@/components/icons';
 import {
+  AsinHeaderCopyButton,
   AsinTools,
   ProductImagePreview,
   SellerRegionBadge
 } from '@/components/product/ProductIdentity';
 import { Button } from '@/components/ui/button';
+import { extractAsins, normalizeAsinSearchPaste } from '@/lib/asin';
 import { cn } from '@/lib/utils';
 import type {
   CompetitorItem,
@@ -576,9 +578,12 @@ export function ResearchValueAnalysisPanel({
 
   const tableRows = useMemo(() => {
     const q = searchText.trim().toLowerCase();
+    const parsedAsins = extractAsins(searchText);
+    const asinSet = parsedAsins.length > 0 ? new Set(parsedAsins) : null;
     const filtered = q
       ? cohortRows.filter(
           (r) =>
+            (asinSet !== null && asinSet.has(r.asin.toUpperCase())) ||
             r.asin.toLowerCase().includes(q) ||
             r.title.toLowerCase().includes(q) ||
             r.spec.toLowerCase().includes(q) ||
@@ -2219,11 +2224,25 @@ export function ResearchValueAnalysisPanel({
 
             <input
               type='text'
-              aria-label='搜索竞品'
-              placeholder='搜索 ASIN / 名称 / 规格 / 材质…'
+              aria-label='搜索竞品（支持粘贴多个 ASIN）'
+              placeholder='搜索 ASIN（支持多个）/ 名称 / 规格 / 材质…'
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
-              className='w-48 rounded-md border bg-background px-2.5 py-1 text-xs text-foreground focus:border-primary focus:outline-none'
+              onPaste={(e) => {
+                const pasted = e.clipboardData?.getData('text');
+                if (!pasted) return;
+                const next = normalizeAsinSearchPaste(
+                  pasted,
+                  searchText,
+                  e.currentTarget.selectionStart,
+                  e.currentTarget.selectionEnd
+                );
+                if (next !== null) {
+                  e.preventDefault();
+                  setSearchText(next);
+                }
+              }}
+              className='w-56 rounded-md border bg-background px-2.5 py-1 text-xs text-foreground focus:border-primary focus:outline-none'
             />
 
             <select
@@ -2364,7 +2383,15 @@ export function ResearchValueAnalysisPanel({
                   scope='col'
                   className='sticky left-0 z-30 min-w-[260px] border-r border-b bg-muted px-2.5 py-2 font-medium'
                 >
-                  商品 / ASIN
+                  <span className='inline-flex items-center gap-1'>
+                    <span>商品 / ASIN</span>
+                    <AsinHeaderCopyButton
+                      allAsins={tableRows.map((row) => row.asin)}
+                      selectedAsins={tableRows
+                        .filter((row) => row.comp.selected)
+                        .map((row) => row.asin)}
+                    />
+                  </span>
                 </th>
                 {showCoreCols ? (
                   <>

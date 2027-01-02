@@ -27,6 +27,7 @@ import { Icons } from '@/components/icons';
 import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import DataDialogContent from './DataDialogContent';
 import { useSellerSession } from '@/features/auth/session';
+import { normalizeAsinSearchPaste } from '@/lib/asin';
 import { cn } from '@/lib/utils';
 import { useJob, useScreeningQuery } from '../queries';
 import { download, request } from '../service';
@@ -36,6 +37,7 @@ import { productTrademark, trademarkOptionLabel } from '../trademark';
 import { useTableTextAlignment } from '../use-table-text-alignment';
 import { countryCode, listingAge, shanghaiToday } from '../product-display';
 import ProductIdentity, {
+  AsinHeaderCopyButton,
   AsinTools,
   ParentAsinBadge,
   ProductImagePreview
@@ -613,6 +615,14 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
     setFilters((old) => ({ ...old, [key]: value }));
     setPage(1);
   }
+  const pageAsins = useMemo(
+    () => (products.data?.items ?? []).map((p) => p.asin),
+    [products.data?.items]
+  );
+  const selectedPageAsins = useMemo(
+    () => (products.data?.items ?? []).filter((p) => Boolean(selected[p.id])).map((p) => p.asin),
+    [products.data?.items, selected]
+  );
   const columns = useMemo<ColumnDef<Product>[]>(
     () => [
       {
@@ -640,7 +650,12 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
       },
       {
         accessorKey: 'asin',
-        header: '商品标题',
+        header: () => (
+          <span className='inline-flex items-center gap-1'>
+            <span>商品标题</span>
+            <AsinHeaderCopyButton allAsins={pageAsins} selectedAsins={selectedPageAsins} />
+          </span>
+        ),
         cell: ({ row }) => (
           <ProductIdentityCell
             product={row.original}
@@ -845,9 +860,11 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
       openProfit,
       openResearch,
       openReview,
+      pageAsins,
       pageSelectedCount,
       pageSelectionIds,
       products.isPlaceholderData,
+      selectedPageAsins,
       today,
       toggleAllPage,
       toggleFamilyRow
@@ -1110,10 +1127,24 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                       />
                       <Input
                         ref={searchInputRef}
-                        placeholder='搜索 ASIN 或商品标题'
+                        placeholder='搜索 ASIN（支持多个）或商品标题'
                         className='pr-8 pl-8'
                         value={filters.q || ''}
                         onChange={(e) => filter('q', e.target.value)}
+                        onPaste={(e) => {
+                          const pasted = e.clipboardData?.getData('text');
+                          if (!pasted) return;
+                          const next = normalizeAsinSearchPaste(
+                            pasted,
+                            filters.q || '',
+                            e.currentTarget.selectionStart,
+                            e.currentTarget.selectionEnd
+                          );
+                          if (next !== null) {
+                            e.preventDefault();
+                            filter('q', next);
+                          }
+                        }}
                       />
                       <kbd
                         aria-hidden='true'

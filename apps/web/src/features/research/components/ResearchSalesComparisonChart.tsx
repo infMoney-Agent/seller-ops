@@ -14,7 +14,7 @@ import {
   type MouseEvent as ReactMouseEvent
 } from 'react';
 import { Button } from '@/components/ui/button';
-import ProductIdentity from '@/components/product/ProductIdentity';
+import ProductIdentity, { AsinHeaderCopyButton } from '@/components/product/ProductIdentity';
 import { cn } from '@/lib/utils';
 import {
   computeLaunchAgeMonths,
@@ -311,7 +311,15 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
                 对比
               </th>
               <th scope='col' className='px-3 py-2 font-semibold'>
-                ASIN / 角色定位
+                <span className='inline-flex items-center gap-1'>
+                  <span>ASIN / 角色定位</span>
+                  <AsinHeaderCopyButton
+                    allAsins={sortedProducts.map((p) => p.asin)}
+                    selectedAsins={sortedProducts
+                      .filter((p) => Boolean(selectedMap[p.asin]))
+                      .map((p) => p.asin)}
+                  />
+                </span>
               </th>
               <th
                 scope='col'

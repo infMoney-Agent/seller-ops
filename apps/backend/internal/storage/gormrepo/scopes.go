@@ -128,14 +128,81 @@ func ScreeningEvalScope(workspaceID uint64) func(*gorm.DB) *gorm.DB {
 	}
 }
 
-// WithKeyword 按 ASIN、父体 ASIN、中英文标题或品牌做模糊筛选。
+// ExtractSearchASINs 从搜索关键词中提取全部合法的 10 位 ASIN（大写、去重、保序）。
+// 按非 ASCII 字母数字边界切分，要求 10 位 token 至少包含 1 位数字，避免将纯字母英文词误判为 ASIN；
+// 同时兼容无分隔符拼接的多条 B0 开头 ASIN（如多行粘贴被剥离换行后的情形）。
+func ExtractSearchASINs(raw string) []string {
+	var out []string
+	var seen map[string]struct{}
+	add := func(token string) {
+		upper := strings.ToUpper(token)
+		if seen == nil {
+			seen = make(map[string]struct{})
+		}
+		if _, ok := seen[upper]; ok {
+			return
+		}
+		seen[upper] = struct{}{}
+		out = append(out, upper)
+	}
+	isAlnum := func(b byte) bool {
+		return (b >= '0' && b <= '9') || (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z')
+	}
+	n := len(raw)
+	for i := 0; i < n; {
+		if !isAlnum(raw[i]) {
+			i++
+			continue
+		}
+		j := i + 1
+		for j < n && isAlnum(raw[j]) {
+			j++
+		}
+		segLen := j - i
+		if segLen == 10 {
+			for k := i; k < j; k++ {
+				if raw[k] >= '0' && raw[k] <= '9' {
+					add(raw[i:j])
+					break
+				}
+			}
+		} else if segLen >= 20 && segLen%10 == 0 {
+			allB0 := true
+			for p := i; p < j; p += 10 {
+				if (raw[p] != 'B' && raw[p] != 'b') || raw[p+1] != '0' {
+					allB0 = false
+					break
+				}
+			}
+			if allB0 {
+				for p := i; p < j; p += 10 {
+					add(raw[p : p+10])
+				}
+			}
+		}
+		i = j
+	}
+	return out
+}
+
+// WithKeyword 按 ASIN（支持多个）、父体 ASIN、中英文标题或品牌做筛选。
 func WithKeyword(keyword string) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		kw := strings.TrimSpace(keyword)
 		if kw == "" {
 			return db
 		}
+		asins := ExtractSearchASINs(kw)
+		if len(asins) >= 2 {
+			return db.Where("(products.asin IN ? OR products.parent_asin IN ?)", asins, asins)
+		}
 		pattern := "%" + kw + "%"
+		if len(asins) == 1 {
+			return db.Where(
+				"(products.asin IN ? OR products.parent_asin IN ? OR products.asin LIKE ? OR products.parent_asin LIKE ? OR products.title_zh LIKE ? OR products.title_en LIKE ? OR products.brand LIKE ?)",
+				asins, asins, pattern, pattern, pattern, pattern, pattern,
+			)
+		}
 		return db.Where(clause.Or(
 			clause.Like{Column: clause.Column{Table: "products", Name: "asin"}, Value: pattern},
 			clause.Like{Column: clause.Column{Table: "products", Name: "parent_asin"}, Value: pattern},

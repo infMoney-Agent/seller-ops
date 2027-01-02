@@ -110,8 +110,17 @@ func (s *service) gormReviewMembers(ctx context.Context, ws uint64, params url.V
 			q = q.Scopes(gormrepo.WithMachineResult(mapLegacyToGORMMachine(value)))
 		}
 		if value := params.Get("q"); value != "" {
-			pattern := "%" + value + "%"
-			q = q.Where("(products.asin LIKE ? OR products.title_en LIKE ? OR JSON_UNQUOTE(JSON_EXTRACT(products.source_data,'$.title')) LIKE ?)", pattern, pattern, pattern)
+			asins := gormrepo.ExtractSearchASINs(value)
+			if len(asins) >= 2 {
+				q = q.Where("(products.asin IN ? OR products.parent_asin IN ?)", asins, asins)
+			} else {
+				pattern := "%" + value + "%"
+				if len(asins) == 1 {
+					q = q.Where("(products.asin IN ? OR products.parent_asin IN ? OR products.asin LIKE ? OR products.title_en LIKE ? OR JSON_UNQUOTE(JSON_EXTRACT(products.source_data,'$.title')) LIKE ?)", asins, asins, pattern, pattern, pattern)
+				} else {
+					q = q.Where("(products.asin LIKE ? OR products.title_en LIKE ? OR JSON_UNQUOTE(JSON_EXTRACT(products.source_data,'$.title')) LIKE ?)", pattern, pattern, pattern)
+				}
+			}
 		}
 		for _, pair := range [][2]string{{"recommendation", "recommendation"}, {"seller_region", "seller_region"}, {"direction", "direction"}} {
 			if value := params.Get(pair[0]); value != "" {
