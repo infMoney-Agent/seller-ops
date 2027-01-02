@@ -15,7 +15,7 @@ import {
   type ApplyReviewAnalysisInsightsResult,
   type ReviewAnalysisCandidate,
   type ReviewAnalysisReport,
-  type ReviewInsight
+  type ReviewBucket
 } from '../types';
 
 export interface AnalysisProductOption {
@@ -40,7 +40,7 @@ interface Props {
   marketplace: string;
   researchId: string;
   recordVersion: string;
-  insights: ReviewInsight[];
+  buckets: ReviewBucket[];
   productOptions: AnalysisProductOption[];
   initialAsin?: string;
   initialRating?: number;
@@ -81,7 +81,7 @@ export function ResearchReviewAnalysisDrawer({
   marketplace,
   researchId,
   recordVersion,
-  insights,
+  buckets,
   productOptions,
   initialAsin,
   initialRating,
@@ -244,18 +244,18 @@ export function ResearchReviewAnalysisDrawer({
     const maxVal = maxRating ? Number(maxRating) : undefined;
     const hasFilter = minVal !== undefined || maxVal !== undefined;
     let count = 0;
-    for (const r of insights) {
+    for (const r of buckets) {
       if (r.insightType !== 'review') continue;
-      if ((r.competitorAsin || '').toUpperCase() !== selectedAsin.toUpperCase()) continue;
+      if ((r.asin || '').toUpperCase() !== selectedAsin.toUpperCase()) continue;
       if (hasFilter) {
         if (r.rating === undefined || r.rating < 1 || r.rating > 5) continue;
         if (minVal !== undefined && r.rating < minVal) continue;
         if (maxVal !== undefined && r.rating > maxVal) continue;
       }
-      count++;
+      count += r.count;
     }
     return count;
-  }, [insights, selectedAsin, minRating, maxRating]);
+  }, [buckets, selectedAsin, minRating, maxRating]);
 
   const parsedMin = minRating ? Number(minRating) : undefined;
   const parsedMax = maxRating ? Number(maxRating) : undefined;

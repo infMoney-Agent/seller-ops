@@ -72,6 +72,9 @@ const (
 	// ResearchServiceReorderKeywordsProcedure is the fully-qualified name of the ResearchService's
 	// ReorderKeywords RPC.
 	ResearchServiceReorderKeywordsProcedure = "/sellerops.research.v1.ResearchService/ReorderKeywords"
+	// ResearchServiceSaveResearchGroupProcedure is the fully-qualified name of the ResearchService's
+	// SaveResearchGroup RPC.
+	ResearchServiceSaveResearchGroupProcedure = "/sellerops.research.v1.ResearchService/SaveResearchGroup"
 	// ResearchServiceManageResearchProcedure is the fully-qualified name of the ResearchService's
 	// ManageResearch RPC.
 	ResearchServiceManageResearchProcedure = "/sellerops.research.v1.ResearchService/ManageResearch"
@@ -152,6 +155,7 @@ type ResearchServiceClient interface {
 	RemoveKeyword(context.Context, *connect.Request[v1.RemoveKeywordRequest]) (*connect.Response[v1.RemoveKeywordResponse], error)
 	SetKeywordVisibility(context.Context, *connect.Request[v1.SetKeywordVisibilityRequest]) (*connect.Response[v1.SetKeywordVisibilityResponse], error)
 	ReorderKeywords(context.Context, *connect.Request[v1.ReorderKeywordsRequest]) (*connect.Response[v1.ReorderKeywordsResponse], error)
+	SaveResearchGroup(context.Context, *connect.Request[v1.SaveResearchGroupRequest]) (*connect.Response[v1.SaveResearchGroupResponse], error)
 	ManageResearch(context.Context, *connect.Request[v1.ManageResearchRequest]) (*connect.Response[v1.ManageResearchResponse], error)
 	CleanupCompetitors(context.Context, *connect.Request[v1.CleanupCompetitorsRequest]) (*connect.Response[v1.CleanupCompetitorsResponse], error)
 	SaveConclusion(context.Context, *connect.Request[v1.SaveConclusionRequest]) (*connect.Response[v1.SaveConclusionResponse], error)
@@ -262,6 +266,12 @@ func NewResearchServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			httpClient,
 			baseURL+ResearchServiceReorderKeywordsProcedure,
 			connect.WithSchema(researchServiceMethods.ByName("ReorderKeywords")),
+			connect.WithClientOptions(opts...),
+		),
+		saveResearchGroup: connect.NewClient[v1.SaveResearchGroupRequest, v1.SaveResearchGroupResponse](
+			httpClient,
+			baseURL+ResearchServiceSaveResearchGroupProcedure,
+			connect.WithSchema(researchServiceMethods.ByName("SaveResearchGroup")),
 			connect.WithClientOptions(opts...),
 		),
 		manageResearch: connect.NewClient[v1.ManageResearchRequest, v1.ManageResearchResponse](
@@ -408,6 +418,7 @@ type researchServiceClient struct {
 	removeKeyword                     *connect.Client[v1.RemoveKeywordRequest, v1.RemoveKeywordResponse]
 	setKeywordVisibility              *connect.Client[v1.SetKeywordVisibilityRequest, v1.SetKeywordVisibilityResponse]
 	reorderKeywords                   *connect.Client[v1.ReorderKeywordsRequest, v1.ReorderKeywordsResponse]
+	saveResearchGroup                 *connect.Client[v1.SaveResearchGroupRequest, v1.SaveResearchGroupResponse]
 	manageResearch                    *connect.Client[v1.ManageResearchRequest, v1.ManageResearchResponse]
 	cleanupCompetitors                *connect.Client[v1.CleanupCompetitorsRequest, v1.CleanupCompetitorsResponse]
 	saveConclusion                    *connect.Client[v1.SaveConclusionRequest, v1.SaveConclusionResponse]
@@ -495,6 +506,11 @@ func (c *researchServiceClient) SetKeywordVisibility(ctx context.Context, req *c
 // ReorderKeywords calls sellerops.research.v1.ResearchService.ReorderKeywords.
 func (c *researchServiceClient) ReorderKeywords(ctx context.Context, req *connect.Request[v1.ReorderKeywordsRequest]) (*connect.Response[v1.ReorderKeywordsResponse], error) {
 	return c.reorderKeywords.CallUnary(ctx, req)
+}
+
+// SaveResearchGroup calls sellerops.research.v1.ResearchService.SaveResearchGroup.
+func (c *researchServiceClient) SaveResearchGroup(ctx context.Context, req *connect.Request[v1.SaveResearchGroupRequest]) (*connect.Response[v1.SaveResearchGroupResponse], error) {
+	return c.saveResearchGroup.CallUnary(ctx, req)
 }
 
 // ManageResearch calls sellerops.research.v1.ResearchService.ManageResearch.
@@ -618,6 +634,7 @@ type ResearchServiceHandler interface {
 	RemoveKeyword(context.Context, *connect.Request[v1.RemoveKeywordRequest]) (*connect.Response[v1.RemoveKeywordResponse], error)
 	SetKeywordVisibility(context.Context, *connect.Request[v1.SetKeywordVisibilityRequest]) (*connect.Response[v1.SetKeywordVisibilityResponse], error)
 	ReorderKeywords(context.Context, *connect.Request[v1.ReorderKeywordsRequest]) (*connect.Response[v1.ReorderKeywordsResponse], error)
+	SaveResearchGroup(context.Context, *connect.Request[v1.SaveResearchGroupRequest]) (*connect.Response[v1.SaveResearchGroupResponse], error)
 	ManageResearch(context.Context, *connect.Request[v1.ManageResearchRequest]) (*connect.Response[v1.ManageResearchResponse], error)
 	CleanupCompetitors(context.Context, *connect.Request[v1.CleanupCompetitorsRequest]) (*connect.Response[v1.CleanupCompetitorsResponse], error)
 	SaveConclusion(context.Context, *connect.Request[v1.SaveConclusionRequest]) (*connect.Response[v1.SaveConclusionResponse], error)
@@ -724,6 +741,12 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 		ResearchServiceReorderKeywordsProcedure,
 		svc.ReorderKeywords,
 		connect.WithSchema(researchServiceMethods.ByName("ReorderKeywords")),
+		connect.WithHandlerOptions(opts...),
+	)
+	researchServiceSaveResearchGroupHandler := connect.NewUnaryHandler(
+		ResearchServiceSaveResearchGroupProcedure,
+		svc.SaveResearchGroup,
+		connect.WithSchema(researchServiceMethods.ByName("SaveResearchGroup")),
 		connect.WithHandlerOptions(opts...),
 	)
 	researchServiceManageResearchHandler := connect.NewUnaryHandler(
@@ -880,6 +903,8 @@ func NewResearchServiceHandler(svc ResearchServiceHandler, opts ...connect.Handl
 			researchServiceSetKeywordVisibilityHandler.ServeHTTP(w, r)
 		case ResearchServiceReorderKeywordsProcedure:
 			researchServiceReorderKeywordsHandler.ServeHTTP(w, r)
+		case ResearchServiceSaveResearchGroupProcedure:
+			researchServiceSaveResearchGroupHandler.ServeHTTP(w, r)
 		case ResearchServiceManageResearchProcedure:
 			researchServiceManageResearchHandler.ServeHTTP(w, r)
 		case ResearchServiceCleanupCompetitorsProcedure:
@@ -981,6 +1006,10 @@ func (UnimplementedResearchServiceHandler) SetKeywordVisibility(context.Context,
 
 func (UnimplementedResearchServiceHandler) ReorderKeywords(context.Context, *connect.Request[v1.ReorderKeywordsRequest]) (*connect.Response[v1.ReorderKeywordsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.ReorderKeywords is not implemented"))
+}
+
+func (UnimplementedResearchServiceHandler) SaveResearchGroup(context.Context, *connect.Request[v1.SaveResearchGroupRequest]) (*connect.Response[v1.SaveResearchGroupResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sellerops.research.v1.ResearchService.SaveResearchGroup is not implemented"))
 }
 
 func (UnimplementedResearchServiceHandler) ManageResearch(context.Context, *connect.Request[v1.ManageResearchRequest]) (*connect.Response[v1.ManageResearchResponse], error) {

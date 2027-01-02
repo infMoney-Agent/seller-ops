@@ -16,19 +16,48 @@ type ManageInput struct {
 	Status       domain.Status
 }
 
-// ManageResearch 在同一事务中执行合并、拆分或单条移除。
+type compositeStore interface {
+	CreateComposite(context.Context, *domain.ResearchAggregate, []*domain.ResearchAggregate, []domain.CompetitorRel) error
+	EndComposite(context.Context, *domain.ResearchAggregate, string, time.Time) (uint64, error)
+}
+type roundTransition struct {
+	ID, Version uint64
+	Payload     any
+	Archived    bool
+}
+
+// ManageResearch 在同一事务中执行合并、拆分、重命名或单条移除。
 func (s *Service) ManageResearch(ctx context.Context, actor Actor, in ManageInput) (*MutationResultDTO, error) {
-	command := map[string]string{"merge": "MergeResearch", "split": "SplitResearch", "withdraw": "WithdrawResearch"}[in.Action]
+	command := map[string]string{"merge": "MergeResearch", "split": "SplitResearch", "withdraw": "WithdrawResearch", "rename": "RenameResearch"}[in.Action]
 	if command == "" || (in.Action != "merge" && len(in.Members) != 0) {
 		return nil, domain.InvalidArgument("无效的调研操作")
 	}
 	return s.runRootMutation(ctx, actor, in.Meta, command, in, func(st Stores, root *domain.ResearchAggregate, now time.Time) (any, any, error) {
 		before := root.Snapshot()
+		if in.Action == "rename" {
+			name := strings.TrimSpace(in.Name)
+			if len([]rune(name)) > 128 {
+				return nil, nil, domain.InvalidArgument("市场名称不能超过 128 字")
+			}
+			prevName := root.Name
+			root.Name = name
+			if root.Group != nil {
+				root.Group.Name = name
+			}
+			return map[string]string{"name": prevName}, map[string]string{"name": name}, nil
+		}
 		if in.Action == "split" {
 			if root.Group == nil {
 				return nil, nil, domain.InvalidArgument("该调研未合并")
 			}
 			old := root.Group
+			if repo, ok := st.Research.(compositeStore); ok {
+				v, err := repo.EndComposite(ctx, root, actor.ActorID, now)
+				if err != nil {
+					return nil, nil, err
+				}
+				return old, roundTransition{old.Members[0].ID, v, old.Members, true}, nil
+			}
 			if err := syncMembers(ctx, st, actor, root, now, true, in.Meta.OperationID); err != nil {
 				return nil, nil, err
 			}
@@ -59,11 +88,33 @@ func (s *Service) ManageResearch(ctx context.Context, actor Actor, in ManageInpu
 			if err != nil {
 				return nil, nil, err
 			}
-			if peer == nil || peer.Version != m.Version || peer.Group != nil {
+			if peer == nil || peer.Archived || peer.Version != m.Version || peer.Group != nil {
 				return nil, nil, domain.Aborted(domain.ReasonVersionConflict, "选中的调研已变更，请刷新", nil)
 			}
 			g.Members = append(g.Members, peer.Snapshot())
 			peers = append(peers, peer)
+		}
+		if repo, ok := st.Research.(compositeStore); ok {
+			c := *root
+			c.Group = g
+			c.Version = root.Version + 1
+			c.UpdatedAt = now
+			c.UpdatedBy = actor.ActorID
+			if c.Status != in.Status {
+				c.NoteSummary = ""
+			}
+			if err := c.ApplyConclusion(in.Status, c.NoteTrend, c.NoteDiff, c.NoteSummary, actor.ActorID, now); err != nil {
+				return nil, nil, err
+			}
+			items, err := listGroupCompetitors(ctx, st.Research, actor.WorkspaceID, root.Marketplace, &c)
+			if err != nil {
+				return nil, nil, err
+			}
+			if err = repo.CreateComposite(ctx, &c, append([]*domain.ResearchAggregate{root}, peers...), items); err != nil {
+				return nil, nil, err
+			}
+			root.Group = g
+			return before, roundTransition{c.ID, c.Version, g, false}, nil
 		}
 		root.Group = g
 		// Do not carry a rejected verdict's note into a new decision.
@@ -147,6 +198,9 @@ func syncMembers(ctx context.Context, st Stores, actor Actor, root *domain.Resea
 // groupCompetitors 将组内其他成员直接并入竞品池，并按主商品优先去重汇总各成员原有竞品；
 // 若主商品已显式保存过某组成员的竞品设置（如取消纳入均价或调整角色），优先保留该设置。
 func groupCompetitors(recID uint64, recASIN string, g *domain.ResearchGroup, byID map[uint64][]domain.CompetitorRel) []domain.CompetitorRel {
+	if g.CompositeID != 0 && g.CompositeID == recID {
+		return byID[recID]
+	}
 	primaryOverrides := make(map[string]domain.CompetitorRel, len(byID[recID]))
 	for _, c := range byID[recID] {
 		primaryOverrides[c.CompetitorASIN] = c
@@ -185,7 +239,7 @@ func groupMemberIDs(rec *domain.ResearchAggregate) []uint64 {
 	if rec == nil {
 		return nil
 	}
-	if rec.Group == nil || len(rec.Group.Members) == 0 {
+	if rec.Archived || rec.Group == nil || len(rec.Group.Members) == 0 {
 		return []uint64{rec.ID}
 	}
 	ids := make([]uint64, 0, len(rec.Group.Members)+1)
@@ -206,7 +260,7 @@ func listGroupCompetitors(ctx context.Context, repo ResearchRepo, wsID uint64, m
 	if rec == nil {
 		return nil, nil
 	}
-	if rec.Group == nil {
+	if rec.Group == nil || rec.Group.CompositeID == rec.ID {
 		return repo.ListCompetitors(ctx, wsID, marketplace, rec.ID)
 	}
 	ids := groupMemberIDs(rec)

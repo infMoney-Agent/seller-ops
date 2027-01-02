@@ -88,6 +88,8 @@ type ResearchRepo interface {
 
 	FindReviewInsightOwner(ctx context.Context, wsID uint64, marketplace string, researchIDs []uint64, id uint64) (uint64, error)
 	CountReviewInsights(ctx context.Context, wsID uint64, marketplace string, researchID uint64) (int32, error)
+	QueryReviews(ctx context.Context, wsID uint64, marketplace string, researchIDs []uint64, query ReviewQuery) (*ListResearchReviewsResult, error)
+	ListReviewIndex(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]ReviewIndexRow, error)
 	ListReviewInsights(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]ReviewInsightDTO, error)
 	ListReviewInsightsByASINForUpdate(ctx context.Context, wsID uint64, marketplace string, researchID uint64, asin string) ([]ReviewInsightDTO, error)
 	GetReviewInsight(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insightID uint64) (*ReviewInsightDTO, error)

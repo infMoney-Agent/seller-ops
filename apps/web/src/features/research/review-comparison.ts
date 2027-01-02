@@ -1,4 +1,4 @@
-import type { ReviewInsight } from './types';
+import type { ReviewBucket, ReviewInsight } from './types';
 
 export interface ReviewProductOption {
   asin: string;
@@ -97,7 +97,7 @@ export interface ProductReviewSummary {
   accent: ProductColorAccent;
   painPoints: ReviewInsight[];
   delightPoints: ReviewInsight[];
-  rawReviews: ReviewInsight[];
+  rawCount: number;
   totalItems: number;
   hasInsights: boolean;
   topPain?: ReviewInsight;
@@ -182,20 +182,31 @@ function sortBySalience(a: ReviewInsight, b: ReviewInsight): number {
   return a.sortOrder - b.sortOrder;
 }
 
-function computeStarStats(items: ReviewInsight[]): ProductStarStats {
+export function reviewCounts(buckets: ReviewBucket[], asin = '') {
+  let pain = 0,
+    delight = 0,
+    review = 0;
+  for (const b of buckets) {
+    if (asin && b.asin.toUpperCase() !== asin.toUpperCase()) continue;
+    if (b.insightType === 'pain_point') pain += b.count;
+    else if (b.insightType === 'delight_point') delight += b.count;
+    else review += b.count;
+  }
+  return { pain, delight, review, all: pain + delight + review, structured: pain + delight };
+}
+
+export function computeStarStats(buckets: ReviewBucket[]): ProductStarStats {
   const dist: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-  let rated = 0;
-  let vpKnown = 0;
-  let vpTrue = 0;
-  for (const r of items) {
-    if (r.rating !== undefined && r.rating >= 1 && r.rating <= 5) {
-      rated++;
-      dist[r.rating]++;
+  let rated = 0,
+    vpKnown = 0,
+    vpTrue = 0;
+  for (const b of buckets) {
+    if (b.rating >= 1 && b.rating <= 5) {
+      rated += b.count;
+      dist[b.rating] += b.count;
     }
-    if (r.verifiedPurchase !== undefined) {
-      vpKnown++;
-      if (r.verifiedPurchase) vpTrue++;
-    }
+    vpKnown += b.verifiedKnown;
+    vpTrue += b.verifiedTrue;
   }
   const fiveStarPct = rated > 0 ? (dist[5] / rated) * 100 : 0;
   const lowStarPct = rated > 0 ? ((dist[1] + dist[2]) / rated) * 100 : 0;
@@ -206,12 +217,13 @@ function extractRoleLabel(opt: ReviewProductOption): string {
   if (opt.roleLabel) return opt.roleLabel;
   const match = opt.label.match(/[（(]([^）)]+)[）)]/);
   if (match?.[1]) return match[1];
-  return opt.isTarget ? '目标商品' : '竞品';
+  return opt.isTarget ? '当前分析商品' : '竞品';
 }
 
 export function buildProductSummaries(
   options: ReviewProductOption[],
-  insights: ReviewInsight[]
+  insights: ReviewInsight[],
+  buckets: ReviewBucket[]
 ): ProductReviewSummary[] {
   const byAsin = new Map<string, ReviewInsight[]>();
   for (const item of insights) {
@@ -229,9 +241,8 @@ export function buildProductSummaries(
     const delightPoints = list
       .filter((i) => i.insightType === 'delight_point')
       .toSorted(sortBySalience);
-    const rawReviews = list.filter(
-      (i) => i.insightType !== 'pain_point' && i.insightType !== 'delight_point'
-    );
+    const productBuckets = buckets.filter((b) => b.asin.toUpperCase() === key);
+    const rawCount = reviewCounts(productBuckets).review;
     const roleLabel = extractRoleLabel(opt);
     const displayTitle = opt.titleZh?.trim() || opt.title?.trim() || opt.asin;
     return {
@@ -239,16 +250,16 @@ export function buildProductSummaries(
       option: opt,
       roleLabel,
       displayTitle,
-      isTarget: Boolean(opt.isTarget) || roleLabel === '目标商品',
+      isTarget: Boolean(opt.isTarget) || roleLabel === '当前分析商品',
       accent: getProductAccent(idx),
       painPoints,
       delightPoints,
-      rawReviews,
-      totalItems: list.length,
+      rawCount,
+      totalItems: rawCount + painPoints.length + delightPoints.length,
       hasInsights: painPoints.length > 0 || delightPoints.length > 0,
       topPain: painPoints[0],
       topDelight: delightPoints[0],
-      stars: computeStarStats(list)
+      stars: computeStarStats(productBuckets)
     };
   });
 }

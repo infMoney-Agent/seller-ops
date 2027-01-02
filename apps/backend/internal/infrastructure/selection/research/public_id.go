@@ -8,6 +8,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -58,6 +59,9 @@ func parseHighWater(raw []byte) (uint64, error) {
 // 事务回滚时高水位原子回滚，不泄漏未提交的半成品；达到 math.MaxUint64 时显式返回溢出错误。
 func allocatePublicID(ctx context.Context, db *gorm.DB, tableName, colName string) (uint64, error) {
 	seqKind := PublicIDSeqKindPrefix + colName
+	if tableName == "researches" && colName == "public_id" {
+		seqKind = PublicIDSeqKindPrefix + "research_public_id"
+	}
 	// 1. 热路径直接行级排他锁读取当前高水位（避免每次执行 INSERT IGNORE 引发 InnoDB 间隙锁死锁）
 	var seqRow struct {
 		ID     uint64 `gorm:"column:id"`
@@ -140,47 +144,76 @@ func withPublicIDRetry(ctx context.Context, db *gorm.DB, tableName, colName, ind
 	return 0, domain.Aborted("PUBLIC_ID_RETRY_EXHAUSTED", "公开ID并发分配冲突，请稍后重试", nil)
 }
 
-// resolveEvaluationByPublicID 严格按永久公开调研 ID 解析物理 ProductEvaluation 记录，不做物理主键回退。
-func resolveEvaluationByPublicID(ctx context.Context, db *gorm.DB, wsID uint64, marketplace string, researchPublicID uint64, forUpdate bool) (*model.ProductEvaluation, error) {
-	q := db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND has_research = ? AND research_public_id = ?", wsID, marketplace, true, researchPublicID)
-	if forUpdate {
-		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
-	}
-	var row model.ProductEvaluation
-	err := q.First(&row).Error
-	if err != nil {
-		return nil, err
-	}
-	return &row, nil
+type roundIdentity struct {
+	ID, ProductID uint64
+	ASIN          string
+	IsSelected    bool
+	Kind          string
+	ArchivedAt    *time.Time
 }
 
-// resolveEvaluationMapByPublicIDs 批量将永久公开调研 ID 映射为物理 evaluation_id 及反向映射表。
-func resolveEvaluationMapByPublicIDs(ctx context.Context, db *gorm.DB, wsID uint64, marketplace string, publicIDs []uint64) (evalIDs []uint64, evalToPublic map[uint64]uint64, err error) {
-	evalToPublic = make(map[uint64]uint64, len(publicIDs))
-	if len(publicIDs) == 0 {
-		return nil, evalToPublic, nil
+// resolveRound 映射永久编号到内部主键并校验商品参与关系。
+func resolveRound(ctx context.Context, db *gorm.DB, ws uint64, mp string, id uint64, lock bool) (*roundIdentity, error) {
+	q := roundQuery(db.WithContext(ctx), ws, mp).Where("h.public_id=?", id)
+	if lock {
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
 	}
-	for _, chunk := range chunkUint64s(publicIDs, batchChunkSize) {
-		var rows []struct {
-			ID               uint64
-			ResearchPublicID *uint64
+	var row roundRow
+	if err := q.Take(&row).Error; err != nil {
+		return nil, err
+	}
+	return &roundIdentity{row.ID, row.TargetProductID, row.ASIN, row.IsSelected, row.Kind, row.ArchivedAt}, nil
+}
+
+// lookupRoundOrNil 按租户和站点查询，可返回未找到。
+func lookupRoundOrNil(ctx context.Context, db *gorm.DB, ws uint64, mp string, id uint64) (*roundIdentity, bool, error) {
+	row, err := resolveRound(ctx, db, ws, mp, id, false)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, false, nil
+	}
+	return row, err == nil, err
+}
+
+// resolveRoundMap 批量建立公开编号与内部主键的双向索引。
+func resolveRoundMap(ctx context.Context, db *gorm.DB, ws uint64, mp string, ids []uint64) ([]uint64, map[uint64]uint64, error) {
+	out := map[uint64]uint64{}
+	var keys []uint64
+	for _, batch := range chunkUint64s(ids, batchChunkSize) {
+		var rows []model.Research
+		if err := db.WithContext(ctx).Select("id", "public_id").Where("workspace_id=? AND marketplace=? AND public_id IN ?", ws, mp, batch).Find(&rows).Error; err != nil {
+			return nil, nil, err
 		}
-		if qErr := db.WithContext(ctx).
-			Model(&model.ProductEvaluation{}).
-			Select("id", "research_public_id").
-			Where("workspace_id = ? AND marketplace = ? AND has_research = ? AND research_public_id IN ?", wsID, marketplace, true, chunk).
-			Find(&rows).Error; qErr != nil {
-			return nil, nil, qErr
-		}
-		for _, r := range rows {
-			if r.ResearchPublicID != nil {
-				evalIDs = append(evalIDs, r.ID)
-				evalToPublic[r.ID] = *r.ResearchPublicID
-			}
+		for _, row := range rows {
+			keys = append(keys, row.ID)
+			out[row.ID] = row.PublicID
 		}
 	}
-	return evalIDs, evalToPublic, nil
+	return keys, out, nil
+}
+
+// Only keyword links still use evaluation IDs. A round resolves to its target product.
+// resolveEvaluationByPublicID 关键词锚定当前商品对应的评估。
+func resolveEvaluationByPublicID(ctx context.Context, db *gorm.DB, ws uint64, mp string, id uint64, lock bool) (*model.ProductEvaluation, error) {
+	q := db.WithContext(ctx).Model(&model.ProductEvaluation{}).Joins("JOIN researches h ON h.target_product_id=product_evaluations.product_id AND h.workspace_id=product_evaluations.workspace_id AND h.marketplace=product_evaluations.marketplace").Where("h.workspace_id=? AND h.marketplace=? AND h.public_id=?", ws, mp, id)
+	if lock {
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	var e model.ProductEvaluation
+	err := q.Take(&e).Error
+	return &e, err
+}
+
+// resolveEvaluationMapByPublicIDs 批量解析主款的关键词锚点。
+func resolveEvaluationMapByPublicIDs(ctx context.Context, db *gorm.DB, ws uint64, mp string, ids []uint64) ([]uint64, map[uint64]uint64, error) {
+	var rows []struct{ ID, PublicID uint64 }
+	err := db.WithContext(ctx).Table("product_evaluations e").Select("e.id,h.public_id").Joins("JOIN researches h ON h.target_product_id=e.product_id AND h.workspace_id=e.workspace_id AND h.marketplace=e.marketplace").Where("h.workspace_id=? AND h.marketplace=? AND h.public_id IN ? AND e.deleted_at IS NULL", ws, mp, ids).Order("h.kind ASC").Scan(&rows).Error
+	out := map[uint64]uint64{}
+	var keys []uint64
+	for _, row := range rows {
+		out[row.ID] = row.PublicID
+		keys = append(keys, row.ID)
+	}
+	return keys, out, err
 }
 
 // lookupEvaluationOrNil 严格按公开调研 ID 查询物理 evaluation_id，不存在时返回 (0, false, nil)。

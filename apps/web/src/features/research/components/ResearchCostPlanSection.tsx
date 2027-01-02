@@ -24,9 +24,11 @@ interface Props {
   marketplace: string;
   researchId: string;
   recordVersion: string;
+  analysisAsin: string;
   defaultSellPriceUsd?: number;
   plans: CostPlan[];
   onSavePlan: (params: {
+    analysisAsin?: string;
     marketplace: string;
     researchId: string;
     expectedVersion: string;
@@ -111,6 +113,7 @@ export function ResearchCostPlanSection({
   marketplace,
   researchId,
   recordVersion,
+  analysisAsin,
   defaultSellPriceUsd,
   plans,
   onSavePlan,
@@ -135,6 +138,7 @@ export function ResearchCostPlanSection({
       : createDefaultCostPlanInput(defaultSellPriceUsd, 1)
   );
   const [dirty, setDirty] = useState(false);
+  const [draftAsin, setDraftAsin] = useState(analysisAsin);
   const [statusMessage, setStatusMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
   );
@@ -146,6 +150,7 @@ export function ResearchCostPlanSection({
     if (dirty) return;
     if (plans.length === 0) {
       setSelectedId('new');
+      setDraftAsin(analysisAsin);
       setDraft(createDefaultCostPlanInput(defaultSellPriceUsd, 1));
       return;
     }
@@ -157,7 +162,7 @@ export function ResearchCostPlanSection({
       setSelectedId(first.id);
       setDraft(structuredClone(first.input));
     }
-  }, [plans, researchId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [plans, researchId, analysisAsin, defaultSellPriceUsd]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const computed = useMemo(() => evaluateCostPlanClient(draft), [draft]);
 
@@ -177,6 +182,7 @@ export function ResearchCostPlanSection({
 
   const handleNewPlan = () => {
     setSelectedId('new');
+    setDraftAsin(analysisAsin);
     setDraft(createDefaultCostPlanInput(defaultSellPriceUsd, plans.length + 1));
     setDirty(true);
     setNameError(null);
@@ -188,6 +194,7 @@ export function ResearchCostPlanSection({
     copy.name = `${copy.name}（副本）`;
     copy.isActive = false;
     setSelectedId('new');
+    setDraftAsin(analysisAsin);
     setDraft(copy);
     setDirty(true);
     setNameError(null);
@@ -282,6 +289,7 @@ export function ResearchCostPlanSection({
         expectedVersion: recordVersion,
         operationId: newOperationId(),
         planId: selectedId === 'new' ? undefined : selectedId,
+        analysisAsin: selectedId === 'new' ? draftAsin : undefined,
         input: { ...draft, name: trimmedName }
       })) as { plan?: CostPlan } | undefined;
       if (res?.plan?.id) {
@@ -401,6 +409,17 @@ export function ResearchCostPlanSection({
               {computed.fbaWeightBracket ? ` · ${computed.fbaWeightBracket}` : ''}
             </span>
           </div>
+          <p role='status' className='text-xs text-muted-foreground'>
+            测算商品{' '}
+            {selectedId === 'new'
+              ? draftAsin
+              : plans.find((p) => p.id === selectedId)?.snapshotAsin || '—'}
+            {selectedId === 'new' && dirty && draftAsin !== analysisAsin
+              ? ' · 未保存草稿保留原商品，新建方案使用当前分析商品'
+              : selectedId !== 'new'
+                ? ' · 编辑保留原商品，新建方案使用当前分析商品'
+                : ''}
+          </p>
           <p className='mt-0.5 text-xs text-muted-foreground'>
             按配件重量、单件包装尺寸、外箱装箱与多头程渠道精确核算 FBA
             尾程、月度仓租与全链路净利，支持多包装方案横向对比。

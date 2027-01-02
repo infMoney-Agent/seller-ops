@@ -230,14 +230,21 @@ export default function ResearchBundleImportDialog({
       let skipped = 0;
       if (item.coreKeywords?.length && item.asin) {
         const record = await ensureResearch(marketplace, item.asin);
-        const detail = await getResearchDetail(marketplace, record.id, 24);
+        const detail = await getResearchDetail(marketplace, record.id, 24, undefined, undefined, {
+          sections: ['keywords'],
+          keywordSeriesMonths: 12
+        });
         let version = detail.record.version;
-        let links = [...detail.keywords];
+        const ids = new Set(
+          detail.subjectKeywords?.find((s) => s.asin === item.asin)?.keywordIds || []
+        );
+        let links = detail.keywords.filter((k) => ids.has(k.keyword.id));
         if (replaceLinks) {
           for (const link of links) {
             const result = await removeKeyword({
               marketplace,
-              researchId: record.id,
+              researchId: detail.record.id,
+              subjectAsin: item.asin,
               expectedVersion: version,
               operationId: newOperationId(),
               keywordId: link.keyword.id
@@ -256,7 +263,8 @@ export default function ResearchBundleImportDialog({
           }
           const result = await attachKeyword({
             marketplace,
-            researchId: record.id,
+            researchId: detail.record.id,
+            subjectAsin: item.asin,
             expectedVersion: version,
             operationId: newOperationId(),
             keywordText: keyword.keyword,

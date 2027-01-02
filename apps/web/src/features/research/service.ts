@@ -1,3 +1,4 @@
+import { newOperationId } from '../research/types';
 import {
   ResearchApiError,
   type AnalyzeResearchReviewsResult,
@@ -64,10 +65,19 @@ async function researchFetch<T>(path: string, init: RequestInit = {}): Promise<T
   return json as T;
 }
 
-export async function ensureResearch(marketplace: string, asin: string): Promise<ResearchRecord> {
+export async function ensureResearch(
+  marketplace: string,
+  asin: string,
+  options?: { name?: string; createNew?: boolean }
+): Promise<ResearchRecord> {
   const res = await researchFetch<{ record: ResearchRecord }>('ensure', {
     method: 'POST',
-    body: JSON.stringify({ marketplace, asin })
+    body: JSON.stringify({
+      marketplace,
+      asin,
+      ...(options?.name ? { name: options.name } : {}),
+      ...(options?.createNew ? { createNew: true } : {})
+    })
   });
   return res.record;
 }
@@ -381,6 +391,7 @@ export async function setKeywordVisibility(params: {
 }
 
 export async function reorderKeywords(params: {
+  subjectAsin?: string;
   marketplace: string;
   researchId: string;
   expectedVersion: string;
@@ -395,6 +406,7 @@ export async function reorderKeywords(params: {
         marketplace: params.marketplace,
         expectedVersion: params.expectedVersion,
         operationId: params.operationId,
+        subjectAsin: params.subjectAsin,
         keywordIds: params.keywordIds
       })
     }
@@ -433,6 +445,10 @@ export async function saveConclusion(params: {
 }
 
 export async function saveCostPlan(params: {
+  analysisAsin?: string;
+  ownerResearchId?: string;
+  targetGroupId?: string;
+  updateBenchmark?: boolean;
   marketplace: string;
   researchId: string;
   expectedVersion: string;
@@ -449,6 +465,10 @@ export async function saveCostPlan(params: {
       marketplace: params.marketplace,
       expectedVersion: params.expectedVersion,
       operationId: params.operationId,
+      ownerResearchId: params.ownerResearchId,
+      targetGroupId: params.targetGroupId,
+      analysisAsin: params.planId ? undefined : params.analysisAsin,
+      updateBenchmark: params.updateBenchmark,
       ...(params.planId ? { planId: params.planId } : {}),
       input: params.input
     })
@@ -498,6 +518,7 @@ export async function setActiveCostPlan(params: {
 }
 
 export async function saveReviewInsight(params: {
+  ownerResearchId?: string;
   marketplace: string;
   researchId: string;
   expectedVersion: string;
@@ -514,6 +535,7 @@ export async function saveReviewInsight(params: {
       marketplace: params.marketplace,
       expectedVersion: params.expectedVersion,
       operationId: params.operationId,
+      ownerResearchId: params.ownerResearchId,
       ...(params.insightId ? { insightId: params.insightId } : {}),
       input: params.input
     })
@@ -762,6 +784,13 @@ export async function confirmResearchAmazonReviewDiffs(params: {
 }
 
 export async function listResearchReviews(params: {
+  labelGroupId?: string;
+  page?: number;
+  pageSize?: number;
+  summaryOnly?: boolean;
+  translationQueue?: boolean;
+  anchorId?: string;
+  signal?: AbortSignal;
   marketplace: string;
   researchId: string;
   asin?: string;
@@ -770,13 +799,19 @@ export async function listResearchReviews(params: {
   keyword?: string;
 }): Promise<ListResearchReviewsResult> {
   const qs = new URLSearchParams({ marketplace: params.marketplace });
+  if (params.labelGroupId) qs.set('label_group_id', params.labelGroupId);
   if (params.asin) qs.set('asin', params.asin);
+  if (params.page) qs.set('page', String(params.page));
+  if (params.pageSize) qs.set('page_size', String(params.pageSize));
+  if (params.summaryOnly) qs.set('summary_only', '1');
+  if (params.translationQueue) qs.set('translation_queue', '1');
+  if (params.anchorId) qs.set('anchor_id', params.anchorId);
   if (params.insightType) qs.set('insight_type', params.insightType);
   if (params.rating) qs.set('rating', String(params.rating));
   if (params.keyword) qs.set('keyword', params.keyword);
   return researchFetch<ListResearchReviewsResult>(
     `records/${encodeURIComponent(params.researchId)}/reviews?${qs.toString()}`,
-    { method: 'GET' }
+    { method: 'GET', signal: params.signal }
   );
 }
 
@@ -871,7 +906,7 @@ export async function applyReviewAnalysisInsights(params: {
 export function manageResearch(
   record: ResearchRecord,
   input: {
-    action: 'withdraw' | 'merge' | 'split';
+    action: 'withdraw' | 'merge' | 'split' | 'rename';
     members: Pick<ResearchRecord, 'id' | 'version'>[];
     name: string;
     status?: ResearchStatus;
@@ -917,4 +952,24 @@ export function cleanupCompetitors(params: {
       screeningSync: params.screeningSync
     })
   });
+}
+
+export function saveResearchGroup(
+  record: ResearchRecord,
+  group: import('./types').ResearchLabelGroup,
+  archive: boolean
+) {
+  return researchFetch<{ result: MutationResult }>(
+    `records/${encodeURIComponent(record.id)}/groups`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        marketplace: record.marketplace,
+        expectedVersion: record.version,
+        operationId: newOperationId(),
+        group,
+        archive
+      })
+    }
+  );
 }

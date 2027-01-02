@@ -10,6 +10,7 @@ import {
 } from '@tanstack/react-table';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
+import { normalizeAsinSearchPaste } from '@/lib/asin';
 import { cn } from '@/lib/utils';
 import { useScreeningQuery } from '../queries';
 import { request } from '../service';
@@ -29,6 +30,7 @@ import {
 import type { PageResult, Product, ProfitInputs } from '../types';
 import { Button, FamilyToggleButton, Field, Input, TableScroll, type Action } from './shared';
 import ProductIdentity, {
+  AsinHeaderCopyButton,
   AsinTools,
   ParentAsinBadge,
   ProductImagePreview
@@ -123,6 +125,7 @@ export default function ProfitPanel({
     page_size: String(pageSize),
     group_by_parent: 'true'
   });
+  if (!product && !(onlySelected && selected.length)) params.set('include_family_items', '0');
   if (query) params.set('q', query);
   if (sort) params.set('sort', sort);
   if (completion) params.set('completion', completion);
@@ -135,6 +138,10 @@ export default function ProfitPanel({
     }
   >('/profit/products?' + params, false, true);
   const data = rows.data?.items || [];
+  const allProductAsins = useMemo(
+    () => (rows.data?.items ?? []).map((p) => p.asin),
+    [rows.data?.items]
+  );
   const definitions = useMemo<ColumnDef<ProfitTableProduct>[]>(() => {
     const min = columns.reduce((sum, c) => sum + c.min, 0);
     const scale = width > 0 && width < min ? width / min : 1;
@@ -143,7 +150,15 @@ export default function ProfitPanel({
       const scaledMin = Math.max(44, Math.floor(c.min * scale));
       return {
         id: c.id,
-        header: c.label,
+        header:
+          c.id === 'product'
+            ? () => (
+                <span className='inline-flex items-center gap-1'>
+                  <span>{c.label}</span>
+                  <AsinHeaderCopyButton allAsins={allProductAsins} />
+                </span>
+              )
+            : c.label,
         minSize: scaledMin,
         maxSize: 900,
         size:
@@ -157,7 +172,7 @@ export default function ProfitPanel({
                 : 0)
       };
     });
-  }, [width]);
+  }, [allProductAsins, width]);
   // TanStack Table manages mutable sizing state; React Compiler must skip this call.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
@@ -196,11 +211,27 @@ export default function ProfitPanel({
           }}
         >
           <Input
-            aria-label='搜索 ASIN 或商品标题'
-            placeholder='搜索 ASIN / 商品标题'
+            aria-label='搜索单个或多个 ASIN 或商品标题'
+            placeholder='搜索 ASIN（支持多个）/ 商品标题'
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className='w-56'
+            onPaste={(e) => {
+              const pasted = e.clipboardData?.getData('text');
+              if (!pasted) return;
+              const next = normalizeAsinSearchPaste(
+                pasted,
+                search,
+                e.currentTarget.selectionStart,
+                e.currentTarget.selectionEnd
+              );
+              if (next !== null) {
+                e.preventDefault();
+                setSearch(next);
+                setQuery(next.trim());
+                setPage(1);
+              }
+            }}
+            className='w-64'
           />
           <Button type='submit' variant='outline'>
             搜索
@@ -640,7 +671,7 @@ function ProfitFamilyRows({
   onOpenResearch?: (asin: string) => void;
   busy: boolean;
 }) {
-  const [open, setOpen] = useState(true),
+  const [open, setOpen] = useState(() => Array.isArray(product.family_items)),
     [page, setPage] = useState(1);
   const count = product.family_count ?? 1;
   const embeddedChildren = Array.isArray(product.family_items) ? product.family_items : null;

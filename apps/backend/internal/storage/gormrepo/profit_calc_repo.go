@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -22,7 +23,7 @@ type gormProfitCalcRepo struct {
 	db    *gorm.DB
 }
 
-// SaveActiveCalculation 在单一事务中锁初筛商品行、停用旧初筛测算版本、写入新有效测算记录，并同步更新 product_evaluations 利润快照（绝不触碰调研成本多方案）。
+// SaveActiveCalculation 在单一事务中锁初筛商品行、保留切换前历史、覆盖本轮唯一测算槽位，并同步更新 product_evaluations 利润快照（绝不触碰调研成本多方案）。
 func (r *gormProfitCalcRepo) SaveActiveCalculation(ctx context.Context, workspaceID uint64, calc *model.ProfitCalculation) error {
 	return r.store.Transaction(ctx, func(txStore *Store) error {
 		tx := txStore.db
@@ -36,49 +37,58 @@ func (r *gormProfitCalcRepo) SaveActiveCalculation(ctx context.Context, workspac
 		}
 
 		var eval model.ProductEvaluation
-		if err := tx.Scopes(ScreeningEvalScope(workspaceID)).
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Scopes(ScreeningEvalScope(workspaceID)).
 			Where("product_id = ?", calc.ItemID).
 			First(&eval).Error; err != nil {
 			return err
 		}
 
-		var latest model.ProfitCalculation
-		nextVersion := 1
-		err := tx.Model(&model.ProfitCalculation{}).
-			Scopes(WithWorkspace(workspaceID)).
-			Where("calc_kind = ? AND item_id = ?", model.CalcKindScreening, calc.ItemID).
-			Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{
-				{Column: clause.Column{Name: "version"}, Desc: true},
-			}}).
-			First(&latest).Error
-		if err == nil {
-			nextVersion = latest.Version + 1
-		} else if err != gorm.ErrRecordNotFound {
+		// Serialize on the product and evaluation. Never overwrite a legacy version or a research plan.
+		var current model.ProfitCalculation
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("screening_slot = ? AND workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND item_id = ? AND calc_kind = ?", eval.ID, workspaceID, locked.Marketplace, eval.ID, locked.ID, model.CalcKindScreening).Take(&current).Error
+		if err != nil && err != gorm.ErrRecordNotFound {
 			return err
 		}
-
-		if err := tx.Model(&model.ProfitCalculation{}).
-			Scopes(WithWorkspace(workspaceID)).
-			Where("calc_kind = ? AND item_id = ? AND is_active = ?", model.CalcKindScreening, calc.ItemID, true).
-			Updates(map[string]any{"is_active": false}).Error; err != nil {
-			return err
-		}
-
+		calc.ID = 0
+		calc.UpdatedAt = time.Now().UTC()
 		calc.WorkspaceID = workspaceID
-		calc.CalcKind = model.CalcKindScreening
-		calc.Marketplace = "US"
+		calc.ASIN = locked.ASIN
+		calc.Marketplace = locked.Marketplace
 		calc.EvaluationID = eval.ID
-		if calc.Version <= 0 {
-			calc.Version = nextVersion
-		}
+		calc.ScreeningSlot = &eval.ID
+		calc.ResearchID = nil
+		calc.TargetGroupID = nil
+		calc.CostPlanPublicID = nil
+		calc.CalcKind = model.CalcKindScreening
 		calc.IsActive = true
 		if calc.Currency == "" {
 			calc.Currency = "USD"
 		}
-		if err := tx.Create(calc).Error; err != nil {
-			return err
+		if err == gorm.ErrRecordNotFound {
+			var last int
+			history := tx.Model(&model.ProfitCalculation{}).Where("workspace_id=? AND marketplace=? AND evaluation_id=? AND item_id=? AND calc_kind=?", workspaceID, locked.Marketplace, eval.ID, locked.ID, model.CalcKindScreening)
+			if err := history.Session(&gorm.Session{}).Select("COALESCE(MAX(version),0)").Scan(&last).Error; err != nil {
+				return err
+			}
+			if err := history.Where("is_active = ?", true).UpdateColumn("is_active", false).Error; err != nil {
+				return err
+			}
+			calc.Version = last + 1
+			if err := tx.Create(calc).Error; err != nil {
+				return err
+			}
+		} else {
+			calc.ID = current.ID
+			calc.Version = current.Version + 1
+			calc.CreatedAt = current.CreatedAt
+			result := tx.Model(&current).Where("screening_slot=? AND calc_kind=?", eval.ID, model.CalcKindScreening).Select("version", "is_active", "ref_stat_month", "selling_price", "purchase_cost", "first_leg_freight", "referral_fee", "fulfillment_fee", "ads_and_other_cost", "profit_margin", "estimated_profit", "currency", "calculated_by", "source_data", "updated_at").Updates(calc)
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected != 1 {
+				return gorm.ErrRecordNotFound
+			}
 		}
-
 		calcID := calc.ID
 		evalUpdates := map[string]any{
 			"latest_calc_id": &calcID,
@@ -131,15 +141,9 @@ func (r *gormProfitCalcRepo) GetActiveByItemIDs(ctx context.Context, workspaceID
 		return result, nil
 	}
 	var rows []model.ProfitCalculation
-	err := r.db.WithContext(ctx).
-		Scopes(WithWorkspace(workspaceID)).
-		Where("calc_kind = ? AND is_active = ?", model.CalcKindScreening, true).
-		Where(clause.IN{Column: clause.Column{Name: "item_id"}, Values: uint64SliceToAny(itemIDs)}).
-		Clauses(clause.OrderBy{Columns: []clause.OrderByColumn{
-			{Column: clause.Column{Name: "version"}, Desc: true},
-			{Column: clause.Column{Name: "id"}, Desc: true},
-		}}).
-		Find(&rows).Error
+	err := r.db.WithContext(ctx).Model(&model.ProfitCalculation{}).Select("profit_calculations.*").
+		Joins("JOIN product_evaluations AS pe ON pe.latest_calc_id=profit_calculations.id AND pe.id=profit_calculations.evaluation_id AND pe.workspace_id=profit_calculations.workspace_id AND pe.marketplace=profit_calculations.marketplace AND pe.product_id=profit_calculations.item_id AND pe.deleted_at IS NULL").
+		Where("pe.workspace_id=? AND pe.product_id IN ? AND profit_calculations.calc_kind=?", workspaceID, itemIDs, model.CalcKindScreening).Find(&rows).Error
 	if err != nil {
 		return nil, err
 	}

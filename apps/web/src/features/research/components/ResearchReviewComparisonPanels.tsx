@@ -1,13 +1,15 @@
 'use client';
 
-import { memo, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import ExtensionSlot from '@/components/ExtensionSlot';
 import { Icons } from '@/components/icons';
 import ProductIdentity from '@/components/product/ProductIdentity';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import type { ReviewInsight, ReviewInsightType } from '../types';
+import { useReviewPool } from '../queries';
+import type { ReviewBucket, ReviewInsight, ReviewInsightType } from '../types';
 import {
+  reviewCounts,
   buildSideBySideMatrix,
   classifyInsightDimension,
   type ConsolidatedInsightsModel,
@@ -206,9 +208,7 @@ export function ProductFeatureMatrix({
                     <span className='text-emerald-600 dark:text-emerald-400'>
                       爽点 {s.delightPoints.length}
                     </span>
-                    <span className='text-[10px] text-muted-foreground'>
-                      样本 {s.rawReviews.length}
-                    </span>
+                    <span className='text-[10px] text-muted-foreground'>样本 {s.rawCount}</span>
                   </div>
                   {s.topPain ? (
                     <div
@@ -230,11 +230,11 @@ export function ProductFeatureMatrix({
               ) : (
                 <div className='space-y-1.5 border-t border-border/70 pt-2 text-[11px]'>
                   <div className='text-muted-foreground'>
-                    {s.rawReviews.length > 0
-                      ? `已采 ${s.rawReviews.length} 条，尚未提炼特点`
+                    {s.rawCount > 0
+                      ? `已采 ${s.rawCount} 条，尚未提炼特点`
                       : '暂未采集评论或录入洞察'}
                   </div>
-                  {onOpenAnalyzeForAsin && s.rawReviews.length > 0 ? (
+                  {onOpenAnalyzeForAsin && s.rawCount > 0 ? (
                     <div className='flex flex-wrap items-center gap-1.5'>
                       <Button
                         type='button'
@@ -850,7 +850,7 @@ export function SingleProductDetailPanel({
             <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums'>
               {active.option.priceText ? <span>价格 {active.option.priceText}</span> : null}
               {active.option.ratingText ? <span>评分 {active.option.ratingText}★</span> : null}
-              <span>已采集评论样本 {active.rawReviews.length} 条</span>
+              <span>已采集评论样本 {active.rawCount} 条</span>
               <span className='text-rose-600 dark:text-rose-400'>
                 痛点 {active.painPoints.length} 条
               </span>
@@ -1361,7 +1361,11 @@ export function SideBySideComparePanel({
 /* ==================== 5. TAB 4: REVIEW QUOTES & EVIDENCE ==================== */
 
 interface QuotesProps {
-  insights: ReviewInsight[];
+  labelGroupId?: string;
+  buckets: ReviewBucket[];
+  marketplace: string;
+  researchId: string;
+  enabled: boolean;
   summaries: ProductReviewSummary[];
   summaryMap: Map<string, ProductReviewSummary>;
   typeFilter: 'all' | ReviewInsightType;
@@ -1612,7 +1616,11 @@ const ReviewQuoteCard = memo(function ReviewQuoteCard({
 });
 
 export function ReviewQuotesPanel({
-  insights,
+  labelGroupId,
+  buckets,
+  marketplace,
+  researchId,
+  enabled,
   summaries,
   summaryMap,
   typeFilter,
@@ -1632,100 +1640,40 @@ export function ReviewQuotesPanel({
   onDelete
 }: QuotesProps) {
   const toolbarRef = useRef<HTMLDivElement>(null);
-  const deferredKeyword = useDeferredValue(keywordFilter);
-
-  const counts = useMemo(() => {
-    let pain = 0;
-    let delight = 0;
-    let review = 0;
-    const upperAsin = asinFilter ? asinFilter.toUpperCase() : '';
-    for (const r of insights) {
-      if (upperAsin && (r.competitorAsin || '').toUpperCase() !== upperAsin) {
-        continue;
-      }
-      if (r.insightType === 'pain_point') pain++;
-      else if (r.insightType === 'delight_point') delight++;
-      else review++;
-    }
-    return { all: pain + delight + review, pain, delight, review };
-  }, [insights, asinFilter]);
-
-  const visibleItems = useMemo(() => {
-    const kw = deferredKeyword.trim().toLowerCase();
-    const upperAsin = asinFilter ? asinFilter.toUpperCase() : '';
-    return insights.filter((r) => {
-      if (typeFilter !== 'all' && r.insightType !== typeFilter) return false;
-      if (upperAsin && (r.competitorAsin || '').toUpperCase() !== upperAsin) {
-        return false;
-      }
-      if (ratingFilter >= 1 && ratingFilter <= 5 && r.rating !== ratingFilter) {
-        return false;
-      }
-      if (kw) {
-        if (
-          !(r.reviewTitle && r.reviewTitle.toLowerCase().includes(kw)) &&
-          !(r.reviewTitleZh && r.reviewTitleZh.toLowerCase().includes(kw)) &&
-          !(r.sampleQuote && r.sampleQuote.toLowerCase().includes(kw)) &&
-          !(r.sampleQuoteZh && r.sampleQuoteZh.toLowerCase().includes(kw)) &&
-          !(r.tag && r.tag.toLowerCase().includes(kw)) &&
-          !(r.actionAdvice && r.actionAdvice.toLowerCase().includes(kw)) &&
-          !(r.authorName && r.authorName.toLowerCase().includes(kw)) &&
-          !(r.competitorAsin && r.competitorAsin.toLowerCase().includes(kw))
-        ) {
-          return false;
-        }
-      }
-      return true;
-    });
-  }, [insights, typeFilter, asinFilter, ratingFilter, deferredKeyword]);
-
-  const totalPages = Math.max(1, Math.ceil(visibleItems.length / QUOTES_PAGE_SIZE));
-
-  const [page, setPage] = useState(() => {
-    if (!highlightedReviewId) return 1;
-    const idx = visibleItems.findIndex((i) => i.id === highlightedReviewId);
-    return idx >= 0 ? Math.floor(idx / QUOTES_PAGE_SIZE) + 1 : 1;
-  });
-
-  const filterKey = `${typeFilter}|${asinFilter}|${ratingFilter}|${deferredKeyword}`;
-  const prevFilterKeyRef = useRef(filterKey);
-  const lastHandledHighlightRef = useRef<string | null>(highlightedReviewId);
-
+  const [keyword, setKeyword] = useState(keywordFilter);
   useEffect(() => {
-    if (!highlightedReviewId) {
-      lastHandledHighlightRef.current = null;
-      if (prevFilterKeyRef.current !== filterKey) {
-        prevFilterKeyRef.current = filterKey;
-        setPage(1);
-      }
-      return;
-    }
-
-    if (lastHandledHighlightRef.current !== highlightedReviewId) {
-      lastHandledHighlightRef.current = highlightedReviewId;
-      prevFilterKeyRef.current = filterKey;
-      const idx = visibleItems.findIndex((i) => i.id === highlightedReviewId);
-      if (idx >= 0) {
-        setPage(Math.floor(idx / QUOTES_PAGE_SIZE) + 1);
-      }
-      return;
-    }
-
-    if (prevFilterKeyRef.current !== filterKey) {
-      prevFilterKeyRef.current = filterKey;
-      setPage(1);
-    }
-  }, [filterKey, highlightedReviewId, visibleItems]);
-
-  const safePage = Math.min(Math.max(1, page), totalPages);
-  const startIndex = (safePage - 1) * QUOTES_PAGE_SIZE;
-  const endIndex = Math.min(startIndex + QUOTES_PAGE_SIZE, visibleItems.length);
-
-  const pagedItems = useMemo(
-    () => visibleItems.slice(startIndex, endIndex),
-    [visibleItems, startIndex, endIndex]
+    const timer = window.setTimeout(() => setKeyword(keywordFilter), 250);
+    return () => window.clearTimeout(timer);
+  }, [keywordFilter]);
+  const counts = useMemo(() => reviewCounts(buckets, asinFilter), [buckets, asinFilter]);
+  const filterKey = JSON.stringify([labelGroupId, typeFilter, asinFilter, ratingFilter, keyword]);
+  const [cursor, setCursor] = useState<{ filterKey: string; page: number; anchorId?: string }>({
+    filterKey,
+    page: 1,
+    anchorId: highlightedReviewId || undefined
+  });
+  if (cursor.filterKey !== filterKey) setCursor({ filterKey, page: 1 });
+  const query = useReviewPool(
+    {
+      marketplace,
+      researchId,
+      labelGroupId,
+      asin: asinFilter,
+      insightType: typeFilter === 'all' ? '' : typeFilter,
+      rating: ratingFilter,
+      keyword: keyword.trim(),
+      page: cursor.page,
+      pageSize: QUOTES_PAGE_SIZE,
+      anchorId: cursor.anchorId
+    },
+    enabled && keyword === keywordFilter
   );
-
+  const total = query.data?.stats.totalCount ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / QUOTES_PAGE_SIZE));
+  const safePage = query.data?.page || 1;
+  const startIndex = (safePage - 1) * QUOTES_PAGE_SIZE;
+  const pagedItems = useMemo(() => query.data?.reviews ?? [], [query.data]);
+  const endIndex = startIndex + pagedItems.length;
   const lastScrolledHighlightRef = useRef<string | null>(null);
   useEffect(() => {
     if (!highlightedReviewId) {
@@ -1744,14 +1692,14 @@ export function ReviewQuotesPanel({
       });
     });
     return () => window.cancelAnimationFrame(rafId);
-  }, [highlightedReviewId, safePage]);
+  }, [highlightedReviewId, safePage, pagedItems]);
 
   const pagedIds = useMemo(() => pagedItems.map((i) => i.id), [pagedItems]);
   const allPageExpanded = pagedIds.length > 0 && pagedIds.every((id) => Boolean(expandedIds[id]));
 
   const handleChangePage = (nextPage: number) => {
     const clamped = Math.min(Math.max(1, nextPage), totalPages);
-    setPage(clamped);
+    setCursor({ filterKey, page: clamped });
     window.requestAnimationFrame(() => {
       const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       toolbarRef.current?.scrollIntoView({
@@ -1800,7 +1748,9 @@ export function ReviewQuotesPanel({
             onChange={(e) => onChangeAsinFilter(e.target.value)}
             className='h-7 rounded-md border bg-background px-2 text-xs'
           >
-            <option value=''>全部商品 ({summaries.length})</option>
+            <option value=''>
+              {labelGroupId ? '组内全部商品' : '全部商品'} ({summaries.length})
+            </option>
             {summaries.map((s) => (
               <option key={s.asin} value={s.asin}>
                 {s.asin} · {s.roleLabel} ({s.totalItems})
@@ -1855,7 +1805,16 @@ export function ReviewQuotesPanel({
       </div>
 
       {/* Accordion list using native <details>/<summary>, paginated for large review pools */}
-      {visibleItems.length === 0 ? (
+      {keyword !== keywordFilter || query.isPending ? (
+        <p role='status'>正在加载评论…</p>
+      ) : query.isError ? (
+        <div role='alert'>
+          {query.error.message}{' '}
+          <Button type='button' variant='outline' size='sm' onClick={() => void query.refetch()}>
+            重试
+          </Button>
+        </div>
+      ) : total === 0 ? (
         <div className='rounded-xl border border-dashed bg-muted/10 px-4 py-8 text-center text-xs text-muted-foreground'>
           当前筛选条件下暂无匹配的评论引文。
         </div>
@@ -1884,8 +1843,7 @@ export function ReviewQuotesPanel({
               className='flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/15 px-3 py-2 text-xs'
             >
               <span className='text-muted-foreground tabular-nums'>
-                第 {startIndex + 1}–{endIndex} 条，共 {visibleItems.length} 条 · 第 {safePage} /{' '}
-                {totalPages} 页
+                第 {startIndex + 1}–{endIndex} 条，共 {total} 条 · 第 {safePage} / {totalPages} 页
               </span>
               <div className='flex items-center gap-1.5'>
                 <Button

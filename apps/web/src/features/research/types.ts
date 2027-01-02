@@ -21,6 +21,8 @@ export type ConflictChoice =
 export type ResearchImportKind = 'product_profile' | 'product_monthly' | 'keyword_monthly';
 
 export interface ResearchRecord {
+  archived?: boolean;
+  name?: string;
   groupName?: string;
   groupMembers?: { id: string; asin: string }[];
   id: string;
@@ -51,6 +53,8 @@ export interface ResearchProduct {
   launchDate?: string;
   ratingHundredths?: number;
   reviewCount?: string;
+  netWeightGrams?: number;
+  grossWeightGrams?: number;
 }
 
 export interface MonthlyPoint {
@@ -186,6 +190,7 @@ export interface BatchUpdateCompetitorValueMetricsResponse {
 }
 
 export interface CompetitorItem {
+  upstream?: UpstreamSummary;
   product: ResearchProduct;
   role: CompetitorRole;
   selected: boolean;
@@ -347,6 +352,10 @@ export interface CostPlanComputed {
 }
 
 export interface CostPlan {
+  ownerResearchId?: string;
+  snapshotAsin?: string;
+  targetGroupId?: string;
+  benchmarkSnapshot?: string;
   id: string;
   sortOrder: number;
   input: CostPlanInput;
@@ -633,7 +642,19 @@ export interface ReviewSampleStats {
   verifiedTrueCount: number;
 }
 
+export interface ReviewBucket {
+  asin: string;
+  insightType: ReviewInsightType;
+  rating: number;
+  count: number;
+  verifiedKnown: number;
+  verifiedTrue: number;
+}
+
 export interface ListResearchReviewsResult {
+  buckets: ReviewBucket[];
+  page: number;
+  pendingIds: string[];
   reviews: ReviewInsight[];
   stats: ReviewSampleStats;
 }
@@ -656,7 +677,16 @@ export interface ResearchDetailCounts {
   logCount: number;
 }
 
+export interface ResearchLabelGroup {
+  id: string;
+  name: string;
+  color: string;
+  sortOrder: number;
+  asins: string[];
+}
 export interface ResearchDetail {
+  labelGroups?: ResearchLabelGroup[];
+  historicalGroupIds?: string[];
   record: ResearchRecord;
   product: ResearchProduct;
   targetValueMetrics?: CompetitorValueMetrics;
@@ -678,6 +708,9 @@ export interface ResearchDetail {
 }
 
 export interface MutationResult {
+  effectiveResearchId?: string;
+  effectiveVersion?: string;
+  savedId?: string;
   version: string;
   updatedAt?: string;
 }
@@ -877,7 +910,8 @@ export const WARNING_LABELS: Record<string, string> = {
   missing_competitor_data: '尚未添加竞品对比（可在下方「竞品对比」输入竞品 ASIN 添加）',
   missing_competitor_price:
     '缺少有效的竞品价格（需选中竞品并导入近 90 天内的「商品基础信息」售价）',
-  missing_target_price: '缺少有效的目标商品售价（或价格已超过 90 天未更新，请导入「商品基础信息」）'
+  missing_target_price:
+    '缺少有效的当前分析商品售价（或价格已超过 90 天未更新，请导入「商品基础信息」）'
 };
 
 export const COMMAND_LABELS: Record<string, string> = {
@@ -885,7 +919,8 @@ export const COMMAND_LABELS: Record<string, string> = {
   set_competitor: '更新竞品',
   BatchSetCompetitors: '批量添加竞品',
   remove_competitor: '移除竞品',
-  SwitchPrimarySubject: '切换调研主款',
+  SwitchPrimarySubject: '修改市场默认商品（历史）',
+  RenameResearch: '重命名市场',
   attach_keyword: '关联关键词',
   remove_keyword: '移除关键词',
   set_keyword_visibility: '切换关键词显隐',

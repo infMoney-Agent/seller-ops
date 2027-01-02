@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import ProductIdentity from '@/components/product/ProductIdentity';
+import ProductIdentity, { AsinHeaderCopyButton } from '@/components/product/ProductIdentity';
 import { useScreeningQuery } from '../queries';
 import type { FamilyResult, Product } from '../types';
 import { Button, Badge, formatMoney } from './shared';
@@ -24,7 +24,9 @@ export default function FamilyPanel({
         }
       : {})
   });
-  const result = useScreeningQuery<FamilyResult>(`/products/${product.id}/family?${params}`);
+  const result = useScreeningQuery<FamilyResult>(
+    product.parent_asin ? `/products/${product.id}/family?${params}` : null
+  );
   if (!product.parent_asin)
     return (
       <p className='text-muted-foreground text-xs'>
@@ -54,7 +56,16 @@ export default function FamilyPanel({
             <tr>
               {['子体商品 / ASIN', '价格 USD', '销量', '初筛结论'].map((v) => (
                 <th key={v} className='whitespace-nowrap p-2'>
-                  {v}
+                  {v === '子体商品 / ASIN' ? (
+                    <span className='inline-flex items-center gap-1'>
+                      <span>{v}</span>
+                      <AsinHeaderCopyButton
+                        allAsins={(result.data?.items ?? []).map((p) => p.asin)}
+                      />
+                    </span>
+                  ) : (
+                    v
+                  )}
                 </th>
               ))}
             </tr>

@@ -245,6 +245,10 @@ func TestWorkspaceIsolationAndRepos(t *testing.T) {
 	if err := store.ProfitCalcs().SaveActiveCalculation(ctx, ws1.ID, calc2); err != nil {
 		t.Fatalf("save profit calc v2: %v", err)
 	}
+	var slots int64
+	if err := store.DB().Model(&model.ProfitCalculation{}).Where("evaluation_id=? AND calc_kind=?", calc2.EvaluationID, model.CalcKindScreening).Count(&slots).Error; err != nil || slots != 1 || calc1.ID != calc2.ID {
+		t.Fatalf("screening slot changed: count=%d, ids=%d/%d, err=%v", slots, calc1.ID, calc2.ID, err)
+	}
 	if calc2.Version != 2 {
 		t.Fatalf("expected version 2, got %d", calc2.Version)
 	}
@@ -256,6 +260,30 @@ func TestWorkspaceIsolationAndRepos(t *testing.T) {
 		t.Fatalf("expected profit snapshot synced to calc2, got %+v", reloadedAfterCalc)
 	}
 
+	// 模拟切换前的只读金额。首次重算新开一个当前位，之后复用。
+	if err := store.DB().Model(&model.ProfitCalculation{}).Where("id=?", calc2.ID).UpdateColumn("screening_slot", nil).Error; err != nil {
+		t.Fatal(err)
+	}
+	next := *calc2
+	next.PurchaseCost = 20
+	if err := store.ProfitCalcs().SaveActiveCalculation(ctx, ws1.ID, &next); err != nil {
+		t.Fatal(err)
+	}
+	first := next.ID
+	next.PurchaseCost = 24
+	if err := store.ProfitCalcs().SaveActiveCalculation(ctx, ws1.ID, &next); err != nil {
+		t.Fatal(err)
+	}
+	var kept, latest model.ProfitCalculation
+	if err := store.DB().First(&kept, calc2.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DB().First(&latest, next.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if first == calc2.ID || first != next.ID || kept.IsActive || kept.PurchaseCost != 18 || latest.PurchaseCost != 24 || !latest.IsActive {
+		t.Fatal("legacy snapshot or screening slot changed unexpectedly")
+	}
 	// 未填完草稿（output.state=incomplete）不应落库为 calculated / $0 利润
 	calcIncomplete := &model.ProfitCalculation{
 		ItemID: parentItem.ID, ASIN: parentItem.ASIN, RefStatMonth: "2026-10",

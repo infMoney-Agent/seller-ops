@@ -145,6 +145,27 @@ func TestWindowMetricsAndComparison(t *testing.T) {
 	}
 }
 
+func TestComparisonIncludesSelectedTarget(t *testing.T) {
+	now := time.Now().UTC()
+	target := ProductPriceSnapshot{ASIN: "A", Currency: "USD", PriceMinor: int64Ptr(3000), PriceAsOf: &now, Selected: true}
+	other := ProductPriceSnapshot{ASIN: "B", Currency: "USD", PriceMinor: int64Ptr(1000), PriceAsOf: &now, Selected: true}
+	for _, pair := range [][2]ProductPriceSnapshot{{target, other}, {other, target}} {
+		got := ComputeComparison(pair[0], []ProductPriceSnapshot{pair[1]}, now)
+		if got.EffectivePriceCount != 2 || got.CompetitorAvgPriceMinor == nil || *got.CompetitorAvgPriceMinor != 2000 {
+			t.Fatalf("switch changed the selected sample: %+v", got)
+		}
+	}
+	got := ComputeComparison(target, nil, now)
+	if got.EffectivePriceCount != 1 || got.PriceGapBP == nil || *got.PriceGapBP != 0 {
+		t.Fatalf("expected selected target alone: %+v", got)
+	}
+	target.Selected = false
+	got = ComputeComparison(target, []ProductPriceSnapshot{other}, now)
+	if got.EffectivePriceCount != 1 || got.CompetitorAvgPriceMinor == nil || *got.CompetitorAvgPriceMinor != 1000 {
+		t.Fatalf("unselected target counted: %+v", got)
+	}
+}
+
 func TestAggregateInvariants(t *testing.T) {
 	agg := &ResearchAggregate{ID: 1, WorkspaceID: 10, Marketplace: "US", TargetASIN: "B0TARGET01", Status: StatusPending, Version: 1}
 	// Self competitor rejected

@@ -160,7 +160,7 @@ export function ResearchCompetitorCleanupDialog({
     if (screeningSync === 'none') return '仅移出当前竞品池';
     const protects: string[] = [];
     if (protectedKeptCount > 0) protects.push(`${protectedKeptCount} 款保留`);
-    if (protectedResearchCount > 0) protects.push(`${protectedResearchCount} 款调研主品`);
+    if (protectedResearchCount > 0) protects.push(`${protectedResearchCount} 款受市场保护的商品`);
     const protectText = protects.length > 0 ? `（自动保护 ${protects.join('、')}）` : '';
     if (screeningSync === 'exclude') {
       return `同步标记排除 ${eligibleLibraryCount} 款${protectText}`;

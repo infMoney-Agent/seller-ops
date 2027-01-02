@@ -302,9 +302,9 @@ export function mergeProductMonthlyCsvs(csvTexts: string[]): { csvText: string; 
   // input by name so a profile never shifts into a monthly metric.
   const columns: string[] = [];
   for (const raw of csvTexts) {
-    const header = raw.replace(/^\uFEFF/, '').split(/\r?\n/,1)[0];
+    const header = raw.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0];
     if (!header.trim()) continue;
-    for (const name of parseCsvFields(header).map(h => h.trim().toLowerCase())) {
+    for (const name of parseCsvFields(header).map((h) => h.trim().toLowerCase())) {
       if (!columns.includes(name)) columns.push(name);
     }
   }
@@ -340,10 +340,15 @@ export function mergeProductMonthlyCsvs(csvTexts: string[]): { csvText: string; 
       if (seenKeys.has(dedupKey)) continue;
       seenKeys.add(dedupKey);
       if (lines[0] === headerLine) keptLines.push(lines[i]);
-      else keptLines.push(columns.map(name => {
-        const value = cols[headers.indexOf(name)] ?? '';
-        return /[",]/.test(value) ? '"' + value.replaceAll('"', '""') + '"' : value;
-      }).join(','));
+      else
+        keptLines.push(
+          columns
+            .map((name) => {
+              const value = cols[headers.indexOf(name)] ?? '';
+              return /[",]/.test(value) ? '"' + value.replaceAll('"', '""') + '"' : value;
+            })
+            .join(',')
+        );
     }
   }
 
@@ -525,7 +530,11 @@ export function computeTaskStats(task: BatchFetchTaskRecord) {
     if (isItemAcquisitionComplete(item)) {
       completedCount += 1;
     }
-    if (!item.launchDateSaved && item.amazon.status === 'skipped' && item.monthly.status === 'skipped') {
+    if (
+      !item.launchDateSaved &&
+      item.amazon.status === 'skipped' &&
+      item.monthly.status === 'skipped'
+    ) {
       skippedCount += 1;
     }
     filledTotal += (item.amazon.filledCount || 0) + Number(Boolean(item.launchDateSaved));
@@ -535,7 +544,11 @@ export function computeTaskStats(task: BatchFetchTaskRecord) {
     }
     if (item.monthly.status === 'collected') collectedMonthlyCount += 1;
     if (item.monthly.status === 'submitting') submittingCount += 1;
-    if (item.launchDateSaved || item.amazon.status === 'persisted' || item.monthly.status === 'persisted') {
+    if (
+      item.launchDateSaved ||
+      item.amazon.status === 'persisted' ||
+      item.monthly.status === 'persisted'
+    ) {
       persistedCount += 1;
     }
     if (item.amazon.status === 'failed' && !item.amazon.resolution) unresolvedFailureCount += 1;
@@ -1138,7 +1151,8 @@ function parseAndValidateTask(
       if (typeof item.asin !== 'string' || !item.asin.trim()) return null;
       if (typeof item.roleLabel !== 'string') return null;
       if (typeof item.isPrimary !== 'boolean') return null;
-      if (item.launchDateSaved !== undefined && typeof item.launchDateSaved !== 'boolean') return null;
+      if (item.launchDateSaved !== undefined && typeof item.launchDateSaved !== 'boolean')
+        return null;
       if (!isValidAmazonState(item.amazon)) return null;
       if (!isValidMonthlyState(item.monthly)) return null;
     }

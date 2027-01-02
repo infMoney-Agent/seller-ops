@@ -474,20 +474,31 @@ func (s *service) gormRemoveImportHistory(ctx context.Context, a identity, id st
 				}
 				if len(orphanIDs) > 0 {
 					var researchIDs []uint64
-					if err := tx.Model(&model.ProductEvaluation{}).
-						Where("workspace_id = ? AND marketplace = ? AND product_id IN ? AND has_research = ?", wsID, "US", orphanIDs, true).
-						Distinct("product_id").
-						Pluck("product_id", &researchIDs).Error; err != nil {
+					if err := tx.Model(&model.Research{}).
+						Where("workspace_id = ? AND marketplace = ? AND target_product_id IN ?", wsID, "US", orphanIDs).
+						Distinct("target_product_id").
+						Pluck("target_product_id", &researchIDs).Error; err != nil {
 						return err
 					}
-					hasResearchEval := make(map[uint64]bool, len(researchIDs))
+					var itemResearchIDs []uint64
+					if err := tx.Table("research_items AS i").
+						Joins("JOIN researches AS h ON h.id = i.research_id").
+						Where("h.workspace_id = ? AND h.marketplace = ? AND i.product_id IN ?", wsID, "US", orphanIDs).
+						Distinct("i.product_id").
+						Pluck("i.product_id", &itemResearchIDs).Error; err != nil {
+						return err
+					}
+					hasResearchRef := make(map[uint64]bool, len(researchIDs)+len(itemResearchIDs))
 					for _, rid := range researchIDs {
-						hasResearchEval[rid] = true
+						hasResearchRef[rid] = true
+					}
+					for _, rid := range itemResearchIDs {
+						hasResearchRef[rid] = true
 					}
 					keepResearchIDs := make([]uint64, 0)
 					deleteIDs := make([]uint64, 0)
 					for _, it := range orphanItems {
-						if it.HasResearchFact || hasResearchEval[it.ID] {
+						if it.HasResearchFact || hasResearchRef[it.ID] {
 							keepResearchIDs = append(keepResearchIDs, it.ID)
 						} else {
 							deleteIDs = append(deleteIDs, it.ID)

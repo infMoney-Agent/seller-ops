@@ -436,3 +436,45 @@ func TestReviewImportRejectsServerFallbackAndAmazonSnapshots(t *testing.T) {
 		}
 	}
 }
+
+func (r *memResearchRepo) ListReviewIndex(ctx context.Context, ws uint64, m string, id uint64) ([]ReviewIndexRow, error) {
+	rows, err := r.ListReviewInsights(ctx, ws, m, id)
+	var out []ReviewIndexRow
+	for _, v := range rows {
+		out = append(out, ReviewIndexRow{ID: v.ID, SortOrder: v.SortOrder, InsightType: v.InsightType})
+	}
+	return out, err
+}
+func (r *memResearchRepo) GetReviewInsight(_ context.Context, _ uint64, _ string, _ uint64, id uint64) (*ReviewInsightDTO, error) {
+	for _, v := range r.reviews {
+		if v.ID == id {
+			return &v, nil
+		}
+	}
+	return nil, nil
+}
+
+// GetByIDForUpdate 内存仓储使用同一份调研对象。
+func (r *memResearchRepo) GetByIDForUpdate(ctx context.Context, ws uint64, mp string, id uint64) (*domain.ResearchAggregate, error) {
+	return r.GetByID(ctx, ws, mp, id)
+}
+
+// QueryReviews 为异步翻译提供按原行编号复核的内存视图。
+func (r *memResearchRepo) QueryReviews(ctx context.Context, ws uint64, mp string, ids []uint64, q ReviewQuery) (*ListResearchReviewsResult, error) {
+	out := &ListResearchReviewsResult{}
+	for _, id := range ids {
+		rows, err := r.ListReviewInsights(ctx, ws, mp, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			for _, want := range q.IDs {
+				if row.ID == want {
+					out.Reviews = append(out.Reviews, row)
+					break
+				}
+			}
+		}
+	}
+	return out, nil
+}

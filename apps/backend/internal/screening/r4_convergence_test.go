@@ -304,25 +304,44 @@ func TestR4ImportRemovalProtectsIndependentResearch(t *testing.T) {
 			ManualStatus: "approved",
 			SourceData:   encoded(Object{"source_monthly_history": []Object{{"import_id": taskIDStr, "stat_month": "2026-10-01"}}}),
 		},
+		{
+			WorkspaceID: ws, ASIN: "B0PROT0002", LastImportTaskID: &task.ID,
+			ManualStatus: "pending",
+			SourceData:   encoded(Object{"source_monthly_history": []Object{{"import_id": taskIDStr, "stat_month": "2026-10-01"}}}),
+		},
 	}
 	seedScreeningItems(t, g, items)
 	item := items[0]
-	for _, m := range []any{
-		&model.ImportRecord{WorkspaceID: ws, RecordKind: model.RecordKindScreening, TaskID: task.ID, RowNo: 1, ASIN: item.ASIN, RawPayload: encoded(Object{"ASIN": item.ASIN}), Status: "success"},
-		&model.ProductMonthlyMetric{WorkspaceID: ws, Marketplace: "US", ItemID: item.ID, ASIN: item.ASIN, StatMonth: "2026-10", SourceTaskID: &task.ID},
-	} {
-		if err := g.Create(m).Error; err != nil {
-			t.Fatal(err)
+	compItem := items[1]
+	for idx, it := range items {
+		for _, m := range []any{
+			&model.ImportRecord{WorkspaceID: ws, RecordKind: model.RecordKindScreening, TaskID: task.ID, RowNo: idx + 1, ASIN: it.ASIN, RawPayload: encoded(Object{"ASIN": it.ASIN}), Status: "success"},
+			&model.ProductMonthlyMetric{WorkspaceID: ws, Marketplace: "US", ItemID: it.ID, ASIN: it.ASIN, StatMonth: "2026-10", SourceTaskID: &task.ID},
+		} {
+			if err := g.Create(m).Error; err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 
-	// 为该商品创建独立调研记录（不单独导入 research fact，使 HasResearchFact=false 而 HasResearch=true）
+	// 为主品创建独立调研，并将 compItem 作为参与竞品加入 research_items（且保持 compItem.HasResearchFact=false）
 	uow := researchinfra.NewGORMUnitOfWork(g)
 	rsvc := researchapp.NewService(uow, researchapp.RealClock{})
 	actor := researchapp.Actor{WorkspaceID: ws, UserID: 19, ActorID: "user-19", DisplayName: "Tester", Role: "owner"}
 	created, err := rsvc.EnsureResearch(ctx, actor, "US", item.ASIN)
 	if err != nil {
 		t.Fatalf("EnsureResearch failed: %v", err)
+	}
+	selTrue := true
+	if _, err := rsvc.SetCompetitor(ctx, actor, researchapp.SetCompetitorInput{
+		Meta: researchapp.MutationMetaInput{Marketplace: "US", ResearchID: created.ID, ExpectedVersion: created.Version, OperationID: "op-prot-comp-2"},
+		ASIN: compItem.ASIN, Role: researchdom.RoleDirect, Selected: &selTrue,
+	}); err != nil {
+		t.Fatalf("SetCompetitor failed: %v", err)
+	}
+	// 显式保持 compItem.HasResearchFact=false，确保保护完全来自 research_items 引用而非 HasResearchFact
+	if err := g.Model(&model.Product{}).Where("id = ?", compItem.ID).UpdateColumn("has_research_fact", false).Error; err != nil {
+		t.Fatalf("reset compItem has_research_fact: %v", err)
 	}
 
 	// 撤回该初筛导入批次
@@ -334,17 +353,22 @@ func TestR4ImportRemovalProtectsIndependentResearch(t *testing.T) {
 	if _, err := s.gormStore.Screening().GetByASIN(ctx, ws, item.ASIN); err == nil {
 		t.Fatalf("expected item removed from screening scope")
 	}
-	// 但 products 与 product_evaluations 均未被软删除，且独立调研主档完好可读
-	var prod model.Product
-	if err := g.Where("id = ?", item.ID).First(&prod).Error; err != nil {
-		t.Fatalf("product with independent research was deleted: %v", err)
+	if _, err := s.gormStore.Screening().GetByASIN(ctx, ws, compItem.ASIN); err == nil {
+		t.Fatalf("expected compItem removed from screening scope")
 	}
-	if prod.InScreening {
-		t.Fatalf("expected prod.InScreening=false after import removal")
+	// 但 products 与 product_evaluations 均未被软删除，且独立调研主档与参与竞品完好可读
+	for _, id := range []uint64{item.ID, compItem.ID} {
+		var prod model.Product
+		if err := g.Where("id = ?", id).First(&prod).Error; err != nil {
+			t.Fatalf("product %d referenced by research was deleted: %v", id, err)
+		}
+		if prod.InScreening {
+			t.Fatalf("expected prod %d InScreening=false after import removal", id)
+		}
 	}
 	got, err := rsvc.GetResearch(ctx, actor, researchapp.GetResearchInput{Marketplace: "US", ResearchID: created.ID})
-	if err != nil || got.Record.ID != created.ID {
-		t.Fatalf("independent research record damaged after screening import removal: err=%v got=%+v", err, got)
+	if err != nil || got.Record.ID != created.ID || len(got.Competitors) != 1 || got.Competitors[0].Product.ASIN != compItem.ASIN {
+		t.Fatalf("independent research record or competitor damaged after screening import removal: err=%v got=%+v", err, got)
 	}
 }
 

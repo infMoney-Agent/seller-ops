@@ -52,7 +52,7 @@ func reviewInsightRowToDTO(row model.ProductEvaluationReview) application.Review
 
 // CountReviewInsights 按详情列表的相同范围计数，不拉取长评论或分析结果。
 func (r *gormResearchRepo) CountReviewInsights(ctx context.Context, wsID uint64, marketplace string, researchID uint64) (int32, error) {
-	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	eval, found, err := lookupRoundOrNil(ctx, r.db, wsID, marketplace, researchID)
 	if err != nil {
 		return 0, translateErr(err)
 	}
@@ -61,7 +61,7 @@ func (r *gormResearchRepo) CountReviewInsights(ctx context.Context, wsID uint64,
 	}
 	var count int64
 	if err := r.db.WithContext(ctx).Model(&model.ProductEvaluationReview{}).
-		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ?", wsID, marketplace, eval.ID).
+		Where("workspace_id = ? AND marketplace = ? AND research_id = ?", wsID, marketplace, eval.ID).
 		Count(&count).Error; err != nil {
 		return 0, translateErr(err)
 	}
@@ -70,7 +70,7 @@ func (r *gormResearchRepo) CountReviewInsights(ctx context.Context, wsID uint64,
 
 // ListReviewInsights 查询当前调研下的全部统一评论与人工洞察记录。
 func (r *gormResearchRepo) ListReviewInsights(ctx context.Context, wsID uint64, marketplace string, researchID uint64) ([]application.ReviewInsightDTO, error) {
-	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	eval, found, err := lookupRoundOrNil(ctx, r.db, wsID, marketplace, researchID)
 	if err != nil {
 		return nil, translateErr(err)
 	}
@@ -79,7 +79,7 @@ func (r *gormResearchRepo) ListReviewInsights(ctx context.Context, wsID uint64, 
 	}
 	var rows []model.ProductEvaluationReview
 	if err := r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ?", wsID, marketplace, eval.ID).
+		Where("workspace_id = ? AND marketplace = ? AND research_id = ?", wsID, marketplace, eval.ID).
 		Order("mention_ratio_pct DESC, sort_order ASC, id DESC").
 		Find(&rows).Error; err != nil {
 		return nil, translateErr(err)
@@ -93,7 +93,7 @@ func (r *gormResearchRepo) ListReviewInsights(ctx context.Context, wsID uint64, 
 
 // ListReviewInsightsByASINForUpdate 在事务内锁定并读取指定商品 ASIN 的全部统一评论记录。
 func (r *gormResearchRepo) ListReviewInsightsByASINForUpdate(ctx context.Context, wsID uint64, marketplace string, researchID uint64, asin string) ([]application.ReviewInsightDTO, error) {
-	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	eval, found, err := lookupRoundOrNil(ctx, r.db, wsID, marketplace, researchID)
 	if err != nil {
 		return nil, translateErr(err)
 	}
@@ -103,7 +103,7 @@ func (r *gormResearchRepo) ListReviewInsightsByASINForUpdate(ctx context.Context
 	var rows []model.ProductEvaluationReview
 	if err := r.db.WithContext(ctx).
 		Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND competitor_asin = ?", wsID, marketplace, eval.ID, asin).
+		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND competitor_asin = ?", wsID, marketplace, eval.ID, asin).
 		Order("id ASC").
 		Find(&rows).Error; err != nil {
 		return nil, translateErr(err)
@@ -117,7 +117,7 @@ func (r *gormResearchRepo) ListReviewInsightsByASINForUpdate(ctx context.Context
 
 // GetReviewInsight 查询单条统一评论或人工洞察记录。
 func (r *gormResearchRepo) GetReviewInsight(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insightID uint64) (*application.ReviewInsightDTO, error) {
-	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	eval, found, err := lookupRoundOrNil(ctx, r.db, wsID, marketplace, researchID)
 	if err != nil {
 		return nil, translateErr(err)
 	}
@@ -126,7 +126,7 @@ func (r *gormResearchRepo) GetReviewInsight(ctx context.Context, wsID uint64, ma
 	}
 	var row model.ProductEvaluationReview
 	err = r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND id = ?", wsID, marketplace, eval.ID, insightID).
+		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND id = ?", wsID, marketplace, eval.ID, insightID).
 		First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -140,7 +140,7 @@ func (r *gormResearchRepo) GetReviewInsight(ctx context.Context, wsID uint64, ma
 
 // SaveReviewInsight 保存或更新人工编辑的评论洞察记录（保留已有外部采集元信息）。
 func (r *gormResearchRepo) SaveReviewInsight(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insight *application.ReviewInsightDTO) error {
-	eval, err := resolveEvaluationByPublicID(ctx, r.db, wsID, marketplace, researchID, false)
+	eval, err := resolveRound(ctx, r.db, wsID, marketplace, researchID, false)
 	if err != nil {
 		return translateErr(err)
 	}
@@ -157,7 +157,7 @@ func (r *gormResearchRepo) SaveReviewInsight(ctx context.Context, wsID uint64, m
 		row := model.ProductEvaluationReview{
 			WorkspaceID:      wsID,
 			Marketplace:      marketplace,
-			EvaluationID:     eval.ID,
+			ResearchID:       eval.ID,
 			CompetitorASIN:   insight.CompetitorASIN,
 			InsightType:      insight.InsightType,
 			Tag:              insight.Tag,
@@ -189,7 +189,7 @@ func (r *gormResearchRepo) SaveReviewInsight(ctx context.Context, wsID uint64, m
 	}
 
 	res := r.db.WithContext(ctx).Model(&model.ProductEvaluationReview{}).
-		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND id = ?", wsID, marketplace, eval.ID, insight.ID).
+		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND id = ?", wsID, marketplace, eval.ID, insight.ID).
 		Updates(map[string]any{
 			"competitor_asin":   insight.CompetitorASIN,
 			"insight_type":      insight.InsightType,
@@ -209,7 +209,7 @@ func (r *gormResearchRepo) SaveReviewInsight(ctx context.Context, wsID uint64, m
 
 // OverwriteReviewInsightFromScrape 使用亚马逊采集结果整体覆盖既有统一评论行，保留原主键与业务归属。
 func (r *gormResearchRepo) OverwriteReviewInsightFromScrape(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insight *application.ReviewInsightDTO) error {
-	eval, err := resolveEvaluationByPublicID(ctx, r.db, wsID, marketplace, researchID, false)
+	eval, err := resolveRound(ctx, r.db, wsID, marketplace, researchID, false)
 	if err != nil {
 		return translateErr(err)
 	}
@@ -219,7 +219,7 @@ func (r *gormResearchRepo) OverwriteReviewInsightFromScrape(ctx context.Context,
 		ratingPtr = &v
 	}
 	res := r.db.WithContext(ctx).Model(&model.ProductEvaluationReview{}).
-		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND id = ?", wsID, marketplace, eval.ID, insight.ID).
+		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND id = ?", wsID, marketplace, eval.ID, insight.ID).
 		Updates(map[string]any{
 			"insight_type":       insight.InsightType,
 			"tag":                insight.Tag,
@@ -249,7 +249,7 @@ func (r *gormResearchRepo) OverwriteReviewInsightFromScrape(ctx context.Context,
 
 // UpdateReviewTranslations 仅更新评论标题与正文的中文译文，不影响人工分类、标签与行动建议。
 func (r *gormResearchRepo) UpdateReviewTranslations(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insightID uint64, reviewTitleZh, sampleQuoteZh string, updatedAt time.Time) error {
-	eval, err := resolveEvaluationByPublicID(ctx, r.db, wsID, marketplace, researchID, false)
+	eval, err := resolveRound(ctx, r.db, wsID, marketplace, researchID, false)
 	if err != nil {
 		return translateErr(err)
 	}
@@ -266,7 +266,7 @@ func (r *gormResearchRepo) UpdateReviewTranslations(ctx context.Context, wsID ui
 		return nil
 	}
 	res := r.db.WithContext(ctx).Model(&model.ProductEvaluationReview{}).
-		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND id = ?", wsID, marketplace, eval.ID, insightID).
+		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND id = ?", wsID, marketplace, eval.ID, insightID).
 		Updates(updates)
 	if res.Error != nil {
 		return translateErr(res.Error)
@@ -276,7 +276,7 @@ func (r *gormResearchRepo) UpdateReviewTranslations(ctx context.Context, wsID ui
 
 // DeleteReviewInsight 删除指定统一评论或人工洞察记录。
 func (r *gormResearchRepo) DeleteReviewInsight(ctx context.Context, wsID uint64, marketplace string, researchID uint64, insightID uint64) (bool, error) {
-	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	eval, found, err := lookupRoundOrNil(ctx, r.db, wsID, marketplace, researchID)
 	if err != nil {
 		return false, translateErr(err)
 	}
@@ -284,7 +284,7 @@ func (r *gormResearchRepo) DeleteReviewInsight(ctx context.Context, wsID uint64,
 		return false, nil
 	}
 	res := r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND id = ?", wsID, marketplace, eval.ID, insightID).
+		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND id = ?", wsID, marketplace, eval.ID, insightID).
 		Delete(&model.ProductEvaluationReview{})
 	if res.Error != nil {
 		return false, translateErr(res.Error)

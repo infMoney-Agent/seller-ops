@@ -109,6 +109,7 @@ interface Props {
   ) => void;
   onMonthlyImportCompleted?: (count: number) => void;
   onRefreshDetail?: () => Promise<void>;
+  onProductBatchEnd?: () => void;
   onCheckImportBatchStatus?: (batchId: string) => Promise<string | null>;
   onRemoveCompetitor?: (asin: string) => Promise<void>;
   onReplaceCompetitor?: (oldAsin: string, newAsin: string) => Promise<void>;
@@ -172,6 +173,7 @@ export function ResearchBatchFetchPanel({
   onImportMonthlyCsv,
   onMonthlyImportCompleted,
   onRefreshDetail,
+  onProductBatchEnd,
   onCheckImportBatchStatus,
   onRemoveCompetitor,
   onReplaceCompetitor,
@@ -491,6 +493,7 @@ export function ResearchBatchFetchPanel({
         await lockRes.handle.release();
         return;
       }
+      let submittedProducts = false;
       const runTaskId = initial.taskId;
       const runLock = lockRes.handle;
       const isRunOwned = () =>
@@ -641,6 +644,7 @@ export function ResearchBatchFetchPanel({
                 }
               }));
 
+              submittedProducts = true;
               const res = await onFetchAmazonToBackend({
                 marketplace,
                 researchId,
@@ -896,6 +900,7 @@ export function ResearchBatchFetchPanel({
           });
         }
       } finally {
+        if (submittedProducts) onProductBatchEnd?.();
         if (lockHandleRef.current === runLock) {
           setCurrentAsin('');
           setCurrentStepLabel('');
@@ -912,6 +917,7 @@ export function ResearchBatchFetchPanel({
       marketplace,
       mutateTaskItem,
       onFetchAmazonToBackend,
+      onProductBatchEnd,
       releaseLock,
       researchId,
       scope,
@@ -1145,6 +1151,7 @@ export function ResearchBatchFetchPanel({
         pageUrl: captured.pageUrl,
         clientSource: captured.clientSource
       });
+      onProductBatchEnd?.();
       if (cancelledRef.current) return;
 
       const filled = (res.filledFields || []).length;

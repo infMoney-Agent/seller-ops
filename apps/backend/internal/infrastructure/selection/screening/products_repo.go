@@ -37,7 +37,7 @@ func (s *service) gormProductsUsecase(ctx context.Context, a identity, params ur
 		for _, d := range res.Items {
 			items = append(items, slimListProductObject(gormItemToObject(d)))
 		}
-		if err := s.gormAttachFamilies(ctx, wsID, items); err != nil {
+		if err := s.gormAttachFamilies(ctx, wsID, items, params.Get("include_family_items") != "0"); err != nil {
 			return nil, err
 		}
 		return Object{
@@ -168,7 +168,7 @@ func (s *service) gormProductsUsecase(ctx context.Context, a identity, params ur
 		obj["family_member_ids"] = g.memberIDs
 		items = append(items, obj)
 	}
-	if err := s.gormAttachFamilies(ctx, wsID, items); err != nil {
+	if err := s.gormAttachFamilies(ctx, wsID, items, params.Get("include_family_items") != "0"); err != nil {
 		return nil, err
 	}
 

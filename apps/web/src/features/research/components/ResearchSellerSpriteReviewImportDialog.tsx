@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import type { ExtensionPendingPush } from '@/lib/extension-bridge';
-import { ensureResearch, fetchResearchReviewsFromAmazon, getResearchDetail } from '../service';
+import { ensureResearch, fetchResearchReviewsFromAmazon, listResearchReviews } from '../service';
 
 interface PreviewRow {
   id: string;
@@ -107,14 +107,23 @@ export default function ResearchSellerSpriteReviewImportDialog({
     try {
       setStatus('正在检查已有评论…');
       const record = await ensureResearch(item.marketplace, item.asin);
-      const detail = await getResearchDetail(item.marketplace, record.id, 12);
-      const previous = (detail.reviewInsights || []).filter(
-        (r) => r.competitorAsin?.toUpperCase() === item.asin
-      );
-      const ids = new Set(previous.map((r) => r.externalReviewId).filter(Boolean));
-      const bodies = new Set(
-        previous.map((r) => normalizeBody(r.sampleQuote || '')).filter(Boolean)
-      );
+      const ids = new Set<string>();
+      const bodies = new Set<string>();
+      for (let page = 1; ; page++) {
+        const result = await listResearchReviews({
+          marketplace: item.marketplace,
+          researchId: record.id,
+          asin: item.asin,
+          page,
+          pageSize: 100
+        });
+        for (const row of result.reviews) {
+          if (row.externalReviewId) ids.add(row.externalReviewId);
+          const body = normalizeBody(row.sampleQuote || '');
+          if (body) bodies.add(body);
+        }
+        if (!result.reviews.length || page * 100 >= result.stats.totalCount) break;
+      }
       const incoming = rows.filter(
         (row) => !ids.has(row.id) && !bodies.has(normalizeBody(row.body))
       );
