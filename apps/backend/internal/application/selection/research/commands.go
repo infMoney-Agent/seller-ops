@@ -479,7 +479,11 @@ func (s *Service) SetCompetitor(ctx context.Context, actor Actor, in SetCompetit
 		cStats := domain.ComputeWindowStats(monthlyByASIN[normASIN], endMonth, windowMonths, incomplete)
 		cPoints := domain.BuildMonthlySeries(monthlyByASIN[normASIN], endMonth, domain.MaxSeriesMonths, curMonth)
 		cState := compStates[normASIN]
-		compDetail := CompetitorDetailDTO{
+		upstream, err := rs.Upstream.GetByASINs(ctx, actor.WorkspaceID, []string{normASIN})
+		if err != nil {
+			return err
+		}
+		compDetail := CompetitorDetailDTO{Upstream: upstream[normASIN],
 			Product:        cp,
 			Role:           targetRel.Role,
 			Selected:       targetRel.IsSelected,
@@ -512,6 +516,7 @@ func (s *Service) SetCompetitor(ctx context.Context, actor Actor, in SetCompetit
 			})
 		}
 		comparison := domain.ComputeComparison(domain.ProductPriceSnapshot{
+			Selected:   rec.TargetSelected,
 			ASIN:       targetProd.ASIN,
 			Currency:   targetProd.Currency,
 			PriceMinor: targetProd.PriceMinor,
@@ -1549,21 +1554,71 @@ func (s *Service) ReorderKeywords(ctx context.Context, actor Actor, in ReorderKe
 	if err != nil {
 		return nil, err
 	}
-	return s.runRootMutation(ctx, actor, in.Meta, "ReorderKeywords", map[string]any{"keyword_ids": in.KeywordIDs},
-		func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
-			existing, err := st.Research.ListKeywordLinks(ctx, actor.WorkspaceID, spec.Code, rec.ID)
-			if err != nil {
-				return nil, nil, err
+	request := map[string]any{"keyword_ids": in.KeywordIDs}
+	if in.SubjectASIN != "" {
+		request["subject_asin"] = in.SubjectASIN
+	}
+	return s.runRootMutation(ctx, actor, in.Meta, "ReorderKeywords", request, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+		if in.SubjectASIN != "" && in.SubjectASIN != rec.TargetASIN {
+			asin, e := checkAnalysisProduct(ctx, st.Research, actor.WorkspaceID, spec.Code, rec.ID, in.SubjectASIN)
+			if e != nil {
+				return nil, nil, e
 			}
-			reordered, err := rec.ValidateReorderKeywords(existing, in.KeywordIDs)
-			if err != nil {
-				return nil, nil, err
+			links, e := st.Research.ListKeywordLinksByASINs(ctx, actor.WorkspaceID, spec.Code, []string{asin})
+			if e != nil {
+				return nil, nil, e
 			}
-			if err := st.Research.UpdateKeywordRanks(ctx, actor.WorkspaceID, spec.Code, rec.ID, reordered); err != nil {
-				return nil, nil, err
+			existing := links[asin]
+			reordered, e := rec.ValidateReorderKeywords(existing, in.KeywordIDs)
+			if e != nil {
+				return nil, nil, e
 			}
-			return existing, reordered, nil
-		})
+			if e = st.Research.UpdateKeywordRanksForASIN(ctx, actor.WorkspaceID, spec.Code, asin, reordered); e != nil {
+				return nil, nil, e
+			}
+			return existing, map[string]any{"subject_asin": asin, "keywords": reordered}, nil
+		}
+		existing, e := st.Research.ListKeywordLinks(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+		if e != nil {
+			return nil, nil, e
+		}
+		reordered, e := rec.ValidateReorderKeywords(existing, in.KeywordIDs)
+		if e != nil {
+			return nil, nil, e
+		}
+		if e = st.Research.UpdateKeywordRanks(ctx, actor.WorkspaceID, spec.Code, rec.ID, reordered); e != nil {
+			return nil, nil, e
+		}
+		return existing, reordered, nil
+	})
+}
+
+// checkAnalysisProduct 在已锁定的入口市场内校验本次操作指定的商品，组合与明细归属分开处理。
+func checkAnalysisProduct(ctx context.Context, repo ResearchRepo, ws uint64, mp string, id uint64, raw string) (string, error) {
+	asin, err := domain.NormalizeASIN(raw)
+	if err != nil {
+		return "", err
+	}
+	entry, err := repo.GetByIDForUpdate(ctx, ws, mp, id)
+	if err != nil {
+		return "", err
+	}
+	if entry == nil || entry.Archived || entry.ID != id {
+		return "", scopeConflict()
+	}
+	if entry.TargetASIN == asin {
+		return asin, nil
+	}
+	items, err := repo.ListCompetitors(ctx, ws, mp, id)
+	if err != nil {
+		return "", err
+	}
+	for _, item := range items {
+		if item.CompetitorASIN == asin {
+			return asin, nil
+		}
+	}
+	return "", domain.InvalidArgument("当前分析商品不在此市场样本池中，请刷新后重试")
 }
 
 // SaveConclusion 保存调研结论。

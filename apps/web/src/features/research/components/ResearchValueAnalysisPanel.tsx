@@ -50,6 +50,7 @@ export interface ResearchValueAnalysisPanelProps {
   targetValueMetrics?: CompetitorValueMetrics;
   targetSelected: boolean;
   activeAsin?: string;
+  onSelectProduct?: (asin: string) => void;
   competitors: CompetitorItem[];
   costPlans: CostPlan[];
   isSavingMetrics: boolean;
@@ -64,7 +65,11 @@ export interface ResearchValueAnalysisPanelProps {
     role: CompetitorRole,
     selected: boolean
   ) => Promise<void>;
-  onSaveCostPlan: (params: { planId?: string; input: CostPlanInput }) => Promise<void>;
+  onSaveCostPlan: (params: {
+    planId?: string;
+    input: CostPlanInput;
+    analysisAsin?: string;
+  }) => Promise<void>;
   onOpenProfitTab: () => void;
 }
 
@@ -343,6 +348,7 @@ export function ResearchValueAnalysisPanel({
   targetValueMetrics,
   targetSelected,
   activeAsin,
+  onSelectProduct,
   competitors,
   costPlans,
   isSavingMetrics,
@@ -624,16 +630,17 @@ export function ResearchValueAnalysisPanel({
   };
 
   const handleAddTrialPlan = () => {
+    const current = allComputedRows.find((row) => row.asin === activeAsin);
     const defaultPrice =
-      market?.weightedPrice && market.weightedPrice > 0
+      current?.price ??
+      (market?.weightedPrice && market.weightedPrice > 0
         ? Number((market.weightedPrice * 0.95).toFixed(2))
-        : targetProduct.priceMinor
-          ? Number((Number(targetProduct.priceMinor) / 100).toFixed(2))
-          : 11.99;
+        : 11.99);
     const idx = plans.length + 1;
     const newId = `trial:${Date.now()}`;
     const nextPlan: TrialPlanDraft = {
       id: newId,
+      analysisAsin: activeAsin,
       name: `试算方案 ${String.fromCharCode(64 + ((idx - 1) % 26) + 1)}`,
       qty: idx === 1 ? 6 : idx === 2 ? 10 : 12,
       price: defaultPrice
@@ -697,7 +704,7 @@ export function ResearchValueAnalysisPanel({
         { name: plan.name, qty: plan.qty, price: plan.price },
         baseCostInput
       );
-      await onSaveCostPlan({ input });
+      await onSaveCostPlan({ input, analysisAsin: plan.analysisAsin ?? activeAsin });
       setTrialPlans((prev) => prev.filter((tp) => tp.id !== plan.id));
       setNotice(`已将「${plan.name}」转入利润测算方案，可在「利润测算」Tab 补充采购与头程成本。`);
     } catch (e) {
@@ -1143,7 +1150,7 @@ export function ResearchValueAnalysisPanel({
     const a = document.createElement('a');
     a.href = url;
     const planLabel = activePlan ? `${activePlan.name}_${activePlan.qty}件` : '默认';
-    a.download = `性价比分析_${targetProduct.asin}_${planLabel}.csv`;
+    a.download = ['性价比分析', activeAsin || targetProduct.asin, planLabel].join('_') + '.csv';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1961,13 +1968,9 @@ export function ResearchValueAnalysisPanel({
                             ? 'fill-primary/25 stroke-primary'
                             : activeAsin === row.asin
                               ? 'fill-blue-500/20 stroke-blue-600 dark:stroke-blue-400'
-                              : row.isPrimary
-                                ? 'fill-slate-800/20 stroke-slate-800 dark:fill-slate-200/20 dark:stroke-slate-200'
-                                : 'fill-muted-foreground/20 stroke-foreground/50'
+                              : 'fill-muted-foreground/20 stroke-foreground/50'
                         }
-                        strokeWidth={
-                          isSelected || activeAsin === row.asin || row.isPrimary ? 2 : 1.3
-                        }
+                        strokeWidth={isSelected || activeAsin === row.asin ? 2 : 1.3}
                       />
                       {rad >= 14 && shortSales ? (
                         <text
@@ -2097,14 +2100,9 @@ export function ResearchValueAnalysisPanel({
                       <div className='flex items-center justify-between gap-1 font-mono font-semibold text-foreground'>
                         <span className='flex flex-wrap items-center gap-1'>
                           <span>{activeTooltipComp.asin}</span>
-                          {activeTooltipComp.isPrimary ? (
-                            <span className='rounded bg-slate-800 px-1 py-0.5 font-sans text-[10px] font-medium text-white dark:bg-slate-200 dark:text-slate-900'>
-                              代表商品
-                            </span>
-                          ) : null}
                           {activeAsin === activeTooltipComp.asin ? (
                             <span className='rounded bg-blue-600 px-1 py-0.5 font-sans text-[10px] font-semibold text-white'>
-                              对比基准
+                              当前分析商品
                             </span>
                           ) : null}
                         </span>
@@ -2528,9 +2526,8 @@ export function ResearchValueAnalysisPanel({
                 tableRows.map((row) => {
                   const isSel = selectedAsin === row.asin;
                   const isBenchmark = Boolean(activeAsin && row.asin === activeAsin);
-                  const roleBadgeClass = row.isPrimary
-                    ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900 font-medium'
-                    : row.roleLabel === '同父体子体'
+                  const roleBadgeClass =
+                    row.roleLabel === '同父体子体'
                       ? 'border border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-800 dark:bg-purple-950/50 dark:text-purple-200'
                       : 'bg-muted text-muted-foreground';
                   return (
@@ -2615,9 +2612,19 @@ export function ResearchValueAnalysisPanel({
                               </span>
                               {isBenchmark ? (
                                 <span className='rounded bg-blue-600 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white'>
-                                  对比基准
+                                  当前分析商品
                                 </span>
-                              ) : null}
+                              ) : (
+                                <Button
+                                  type='button'
+                                  size='xs'
+                                  variant='link'
+                                  aria-label={'切换分析 ' + row.asin}
+                                  onClick={() => onSelectProduct?.(row.asin)}
+                                >
+                                  切换分析
+                                </Button>
+                              )}
                             </div>
                             <div
                               className='max-w-[190px] truncate text-[11px] text-muted-foreground'

@@ -191,8 +191,9 @@ type SetKeywordVisibilityInput struct {
 }
 
 type ReorderKeywordsInput struct {
-	Meta       MutationMetaInput
-	KeywordIDs []uint64
+	SubjectASIN string
+	Meta        MutationMetaInput
+	KeywordIDs  []uint64
 }
 
 type SaveConclusionInput struct {
@@ -328,6 +329,7 @@ type CompetitorEvalState struct {
 }
 
 type CompetitorDetailDTO struct {
+	Upstream       UpstreamSummary
 	Product        ProductFact
 	Role           domain.Role
 	Selected       bool
@@ -431,6 +433,7 @@ type CostPlanSummaryDTO struct {
 }
 
 type SaveCostPlanInput struct {
+	AnalysisASIN    string
 	TargetGroupID   uint64
 	UpdateBenchmark bool
 	Meta            MutationMetaInput

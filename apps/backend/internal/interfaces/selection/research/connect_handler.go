@@ -648,7 +648,7 @@ func toProtoCompetitor(c application.CompetitorDetailDTO) *researchv1.Competitor
 	for j, pt := range c.Points {
 		cPts[j] = toProtoMonthlyPoint(pt)
 	}
-	return &researchv1.Competitor{
+	return &researchv1.Competitor{Upstream: toProtoUpstream(c.Upstream),
 		Product:        toProtoProduct(c.Product),
 		Role:           toProtoRole(c.Role),
 		Selected:       c.Selected,
@@ -910,7 +910,7 @@ func (h *ConnectHandler) ReorderKeywords(ctx context.Context, req *connect.Reque
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	res, err := h.svc.ReorderKeywords(ctx, actor, application.ReorderKeywordsInput{
+	res, err := h.svc.ReorderKeywords(ctx, actor, application.ReorderKeywordsInput{SubjectASIN: req.Msg.SubjectAsin,
 		Meta:       extractMeta(req.Msg.Meta),
 		KeywordIDs: req.Msg.KeywordIds,
 	})

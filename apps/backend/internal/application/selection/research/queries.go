@@ -320,6 +320,7 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 					})
 				}
 				pageItems[i].Comparison = domain.ComputeComparison(domain.ProductPriceSnapshot{
+					Selected:   rec.TargetSelected,
 					ASIN:       prod.ASIN,
 					Currency:   prod.Currency,
 					PriceMinor: prod.PriceMinor,
@@ -694,8 +695,8 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 		}
 
 		var upstreamMap map[string]UpstreamSummary
-		if wantOverview {
-			upstreamMap, err = rs.Upstream.GetByASINs(ctx, actor.WorkspaceID, []string{rec.TargetASIN})
+		if wantOverview || wantCompetitors {
+			upstreamMap, err = rs.Upstream.GetByASINs(ctx, actor.WorkspaceID, allASINs)
 			if err != nil {
 				return domain.Unavailable("上游初筛/利润服务暂不可用", err)
 			}
@@ -763,7 +764,7 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 						cPoints = domain.BuildMonthlySeries(monthlyByASIN[c.CompetitorASIN], endMonth, domain.MaxSeriesMonths, curMonth)
 					}
 					cState := compStates[c.CompetitorASIN]
-					compDetails = append(compDetails, CompetitorDetailDTO{
+					compDetails = append(compDetails, CompetitorDetailDTO{Upstream: upstreamMap[c.CompetitorASIN],
 						Product:        cp,
 						Role:           c.Role,
 						Selected:       c.IsSelected,
@@ -787,6 +788,7 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 			}
 			if wantOverview || wantCompetitors {
 				comparison = domain.ComputeComparison(domain.ProductPriceSnapshot{
+					Selected:   rec.TargetSelected,
 					ASIN:       targetProd.ASIN,
 					Currency:   targetProd.Currency,
 					PriceMinor: targetProd.PriceMinor,

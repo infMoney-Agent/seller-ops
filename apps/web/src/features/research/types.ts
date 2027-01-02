@@ -190,6 +190,7 @@ export interface BatchUpdateCompetitorValueMetricsResponse {
 }
 
 export interface CompetitorItem {
+  upstream?: UpstreamSummary;
   product: ResearchProduct;
   role: CompetitorRole;
   selected: boolean;
@@ -909,7 +910,8 @@ export const WARNING_LABELS: Record<string, string> = {
   missing_competitor_data: '尚未添加竞品对比（可在下方「竞品对比」输入竞品 ASIN 添加）',
   missing_competitor_price:
     '缺少有效的竞品价格（需选中竞品并导入近 90 天内的「商品基础信息」售价）',
-  missing_target_price: '缺少有效的目标商品售价（或价格已超过 90 天未更新，请导入「商品基础信息」）'
+  missing_target_price:
+    '缺少有效的当前分析商品售价（或价格已超过 90 天未更新，请导入「商品基础信息」）'
 };
 
 export const COMMAND_LABELS: Record<string, string> = {
@@ -917,7 +919,7 @@ export const COMMAND_LABELS: Record<string, string> = {
   set_competitor: '更新竞品',
   BatchSetCompetitors: '批量添加竞品',
   remove_competitor: '移除竞品',
-  SwitchPrimarySubject: '切换代表商品',
+  SwitchPrimarySubject: '修改市场默认商品（历史）',
   RenameResearch: '重命名市场',
   attach_keyword: '关联关键词',
   remove_keyword: '移除关键词',

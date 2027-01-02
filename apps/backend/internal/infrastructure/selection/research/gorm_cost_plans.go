@@ -181,6 +181,15 @@ func (r *gormResearchRepo) SaveCostPlan(ctx context.Context, wsID uint64, market
 	}
 
 	if plan.ID == 0 {
+		// 创建时固定商品快照，已有方案编辑不改动商品或归属。
+		productID, asin := eval.ProductID, eval.ASIN
+		if plan.SnapshotASIN != "" && plan.SnapshotASIN != asin {
+			var product model.Product
+			if err := r.db.WithContext(ctx).Select("id,asin").Where("workspace_id=? AND marketplace=? AND asin=?", wsID, marketplace, plan.SnapshotASIN).Take(&product).Error; err != nil {
+				return translateErr(err)
+			}
+			productID, asin = product.ID, product.ASIN
+		}
 		pubID, err := withPublicIDRetry(ctx, r.db, "profit_calculations", "cost_plan_public_id", "uk_profit_cost_plan_public_id", func(candidate uint64) error {
 			p := candidate
 			row := model.ProfitCalculation{TargetGroupID: plan.TargetGroupID,
@@ -188,9 +197,9 @@ func (r *gormResearchRepo) SaveCostPlan(ctx context.Context, wsID uint64, market
 				CostPlanPublicID: &p,
 				WorkspaceID:      wsID,
 				Marketplace:      marketplace,
-				ItemID:           eval.ProductID,
+				ItemID:           productID,
 				ResearchID:       &eval.ID,
-				ASIN:             eval.ASIN,
+				ASIN:             asin,
 				SortOrder:        plan.SortOrder,
 				PlanName:         plan.Input.Name,
 				IsActive:         plan.Input.IsActive,

@@ -73,6 +73,7 @@ interface Props {
   onBatchComplete: (titles?: boolean) => Promise<unknown>;
   competitorOptions: ReviewProductOption[];
   activeAsin?: string;
+  onSelectSubject?: (asin: string) => void;
   onSaveInsight: (params: {
     marketplace: string;
     researchId: string;
@@ -157,6 +158,7 @@ export function ResearchReviewSection({
   onBatchComplete,
   competitorOptions,
   activeAsin,
+  onSelectSubject,
   onSaveInsight,
   onDeleteInsight,
   onFetchReviews,
@@ -179,7 +181,7 @@ export function ResearchReviewSection({
   const headingId = `${uid}-heading`;
   const formHeadingId = `${uid}-form-heading`;
 
-  const [activeTab, setActiveTab] = useState<ReviewWorkspaceTab>('consolidated');
+  const [activeTab, setActiveTab] = useState<ReviewWorkspaceTab>('single');
   const [focusedAsin, setFocusedAsin] = useState(
     () => activeAsin || competitorOptions[0]?.asin || ''
   );
@@ -191,7 +193,7 @@ export function ResearchReviewSection({
   const workspaceRef = useRef<HTMLDivElement>(null);
 
   const [filter, setFilter] = useState<'all' | ReviewInsightType>('all');
-  const [asinFilter, setAsinFilter] = useState('');
+  const [asinFilter, setAsinFilter] = useState(activeAsin || '');
   const [ratingFilter, setRatingFilter] = useState<number>(0);
   const [keywordFilter, setKeywordFilter] = useState('');
   const [fetchAsin, setFetchAsin] = useState(() => activeAsin || competitorOptions[0]?.asin || '');
@@ -199,6 +201,7 @@ export function ResearchReviewSection({
     if (activeAsin) {
       setFetchAsin(activeAsin);
       setFocusedAsin(activeAsin);
+      setAsinFilter(activeAsin);
     }
   }, [activeAsin]);
   const [reviewSource, setReviewSource] = useState<'amazon' | 'sellersprite'>('sellersprite');
@@ -209,6 +212,7 @@ export function ResearchReviewSection({
   const [fetchResult, setFetchResult] = useState<FetchResearchReviewsFromAmazonResult | null>(null);
   const [pendingReviewDiffs, setPendingReviewDiffs] = useState<ResearchAmazonReviewDiff[]>([]);
   const [reviewConfirmToken, setReviewConfirmToken] = useState('');
+  const [confirmAsin, setConfirmAsin] = useState('');
   const [selectedDiffIds, setSelectedDiffIds] = useState<Record<string, boolean>>({});
   const [showOverwrittenManuals, setShowOverwrittenManuals] = useState(false);
   const [batchReviewState, setBatchReviewState] = useState<{
@@ -314,6 +318,7 @@ export function ResearchReviewSection({
 
   const handleSelectProductCard = (asin: string) => {
     setFocusedAsin(asin);
+    onSelectSubject?.(asin);
     setActiveTab('single');
     scrollToWorkspace();
   };
@@ -405,7 +410,7 @@ export function ResearchReviewSection({
     setEditingId(undefined);
     setForm({
       ...EMPTY_FORM,
-      competitorAsin: presetAsin ?? '',
+      competitorAsin: presetAsin ?? activeAsin ?? '',
       insightType: presetType || (filter === 'delight_point' ? 'delight_point' : 'pain_point')
     });
     setTagError(null);
@@ -457,6 +462,7 @@ export function ResearchReviewSection({
       setFetchResult(res);
       setPendingReviewDiffs(res.pendingDiffs || []);
       setReviewConfirmToken(res.confirmToken || '');
+      setConfirmAsin(asinToFetch);
       const sel: Record<string, boolean> = {};
       for (const d of res.pendingDiffs || []) sel[d.reviewId] = true;
       setSelectedDiffIds(sel);
@@ -660,7 +666,7 @@ export function ResearchReviewSection({
   }
 
   async function handleConfirmReviewDiffs() {
-    if (!onConfirmReviewDiffs || !reviewConfirmToken || !effectiveFetchAsin) return;
+    if (!onConfirmReviewDiffs || !reviewConfirmToken || !confirmAsin) return;
     const ids = pendingReviewDiffs
       .filter((d) => selectedDiffIds[d.reviewId])
       .map((d) => d.reviewId);
@@ -670,7 +676,7 @@ export function ResearchReviewSection({
       const res = await onConfirmReviewDiffs({
         marketplace,
         researchId,
-        asin: effectiveFetchAsin,
+        asin: confirmAsin,
         confirmToken: reviewConfirmToken,
         selectedReviewIds: ids
       });
@@ -1673,7 +1679,7 @@ export function ResearchReviewSection({
               researchId={researchId}
               fetchingAsin={fetchingAsin}
               isFetchingAny={fetchingReviews || Boolean(batchReviewState?.running)}
-              onSelectProduct={(asin) => setFocusedAsin(asin)}
+              onSelectProduct={handleSelectProductCard}
               onFetchReviewsForAsin={
                 onFetchReviews
                   ? (asin) => void handleFetchReviews(1, 'sellersprite', asin)
@@ -1749,7 +1755,7 @@ export function ResearchReviewSection({
           recordVersion={recordVersion}
           buckets={buckets}
           productOptions={competitorOptions}
-          initialAsin={analysisTargetAsin || asinFilter || undefined}
+          initialAsin={analysisTargetAsin || asinFilter || activeAsin || undefined}
           initialRating={ratingFilter >= 1 && ratingFilter <= 5 ? ratingFilter : undefined}
           onAnalyze={onAnalyzeReviews}
           onApplyInsights={onApplyReviewAnalysisInsights}

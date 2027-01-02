@@ -479,6 +479,7 @@ export async function dispatchResearchRPC(
       ReorderKeywordsRequestSchema,
       {
         meta: buildMutationMeta(String(body.marketplace || mp), m[1], body),
+        subjectAsin: String(body.subjectAsin || ''),
         keywordIds: ids
       },
       { ignoreUnknownFields: true }
@@ -606,6 +607,7 @@ export async function dispatchResearchRPC(
     if (planId) payload.planId = planId;
     payload.targetGroupId = String(body.targetGroupId || '0');
     payload.updateBenchmark = body.updateBenchmark === true;
+    if (!planId && typeof body.analysisAsin === 'string') payload.analysisAsin = body.analysisAsin;
     const req = fromJson(SaveCostPlanRequestSchema, payload, { ignoreUnknownFields: true });
     const res = await client.saveCostPlan(
       req,

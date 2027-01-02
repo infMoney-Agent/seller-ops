@@ -16,10 +16,14 @@ func (s *Service) SaveCostPlan(ctx context.Context, actor Actor, in SaveCostPlan
 	computed := domain.EvaluateCostPlan(normInput)
 	var saved CostPlanDTO
 
-	res, err := s.runDetailMutation(ctx, actor, in.Meta, "SaveCostPlan", in.PlanID, ResearchRepo.FindCostPlanOwner, map[string]any{
+	request := map[string]any{
 		"plan_id": in.PlanID, "target_group": in.TargetGroupID, "change_benchmark": in.UpdateBenchmark,
 		"input": normInput,
-	}, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
+	}
+	if in.AnalysisASIN != "" {
+		request["analysis_asin"] = in.AnalysisASIN
+	}
+	res, err := s.runDetailMutation(ctx, actor, in.Meta, "SaveCostPlan", in.PlanID, ResearchRepo.FindCostPlanOwner, request, func(st Stores, rec *domain.ResearchAggregate, now time.Time) (any, any, error) {
 		existing, err := st.Research.ListCostPlans(ctx, actor.WorkspaceID, rec.Marketplace, rec.ID)
 		if err != nil {
 			return nil, nil, err
@@ -78,6 +82,13 @@ func (s *Service) SaveCostPlan(ctx context.Context, actor Actor, in SaveCostPlan
 		plan.OwnerResearchID = rec.ID
 		if target == nil {
 			plan.SnapshotASIN = rec.TargetASIN
+			if in.AnalysisASIN != "" {
+				asin, e := checkAnalysisProduct(ctx, st.Research, actor.WorkspaceID, rec.Marketplace, in.Meta.ResearchID, in.AnalysisASIN)
+				if e != nil {
+					return nil, nil, e
+				}
+				plan.SnapshotASIN = asin
+			}
 		}
 		if in.UpdateBenchmark || target == nil {
 			plan.TargetGroupID = nil

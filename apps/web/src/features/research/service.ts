@@ -391,6 +391,7 @@ export async function setKeywordVisibility(params: {
 }
 
 export async function reorderKeywords(params: {
+  subjectAsin?: string;
   marketplace: string;
   researchId: string;
   expectedVersion: string;
@@ -405,6 +406,7 @@ export async function reorderKeywords(params: {
         marketplace: params.marketplace,
         expectedVersion: params.expectedVersion,
         operationId: params.operationId,
+        subjectAsin: params.subjectAsin,
         keywordIds: params.keywordIds
       })
     }
@@ -443,6 +445,7 @@ export async function saveConclusion(params: {
 }
 
 export async function saveCostPlan(params: {
+  analysisAsin?: string;
   ownerResearchId?: string;
   targetGroupId?: string;
   updateBenchmark?: boolean;
@@ -464,6 +467,7 @@ export async function saveCostPlan(params: {
       operationId: params.operationId,
       ownerResearchId: params.ownerResearchId,
       targetGroupId: params.targetGroupId,
+      analysisAsin: params.planId ? undefined : params.analysisAsin,
       updateBenchmark: params.updateBenchmark,
       ...(params.planId ? { planId: params.planId } : {}),
       input: params.input

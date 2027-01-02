@@ -233,7 +233,7 @@ func (h *ConnectHandler) SaveCostPlan(ctx context.Context, req *connect.Request[
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	out, err := h.svc.SaveCostPlan(ctx, actor, application.SaveCostPlanInput{TargetGroupID: req.Msg.TargetGroupId, UpdateBenchmark: req.Msg.UpdateBenchmark,
+	out, err := h.svc.SaveCostPlan(ctx, actor, application.SaveCostPlanInput{AnalysisASIN: req.Msg.AnalysisAsin, TargetGroupID: req.Msg.TargetGroupId, UpdateBenchmark: req.Msg.UpdateBenchmark,
 		Meta:   extractMeta(req.Msg.Meta),
 		PlanID: req.Msg.PlanId,
 		Input:  fromProtoCostPlanInput(req.Msg.Input),

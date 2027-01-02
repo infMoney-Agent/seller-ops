@@ -242,6 +242,10 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 		t.Fatalf("SetCompetitor update failed: %+v %v", resComp2, err)
 	}
 
+	if resComp2.Comparison == nil || resComp2.Comparison.EffectivePriceCount != 2 || resComp2.Comparison.CompetitorAvgPriceMinor == nil || *resComp2.Comparison.CompetitorAvgPriceMinor != 2749 {
+		t.Fatalf("unexpected comparison after selecting competitor: %+v", resComp2.Comparison)
+	}
+
 	// 搜索关键词并关联 + 设置显隐 false + 重复关联保持 false + 保存结论
 	kwSearch, err := svc.SearchKeywords(ctx, actor1, application.SearchKeywordsInput{Marketplace: "US", Query: "kettle", PageSize: 10})
 	if err != nil || len(kwSearch.Items) != 2 {
@@ -308,7 +312,7 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 		t.Fatalf("expected product-library image in research list, got %v", image)
 	}
 
-	if listOut.Items[0].Comparison.EffectivePriceCount != 1 || listOut.Items[0].Comparison.CompetitorAvgPriceMinor == nil || *listOut.Items[0].Comparison.CompetitorAvgPriceMinor != 2499 {
+	if listOut.Items[0].Comparison.EffectivePriceCount != 2 || listOut.Items[0].Comparison.CompetitorAvgPriceMinor == nil || *listOut.Items[0].Comparison.CompetitorAvgPriceMinor != 2749 {
 		t.Fatalf("unexpected comparison: %+v", listOut.Items[0].Comparison)
 	}
 
@@ -637,6 +641,75 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 		}
 		if after.HasResearch || after.ResearchPublicID != nil || after.ManualStatus != before.ManualStatus || after.InScreening != before.InScreening || after.ProductID != before.ProductID || after.ResearchStatus == "rejected" {
 			t.Fatal("withdrawal damaged screening or retained research")
+		}
+	})
+	t.Run("切换分析商品不改变市场，方案保留创建时的商品", func(t *testing.T) {
+		market, e := svc.EnsureResearch(ctx, actor1, "US", "B0SUBJ0001")
+		if e != nil {
+			t.Fatal(e)
+		}
+		view := func() *application.ResearchDetailDTO {
+			v, e := svc.GetResearch(ctx, actor1, application.GetResearchInput{ResearchID: market.ID, Marketplace: "US", WindowMonths: 12})
+			if e != nil {
+				t.Fatal(e)
+			}
+			return v
+		}
+		meta := func(op string) application.MutationMetaInput {
+			return application.MutationMetaInput{Marketplace: "US", ResearchID: market.ID, ExpectedVersion: view().Record.Version, OperationID: "analysis-" + op}
+		}
+		yes := true
+		if _, e := svc.SetCompetitor(ctx, actor1, application.SetCompetitorInput{Meta: meta("add"), ASIN: "B0SUBJ0002", Role: domain.RoleDirect, Selected: &yes}); e != nil {
+			t.Fatal(e)
+		}
+		for _, asin := range []string{"B0SUBJ0001", "B0SUBJ0002"} {
+			for n, kw := range kwSearch.Items {
+				if _, err := svc.AttachKeyword(ctx, actor1, application.AttachKeywordInput{Meta: meta(fmt.Sprintf("link-%s-%d", asin, n)), SubjectASIN: asin, KeywordID: kw.ID}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if _, err := svc.ReorderKeywords(ctx, actor1, application.ReorderKeywordsInput{Meta: meta("move"), SubjectASIN: "B0SUBJ0002", KeywordIDs: []uint64{kwSearch.Items[1].ID, kw1ID}}); err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range view().SubjectKeywords {
+			if (row.ASIN == "B0SUBJ0001" && row.KeywordIDs[0] != kw1ID) || (row.ASIN == "B0SUBJ0002" && row.KeywordIDs[0] == kw1ID) {
+				t.Fatal("wrong product reordered")
+			}
+		}
+		newPlan := application.SaveCostPlanInput{Meta: meta("create"), AnalysisASIN: "B0SUBJ0002", Input: domain.CostPlanInput{Name: "样本测算", SellPriceUSD: 19}}
+		res, e := svc.SaveCostPlan(ctx, actor1, newPlan)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if res.Plan.SnapshotASIN != "B0SUBJ0002" {
+			t.Fatal("wrong creation snapshot")
+		}
+		if _, e = svc.SaveCostPlan(ctx, actor1, newPlan); e != nil {
+			t.Fatal(e)
+		}
+		newPlan.Meta = meta("foreign")
+		newPlan.AnalysisASIN = "B0SUBJ0003"
+		if _, e = svc.SaveCostPlan(ctx, actor1, newPlan); e == nil {
+			t.Fatal("accepted non-member")
+		}
+		newPlan.PlanID = &res.Plan.ID
+		newPlan.AnalysisASIN = "B0SUBJ0001"
+		newPlan.Meta = meta("edit")
+		newPlan.Input.Name = "修改原方案"
+		if _, e = svc.SaveCostPlan(ctx, actor1, newPlan); e != nil {
+			t.Fatal(e)
+		}
+		got := view()
+		if got.Record.TargetASIN != "B0SUBJ0001" || len(got.CostPlans) != 1 || got.CostPlans[0].SnapshotASIN != "B0SUBJ0002" || len(got.Competitors) != 1 || !got.Competitors[0].Selected {
+			t.Fatal("changed market or historical plan")
+		}
+		var matches int64
+		if e := gdb.Raw("SELECT COUNT(*) FROM profit_calculations f JOIN products p ON p.id=f.item_id AND p.asin=f.asin WHERE f.workspace_id=? AND f.cost_plan_public_id=? AND p.asin=?", actor1.WorkspaceID, res.Plan.ID, "B0SUBJ0002").Scan(&matches).Error; e != nil || matches != 1 {
+			t.Fatal("inconsistent snapshot product")
+		}
+		if _, e = svc.ReorderKeywords(ctx, actor1, application.ReorderKeywordsInput{Meta: meta("foreign-keywords"), SubjectASIN: "B0SUBJ0003", KeywordIDs: []uint64{1}}); e == nil {
+			t.Fatal("keyword scope")
 		}
 	})
 	t.Run("初筛写入与调研预览共享版本", func(t *testing.T) {

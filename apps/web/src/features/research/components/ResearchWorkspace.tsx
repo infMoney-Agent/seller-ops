@@ -235,10 +235,10 @@ function CompetitionSummary({ item }: { item: ResearchListItem }) {
         已关联 <span className='text-sm font-semibold tabular-nums'>{item.competitorCount}</span>{' '}
         个竞品
       </div>
-      {item.competitorCount > 0 ? (
+      {item.competitorCount > 0 || item.comparison.effectivePriceCount > 0 ? (
         <>
           <div className='text-muted-foreground'>
-            竞品均价{' '}
+            选中商品均价{' '}
             <span className='font-medium text-foreground tabular-nums'>
               {formatMinorUSD(item.comparison.competitorAvgPriceMinor)}
             </span>
@@ -255,8 +255,9 @@ function CompetitionSummary({ item }: { item: ResearchListItem }) {
           >
             {hasGap
               ? gap === 0
-                ? '与竞品均价持平'
-                : (gap > 0 ? '高于竞品均价 ' : '低于竞品均价 ') + formatBpPercent(Math.abs(gap))
+                ? '与选中商品均价持平'
+                : (gap > 0 ? '高于选中商品均价 ' : '低于选中商品均价 ') +
+                  formatBpPercent(Math.abs(gap))
               : '价格数据不足，暂无法比较'}
           </div>
           <div className='text-muted-foreground'>
@@ -297,10 +298,10 @@ function ReviewAnalysisSummaryCell({
         className='inline-flex items-center whitespace-nowrap rounded-md bg-sky-500/12 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300 tabular-nums'
         title={
           reviewedAsinCount > 1
-            ? `共获取 ${reviewCount} 条评论，覆盖 ${reviewedAsinCount} 个商品（目标款 ${targetReviewCount} 条）`
+            ? `共获取 ${reviewCount} 条评论，覆盖 ${reviewedAsinCount} 个商品（${item.record.targetAsin} ${targetReviewCount} 条）`
             : targetReviewCount > 0
-              ? `目标款已获取 ${targetReviewCount} 条评论`
-              : `已获取 ${reviewCount} 条竞品评论（目标款暂无评论）`
+              ? `${item.record.targetAsin}已获取 ${targetReviewCount} 条评论`
+              : `已获取 ${reviewCount} 条竞品评论（${item.record.targetAsin}暂无评论）`
         }
       >
         已获取 {formatInteger(reviewCount)} 条
@@ -600,7 +601,7 @@ export default function ResearchWorkspace({
     const asin = quickAsin.trim().toUpperCase();
     const name = quickMarketName.trim();
     if (!asin) {
-      setQuickError('请输入 10 位代表商品 Amazon ASIN。');
+      setQuickError('请输入 10 位商品 Amazon ASIN。');
       return;
     }
     setQuickError('');
@@ -731,8 +732,8 @@ export default function ResearchWorkspace({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void handleQuickEnsure();
               }}
-              aria-label='代表商品 ASIN'
-              placeholder='代表商品 ASIN'
+              aria-label='商品 ASIN'
+              placeholder='商品 ASIN'
               className='w-40 rounded-md border bg-background px-2.5 py-1.5 font-mono text-xs'
             />
             <Button

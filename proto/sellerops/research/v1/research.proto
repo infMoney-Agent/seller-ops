@@ -276,6 +276,7 @@ message CompetitorValueMetrics {
 }
 
 message Competitor {
+  Upstream upstream = 12;
   Product product = 1;
   Role role = 2;
   bool selected = 3;
@@ -563,6 +564,7 @@ message SetKeywordVisibilityResponse {
 }
 
 message ReorderKeywordsRequest {
+  string subject_asin = 3;
   MutationMeta meta = 1;
   repeated uint64 keyword_ids = 2;
 }
@@ -827,6 +829,7 @@ message CostPlanSummary {
 }
 
 message SaveCostPlanRequest {
+  string analysis_asin = 6;
   uint64 target_group_id = 4;
   bool update_benchmark = 5;
   MutationMeta meta = 1;
