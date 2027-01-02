@@ -13,6 +13,8 @@ type ReviewBucket struct {
 }
 
 type ReviewQuery struct {
+	LabelGroupID                  uint64
+	GroupASINs                    []string
 	Asin, InsightType, Keyword    string
 	Rating, Page, PageSize        int32
 	SummaryOnly, TranslationQueue bool
@@ -46,6 +48,27 @@ func (s *Service) QueryReviews(ctx context.Context, actor Actor, marketplace str
 		}
 		if rec == nil {
 			return domain.NotFound("未找到对应的商品调研记录")
+		}
+		if q.LabelGroupID != 0 {
+			repo, ok := st.Research.(labelStore)
+			if !ok {
+				return domain.NotFound("无法读取商品分组")
+			}
+			groups, _, err := repo.LabelGroups(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+			if err != nil {
+				return err
+			}
+			found := false
+			for _, group := range groups {
+				if group.ID == q.LabelGroupID {
+					q.GroupASINs = group.ASINs
+					found = true
+					break
+				}
+			}
+			if !found {
+				return domain.NotFound("商品分组已变更，请刷新后重试")
+			}
 		}
 		ids := groupMemberIDs(rec)
 		result, e = st.Research.QueryReviews(ctx, actor.WorkspaceID, spec.Code, ids, q)

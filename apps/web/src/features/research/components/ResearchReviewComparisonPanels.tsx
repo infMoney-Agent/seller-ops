@@ -1361,6 +1361,7 @@ export function SideBySideComparePanel({
 /* ==================== 5. TAB 4: REVIEW QUOTES & EVIDENCE ==================== */
 
 interface QuotesProps {
+  labelGroupId?: string;
   buckets: ReviewBucket[];
   marketplace: string;
   researchId: string;
@@ -1615,6 +1616,7 @@ const ReviewQuoteCard = memo(function ReviewQuoteCard({
 });
 
 export function ReviewQuotesPanel({
+  labelGroupId,
   buckets,
   marketplace,
   researchId,
@@ -1644,7 +1646,7 @@ export function ReviewQuotesPanel({
     return () => window.clearTimeout(timer);
   }, [keywordFilter]);
   const counts = useMemo(() => reviewCounts(buckets, asinFilter), [buckets, asinFilter]);
-  const filterKey = JSON.stringify([typeFilter, asinFilter, ratingFilter, keyword]);
+  const filterKey = JSON.stringify([labelGroupId, typeFilter, asinFilter, ratingFilter, keyword]);
   const [cursor, setCursor] = useState<{ filterKey: string; page: number; anchorId?: string }>({
     filterKey,
     page: 1,
@@ -1655,6 +1657,7 @@ export function ReviewQuotesPanel({
     {
       marketplace,
       researchId,
+      labelGroupId,
       asin: asinFilter,
       insightType: typeFilter === 'all' ? '' : typeFilter,
       rating: ratingFilter,
@@ -1745,7 +1748,9 @@ export function ReviewQuotesPanel({
             onChange={(e) => onChangeAsinFilter(e.target.value)}
             className='h-7 rounded-md border bg-background px-2 text-xs'
           >
-            <option value=''>全部商品 ({summaries.length})</option>
+            <option value=''>
+              {labelGroupId ? '组内全部商品' : '全部商品'} ({summaries.length})
+            </option>
             {summaries.map((s) => (
               <option key={s.asin} value={s.asin}>
                 {s.asin} · {s.roleLabel} ({s.totalItems})

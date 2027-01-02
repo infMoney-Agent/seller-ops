@@ -891,6 +891,7 @@ export async function dispatchResearchRPC(
         page: parseIntParam(url.searchParams.get('page'), 0) ?? 0,
         pageSize: parseIntParam(url.searchParams.get('page_size'), 0) ?? 0,
         summaryOnly: url.searchParams.get('summary_only') === '1',
+        labelGroupId: url.searchParams.get('label_group_id') || '0',
         translationQueue: url.searchParams.get('translation_queue') === '1',
         anchorId: url.searchParams.get('anchor_id') || '0',
         key: { marketplace: mp, researchId: m[1] },

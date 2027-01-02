@@ -162,8 +162,17 @@ export function useReviewPool(params: ReviewRequest, enabled = true) {
     ...reviewQuery(workspaceId, params),
     enabled: enabled && Boolean(params.researchId)
   });
-  const { marketplace, researchId, pageSize, asin, insightType, rating, keyword, anchorId } =
-    params;
+  const {
+    marketplace,
+    researchId,
+    labelGroupId,
+    pageSize,
+    asin,
+    insightType,
+    rating,
+    keyword,
+    anchorId
+  } = params;
   const page = query.data?.page ?? 0;
   const total = query.data?.stats.totalCount ?? 0;
   useEffect(() => {
@@ -188,6 +197,7 @@ export function useReviewPool(params: ReviewRequest, enabled = true) {
         reviewQuery(workspaceId, {
           marketplace,
           researchId,
+          labelGroupId,
           asin,
           insightType,
           rating,
@@ -203,6 +213,7 @@ export function useReviewPool(params: ReviewRequest, enabled = true) {
     workspaceId,
     marketplace,
     researchId,
+    labelGroupId,
     pageSize,
     asin,
     insightType,

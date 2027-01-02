@@ -784,6 +784,7 @@ export async function confirmResearchAmazonReviewDiffs(params: {
 }
 
 export async function listResearchReviews(params: {
+  labelGroupId?: string;
   page?: number;
   pageSize?: number;
   summaryOnly?: boolean;
@@ -798,6 +799,7 @@ export async function listResearchReviews(params: {
   keyword?: string;
 }): Promise<ListResearchReviewsResult> {
   const qs = new URLSearchParams({ marketplace: params.marketplace });
+  if (params.labelGroupId) qs.set('label_group_id', params.labelGroupId);
   if (params.asin) qs.set('asin', params.asin);
   if (params.page) qs.set('page', String(params.page));
   if (params.pageSize) qs.set('page_size', String(params.pageSize));

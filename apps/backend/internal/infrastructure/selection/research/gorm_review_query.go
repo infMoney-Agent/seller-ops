@@ -21,6 +21,13 @@ func (r *gormResearchRepo) QueryReviews(ctx context.Context, ws uint64, market s
 		return out, nil
 	}
 	base := r.db.WithContext(ctx).Model(&model.ProductEvaluationReview{}).Where("workspace_id = ? AND marketplace = ? AND research_id IN ?", ws, market, ids)
+	// 先限制成员，再做去重、统计、翻译队列和引文分页。空分组不能回退至全市场。
+	if q.LabelGroupID != 0 {
+		if len(q.GroupASINs) == 0 {
+			return out, nil
+		}
+		base = base.Where("competitor_asin IN ?", q.GroupASINs)
+	}
 	if len(ids) > 1 && len(q.IDs) == 0 {
 		var dup []uint64
 		ranked := base.Session(&gorm.Session{}).Select("id, ROW_NUMBER() OVER (PARTITION BY competitor_asin,BINARY source,BINARY external_review_id ORDER BY id) AS rn").Where("insight_type='review' AND TRIM(external_review_id)<>''")

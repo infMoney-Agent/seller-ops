@@ -1043,6 +1043,7 @@ message ListReviewsRequest {
   bool summary_only = 8;
   uint64 anchor_id = 9;
   bool translation_queue = 10;
+  uint64 label_group_id = 11; // 0 = 全部商品
 }
 
 message ReviewBucket {

@@ -2,11 +2,14 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { extractAsins } from '@/lib/asin';
 import type { ResearchDetail, ResearchLabelGroup } from '../types';
 import { saveResearchGroup } from '../service';
 
 export function RoundGroups({
   detail,
+  activeGroupId,
+  onSelectGroup,
   canWrite,
   refresh,
   history,
@@ -16,6 +19,8 @@ export function RoundGroups({
   setBenchmark
 }: {
   detail: ResearchDetail;
+  activeGroupId: string;
+  onSelectGroup?: (id: string) => void;
   canWrite: boolean;
   refresh: () => Promise<void>;
   history: (id: string) => void;
@@ -28,14 +33,64 @@ export function RoundGroups({
   const members = record.groupMembers || [];
   const groups = detail.labelGroups || [];
   const [draft, setDraft] = useState<ResearchLabelGroup | null>(null);
+  const [asinPasteInput, setAsinPasteInput] = useState('');
+  const [asinPasteStatus, setAsinPasteStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [confirm, setConfirm] = useState(false);
   const items = Array.from(
     new Set([record.targetAsin, ...(detail.competitors || []).map((c) => c.product.asin)])
   );
+  const itemByUpper = new Map(items.map((asin) => [asin.toUpperCase(), asin]));
+
+  function applyPastedAsins(rawText: string) {
+    if (!draft || !canWrite) return false;
+    const parsed = extractAsins(rawText);
+    if (parsed.length === 0) {
+      if (rawText.trim()) {
+        setAsinPasteStatus('未识别到有效 10 位 ASIN，请检查输入内容。');
+      }
+      return false;
+    }
+    const existingSet = new Set(draft.asins || []);
+    const matched: string[] = [];
+    const newlyAdded: string[] = [];
+    const unmatched: string[] = [];
+    for (const code of parsed) {
+      const canonical = itemByUpper.get(code);
+      if (!canonical) {
+        unmatched.push(code);
+        continue;
+      }
+      matched.push(canonical);
+      if (!existingSet.has(canonical)) {
+        existingSet.add(canonical);
+        newlyAdded.push(canonical);
+      }
+    }
+    if (newlyAdded.length > 0) {
+      setDraft({ ...draft, asins: Array.from(existingSet) });
+    }
+    setAsinPasteInput('');
+    if (matched.length === 0) {
+      setAsinPasteStatus(`未在当前商品列表中找到匹配 ASIN（共识别 ${parsed.length} 个）。`);
+    } else if (unmatched.length > 0) {
+      const preview = unmatched.slice(0, 3).join('、') + (unmatched.length > 3 ? '…' : '');
+      setAsinPasteStatus(
+        `已自动勾选 ${matched.length} 个匹配 ASIN${newlyAdded.length < matched.length ? `（新增 ${newlyAdded.length} 个）` : ''}；${unmatched.length} 个不在当前商品中：${preview}`
+      );
+    } else {
+      setAsinPasteStatus(
+        `已自动勾选 ${matched.length} 个匹配 ASIN${newlyAdded.length < matched.length ? `（新增 ${newlyAdded.length} 个）` : ''}。`
+      );
+    }
+    return true;
+  }
+
   function edit(g: ResearchLabelGroup) {
     setDraft(g);
+    setAsinPasteInput('');
+    setAsinPasteStatus('');
     setConfirm(false);
     setMessage('');
   }
@@ -52,6 +107,7 @@ export function RoundGroups({
       setDraft(null);
       setBenchmark('');
       await refresh();
+      if (archive && activeGroupId === draft.id) onSelectGroup?.('');
       setMessage(archive ? '分组已归档，原方案保留快照。' : '分组已保存。');
     } catch (e) {
       setMessage(e instanceof Error ? e.message : '保存失败，请刷新重试。');
@@ -79,12 +135,49 @@ export function RoundGroups({
       ) : null}
       <div className='flex flex-wrap items-center gap-2'>
         <strong>商品分组</strong>
-        {groups.map((g) => (
-          <Button key={g.id} type='button' size='sm' variant='outline' onClick={() => edit(g)}>
-            <span className='size-2 rounded-full' style={{ backgroundColor: g.color }} />
-            {g.name} · {g.asins?.length || 0}
+        {onSelectGroup && groups.length > 0 ? (
+          <Button
+            type='button'
+            size='sm'
+            variant={activeGroupId ? 'outline' : 'default'}
+            aria-pressed={!activeGroupId}
+            onClick={() => onSelectGroup('')}
+          >
+            全部商品 ({items.length})
           </Button>
-        ))}
+        ) : null}
+        {groups.map((g) => {
+          const selected = activeGroupId === g.id && Boolean(onSelectGroup);
+          return (
+            <div key={g.id} className='inline-flex items-center gap-1'>
+              <Button
+                type='button'
+                size='sm'
+                variant={selected ? 'default' : 'outline'}
+                aria-pressed={onSelectGroup ? selected : undefined}
+                onClick={() => (onSelectGroup ? onSelectGroup(selected ? '' : g.id) : edit(g))}
+              >
+                <span
+                  aria-hidden='true'
+                  className='size-2 rounded-full'
+                  style={{ backgroundColor: g.color }}
+                />
+                {g.name} · {g.asins?.length || 0}
+              </Button>
+              {onSelectGroup && canWrite ? (
+                <Button
+                  type='button'
+                  size='xs'
+                  variant='ghost'
+                  aria-label={`编辑分组 ${g.name}`}
+                  onClick={() => edit(g)}
+                >
+                  编辑
+                </Button>
+              ) : null}
+            </div>
+          );
+        })}
         {canWrite ? (
           <Button
             type='button'
@@ -136,6 +229,65 @@ export function RoundGroups({
               />
             </label>
           </div>
+          {canWrite ? (
+            <div className='space-y-1'>
+              <div className='flex flex-wrap items-center gap-2'>
+                <input
+                  type='text'
+                  aria-label='粘贴或输入多个 ASIN 自动勾选'
+                  placeholder='直接粘贴多个 ASIN 自动解析勾选（支持换行/空格/逗号）'
+                  className='min-w-[16rem] flex-1 rounded border bg-background px-2 py-1 text-xs'
+                  value={asinPasteInput}
+                  onChange={(e) => {
+                    setAsinPasteInput(e.target.value);
+                    if (asinPasteStatus) setAsinPasteStatus('');
+                  }}
+                  onPaste={(e) => {
+                    const pasted = e.clipboardData?.getData('text');
+                    if (!pasted) return;
+                    const parsed = extractAsins(pasted);
+                    if (parsed.length > 0) {
+                      e.preventDefault();
+                      applyPastedAsins(pasted);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      applyPastedAsins(asinPasteInput);
+                    }
+                  }}
+                />
+                <Button
+                  type='button'
+                  size='xs'
+                  variant='outline'
+                  disabled={!asinPasteInput.trim()}
+                  onClick={() => applyPastedAsins(asinPasteInput)}
+                >
+                  解析勾选
+                </Button>
+                {(draft.asins?.length || 0) > 0 ? (
+                  <Button
+                    type='button'
+                    size='xs'
+                    variant='ghost'
+                    onClick={() => {
+                      setDraft({ ...draft, asins: [] });
+                      setAsinPasteStatus('已清空勾选。');
+                    }}
+                  >
+                    清空已选 ({draft.asins?.length || 0})
+                  </Button>
+                ) : null}
+              </div>
+              {asinPasteStatus ? (
+                <p role='status' className='text-[11px] text-muted-foreground'>
+                  {asinPasteStatus}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <div className='max-h-40 overflow-auto flex flex-wrap gap-3'>
             {items.map((asin) => (
               <label className='flex items-center gap-1' key={asin}>

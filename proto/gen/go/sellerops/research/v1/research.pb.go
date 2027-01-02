@@ -9006,6 +9006,7 @@ type ListReviewsRequest struct {
 	SummaryOnly      bool                   `protobuf:"varint,8,opt,name=summary_only,json=summaryOnly,proto3" json:"summary_only,omitempty"`
 	AnchorId         uint64                 `protobuf:"varint,9,opt,name=anchor_id,json=anchorId,proto3" json:"anchor_id,omitempty"`
 	TranslationQueue bool                   `protobuf:"varint,10,opt,name=translation_queue,json=translationQueue,proto3" json:"translation_queue,omitempty"`
+	LabelGroupId     uint64                 `protobuf:"varint,11,opt,name=label_group_id,json=labelGroupId,proto3" json:"label_group_id,omitempty"` // 0 = 全部商品
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -9108,6 +9109,13 @@ func (x *ListReviewsRequest) GetTranslationQueue() bool {
 		return x.TranslationQueue
 	}
 	return false
+}
+
+func (x *ListReviewsRequest) GetLabelGroupId() uint64 {
+	if x != nil {
+		return x.LabelGroupId
+	}
+	return 0
 }
 
 type ReviewBucket struct {
@@ -11517,7 +11525,7 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\vstale_diffs\x18\x03 \x03(\v2/.sellerops.research.v1.ResearchAmazonReviewDiffR\n" +
 	"staleDiffs\x12,\n" +
 	"\x12next_confirm_token\x18\x04 \x01(\tR\x10nextConfirmToken\x12\x1a\n" +
-	"\bconflict\x18\x05 \x01(\bR\bconflict\"\xcf\x02\n" +
+	"\bconflict\x18\x05 \x01(\bR\bconflict\"\xf5\x02\n" +
 	"\x12ListReviewsRequest\x122\n" +
 	"\x03key\x18\x01 \x01(\v2 .sellerops.research.v1.RecordKeyR\x03key\x12\x12\n" +
 	"\x04asin\x18\x02 \x01(\tR\x04asin\x12!\n" +
@@ -11529,7 +11537,8 @@ const file_sellerops_research_v1_research_proto_rawDesc = "" +
 	"\fsummary_only\x18\b \x01(\bR\vsummaryOnly\x12\x1b\n" +
 	"\tanchor_id\x18\t \x01(\x04R\banchorId\x12+\n" +
 	"\x11translation_queue\x18\n" +
-	" \x01(\bR\x10translationQueue\"\xbf\x01\n" +
+	" \x01(\bR\x10translationQueue\x12$\n" +
+	"\x0elabel_group_id\x18\v \x01(\x04R\flabelGroupId\"\xbf\x01\n" +
 	"\fReviewBucket\x12\x12\n" +
 	"\x04asin\x18\x01 \x01(\tR\x04asin\x12!\n" +
 	"\finsight_type\x18\x02 \x01(\tR\vinsightType\x12\x16\n" +

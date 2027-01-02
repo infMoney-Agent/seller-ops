@@ -55,6 +55,17 @@ func TestReviewPoolPages(t *testing.T) {
 			t.Logf("rows=%d total=%d page=%d time=%v", len(res.Reviews), res.Stats.TotalCount, res.Page, time.Since(start))
 			return res
 		}
+		group := application.ReviewQuery{LabelGroupID: 1, GroupASINs: []string{"ASIN-B"}}
+		if scoped := run(group); scoped.Stats.TotalCount != 1 || len(scoped.Reviews) != 1 || scoped.Reviews[0].ID != 10001 {
+			t.Fatal("group scope must precede counting and pagination")
+		}
+		group.TranslationQueue = true
+		if len(run(group).PendingIDs) != 0 {
+			t.Fatal("translation queue includes out-of-group reviews")
+		}
+		if scoped := run(application.ReviewQuery{LabelGroupID: 1, SummaryOnly: true}); scoped.Stats.TotalCount != 0 || len(scoped.Reviews) != 0 {
+			t.Fatal("empty group fell back to all products")
+		}
 		idx, e := repo.ListReviewIndex(context.Background(), 1, "US", 7)
 		if e != nil || len(idx) != 10000 || idx[0].ID == 0 {
 			t.Fatal("review index", e)

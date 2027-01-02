@@ -779,3 +779,46 @@
 .ui-progress-track:dir(rtl) .ui-progress-indeterminate {
   animation-direction: reverse;
 }
+
+/* Modern Web Guidance (menu):
+   Top-layer popover menu anchored to its invoker trigger with viewport flip fallbacks,
+   and JS fixed-position fallback when CSS Anchor Positioning is unavailable. */
+@supports (position-area: block-end) {
+  .asin-copy-menu-popover[popover] {
+    position-area: block-end span-inline-end;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
+    inset: auto;
+    margin-block-start: 0.25rem;
+  }
+}
+
+@supports not (position-area: block-end) {
+  .asin-copy-menu-popover[popover] {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .asin-copy-menu-popover[popover] {
+    opacity: 0;
+    translate: 0 -0.25rem;
+    transition: opacity, translate, display, overlay;
+    transition-duration: 0.15s;
+    transition-behavior: allow-discrete;
+  }
+
+  .asin-copy-menu-popover[popover]:popover-open {
+    opacity: 1;
+    translate: 0 0;
+    transition-duration: 0.1s;
+    @starting-style {
+      opacity: 0;
+      translate: 0 -0.25rem;
+    }
+  }
+}
