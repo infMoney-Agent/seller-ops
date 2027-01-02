@@ -650,12 +650,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
       },
       {
         accessorKey: 'asin',
-        header: () => (
-          <span className='inline-flex items-center gap-1'>
-            <span>商品标题</span>
-            <AsinHeaderCopyButton allAsins={pageAsins} selectedAsins={selectedPageAsins} />
-          </span>
-        ),
+        header: '商品标题',
         cell: ({ row }) => (
           <ProductIdentityCell
             product={row.original}
@@ -860,11 +855,9 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
       openProfit,
       openResearch,
       openReview,
-      pageAsins,
       pageSelectedCount,
       pageSelectionIds,
       products.isPlaceholderData,
-      selectedPageAsins,
       today,
       toggleAllPage,
       toggleFamilyRow
@@ -1480,6 +1473,16 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                                         </span>
                                       </span>
                                     </button>
+                                  ) : h.column.id === 'asin' ? (
+                                    <span className='inline-flex items-center gap-1'>
+                                      <span>
+                                        {flexRender(h.column.columnDef.header, h.getContext())}
+                                      </span>
+                                      <AsinHeaderCopyButton
+                                        allAsins={pageAsins}
+                                        selectedAsins={selectedPageAsins}
+                                      />
+                                    </span>
                                   ) : (
                                     <span className='min-w-0 whitespace-nowrap'>
                                       {flexRender(h.column.columnDef.header, h.getContext())}
