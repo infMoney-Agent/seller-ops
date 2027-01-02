@@ -1120,6 +1120,7 @@ export default function ScreeningPage({ initialTab = 0 }: { initialTab?: 0 | 6 }
                       />
                       <Input
                         ref={searchInputRef}
+                        name='screening-search'
                         placeholder='搜索 ASIN（支持多个）或商品标题'
                         className='pr-8 pl-8'
                         value={filters.q || ''}
