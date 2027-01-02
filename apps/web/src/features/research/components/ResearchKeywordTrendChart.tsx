@@ -108,7 +108,7 @@ export function KeywordTrendChart({
         <div className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/20 bg-primary/[0.04] px-3 py-1.5 text-xs'>
           <div className='flex flex-wrap items-center gap-1.5 text-muted-foreground'>
             <span className='inline-flex items-center gap-1 rounded bg-primary/15 px-1.5 py-0.5 text-[11px] font-semibold text-primary'>
-              <span>当前主体 {activeSubjectAsin}</span>
+              <span>当前分析商品 {activeSubjectAsin}</span>
               {activeSubjectAsin ? <AsinTools asin={activeSubjectAsin} /> : null}
             </span>
             <span>
@@ -125,7 +125,7 @@ export function KeywordTrendChart({
               onClick={onShowOnlySubject}
               className='rounded-md border border-primary/30 bg-background px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10'
             >
-              仅看当前主体 ({highlightedKeywordIds.size})
+              仅看当前分析商品 ({highlightedKeywordIds.size})
             </Button>
             <Button
               variant='outline'
@@ -174,7 +174,7 @@ export function KeywordTrendChart({
                 {renderKeywordLabel(kw.keyword)}
                 {isHighlighted && hasPoolSubjects ? (
                   <span className='rounded bg-primary/15 px-1 py-0.5 text-[10px] leading-none font-semibold text-primary no-underline'>
-                    主体
+                    商品
                   </span>
                 ) : null}
               </button>

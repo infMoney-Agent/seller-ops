@@ -19,6 +19,7 @@ service ResearchService {
   rpc RemoveKeyword(RemoveKeywordRequest) returns (RemoveKeywordResponse);
   rpc SetKeywordVisibility(SetKeywordVisibilityRequest) returns (SetKeywordVisibilityResponse);
   rpc ReorderKeywords(ReorderKeywordsRequest) returns (ReorderKeywordsResponse);
+  rpc SaveResearchGroup(SaveResearchGroupRequest) returns (SaveResearchGroupResponse);
   rpc ManageResearch(ManageResearchRequest) returns (ManageResearchResponse);
   rpc CleanupCompetitors(CleanupCompetitorsRequest) returns (CleanupCompetitorsResponse);
   rpc SaveConclusion(SaveConclusionRequest) returns (SaveConclusionResponse);
@@ -84,7 +85,26 @@ message Window {
   optional string end_month = 2;
 }
 
+message ResearchLabelGroup {
+  uint64 id = 1;
+  string name = 2;
+  string color = 3;
+  int32 sort_order = 4;
+  repeated string asins = 5;
+}
+
+message SaveResearchGroupRequest {
+  MutationMeta meta = 1;
+  ResearchLabelGroup group = 2;
+  bool archive = 3;
+}
+
+message SaveResearchGroupResponse {
+  MutationResult result = 1;
+}
+
 message MutationMeta {
+  uint64 owner_research_id = 4;
   RecordKey key = 1;
   uint64 expected_version = 2;
   string operation_id = 3;
@@ -93,6 +113,8 @@ message MutationMeta {
 message EnsureResearchRequest {
   string marketplace = 1;
   string asin = 2;
+  optional string name = 3;
+  bool create_new = 4;
 }
 
 message EnsureResearchResponse {
@@ -118,6 +140,8 @@ message ManageResearchResponse {
 }
 
 message Record {
+  bool archived = 13;
+  string name = 14;
   string group_name = 11;
   repeated ResearchMember group_members = 12;
   uint64 id = 1;
@@ -148,6 +172,8 @@ message Product {
   optional string image_url = 13;
   optional string seller_region = 14;
   optional string seller_name = 15;
+  optional double net_weight_grams = 16;
+  optional double gross_weight_grams = 17;
 }
 
 message MonthlyPoint {
@@ -250,6 +276,7 @@ message CompetitorValueMetrics {
 }
 
 message Competitor {
+  Upstream upstream = 12;
   Product product = 1;
   Role role = 2;
   bool selected = 3;
@@ -366,6 +393,8 @@ message GetResearchResponse {
 }
 
 message Detail {
+  repeated ResearchLabelGroup label_groups = 19;
+  repeated uint64 historical_group_ids = 20;
   Record record = 1;
   Product product = 2;
   Upstream upstream = 3;
@@ -387,6 +416,9 @@ message Detail {
 }
 
 message MutationResult {
+  uint64 effective_research_id = 3;
+  uint64 effective_version = 4;
+  uint64 saved_id = 5;
   uint64 version = 1;
   google.protobuf.Timestamp updated_at = 2;
 }
@@ -532,6 +564,7 @@ message SetKeywordVisibilityResponse {
 }
 
 message ReorderKeywordsRequest {
+  string subject_asin = 3;
   MutationMeta meta = 1;
   repeated uint64 keyword_ids = 2;
 }
@@ -772,6 +805,10 @@ message CostPlanComputed {
 }
 
 message CostPlan {
+  uint64 owner_research_id = 7;
+  string snapshot_asin = 8;
+  uint64 target_group_id = 9;
+  string benchmark_snapshot = 10;
   uint64 id = 1;
   int32 sort_order = 2;
   CostPlanInput input = 3;
@@ -792,6 +829,9 @@ message CostPlanSummary {
 }
 
 message SaveCostPlanRequest {
+  string analysis_asin = 6;
+  uint64 target_group_id = 4;
+  bool update_benchmark = 5;
   MutationMeta meta = 1;
   optional uint64 plan_id = 2;
   CostPlanInput input = 3;
@@ -1003,6 +1043,7 @@ message ListReviewsRequest {
   bool summary_only = 8;
   uint64 anchor_id = 9;
   bool translation_queue = 10;
+  uint64 label_group_id = 11; // 0 = 全部商品
 }
 
 message ReviewBucket {

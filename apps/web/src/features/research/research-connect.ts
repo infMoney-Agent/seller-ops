@@ -50,6 +50,8 @@ import {
   ResearchService,
   ResolveImportConflictsRequestSchema,
   ResolveImportConflictsResponseSchema,
+  SaveResearchGroupRequestSchema,
+  SaveResearchGroupResponseSchema,
   ManageResearchRequestSchema,
   ManageResearchResponseSchema,
   CleanupCompetitorsRequestSchema,
@@ -168,6 +170,7 @@ function buildMutationMeta(
 ): JsonObject {
   return {
     key: buildRecordKey(marketplace, researchId),
+    ownerResearchId: String(body.ownerResearchId || '0'),
     expectedVersion: String(body.expectedVersion ?? body.expected_version ?? '0'),
     operationId: String(body.operationId ?? body.operation_id ?? '')
   };
@@ -194,7 +197,9 @@ export async function dispatchResearchRPC(
       EnsureResearchRequestSchema,
       {
         marketplace: String(body.marketplace || mp).toUpperCase(),
-        asin: String(body.asin || '')
+        asin: String(body.asin || ''),
+        ...(typeof body.name === 'string' && body.name.trim() ? { name: body.name.trim() } : {}),
+        ...(body.createNew === true ? { createNew: true } : {})
       },
       { ignoreUnknownFields: true }
     );
@@ -474,6 +479,7 @@ export async function dispatchResearchRPC(
       ReorderKeywordsRequestSchema,
       {
         meta: buildMutationMeta(String(body.marketplace || mp), m[1], body),
+        subjectAsin: String(body.subjectAsin || ''),
         keywordIds: ids
       },
       { ignoreUnknownFields: true }
@@ -483,6 +489,20 @@ export async function dispatchResearchRPC(
       rpcCallOptions('ReorderKeywords', session, secret, signal)
     );
     return { status: 200, body: toJson(ReorderKeywordsResponseSchema, res, TO_JSON_OPTS) };
+  }
+  m = method === 'PUT' ? new RegExp(`^records/${uintId}/groups$`).exec(path) : null;
+  if (m) {
+    const body = await readJsonBody(request);
+    const req = fromJson(SaveResearchGroupRequestSchema, {
+      meta: buildMutationMeta(String(body.marketplace || mp), m[1], body),
+      group: body.group as JsonObject,
+      archive: body.archive === true
+    });
+    const res = await client.saveResearchGroup(
+      req,
+      rpcCallOptions('SaveResearchGroup', session, secret, signal)
+    );
+    return { status: 200, body: toJson(SaveResearchGroupResponseSchema, res, TO_JSON_OPTS) };
   }
   m = method === 'PUT' ? new RegExp(`^records/${uintId}/manage$`).exec(path) : null;
   if (m) {
@@ -585,6 +605,9 @@ export async function dispatchResearchRPC(
       input: (body.input as JsonObject) || {}
     };
     if (planId) payload.planId = planId;
+    payload.targetGroupId = String(body.targetGroupId || '0');
+    payload.updateBenchmark = body.updateBenchmark === true;
+    if (!planId && typeof body.analysisAsin === 'string') payload.analysisAsin = body.analysisAsin;
     const req = fromJson(SaveCostPlanRequestSchema, payload, { ignoreUnknownFields: true });
     const res = await client.saveCostPlan(
       req,
@@ -868,6 +891,7 @@ export async function dispatchResearchRPC(
         page: parseIntParam(url.searchParams.get('page'), 0) ?? 0,
         pageSize: parseIntParam(url.searchParams.get('page_size'), 0) ?? 0,
         summaryOnly: url.searchParams.get('summary_only') === '1',
+        labelGroupId: url.searchParams.get('label_group_id') || '0',
         translationQueue: url.searchParams.get('translation_queue') === '1',
         anchorId: url.searchParams.get('anchor_id') || '0',
         key: { marketplace: mp, researchId: m[1] },

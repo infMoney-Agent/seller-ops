@@ -136,6 +136,8 @@ type KeywordLinkRel struct {
 
 // ResearchAggregate 为命令侧领域聚合根。
 type ResearchAggregate struct {
+	Archived                      bool
+	Name                          string
 	Group                         *ResearchGroup
 	ID                            uint64
 	WorkspaceID                   uint64
@@ -187,7 +189,7 @@ func (a *ResearchAggregate) ValidateSetCompetitor(existing []CompetitorRel, asin
 			return updated, true, nil
 		}
 	}
-	if len(existing) >= MaxCompetitorsPerResearch {
+	if a.Group == nil && len(existing) >= MaxCompetitorsPerResearch {
 		return CompetitorRel{}, false, InvalidArgument("单条调研最多关联 50 个竞品", FieldViolation{Field: "asin", Description: "已达 50 个上限"})
 	}
 	order := maxOrder + 1

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icons } from '@/components/icons';
+import { normalizeAsinSearchPaste } from '@/lib/asin';
 import { cn } from '@/lib/utils';
 import { useScreeningQuery } from '@/features/screening/queries';
 import type { Product, ReviewCategory, ReviewWorkspace } from '@/features/screening/types';
@@ -48,6 +49,7 @@ export interface ResearchCompetitorPickerDialogProps {
   targetAsin: string;
   targetParentAsin?: string;
   targetCategoryPath?: string[];
+  combined?: boolean;
   existingCompetitors: CompetitorItem[];
   submitting: boolean;
   onClose: () => void;
@@ -60,6 +62,7 @@ export default function ResearchCompetitorPickerDialog({
   targetAsin,
   targetParentAsin,
   targetCategoryPath,
+  combined,
   existingCompetitors,
   submitting,
   onClose,
@@ -142,6 +145,7 @@ export default function ResearchCompetitorPickerDialog({
             targetAsin={targetAsin}
             targetParentAsin={targetParentAsin}
             targetCategoryPath={targetCategoryPath}
+            combined={combined}
             existingCompetitors={existingCompetitors}
             submitting={submitting}
             onClose={handleRequestClose}
@@ -157,6 +161,7 @@ function CompetitorPickerContent({
   targetAsin,
   targetParentAsin,
   targetCategoryPath,
+  combined,
   existingCompetitors,
   submitting,
   onClose,
@@ -165,6 +170,7 @@ function CompetitorPickerContent({
   targetAsin: string;
   targetParentAsin?: string;
   targetCategoryPath?: string[];
+  combined?: boolean;
   existingCompetitors: CompetitorItem[];
   submitting: boolean;
   onClose: () => void;
@@ -203,7 +209,10 @@ function CompetitorPickerContent({
     return map;
   }, [existingCompetitors]);
 
-  const remainingCapacity = Math.max(0, MAX_COMPETITORS - existingCompetitors.length);
+  const remainingCapacity = Math.max(
+    0,
+    combined ? MAX_COMPETITORS : MAX_COMPETITORS - existingCompetitors.length
+  );
   const selectedDrafts = useMemo(() => Object.values(draftMap), [draftMap]);
 
   const baseParams = useMemo(() => {
@@ -399,10 +408,24 @@ function CompetitorPickerContent({
               <Icons.search className='pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground' />
               <input
                 type='search'
-                aria-label='搜索候选竞品 ASIN 或标题'
+                aria-label='搜索候选竞品 ASIN（支持多个）或标题'
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder='搜索 ASIN 或中英文标题…'
+                onPaste={(e) => {
+                  const pasted = e.clipboardData?.getData('text');
+                  if (!pasted) return;
+                  const next = normalizeAsinSearchPaste(
+                    pasted,
+                    searchInput,
+                    e.currentTarget.selectionStart,
+                    e.currentTarget.selectionEnd
+                  );
+                  if (next !== null) {
+                    e.preventDefault();
+                    setSearchInput(next);
+                  }
+                }}
+                placeholder='搜索 ASIN（支持多个）或中英文标题…'
                 className='h-8 w-full rounded-md border bg-background ps-8 pe-2.5 text-xs focus-visible:outline-2 focus-visible:outline-primary'
               />
             </div>

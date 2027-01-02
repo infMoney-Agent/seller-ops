@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icons } from '@/components/icons';
-import ProductIdentity from '@/components/product/ProductIdentity';
+import ProductIdentity, { AsinHeaderCopyButton } from '@/components/product/ProductIdentity';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import {
@@ -565,7 +565,10 @@ function SuspectedNewEntriesSection({
           <thead className='sticky top-0 z-10 bg-muted text-muted-foreground [&_th]:bg-muted'>
             <tr>
               <th scope='col' className='border-b px-3 py-2 font-medium'>
-                商品 / ASIN
+                <span className='inline-flex items-center gap-1'>
+                  <span>商品 / ASIN</span>
+                  <AsinHeaderCopyButton allAsins={sortedItems.map((item) => item.asin)} />
+                </span>
               </th>
               <th scope='col' className='border-b px-3 py-2 font-medium'>
                 最早记录月（推算）
@@ -1127,7 +1130,10 @@ export function ResearchNewEntryOpportunityPanel({
             <thead className='sticky top-0 z-10 bg-muted text-muted-foreground [&_th]:bg-muted'>
               <tr>
                 <th scope='col' className='border-b px-3 py-2.5 font-medium'>
-                  商品 / ASIN
+                  <span className='inline-flex items-center gap-1'>
+                    <span>商品 / ASIN</span>
+                    <AsinHeaderCopyButton allAsins={filteredItems.map((item) => item.asin)} />
+                  </span>
                 </th>
                 <th scope='col' className='border-b px-3 py-2.5 font-medium'>
                   上架时长

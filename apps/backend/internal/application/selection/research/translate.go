@@ -49,6 +49,8 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 		return nil, mapResearchAmazonError(err)
 	}
 
+	var revision uint64
+	var owners map[uint64]uint64
 	var (
 		asins    []string
 		facts    map[string]ProductFact
@@ -63,6 +65,10 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 		if rec == nil {
 			return domain.NotFound("未找到对应的商品调研记录")
 		}
+		if rec.Archived || rec.ID != in.ResearchID {
+			return scopeConflict()
+		}
+		revision = rec.Version
 		var comps []domain.CompetitorRel
 		if in.IncludeTitles || in.IncludeKeywords {
 			comps, err = st.Research.ListCompetitors(ctx, actor.WorkspaceID, mkt, in.ResearchID)
@@ -95,15 +101,7 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 			}
 		}
 		if in.IncludeReviews {
-			if len(in.ReviewIDs) > 0 {
-				subset, e := st.Research.QueryReviews(ctx, actor.WorkspaceID, mkt, []uint64{in.ResearchID}, ReviewQuery{IDs: in.ReviewIDs})
-				if e != nil {
-					return e
-				}
-				reviews = subset.Reviews
-			} else {
-				reviews, err = st.Research.ListReviewInsights(ctx, actor.WorkspaceID, mkt, in.ResearchID)
-			}
+			reviews, owners, err = roundReviews(ctx, st.Research, actor.WorkspaceID, mkt, rec, in.ReviewIDs)
 			if err != nil {
 				return err
 			}
@@ -338,6 +336,36 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 		defer writeCancel()
 	}
 	err = s.uow.Within(writeCtx, func(st Stores) error {
+		rec, e := st.Research.GetByIDForUpdate(writeCtx, actor.WorkspaceID, mkt, in.ResearchID)
+		if e != nil {
+			return e
+		}
+		if reviewScopeChanged(rec, in.ResearchID, revision) {
+			return scopeConflict()
+		}
+		if len(reviewUpdates) > 0 {
+			ids := make([]uint64, 0, len(reviewUpdates))
+			for id := range reviewUpdates {
+				ids = append(ids, id)
+			}
+			fresh, origin, e := roundReviews(writeCtx, st.Research, actor.WorkspaceID, mkt, rec, ids)
+			if e != nil {
+				return e
+			}
+			current := map[uint64]ReviewInsightDTO{}
+			for _, v := range fresh {
+				current[v.ID] = v
+			}
+			for _, v := range reviews {
+				if _, ok := reviewUpdates[v.ID]; ok {
+					row, ok := current[v.ID]
+					if !ok || origin[v.ID] != owners[v.ID] || row.SampleQuote != v.SampleQuote || row.ReviewTitle != v.ReviewTitle || row.SampleQuoteZh != v.SampleQuoteZh || row.ReviewTitleZh != v.ReviewTitleZh {
+						return scopeConflict()
+					}
+				}
+			}
+		}
+
 		if len(titleUpdates) > 0 {
 			asinsToLock := make([]string, 0, len(titleUpdates))
 			for a := range titleUpdates {
@@ -385,7 +413,7 @@ func (s *Service) TranslateResearchContent(ctx context.Context, actor Actor, in 
 		}
 
 		for revID, pair := range reviewUpdates {
-			if err := st.Research.UpdateReviewTranslations(writeCtx, actor.WorkspaceID, mkt, in.ResearchID, revID, pair.titleZh, pair.quoteZh, now); err != nil {
+			if err := st.Research.UpdateReviewTranslations(writeCtx, actor.WorkspaceID, mkt, owners[revID], revID, pair.titleZh, pair.quoteZh, now); err != nil {
 				return err
 			}
 			out.TranslatedReviewsCount++

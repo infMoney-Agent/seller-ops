@@ -64,6 +64,7 @@ const WORKSPACE_TABS: Array<{ id: ReviewWorkspaceTab; label: string }> = [
 ];
 
 interface Props {
+  labelGroupId?: string;
   marketplace: string;
   researchId: string;
   recordVersion: string;
@@ -73,6 +74,7 @@ interface Props {
   onBatchComplete: (titles?: boolean) => Promise<unknown>;
   competitorOptions: ReviewProductOption[];
   activeAsin?: string;
+  onSelectSubject?: (asin: string) => void;
   onSaveInsight: (params: {
     marketplace: string;
     researchId: string;
@@ -148,6 +150,7 @@ const EMPTY_FORM: ReviewInsightInput = {
 };
 
 export function ResearchReviewSection({
+  labelGroupId,
   marketplace,
   researchId,
   recordVersion,
@@ -157,6 +160,7 @@ export function ResearchReviewSection({
   onBatchComplete,
   competitorOptions,
   activeAsin,
+  onSelectSubject,
   onSaveInsight,
   onDeleteInsight,
   onFetchReviews,
@@ -179,7 +183,7 @@ export function ResearchReviewSection({
   const headingId = `${uid}-heading`;
   const formHeadingId = `${uid}-form-heading`;
 
-  const [activeTab, setActiveTab] = useState<ReviewWorkspaceTab>('consolidated');
+  const [activeTab, setActiveTab] = useState<ReviewWorkspaceTab>('single');
   const [focusedAsin, setFocusedAsin] = useState(
     () => activeAsin || competitorOptions[0]?.asin || ''
   );
@@ -191,7 +195,7 @@ export function ResearchReviewSection({
   const workspaceRef = useRef<HTMLDivElement>(null);
 
   const [filter, setFilter] = useState<'all' | ReviewInsightType>('all');
-  const [asinFilter, setAsinFilter] = useState('');
+  const [asinFilter, setAsinFilter] = useState(labelGroupId ? '' : activeAsin || '');
   const [ratingFilter, setRatingFilter] = useState<number>(0);
   const [keywordFilter, setKeywordFilter] = useState('');
   const [fetchAsin, setFetchAsin] = useState(() => activeAsin || competitorOptions[0]?.asin || '');
@@ -200,7 +204,8 @@ export function ResearchReviewSection({
       setFetchAsin(activeAsin);
       setFocusedAsin(activeAsin);
     }
-  }, [activeAsin]);
+    setAsinFilter(labelGroupId ? '' : activeAsin || '');
+  }, [activeAsin, labelGroupId]);
   const [reviewSource, setReviewSource] = useState<'amazon' | 'sellersprite'>('sellersprite');
   const [collectingSource, setCollectingSource] = useState<'amazon' | 'sellersprite' | null>(null);
   const [fetchingAsin, setFetchingAsin] = useState<string | null>(null);
@@ -209,6 +214,7 @@ export function ResearchReviewSection({
   const [fetchResult, setFetchResult] = useState<FetchResearchReviewsFromAmazonResult | null>(null);
   const [pendingReviewDiffs, setPendingReviewDiffs] = useState<ResearchAmazonReviewDiff[]>([]);
   const [reviewConfirmToken, setReviewConfirmToken] = useState('');
+  const [confirmAsin, setConfirmAsin] = useState('');
   const [selectedDiffIds, setSelectedDiffIds] = useState<Record<string, boolean>>({});
   const [showOverwrittenManuals, setShowOverwrittenManuals] = useState(false);
   const [batchReviewState, setBatchReviewState] = useState<{
@@ -246,7 +252,16 @@ export function ResearchReviewSection({
     null
   );
 
-  const effectiveFetchAsin = fetchAsin || competitorOptions[0]?.asin || '';
+  const optionAsinSet = useMemo(
+    () => new Set(competitorOptions.map((o) => o.asin.toUpperCase())),
+    [competitorOptions]
+  );
+  const effectiveFetchAsin =
+    fetchAsin && optionAsinSet.has(fetchAsin.toUpperCase())
+      ? fetchAsin
+      : competitorOptions[0]?.asin || '';
+  const effectiveAsinFilter =
+    asinFilter && optionAsinSet.has(asinFilter.toUpperCase()) ? asinFilter : '';
   const hasUnsavedDraft =
     formOpen &&
     (form.tag.trim() !== '' || form.sampleQuote.trim() !== '' || form.actionAdvice.trim() !== '');
@@ -314,6 +329,7 @@ export function ResearchReviewSection({
 
   const handleSelectProductCard = (asin: string) => {
     setFocusedAsin(asin);
+    onSelectSubject?.(asin);
     setActiveTab('single');
     scrollToWorkspace();
   };
@@ -405,7 +421,7 @@ export function ResearchReviewSection({
     setEditingId(undefined);
     setForm({
       ...EMPTY_FORM,
-      competitorAsin: presetAsin ?? '',
+      competitorAsin: presetAsin ?? activeAsin ?? '',
       insightType: presetType || (filter === 'delight_point' ? 'delight_point' : 'pain_point')
     });
     setTagError(null);
@@ -457,6 +473,7 @@ export function ResearchReviewSection({
       setFetchResult(res);
       setPendingReviewDiffs(res.pendingDiffs || []);
       setReviewConfirmToken(res.confirmToken || '');
+      setConfirmAsin(asinToFetch);
       const sel: Record<string, boolean> = {};
       for (const d of res.pendingDiffs || []) sel[d.reviewId] = true;
       setSelectedDiffIds(sel);
@@ -660,7 +677,7 @@ export function ResearchReviewSection({
   }
 
   async function handleConfirmReviewDiffs() {
-    if (!onConfirmReviewDiffs || !reviewConfirmToken || !effectiveFetchAsin) return;
+    if (!onConfirmReviewDiffs || !reviewConfirmToken || !confirmAsin) return;
     const ids = pendingReviewDiffs
       .filter((d) => selectedDiffIds[d.reviewId])
       .map((d) => d.reviewId);
@@ -670,7 +687,7 @@ export function ResearchReviewSection({
       const res = await onConfirmReviewDiffs({
         marketplace,
         researchId,
-        asin: effectiveFetchAsin,
+        asin: confirmAsin,
         confirmToken: reviewConfirmToken,
         selectedReviewIds: ids
       });
@@ -711,6 +728,10 @@ export function ResearchReviewSection({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (labelGroupId && !optionAsinSet.has((form.competitorAsin || '').toUpperCase())) {
+      setTagError('请选择当前分组内的来源商品。');
+      return;
+    }
     const trimmedTag = form.tag.trim();
     if (form.insightType !== 'review' && !trimmedTag) {
       setTagError('痛点/爽点必须填写标签关键词（如：边缘脱线 / 洗后掉毛）');
@@ -823,7 +844,12 @@ export function ResearchReviewSection({
     let untranslatedReviewIds: string[];
     setLoadingQueue(true);
     try {
-      const queue = await listResearchReviews({ marketplace, researchId, translationQueue: true });
+      const queue = await listResearchReviews({
+        marketplace,
+        researchId,
+        labelGroupId,
+        translationQueue: true
+      });
       untranslatedReviewIds = queue.pendingIds;
       if (translateCancelRef.current) return;
     } catch (err) {
@@ -842,11 +868,15 @@ export function ResearchReviewSection({
       reviewIds?: string[];
     }> = [];
     if (untranslatedReviewIds.length === 0) {
+      if (labelGroupId) {
+        setStatusMessage({ type: 'ok', text: '本组没有待翻译的评论。' });
+        return;
+      }
       batches.push({ includeTitles: true, includeReviews: false });
     } else {
       for (let i = 0; i < untranslatedReviewIds.length; i += TRANSLATE_REVIEW_BATCH_SIZE) {
         batches.push({
-          includeTitles: i === 0,
+          includeTitles: !labelGroupId && i === 0,
           includeReviews: true,
           reviewIds: untranslatedReviewIds.slice(i, i + TRANSLATE_REVIEW_BATCH_SIZE)
         });
@@ -1183,7 +1213,7 @@ export function ResearchReviewSection({
                 marketplace={marketplace}
                 researchId={researchId}
                 page={1}
-                label={`获取全量评论 (${competitorOptions.length})`}
+                label={`${labelGroupId ? '获取组内评论' : '获取全量评论'} (${competitorOptions.length})`}
                 busy={Boolean(batchReviewState?.running && batchReviewState.scope === 'all')}
                 disabled={
                   fetchingReviews ||
@@ -1211,7 +1241,9 @@ export function ResearchReviewSection({
 
           {sampleStats.rated > 0 || sampleStats.vpKnown > 0 ? (
             <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground'>
-              <span>全池样本星级（有效 {sampleStats.rated} 条）：</span>
+              <span>
+                {labelGroupId ? '组内' : '全池'}样本星级（有效 {sampleStats.rated} 条）：
+              </span>
               {[5, 4, 3, 2, 1].map((s) => (
                 <span key={s} className='tabular-nums'>
                   {s}★ {sampleStats.dist[s]}
@@ -1498,7 +1530,7 @@ export function ResearchReviewSection({
 
             <div className='space-y-1'>
               <label htmlFor={`${uid}-asin`} className='block text-[11px] font-medium'>
-                来源竞品 ASIN（选填）
+                来源竞品 ASIN{labelGroupId ? '（组内）' : '（选填）'}
               </label>
               <select
                 id={`${uid}-asin`}
@@ -1507,7 +1539,13 @@ export function ResearchReviewSection({
                 onChange={(e) => setForm((p) => ({ ...p, competitorAsin: e.target.value }))}
                 className='w-full rounded-md border bg-background px-2 py-1.5 text-xs'
               >
-                <option value=''>全部竞品通用</option>
+                {labelGroupId ? (
+                  <option value='' disabled>
+                    请选择组内商品
+                  </option>
+                ) : (
+                  <option value=''>全部竞品通用</option>
+                )}
                 {competitorOptions.map((opt) => (
                   <option key={opt.asin} value={opt.asin}>
                     {opt.label}
@@ -1673,7 +1711,7 @@ export function ResearchReviewSection({
               researchId={researchId}
               fetchingAsin={fetchingAsin}
               isFetchingAny={fetchingReviews || Boolean(batchReviewState?.running)}
-              onSelectProduct={(asin) => setFocusedAsin(asin)}
+              onSelectProduct={handleSelectProductCard}
               onFetchReviewsForAsin={
                 onFetchReviews
                   ? (asin) => void handleFetchReviews(1, 'sellersprite', asin)
@@ -1713,6 +1751,7 @@ export function ResearchReviewSection({
         <div role='tabpanel' aria-labelledby={`${uid}-tab-quotes`} hidden={activeTab !== 'quotes'}>
           {activeTab === 'quotes' ? (
             <ReviewQuotesPanel
+              labelGroupId={labelGroupId}
               key={jumpSequence}
               marketplace={marketplace}
               researchId={researchId}
@@ -1721,7 +1760,7 @@ export function ResearchReviewSection({
               summaries={productSummaries}
               summaryMap={summaryMap}
               typeFilter={filter}
-              asinFilter={asinFilter}
+              asinFilter={effectiveAsinFilter}
               ratingFilter={ratingFilter}
               keywordFilter={keywordFilter}
               highlightedReviewId={highlightedReviewId}
@@ -1749,7 +1788,13 @@ export function ResearchReviewSection({
           recordVersion={recordVersion}
           buckets={buckets}
           productOptions={competitorOptions}
-          initialAsin={analysisTargetAsin || asinFilter || undefined}
+          initialAsin={
+            analysisTargetAsin ||
+            effectiveAsinFilter ||
+            (activeAsin && optionAsinSet.has(activeAsin.toUpperCase()) ? activeAsin : '') ||
+            competitorOptions[0]?.asin ||
+            undefined
+          }
           initialRating={ratingFilter >= 1 && ratingFilter <= 5 ? ratingFilter : undefined}
           onAnalyze={onAnalyzeReviews}
           onApplyInsights={onApplyReviewAnalysisInsights}

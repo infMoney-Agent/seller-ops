@@ -54,17 +54,18 @@ type ConfirmReviewDiff struct {
 
 // ConfirmTokenPayload 封装服务端签名的无状态确认载荷。
 type ConfirmTokenPayload struct {
-	Version        int                 `json:"v"`
-	TargetType     ConfirmTargetType   `json:"t"`
-	WorkspaceID    uint64              `json:"ws"`
-	Marketplace    string              `json:"mkt"`
-	TargetID       uint64              `json:"tid"`
-	ASIN           string              `json:"asin"`
-	Source         string              `json:"src"`
-	ObservedAtUnix int64               `json:"obs"`
-	ExpiresAtUnix  int64               `json:"exp"`
-	FieldDiffs     []ConfirmFieldDiff  `json:"fdiffs,omitempty"`
-	ReviewDiffs    []ConfirmReviewDiff `json:"rdiffs,omitempty"`
+	ResearchVersion uint64              `json:"rv,omitempty"`
+	Version         int                 `json:"v"`
+	TargetType      ConfirmTargetType   `json:"t"`
+	WorkspaceID     uint64              `json:"ws"`
+	Marketplace     string              `json:"mkt"`
+	TargetID        uint64              `json:"tid"`
+	ASIN            string              `json:"asin"`
+	Source          string              `json:"src"`
+	ObservedAtUnix  int64               `json:"obs"`
+	ExpiresAtUnix   int64               `json:"exp"`
+	FieldDiffs      []ConfirmFieldDiff  `json:"fdiffs,omitempty"`
+	ReviewDiffs     []ConfirmReviewDiff `json:"rdiffs,omitempty"`
 }
 
 // SignConfirmToken 使用服务端密钥对确认载荷生成 HMAC-SHA256 签名令牌。

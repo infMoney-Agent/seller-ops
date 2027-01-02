@@ -22,6 +22,7 @@ export interface TargetValueSubject {
 }
 
 export interface ValuePlanItem {
+  analysisAsin?: string;
   id: string;
   source: 'cost_plan' | 'trial';
   costPlanId?: string;
@@ -36,6 +37,7 @@ export interface ValuePlanItem {
 }
 
 export interface TrialPlanDraft {
+  analysisAsin?: string;
   id: string;
   name: string;
   qty: number;
@@ -164,6 +166,7 @@ export function buildValuePlans(
   trialPlans.forEach((tp) => {
     out.push({
       id: tp.id,
+      analysisAsin: tp.analysisAsin,
       source: 'trial',
       name: tp.name,
       qty: tp.qty > 0 ? tp.qty : 1,
@@ -278,7 +281,7 @@ export function computeValueRows(
       inScreening: false,
       valueMetrics: targetSubject.valueMetrics
     };
-    out.push(buildComputedRow(primaryComp, true, '调研主款', targetQty, targetPrice));
+    out.push(buildComputedRow(primaryComp, true, '直接竞品', targetQty, targetPrice));
   }
 
   for (const comp of competitors) {

@@ -190,8 +190,8 @@ func toProtoRecord(r domain.ResearchAggregate) *researchv1.Record {
 			members = append(members, &researchv1.ResearchMember{Id: m.ID, Asin: m.ASIN})
 		}
 	}
-	return &researchv1.Record{
-		GroupName: name, GroupMembers: members,
+	return &researchv1.Record{Archived: r.Archived,
+		Name: r.Name, GroupName: name, GroupMembers: members,
 		Id:              r.ID,
 		Marketplace:     r.Marketplace,
 		TargetAsin:      r.TargetASIN,
@@ -233,6 +233,8 @@ func toProtoProduct(p application.ProductFact) *researchv1.Product {
 		LaunchDate:       launchStr,
 		RatingHundredths: rating32,
 		ReviewCount:      p.ReviewCount,
+		NetWeightGrams:   p.NetWeightGrams,
+		GrossWeightGrams: p.GrossWeightGrams,
 	}
 }
 
@@ -329,7 +331,7 @@ func toProtoAuditLog(l application.AuditLogEntry) *researchv1.AuditLog {
 
 // toProtoMutationResult 将领域变更操作结果转换为 Proto 协议结构。
 func toProtoMutationResult(m *application.MutationResultDTO) *researchv1.MutationResult {
-	return &researchv1.MutationResult{
+	return &researchv1.MutationResult{EffectiveResearchId: m.EffectiveResearchID, EffectiveVersion: m.EffectiveVersion, SavedId: m.SavedID,
 		Version:   m.Version,
 		UpdatedAt: timestamppb.New(m.UpdatedAt.UTC()),
 	}
@@ -376,8 +378,8 @@ func extractMeta(m *researchv1.MutationMeta) application.MutationMetaInput {
 	return application.MutationMetaInput{
 		Marketplace:     mkt,
 		ResearchID:      recID,
-		ExpectedVersion: m.ExpectedVersion,
-		OperationID:     m.OperationId,
+		ExpectedVersion: m.ExpectedVersion, OwnerResearchID: m.OwnerResearchId,
+		OperationID: m.OperationId,
 	}
 }
 
@@ -391,7 +393,7 @@ func (h *ConnectHandler) EnsureResearch(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	rec, err := h.svc.EnsureResearch(ctx, actor, req.Msg.Marketplace, req.Msg.Asin)
+	rec, err := h.svc.EnsureResearchWithOptions(ctx, actor, req.Msg.Marketplace, req.Msg.Asin, req.Msg.GetName(), req.Msg.GetCreateNew())
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -592,7 +594,7 @@ func (h *ConnectHandler) GetResearch(ctx context.Context, req *connect.Request[r
 		}
 	}
 	return connect.NewResponse(&researchv1.GetResearchResponse{
-		Detail: &researchv1.Detail{
+		Detail: &researchv1.Detail{LabelGroups: protoGroups(d.LabelGroups), HistoricalGroupIds: d.HistoricalGroupIDs,
 			Record:             toProtoRecord(d.Record),
 			Product:            toProtoProduct(d.Product),
 			Upstream:           toProtoUpstream(d.Upstream),
@@ -646,7 +648,7 @@ func toProtoCompetitor(c application.CompetitorDetailDTO) *researchv1.Competitor
 	for j, pt := range c.Points {
 		cPts[j] = toProtoMonthlyPoint(pt)
 	}
-	return &researchv1.Competitor{
+	return &researchv1.Competitor{Upstream: toProtoUpstream(c.Upstream),
 		Product:        toProtoProduct(c.Product),
 		Role:           toProtoRole(c.Role),
 		Selected:       c.Selected,
@@ -773,13 +775,13 @@ func (h *ConnectHandler) BatchUpdateCompetitorValueMetrics(ctx context.Context, 
 	items := make([]application.CompetitorValueMetricsPatchItem, 0, len(req.Msg.Items))
 	for _, it := range req.Msg.Items {
 		items = append(items, application.CompetitorValueMetricsPatchItem{
-			ASIN:                it.Asin,
-			Spec:                it.Spec,
-			Material:            it.Material,
-			PackQty:             it.PackQty,
-			ClearPackQty:        it.ClearPackQty,
-			PriceOverrideMinor:  it.PriceOverrideMinor,
-			ClearPriceOverride:  it.ClearPriceOverride,
+			ASIN:                     it.Asin,
+			Spec:                     it.Spec,
+			Material:                 it.Material,
+			PackQty:                  it.PackQty,
+			ClearPackQty:             it.ClearPackQty,
+			PriceOverrideMinor:       it.PriceOverrideMinor,
+			ClearPriceOverride:       it.ClearPriceOverride,
 			TotalSales:               it.TotalSales,
 			ClearTotalSales:          it.ClearTotalSales,
 			FBAFeeMinor:              it.FbaFeeMinor,
@@ -908,7 +910,7 @@ func (h *ConnectHandler) ReorderKeywords(ctx context.Context, req *connect.Reque
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	res, err := h.svc.ReorderKeywords(ctx, actor, application.ReorderKeywordsInput{
+	res, err := h.svc.ReorderKeywords(ctx, actor, application.ReorderKeywordsInput{SubjectASIN: req.Msg.SubjectAsin,
 		Meta:       extractMeta(req.Msg.Meta),
 		KeywordIDs: req.Msg.KeywordIds,
 	})
@@ -1069,4 +1071,27 @@ func (h *ConnectHandler) CleanupCompetitors(ctx context.Context, req *connect.Re
 		ProtectedKeptCount:     res.ProtectedKeptCount,
 		ProtectedResearchCount: res.ProtectedResearchCount,
 	}), nil
+}
+
+// protoGroups 将独立分组映射为浏览器契约。
+func protoGroups(groups []application.LabelGroup) []*researchv1.ResearchLabelGroup {
+	out := make([]*researchv1.ResearchLabelGroup, 0, len(groups))
+	for _, g := range groups {
+		out = append(out, &researchv1.ResearchLabelGroup{Id: g.ID, Name: g.Name, Color: g.Color, SortOrder: g.SortOrder, Asins: g.ASINs})
+	}
+	return out
+}
+
+// SaveResearchGroup 校验身份后保存或归档分组。
+func (h *ConnectHandler) SaveResearchGroup(ctx context.Context, req *connect.Request[researchv1.SaveResearchGroupRequest]) (*connect.Response[researchv1.SaveResearchGroupResponse], error) {
+	actor, err := h.resolveActor(ctx)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	g := req.Msg.GetGroup()
+	out, err := h.svc.SaveResearchGroup(ctx, actor, extractMeta(req.Msg.Meta), application.LabelGroup{ID: g.GetId(), Name: g.GetName(), Color: g.GetColor(), SortOrder: g.GetSortOrder(), ASINs: g.GetAsins()}, req.Msg.Archive)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&researchv1.SaveResearchGroupResponse{Result: toProtoMutationResult(out)}), nil
 }

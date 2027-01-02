@@ -242,6 +242,10 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 		t.Fatalf("SetCompetitor update failed: %+v %v", resComp2, err)
 	}
 
+	if resComp2.Comparison == nil || resComp2.Comparison.EffectivePriceCount != 2 || resComp2.Comparison.CompetitorAvgPriceMinor == nil || *resComp2.Comparison.CompetitorAvgPriceMinor != 2749 {
+		t.Fatalf("unexpected comparison after selecting competitor: %+v", resComp2.Comparison)
+	}
+
 	// 搜索关键词并关联 + 设置显隐 false + 重复关联保持 false + 保存结论
 	kwSearch, err := svc.SearchKeywords(ctx, actor1, application.SearchKeywordsInput{Marketplace: "US", Query: "kettle", PageSize: 10})
 	if err != nil || len(kwSearch.Items) != 2 {
@@ -308,7 +312,7 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 		t.Fatalf("expected product-library image in research list, got %v", image)
 	}
 
-	if listOut.Items[0].Comparison.EffectivePriceCount != 1 || listOut.Items[0].Comparison.CompetitorAvgPriceMinor == nil || *listOut.Items[0].Comparison.CompetitorAvgPriceMinor != 2499 {
+	if listOut.Items[0].Comparison.EffectivePriceCount != 2 || listOut.Items[0].Comparison.CompetitorAvgPriceMinor == nil || *listOut.Items[0].Comparison.CompetitorAvgPriceMinor != 2749 {
 		t.Fatalf("unexpected comparison: %+v", listOut.Items[0].Comparison)
 	}
 
@@ -471,7 +475,7 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 			return d
 		}
 		meta := func(id uint64, op string) application.MutationMetaInput {
-			return application.MutationMetaInput{Marketplace: "US", ResearchID: id, ExpectedVersion: detail(id).Record.Version, OperationID: "detail-" + op}
+			return application.MutationMetaInput{Marketplace: "US", ResearchID: detail(id).Record.ID, ExpectedVersion: detail(id).Record.Version, OperationID: "detail-" + op}
 		}
 		root, member, other := ensure("B0DETAIL01"), ensure("B0DETAIL02"), ensure("B0DETAIL03")
 		createPlan := func(id uint64, name string) uint64 {
@@ -501,6 +505,19 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 			t.Fatal(err)
 		}
 		group := detail(root)
+		if group.Record.ID == root || detail(member).Record.ID != group.Record.ID {
+			t.Fatal("member links must resolve to composite")
+		}
+		chosen := true
+		if _, e := svc.SetCompetitor(ctx, actor1, application.SetCompetitorInput{Meta: meta(member, "add-source"), ASIN: "B0DETAIL04", Role: domain.RoleDirect, Selected: &chosen}); e != nil {
+			t.Fatal(e)
+		}
+		if _, e := svc.SaveResearchGroup(ctx, actor1, meta(root, "group-label"), application.LabelGroup{Name: "对标组", Color: "#128acf", ASINs: []string{"B0DETAIL04"}}, false); e != nil {
+			t.Fatal(e)
+		}
+		if rows := detail(root).LabelGroups; len(rows) != 1 || len(rows[0].ASINs) != 1 {
+			t.Fatalf("group readback: %#v", rows)
+		}
 		if len(group.CostPlans) != 2 || len(group.ReviewInsights) != 2 {
 			t.Fatal("member details missing")
 		}
@@ -546,6 +563,15 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 		}
 		if d := detail(root); len(d.CostPlans) != 0 || len(d.ReviewInsights) != 0 {
 			t.Fatal("split left copies on root")
+		}
+		if len(detail(root).Competitors) != 1 || len(detail(member).Competitors) != 0 {
+			t.Fatal("competitor ownership after split")
+		}
+		if h := detail(group.Record.ID); !h.Record.Archived || len(h.CostPlans) != 0 || len(h.ReviewInsights) != 0 {
+			t.Fatal("composite must be archived")
+		}
+		if _, e := svc.SaveResearchGroup(ctx, actor1, meta(group.Record.ID, "stale-label"), application.LabelGroup{Name: "过期", Color: "#123456"}, false); e == nil {
+			t.Fatal("archived round writable")
 		}
 		d := detail(member)
 		if len(d.CostPlans) != 1 || d.CostPlans[0].ID != plan || !d.CostPlans[0].Input.IsActive || d.CostPlans[0].Input.Name != "edited" {
@@ -604,7 +630,7 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 			t.Fatal("split did not restore original")
 		}
 		var before, after model.ProductEvaluation
-		if err := gdb.Where("workspace_id=? AND research_public_id=?", ws1.ID, first.ID).First(&before).Error; err != nil {
+		if err := gdb.Where("workspace_id=? AND asin=?", ws1.ID, first.TargetASIN).First(&before).Error; err != nil {
 			t.Fatal(err)
 		}
 		if _, err := svc.ManageResearch(ctx, actor1, application.ManageInput{Meta: metaFor(restored, "op-group-withdraw"), Action: "withdraw"}); err != nil {
@@ -615,6 +641,75 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 		}
 		if after.HasResearch || after.ResearchPublicID != nil || after.ManualStatus != before.ManualStatus || after.InScreening != before.InScreening || after.ProductID != before.ProductID || after.ResearchStatus == "rejected" {
 			t.Fatal("withdrawal damaged screening or retained research")
+		}
+	})
+	t.Run("切换分析商品不改变市场，方案保留创建时的商品", func(t *testing.T) {
+		market, e := svc.EnsureResearch(ctx, actor1, "US", "B0SUBJ0001")
+		if e != nil {
+			t.Fatal(e)
+		}
+		view := func() *application.ResearchDetailDTO {
+			v, e := svc.GetResearch(ctx, actor1, application.GetResearchInput{ResearchID: market.ID, Marketplace: "US", WindowMonths: 12})
+			if e != nil {
+				t.Fatal(e)
+			}
+			return v
+		}
+		meta := func(op string) application.MutationMetaInput {
+			return application.MutationMetaInput{Marketplace: "US", ResearchID: market.ID, ExpectedVersion: view().Record.Version, OperationID: "analysis-" + op}
+		}
+		yes := true
+		if _, e := svc.SetCompetitor(ctx, actor1, application.SetCompetitorInput{Meta: meta("add"), ASIN: "B0SUBJ0002", Role: domain.RoleDirect, Selected: &yes}); e != nil {
+			t.Fatal(e)
+		}
+		for _, asin := range []string{"B0SUBJ0001", "B0SUBJ0002"} {
+			for n, kw := range kwSearch.Items {
+				if _, err := svc.AttachKeyword(ctx, actor1, application.AttachKeywordInput{Meta: meta(fmt.Sprintf("link-%s-%d", asin, n)), SubjectASIN: asin, KeywordID: kw.ID}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if _, err := svc.ReorderKeywords(ctx, actor1, application.ReorderKeywordsInput{Meta: meta("move"), SubjectASIN: "B0SUBJ0002", KeywordIDs: []uint64{kwSearch.Items[1].ID, kw1ID}}); err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range view().SubjectKeywords {
+			if (row.ASIN == "B0SUBJ0001" && row.KeywordIDs[0] != kw1ID) || (row.ASIN == "B0SUBJ0002" && row.KeywordIDs[0] == kw1ID) {
+				t.Fatal("wrong product reordered")
+			}
+		}
+		newPlan := application.SaveCostPlanInput{Meta: meta("create"), AnalysisASIN: "B0SUBJ0002", Input: domain.CostPlanInput{Name: "样本测算", SellPriceUSD: 19}}
+		res, e := svc.SaveCostPlan(ctx, actor1, newPlan)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if res.Plan.SnapshotASIN != "B0SUBJ0002" {
+			t.Fatal("wrong creation snapshot")
+		}
+		if _, e = svc.SaveCostPlan(ctx, actor1, newPlan); e != nil {
+			t.Fatal(e)
+		}
+		newPlan.Meta = meta("foreign")
+		newPlan.AnalysisASIN = "B0SUBJ0003"
+		if _, e = svc.SaveCostPlan(ctx, actor1, newPlan); e == nil {
+			t.Fatal("accepted non-member")
+		}
+		newPlan.PlanID = &res.Plan.ID
+		newPlan.AnalysisASIN = "B0SUBJ0001"
+		newPlan.Meta = meta("edit")
+		newPlan.Input.Name = "修改原方案"
+		if _, e = svc.SaveCostPlan(ctx, actor1, newPlan); e != nil {
+			t.Fatal(e)
+		}
+		got := view()
+		if got.Record.TargetASIN != "B0SUBJ0001" || len(got.CostPlans) != 1 || got.CostPlans[0].SnapshotASIN != "B0SUBJ0002" || len(got.Competitors) != 1 || !got.Competitors[0].Selected {
+			t.Fatal("changed market or historical plan")
+		}
+		var matches int64
+		if e := gdb.Raw("SELECT COUNT(*) FROM profit_calculations f JOIN products p ON p.id=f.item_id AND p.asin=f.asin WHERE f.workspace_id=? AND f.cost_plan_public_id=? AND p.asin=?", actor1.WorkspaceID, res.Plan.ID, "B0SUBJ0002").Scan(&matches).Error; e != nil || matches != 1 {
+			t.Fatal("inconsistent snapshot product")
+		}
+		if _, e = svc.ReorderKeywords(ctx, actor1, application.ReorderKeywordsInput{Meta: meta("foreign-keywords"), SubjectASIN: "B0SUBJ0003", KeywordIDs: []uint64{1}}); e == nil {
+			t.Fatal("keyword scope")
 		}
 	})
 	t.Run("初筛写入与调研预览共享版本", func(t *testing.T) {
@@ -745,6 +840,172 @@ func TestResearchEndToEndMySQL(t *testing.T) {
 			TargetASIN: asinA,
 		}); err != nil {
 			t.Fatalf("SwitchPrimarySubject(B -> withdrawn A): %v", err)
+		}
+	})
+	t.Run("v32_linked_rejection_screening_derivation_and_weight_expose", func(t *testing.T) {
+		const mainASIN = "B0V32MAIN1"
+		const compASIN = "B0V32COMP1"
+		now := time.Now().UTC()
+		for _, p := range []model.Product{
+			{
+				WorkspaceID: ws1.ID, Marketplace: "US", ASIN: mainASIN, InScreening: true,
+				TitleZh: "主款测试", Currency: "USD", NetWeightGrams: 500, GrossWeightGrams: 320,
+				CreatedAt: now, UpdatedAt: now,
+			},
+			{
+				WorkspaceID: ws1.ID, Marketplace: "US", ASIN: compASIN, InScreening: true,
+				TitleZh: "竞品测试", Currency: "USD", NetWeightGrams: 0, GrossWeightGrams: 0,
+				CreatedAt: now, UpdatedAt: now,
+			},
+		} {
+			if err := gdb.Create(&p).Error; err != nil {
+				t.Fatalf("create screening product %s: %v", p.ASIN, err)
+			}
+			eval := model.ProductEvaluation{
+				WorkspaceID: ws1.ID, Marketplace: "US", ProductID: p.ID, ASIN: p.ASIN,
+				InScreening: true, ManualStatus: "kept", ResearchStatus: "pending",
+				CreatedAt: now, UpdatedAt: now,
+			}
+			if err := gdb.Create(&eval).Error; err != nil {
+				t.Fatalf("create screening eval %s: %v", p.ASIN, err)
+			}
+		}
+
+		// 1. 校验净重/毛重透出：毛重小于净重禁止交换，零值返回 nil
+		mainRec, err := svc.EnsureResearch(ctx, actor1, "US", mainASIN)
+		if err != nil {
+			t.Fatalf("EnsureResearch(main): %v", err)
+		}
+		mainDetail, err := svc.GetResearch(ctx, actor1, application.GetResearchInput{Marketplace: "US", ResearchID: mainRec.ID, WindowMonths: 12})
+		if err != nil {
+			t.Fatalf("GetResearch(main): %v", err)
+		}
+		if mainDetail.Product.NetWeightGrams == nil || *mainDetail.Product.NetWeightGrams != 500 ||
+			mainDetail.Product.GrossWeightGrams == nil || *mainDetail.Product.GrossWeightGrams != 320 {
+			t.Fatalf("expected weights 500/320 without swap, got net=%v gross=%v", mainDetail.Product.NetWeightGrams, mainDetail.Product.GrossWeightGrams)
+		}
+
+		// 2. 联动放弃未独立调研的竞品，不修改人工初筛结论，商品库派生筛选正确
+		selTrue := true
+		if _, err := svc.SetCompetitor(ctx, actor1, application.SetCompetitorInput{
+			Meta: application.MutationMetaInput{Marketplace: "US", ResearchID: mainRec.ID, ExpectedVersion: mainRec.Version, OperationID: "op-v32-add-comp"},
+			ASIN: compASIN, Role: domain.RoleDirect, Selected: &selTrue,
+		}); err != nil {
+			t.Fatalf("SetCompetitor(comp): %v", err)
+		}
+		if _, err := svc.SaveConclusion(ctx, actor1, application.SaveConclusionInput{
+			Meta:                  application.MutationMetaInput{Marketplace: "US", ResearchID: mainRec.ID, ExpectedVersion: mainRec.Version + 1, OperationID: "op-v32-reject"},
+			Status:                domain.StatusRejected,
+			NoteSummary:           "同质化严重联动放弃",
+			RejectCompetitorASINs: []string{compASIN},
+		}); err != nil {
+			t.Fatalf("SaveConclusion(rejected): %v", err)
+		}
+		var rejectedItems []model.ScreeningItem
+		if err := gdb.Scopes(gormrepo.ScreeningJoined(ws1.ID), gormrepo.WithResearchStatus("rejected")).
+			Where("products.asin = ?", compASIN).Find(&rejectedItems).Error; err != nil {
+			t.Fatalf("query screening rejected: %v", err)
+		}
+		// 市场模型 A3：只要商品在任意有效市场样本池中即视为 HasResearch=true，按市场状态聚合
+		if len(rejectedItems) != 1 || !rejectedItems[0].HasResearch || rejectedItems[0].ResearchStatus != "rejected" ||
+			rejectedItems[0].ManualStatus != "kept" {
+			t.Fatalf("unexpected market-sample screening item: %+v", rejectedItems)
+		}
+		var noneCount int64
+		if err := gdb.Scopes(gormrepo.ScreeningJoinedFrom(ws1.ID), gormrepo.WithResearchStatus("none")).
+			Where("products.asin = ?", compASIN).Count(&noneCount).Error; err != nil {
+			t.Fatalf("count screening none: %v", err)
+		}
+		if noneCount != 0 {
+			t.Fatalf("product in rejected market must be excluded from none filter, got count=%d", noneCount)
+		}
+
+		// 2b. A1 + A3：允许用同一代表商品新建第二个市场（命名+重命名），多市场按 已通过 > 调研中 > 已放弃 聚合
+		secondMarket, err := svc.EnsureResearchWithOptions(ctx, actor1, "US", mainASIN, "面部刷细分市场", true)
+		if err != nil {
+			t.Fatalf("EnsureResearchWithOptions(createNew same ASIN): %v", err)
+		}
+		if secondMarket.ID == mainRec.ID || secondMarket.Name != "面部刷细分市场" {
+			t.Fatalf("expected distinct second market with name, got id=%d name=%q", secondMarket.ID, secondMarket.Name)
+		}
+		if _, err := svc.ManageResearch(ctx, actor1, application.ManageInput{
+			Meta:   application.MutationMetaInput{Marketplace: "US", ResearchID: secondMarket.ID, ExpectedVersion: secondMarket.Version, OperationID: "op-v32-rename"},
+			Action: "rename",
+			Name:   "淋巴面部刷市场",
+		}); err != nil {
+			t.Fatalf("ManageResearch(rename): %v", err)
+		}
+		if _, err := svc.SetCompetitor(ctx, actor1, application.SetCompetitorInput{
+			Meta: application.MutationMetaInput{Marketplace: "US", ResearchID: secondMarket.ID, ExpectedVersion: secondMarket.Version + 1, OperationID: "op-v32-add-comp-m2"},
+			ASIN: compASIN, Role: domain.RoleDirect, Selected: &selTrue,
+		}); err != nil {
+			t.Fatalf("SetCompetitor(secondMarket, comp): %v", err)
+		}
+		if _, err := svc.SaveConclusion(ctx, actor1, application.SaveConclusionInput{
+			Meta:        application.MutationMetaInput{Marketplace: "US", ResearchID: secondMarket.ID, ExpectedVersion: secondMarket.Version + 2, OperationID: "op-v32-approve-m2"},
+			Status:      domain.StatusApproved,
+			NoteSummary: "高增长细分市场通过",
+		}); err != nil {
+			t.Fatalf("SaveConclusion(approved): %v", err)
+		}
+		var approvedItems []model.ScreeningItem
+		if err := gdb.Scopes(gormrepo.ScreeningJoined(ws1.ID), gormrepo.WithResearchStatus("approved")).
+			Where("products.asin = ?", compASIN).Find(&approvedItems).Error; err != nil {
+			t.Fatalf("query screening approved: %v", err)
+		}
+		if len(approvedItems) != 1 || !approvedItems[0].HasResearch || approvedItems[0].ResearchStatus != "approved" {
+			t.Fatalf("expected approved priority over rejected across markets, got %+v", approvedItems)
+		}
+
+		// 3. 归档两个市场后，compASIN 凭 linked_rejected_at 仍保持 HasResearch=false + rejected；新建市场沿用说明并消费，撤回不复活
+		if _, err := svc.ManageResearch(ctx, actor1, application.ManageInput{
+			Meta:   application.MutationMetaInput{Marketplace: "US", ResearchID: mainRec.ID, ExpectedVersion: mainRec.Version + 2, OperationID: "op-v32-withdraw-m1"},
+			Action: "withdraw",
+		}); err != nil {
+			t.Fatalf("WithdrawResearch(mainRec): %v", err)
+		}
+		if _, err := svc.ManageResearch(ctx, actor1, application.ManageInput{
+			Meta:   application.MutationMetaInput{Marketplace: "US", ResearchID: secondMarket.ID, ExpectedVersion: secondMarket.Version + 3, OperationID: "op-v32-withdraw-m2"},
+			Action: "withdraw",
+		}); err != nil {
+			t.Fatalf("WithdrawResearch(secondMarket): %v", err)
+		}
+		const wantLinkedNote = "随主品 " + mainASIN + " 调研放弃：同质化严重联动放弃"
+		var linkedOnly []model.ScreeningItem
+		if err := gdb.Scopes(gormrepo.ScreeningJoined(ws1.ID), gormrepo.WithResearchStatus("rejected")).
+			Where("products.asin = ?", compASIN).Find(&linkedOnly).Error; err != nil {
+			t.Fatalf("query screening linked-rejected: %v", err)
+		}
+		if len(linkedOnly) != 1 || linkedOnly[0].HasResearch || linkedOnly[0].ResearchStatus != "rejected" || linkedOnly[0].ResearchNote != wantLinkedNote {
+			t.Fatalf("expected linked-rejected fallback after archiving markets, got %+v", linkedOnly)
+		}
+		compRec, err := svc.EnsureResearch(ctx, actor1, "US", compASIN)
+		if err != nil {
+			t.Fatalf("EnsureResearch(comp): %v", err)
+		}
+		if compRec.NoteSummary != wantLinkedNote {
+			t.Fatalf("expected inherited linked rejection note %q, got %q", wantLinkedNote, compRec.NoteSummary)
+		}
+		compDetail, err := svc.GetResearch(ctx, actor1, application.GetResearchInput{Marketplace: "US", ResearchID: compRec.ID, WindowMonths: 12})
+		if err != nil {
+			t.Fatalf("GetResearch(comp): %v", err)
+		}
+		if compDetail.Product.NetWeightGrams != nil || compDetail.Product.GrossWeightGrams != nil {
+			t.Fatalf("expected nil weights for zero-weight product, got net=%v gross=%v", compDetail.Product.NetWeightGrams, compDetail.Product.GrossWeightGrams)
+		}
+		if _, err := svc.ManageResearch(ctx, actor1, application.ManageInput{
+			Meta:   application.MutationMetaInput{Marketplace: "US", ResearchID: compRec.ID, ExpectedVersion: compRec.Version, OperationID: "op-v32-withdraw-comp"},
+			Action: "withdraw",
+		}); err != nil {
+			t.Fatalf("WithdrawResearch(comp): %v", err)
+		}
+		var afterWithdraw []model.ScreeningItem
+		if err := gdb.Scopes(gormrepo.ScreeningJoined(ws1.ID), gormrepo.WithResearchStatus("none")).
+			Where("products.asin = ?", compASIN).Find(&afterWithdraw).Error; err != nil {
+			t.Fatalf("query screening none after withdraw: %v", err)
+		}
+		if len(afterWithdraw) != 1 || afterWithdraw[0].HasResearch || afterWithdraw[0].ResearchStatus != "pending" {
+			t.Fatalf("consumed linked rejection must not resurrect after withdraw: %+v", afterWithdraw)
 		}
 	})
 }

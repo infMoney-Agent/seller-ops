@@ -206,8 +206,8 @@ func (h *ConnectHandler) ListReviews(ctx context.Context, req *connect.Request[r
 	key := req.Msg.GetKey()
 	var res *application.ListResearchReviewsResult
 	m := req.Msg
-	if m.SummaryOnly || m.TranslationQueue || m.PageSize != 0 || m.Page != 0 || m.AnchorId != 0 {
-		res, err = h.svc.QueryReviews(ctx, actor, key.GetMarketplace(), key.GetResearchId(), application.ReviewQuery{Asin: m.Asin, InsightType: m.InsightType, Rating: m.Rating, Keyword: m.Keyword, Page: m.Page, PageSize: m.PageSize, SummaryOnly: m.SummaryOnly, AnchorID: m.AnchorId, TranslationQueue: m.TranslationQueue})
+	if m.LabelGroupId != 0 || m.SummaryOnly || m.TranslationQueue || m.PageSize != 0 || m.Page != 0 || m.AnchorId != 0 {
+		res, err = h.svc.QueryReviews(ctx, actor, key.GetMarketplace(), key.GetResearchId(), application.ReviewQuery{LabelGroupID: m.LabelGroupId, Asin: m.Asin, InsightType: m.InsightType, Rating: m.Rating, Keyword: m.Keyword, Page: m.Page, PageSize: m.PageSize, SummaryOnly: m.SummaryOnly, AnchorID: m.AnchorId, TranslationQueue: m.TranslationQueue})
 	} else {
 		res, err = h.svc.ListReviews(ctx, actor, key.GetMarketplace(), key.GetResearchId(), m.Asin, m.InsightType, m.Rating, m.Keyword)
 	}

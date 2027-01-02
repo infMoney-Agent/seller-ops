@@ -11,8 +11,10 @@ import AsinTools, { ParentAsinBadge } from '@/features/screening/components/Asin
 import BilingualProductTitle from '@/features/screening/components/BilingualProductTitle';
 import ProductImagePreview from '@/features/screening/components/ProductImagePreview';
 import { Badge } from '@/features/screening/components/shared';
+import { AsinHeaderCopyButton } from '@/components/product/ProductIdentity';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { normalizeAsinSearchPaste } from '@/lib/asin';
 import {
   consumePendingExtensionPush,
   subscribeExtensionPushes,
@@ -235,10 +237,10 @@ function CompetitionSummary({ item }: { item: ResearchListItem }) {
         已关联 <span className='text-sm font-semibold tabular-nums'>{item.competitorCount}</span>{' '}
         个竞品
       </div>
-      {item.competitorCount > 0 ? (
+      {item.competitorCount > 0 || item.comparison.effectivePriceCount > 0 ? (
         <>
           <div className='text-muted-foreground'>
-            竞品均价{' '}
+            选中商品均价{' '}
             <span className='font-medium text-foreground tabular-nums'>
               {formatMinorUSD(item.comparison.competitorAvgPriceMinor)}
             </span>
@@ -255,8 +257,9 @@ function CompetitionSummary({ item }: { item: ResearchListItem }) {
           >
             {hasGap
               ? gap === 0
-                ? '与竞品均价持平'
-                : (gap > 0 ? '高于竞品均价 ' : '低于竞品均价 ') + formatBpPercent(Math.abs(gap))
+                ? '与选中商品均价持平'
+                : (gap > 0 ? '高于选中商品均价 ' : '低于选中商品均价 ') +
+                  formatBpPercent(Math.abs(gap))
               : '价格数据不足，暂无法比较'}
           </div>
           <div className='text-muted-foreground'>
@@ -297,10 +300,10 @@ function ReviewAnalysisSummaryCell({
         className='inline-flex items-center whitespace-nowrap rounded-md bg-sky-500/12 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300 tabular-nums'
         title={
           reviewedAsinCount > 1
-            ? `共获取 ${reviewCount} 条评论，覆盖 ${reviewedAsinCount} 个商品（目标款 ${targetReviewCount} 条）`
+            ? `共获取 ${reviewCount} 条评论，覆盖 ${reviewedAsinCount} 个商品（${item.record.targetAsin} ${targetReviewCount} 条）`
             : targetReviewCount > 0
-              ? `目标款已获取 ${targetReviewCount} 条评论`
-              : `已获取 ${reviewCount} 条竞品评论（目标款暂无评论）`
+              ? `${item.record.targetAsin}已获取 ${targetReviewCount} 条评论`
+              : `已获取 ${reviewCount} 条竞品评论（${item.record.targetAsin}暂无评论）`
         }
       >
         已获取 {formatInteger(reviewCount)} 条
@@ -460,6 +463,7 @@ export default function ResearchWorkspace({
   const [page, setPage] = useState(1);
   const pageSize = 20;
 
+  const [quickMarketName, setQuickMarketName] = useState('');
   const [quickAsin, setQuickAsin] = useState('');
   const [quickError, setQuickError] = useState('');
   const [importOpen, setImportOpen] = useState(false);
@@ -597,17 +601,24 @@ export default function ResearchWorkspace({
 
   async function handleQuickEnsure() {
     const asin = quickAsin.trim().toUpperCase();
+    const name = quickMarketName.trim();
     if (!asin) {
-      setQuickError('请输入 10 位 Amazon ASIN。');
+      setQuickError('请输入 10 位商品 Amazon ASIN。');
       return;
     }
     setQuickError('');
     try {
-      const rec = await ensureMutation.mutateAsync({ marketplace, asin });
+      const rec = await ensureMutation.mutateAsync({
+        marketplace,
+        asin,
+        name: name || undefined,
+        createNew: Boolean(name)
+      });
+      setQuickMarketName('');
       setQuickAsin('');
       setActiveRecordId(rec.id);
     } catch (err) {
-      setQuickError(err instanceof Error ? err.message : '创建或定位调研失败。');
+      setQuickError(err instanceof Error ? err.message : '创建或定位市场调研失败。');
     }
   }
 
@@ -706,14 +717,26 @@ export default function ResearchWorkspace({
           <div className='flex items-center gap-1.5'>
             <input
               type='text'
+              value={quickMarketName}
+              onChange={(e) => setQuickMarketName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void handleQuickEnsure();
+              }}
+              aria-label='市场名称（可选）'
+              placeholder='市场名称（填则新建市场）'
+              maxLength={128}
+              className='w-44 rounded-md border bg-background px-2.5 py-1.5 text-xs'
+            />
+            <input
+              type='text'
               value={quickAsin}
               onChange={(e) => setQuickAsin(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void handleQuickEnsure();
               }}
-              aria-label='新建或打开调研的 ASIN'
-              placeholder='输入 ASIN 新建/打开调研'
-              className='w-44 rounded-md border bg-background px-2.5 py-1.5 font-mono text-xs'
+              aria-label='商品 ASIN'
+              placeholder='商品 ASIN'
+              className='w-40 rounded-md border bg-background px-2.5 py-1.5 font-mono text-xs'
             />
             <Button
               type='button'
@@ -811,15 +834,18 @@ export default function ResearchWorkspace({
               }}
               onPaste={(e) => {
                 const pasted = e.clipboardData?.getData('text');
-                if (!pasted || !/[\r\n]/.test(pasted)) return;
-                e.preventDefault();
-                const normalized = pasted.replace(/[\r\n]+/g, ' ').trim();
-                const el = e.currentTarget;
-                const start = el.selectionStart ?? keyword.length;
-                const end = el.selectionEnd ?? keyword.length;
-                const next = `${keyword.slice(0, start)}${normalized}${keyword.slice(end)}`;
-                setKeyword(next);
-                setPage(1);
+                if (!pasted) return;
+                const next = normalizeAsinSearchPaste(
+                  pasted,
+                  keyword,
+                  e.currentTarget.selectionStart,
+                  e.currentTarget.selectionEnd
+                );
+                if (next !== null) {
+                  e.preventDefault();
+                  setKeyword(next);
+                  setPage(1);
+                }
               }}
               autoCorrect='off'
               autoCapitalize='none'
@@ -994,7 +1020,15 @@ export default function ResearchWorkspace({
             <thead className='sticky top-16 z-20 bg-muted text-muted-foreground md:top-14 [&_th]:bg-muted'>
               <tr>
                 <th scope='col' className='w-[20%] border-b px-3 py-3 font-medium'>
-                  商品信息
+                  <span className='inline-flex items-center gap-1'>
+                    <span>商品信息</span>
+                    <AsinHeaderCopyButton
+                      allAsins={visibleItems.map((item) => item.record.targetAsin)}
+                      selectedAsins={
+                        canManage ? selected.map((item) => item.record.targetAsin) : undefined
+                      }
+                    />
+                  </span>
                 </th>
                 <th scope='col' className='w-[11%] border-b px-2.5 py-3 font-medium'>
                   初筛与利润
@@ -1084,6 +1118,22 @@ export default function ResearchWorkspace({
                           item={item}
                         />
                         <div className='min-w-0 flex-1 space-y-1.5'>
+                          {item.record.name || item.record.groupName ? (
+                            <div className='flex items-center gap-1.5'>
+                              <span className='rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary'>
+                                市场
+                              </span>
+                              <Button
+                                type='button'
+                                variant='link'
+                                size='xs'
+                                className='h-auto max-w-full justify-start truncate p-0 text-xs font-semibold text-foreground hover:text-primary'
+                                onClick={() => openRecord(item.record.id, 'overview')}
+                              >
+                                {item.record.name || item.record.groupName}
+                              </Button>
+                            </div>
+                          ) : null}
                           <div className='flex flex-wrap items-center gap-1.5 text-xs'>
                             <button
                               type='button'

@@ -14,7 +14,7 @@ import {
   type MouseEvent as ReactMouseEvent
 } from 'react';
 import { Button } from '@/components/ui/button';
-import ProductIdentity from '@/components/product/ProductIdentity';
+import ProductIdentity, { AsinHeaderCopyButton } from '@/components/product/ProductIdentity';
 import { cn } from '@/lib/utils';
 import {
   computeLaunchAgeMonths,
@@ -55,8 +55,6 @@ export interface ResearchSalesComparisonChartProps {
   selectedAsins?: string[];
   onSelectedAsinsChange?: (asins: string[]) => void;
   onSelectSubject?: (asin: string) => void;
-  switchingPrimaryAsin?: string | null;
-  onSwitchPrimarySubject?: (asin: string) => void;
 }
 
 type MetricKey = 'sales' | 'price' | 'revenue';
@@ -228,8 +226,6 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
   matrixHeadingId,
   onToggleProduct,
   onSelectMain,
-  onSwitchPrimarySubject,
-  switchingPrimaryAsin,
   onHoverAsin,
   onSortTable,
   onSelectPreset
@@ -249,8 +245,6 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
   matrixHeadingId: string;
   onToggleProduct: (asin: string) => void;
   onSelectMain: (asin: string) => void;
-  onSwitchPrimarySubject?: (asin: string) => void;
-  switchingPrimaryAsin?: string | null;
   onHoverAsin: (asin: string | null) => void;
   onSortTable: (field: SortField, label: string) => void;
   onSelectPreset: (preset: 'top3' | 'onlyMain' | 'all') => void;
@@ -265,7 +259,7 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
             多商品横向指标对比矩阵
           </h4>
           <span className='text-[11px] text-muted-foreground'>
-            点击行可设为对比主款（顺序稳定不跳动）· 勾选框控制趋势图并与评论洞察联动
+            点击商品行切换分析 · 勾选框控制趋势图并与评论洞察联动
           </span>
         </div>
         <div className='flex flex-wrap items-center gap-1.5'>
@@ -277,7 +271,7 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
               onClick={() => onSelectPreset('top3')}
               className='text-[11px]'
             >
-              推荐：主体 + Top2竞品 ({top3Count}款)
+              推荐：当前分析商品 + Top2 竞品 ({top3Count}款)
             </Button>
           ) : null}
           <Button
@@ -287,7 +281,7 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
             onClick={() => onSelectPreset('onlyMain')}
             className='text-[11px]'
           >
-            仅看当前主体 (1款)
+            仅看当前分析商品 (1款)
           </Button>
           <Button
             type='button'
@@ -317,7 +311,15 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
                 对比
               </th>
               <th scope='col' className='px-3 py-2 font-semibold'>
-                ASIN / 角色定位
+                <span className='inline-flex items-center gap-1'>
+                  <span>ASIN / 角色定位</span>
+                  <AsinHeaderCopyButton
+                    allAsins={sortedProducts.map((p) => p.asin)}
+                    selectedAsins={sortedProducts
+                      .filter((p) => Boolean(selectedMap[p.asin]))
+                      .map((p) => p.asin)}
+                  />
+                </span>
               </th>
               <th
                 scope='col'
@@ -407,9 +409,8 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
               const curSalesLb = p.salesLowerBound[focusedMonthIdx];
               const curRevLb = p.revenueLowerBound[focusedMonthIdx];
 
-              const roleBadgeClass = p.isPrimary
-                ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900 font-medium'
-                : p.roleLabel === '同父体子体'
+              const roleBadgeClass =
+                p.roleLabel === '同父体子体'
                   ? 'border border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-800 dark:bg-purple-950/50 dark:text-purple-200'
                   : 'bg-muted text-muted-foreground';
 
@@ -471,7 +472,7 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
                           </span>
                           {isMain ? (
                             <span className='rounded bg-blue-600 px-1.5 py-0.5 text-[11px] font-semibold text-white'>
-                              当前主体
+                              当前分析商品
                             </span>
                           ) : null}
                           {p.launchDate ? (
@@ -544,35 +545,19 @@ const ComparisonMatrixTable = memo(function ComparisonMatrixTable({
                   </td>
                   <td className='px-3 py-2 text-right'>
                     <div className='inline-flex items-center justify-end gap-1.5'>
-                      {isMain ? (
-                        <span className='text-[11px] font-semibold text-blue-600 dark:text-blue-400'>
-                          对比基准
-                        </span>
-                      ) : (
-                        <button
-                          type='button'
+                      {!isMain && (
+                        <Button
+                          variant='link'
+                          size='xs'
+                          aria-label={'切换分析 ' + p.asin}
                           onClick={(e) => {
                             e.stopPropagation();
                             onSelectMain(p.asin);
                           }}
-                          className='min-h-6 rounded border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-foreground transition hover:bg-muted'
                         >
-                          设为基准
-                        </button>
+                          切换分析
+                        </Button>
                       )}
-                      {!p.isPrimary && onSwitchPrimarySubject ? (
-                        <button
-                          type='button'
-                          disabled={Boolean(switchingPrimaryAsin)}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSwitchPrimarySubject(p.asin);
-                          }}
-                          className='min-h-6 rounded border border-primary/40 bg-primary/5 px-2 py-0.5 text-[11px] font-medium text-primary transition hover:bg-primary/15 disabled:cursor-not-allowed disabled:opacity-50'
-                        >
-                          {switchingPrimaryAsin === p.asin ? '切换中...' : '设为调研主款'}
-                        </button>
-                      ) : null}
                     </div>
                   </td>
                 </tr>
@@ -993,8 +978,8 @@ const TrendChartCanvas = memo(function TrendChartCanvas({
 
       <div className='mt-2 flex flex-col justify-between gap-1.5 border-t border-border/50 pt-2.5 text-[11px] text-muted-foreground sm:flex-row sm:items-center'>
         <div>
-          全部商品统一采用纯折线展示（当前主体为加粗主线），悬停任意月份可同时查看「销量 + 均价 +
-          销售额」完整数值；悬停上方图例或表格行可单独高亮某款商品。
+          全部商品统一采用纯折线展示（当前分析商品为加粗主线），悬停任意月份可同时查看「销量 + 均价
+          + 销售额」完整数值；悬停上方图例或表格行可单独高亮某款商品。
         </div>
         {hasLowerBound ? (
           <div className='shrink-0 text-amber-700 dark:text-amber-300'>
@@ -1017,9 +1002,7 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
   peakValleyRatioBp,
   selectedAsins,
   onSelectedAsinsChange,
-  onSelectSubject,
-  switchingPrimaryAsin,
-  onSwitchPrimarySubject
+  onSelectSubject
 }: ResearchSalesComparisonChartProps) {
   const matrixHeadingId = useId();
 
@@ -1094,7 +1077,7 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
         suspectedRecentMonths,
         earliestRecordedMonth: recorded?.earliestMonth ?? null,
         hasAnySalesRecord: recorded?.hasAnySales ?? false,
-        roleLabel: subj.roleLabel || (subj.isPrimary ? '主款' : '竞品'),
+        roleLabel: subj.roleLabel || '直接竞品',
         isPrimary: Boolean(subj.isPrimary),
         color: PRODUCT_COLORS[idx % PRODUCT_COLORS.length],
         byMonth,
@@ -1249,7 +1232,7 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
     [sortBy, sortAsc, products.length]
   );
 
-  // 保持表格行顺序稳定：严格按当前排序字段排列，点击切换主体时整行不跳动
+  // 保持表格行顺序稳定：严格按当前排序字段排列，点击切换商品时整行不跳动
   const sortedProducts = useMemo(() => {
     return products.toSorted((a, b) => {
       const va = a[sortBy];
@@ -1333,8 +1316,6 @@ export const ResearchSalesComparisonChart = memo(function ResearchSalesCompariso
           matrixHeadingId={matrixHeadingId}
           onToggleProduct={handleToggleProduct}
           onSelectMain={handleSelectMain}
-          onSwitchPrimarySubject={onSwitchPrimarySubject}
-          switchingPrimaryAsin={switchingPrimaryAsin}
           onHoverAsin={setHoveredAsin}
           onSortTable={handleSortTable}
           onSelectPreset={handleSelectPreset}

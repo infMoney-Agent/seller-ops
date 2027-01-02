@@ -109,6 +109,9 @@ func (s *Service) SaveReviewInsight(ctx context.Context, actor Actor, in SaveRev
 	if err != nil {
 		return nil, err
 	}
+	if saved.ID == 0 && in.InsightID == nil && res.SavedID != 0 {
+		in.InsightID = &res.SavedID
+	}
 	if saved.ID == 0 && in.InsightID != nil && *in.InsightID > 0 {
 		_ = s.uow.WithinReadOnly(ctx, func(rs ReadStores) error {
 			spec, serr := domain.NormalizeMarketplace(in.Meta.Marketplace)

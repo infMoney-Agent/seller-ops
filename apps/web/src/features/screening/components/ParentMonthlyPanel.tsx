@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import ProductIdentity from '@/components/product/ProductIdentity';
+import ProductIdentity, { AsinHeaderCopyButton } from '@/components/product/ProductIdentity';
 import { useScreeningQuery } from '../queries';
 import type { PageResult, ParentMonthly } from '../types';
 import { Button, Field, Input, formatMoney } from './shared';
@@ -56,7 +56,16 @@ export default function ParentMonthlyPanel() {
                 '观察日期'
               ].map((v) => (
                 <th key={v} className='whitespace-nowrap p-3'>
-                  {v}
+                  {v === '父体商品 / ASIN' ? (
+                    <span className='inline-flex items-center gap-1'>
+                      <span>{v}</span>
+                      <AsinHeaderCopyButton
+                        allAsins={(data.data?.items ?? []).map((row) => row.parent_asin)}
+                      />
+                    </span>
+                  ) : (
+                    v
+                  )}
                 </th>
               ))}
             </tr>

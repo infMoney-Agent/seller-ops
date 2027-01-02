@@ -5,7 +5,7 @@ import {
   fetchWithMonthlyRetry,
   skipPausedMonthly
 } from '../src/features/research/monthly-queue.ts';
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from './_test-compat.mjs';
 import {
   BATCH_FETCH_LOCK_TTL_MS,
   BATCH_FETCH_MAX_TASK_BYTES,

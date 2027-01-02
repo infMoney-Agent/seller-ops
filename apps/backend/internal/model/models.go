@@ -409,8 +409,12 @@ type ProfitCalculation struct {
 	WorkspaceID  uint64 `gorm:"not null;index:idx_profit_ws_kind_item,priority:1;index:idx_profit_ws_mkt_eval,priority:1;index:idx_profit_ws_kind_active_item_ver,priority:1"`
 	Marketplace  string `gorm:"type:varchar(16);not null;default:'US';index:idx_profit_ws_mkt_eval,priority:2"`
 	ItemID       uint64 `gorm:"not null;default:0;index:idx_profit_ws_kind_item,priority:3;index:idx_profit_ws_kind_active_item_ver,priority:4"`
-	EvaluationID uint64 `gorm:"not null;default:0;index:idx_profit_ws_mkt_eval,priority:3"`
-	ASIN         string `gorm:"type:varchar(32);not null;default:'';index"`
+	EvaluationID uint64 `gorm:"default:null;index:idx_profit_ws_mkt_eval,priority:3"`
+	// Only post-cutover screening rows occupy a slot. Legacy versions never do.
+	ScreeningSlot *uint64 `gorm:"uniqueIndex:uk_screening_slot;check:chk_screening_slot,screening_slot IS NULL OR (calc_kind='screening' AND evaluation_id IS NOT NULL AND screening_slot=evaluation_id AND research_id IS NULL)"`
+	ResearchID    *uint64 `gorm:"index:idx_plan_research;index:idx_plan_group,priority:1"`
+	TargetGroupID *uint64 `gorm:"index:idx_plan_group,priority:2"`
+	ASIN          string  `gorm:"type:varchar(32);not null;default:'';index"`
 
 	// 初筛版本化利润测算字段（profit_margin 为比例，如 0.2530）
 	Version         int            `gorm:"not null;default:1;index:idx_profit_ws_kind_active_item_ver,priority:5"`
@@ -483,7 +487,7 @@ type ScreeningJob struct {
 // TableName 返回物理表名 screening_jobs。
 func (ScreeningJob) TableName() string { return "screening_jobs" }
 
-// AllModels 返回全部 17 张目标物理表的 GORM 模型定义（15 核心域表 + 2 系统支撑表）。
+// AllModels 返回当前业务表模型。
 func AllModels() []any {
 	base := []any{
 		&Workspace{},

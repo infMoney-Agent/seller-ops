@@ -82,6 +82,8 @@ type ProductFact struct {
 	LaunchDate       *time.Time
 	RatingHundredths    *int16
 	ReviewCount         *int64
+	NetWeightGrams      *float64
+	GrossWeightGrams    *float64
 	SizeSpec            *string
 	Material            *string
 	PackQty             *int32

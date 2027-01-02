@@ -3,9 +3,10 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import AsinTools, { ParentAsinBadge } from '@/features/screening/components/AsinTools';
 import ProductImagePreview from '@/features/screening/components/ProductImagePreview';
+import AsinHeaderCopyButton from './AsinHeaderCopyButton';
 import SellerRegionBadge from './SellerRegionBadge';
 
-export { AsinTools, ParentAsinBadge, ProductImagePreview, SellerRegionBadge };
+export { AsinHeaderCopyButton, AsinTools, ParentAsinBadge, ProductImagePreview, SellerRegionBadge };
 
 export type ProductIdentityVariant = 'standard' | 'compact' | 'header' | 'card';
 

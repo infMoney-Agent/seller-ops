@@ -453,3 +453,28 @@ func (r *memResearchRepo) GetReviewInsight(_ context.Context, _ uint64, _ string
 	}
 	return nil, nil
 }
+
+// GetByIDForUpdate 内存仓储使用同一份调研对象。
+func (r *memResearchRepo) GetByIDForUpdate(ctx context.Context, ws uint64, mp string, id uint64) (*domain.ResearchAggregate, error) {
+	return r.GetByID(ctx, ws, mp, id)
+}
+
+// QueryReviews 为异步翻译提供按原行编号复核的内存视图。
+func (r *memResearchRepo) QueryReviews(ctx context.Context, ws uint64, mp string, ids []uint64, q ReviewQuery) (*ListResearchReviewsResult, error) {
+	out := &ListResearchReviewsResult{}
+	for _, id := range ids {
+		rows, err := r.ListReviewInsights(ctx, ws, mp, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			for _, want := range q.IDs {
+				if row.ID == want {
+					out.Reviews = append(out.Reviews, row)
+					break
+				}
+			}
+		}
+	}
+	return out, nil
+}

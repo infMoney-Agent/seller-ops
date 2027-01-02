@@ -318,7 +318,7 @@ func computeSalesTrend(s *WindowStats, end time.Time, sales map[string]int64, bo
 	}
 }
 
-// ComputeComparison 计算已勾选有效竞品均价及目标价差（bp），仅纳入 ≤90 天有效期的同币种正价格。
+// ComputeComparison 计算已勾选有效商品均价及目标价差（bp），仅纳入 ≤90 天有效期的同币种正价格。
 func ComputeComparison(target ProductPriceSnapshot, competitors []ProductPriceSnapshot, now time.Time) PriceComparison {
 	cmp := PriceComparison{Warnings: []string{}}
 	cutoff := now.UTC().AddDate(0, 0, -PriceValidityDays)
@@ -338,13 +338,17 @@ func ComputeComparison(target ProductPriceSnapshot, competitors []ProductPriceSn
 
 	sum := new(big.Int)
 	var count int32
-	for _, c := range competitors {
-		if !c.Selected {
-			continue
-		}
-		if isValidPrice(c, target.Currency) {
-			sum.Add(sum, big.NewInt(*c.PriceMinor))
+	// 当前分析商品与其他商品共用勾选规则，切换分析只影响价差的参照对象。
+	addSelected := func(p ProductPriceSnapshot) {
+		if p.Selected && isValidPrice(p, target.Currency) {
+			sum.Add(sum, big.NewInt(*p.PriceMinor))
 			count++
+		}
+	}
+	addSelected(target)
+	for _, c := range competitors {
+		if target.ASIN == "" || c.ASIN != target.ASIN {
+			addSelected(c)
 		}
 	}
 	cmp.EffectivePriceCount = count

@@ -13,13 +13,13 @@
     "cleanup": "node scripts/cleanup.js",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
-    "lint:fix": "oxlint --fix && bun format",
+    "lint:fix": "oxlint --fix && npm run format",
     "lint:strict": "oxlint --deny-warnings",
     "format": "oxfmt --write . '!**/*.md' '!**/*.mdc' '!**/*.mdx' '!**/*.yml' '!**/*.yaml'",
     "format:check": "oxfmt --check . '!**/*.md' '!**/*.mdc' '!**/*.mdx' '!**/*.yml' '!**/*.yaml'",
     "test:profit-autosave": "node tests/profit-save-queue.test.mjs",
-    "test:batch-fetch-resume": "bun test tests/batch-fetch-resume.test.mjs",
-    "test:imports-connect": "bun test tests/import-connect.test.mjs tests/rpc-compat.test.mjs tests/rpc-coverage.test.mjs"
+    "test:batch-fetch-resume": "node --import ./tests/_ts-loader.mjs --test tests/batch-fetch-resume.test.mjs",
+    "test:imports-connect": "node --import ./tests/_ts-loader.mjs --test tests/import-connect.test.mjs tests/rpc-compat.test.mjs tests/rpc-coverage.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

@@ -98,7 +98,7 @@ export function ResearchManageDialog({
           </h2>
           <p className='mt-1 text-xs text-muted-foreground'>
             {merging
-              ? '请选择主商品。合并后共用调研结论与笔记，利润、销量和初筛数据分别保留。'
+              ? '选择组合笔记的来源市场。合并后共用调研结论与笔记，利润、销量和初筛数据分别保留。'
               : action === 'withdraw'
                 ? '确认后这款商品将从调研池移除并清空当前结论。保留商品库、初筛数据和历史记录，不会标记为「放弃」。'
                 : '撤销统一结论及笔记，恢复以下商品合并前的调研状态和笔记。'}
@@ -119,20 +119,23 @@ export function ResearchManageDialog({
         {merging ? (
           <>
             <fieldset disabled={busy} className='space-y-2'>
-              <legend>主商品</legend>
+              <legend>笔记来源市场</legend>
               {records.map((r, index) => (
                 <label
                   key={r.id}
                   className='flex flex-wrap items-center gap-3 rounded-lg border p-3 has-checked:bg-muted'
                 >
                   <input
-                    aria-label={'主商品 ' + r.targetAsin}
+                    aria-label={'笔记来源市场 ' + (r.name || r.targetAsin) + ' #' + r.id}
                     type='radio'
                     name='primary'
                     checked={r.id === primary}
                     onChange={() => setPrimary(r.id)}
                   />
-                  <b>{r.targetAsin}</b>
+                  <b>
+                    {r.name || r.targetAsin} · #{r.id}
+                  </b>
+                  {r.name ? <span>{r.targetAsin}</span> : null}
                   <span>{STATUS_LABELS[r.status]}</span>
                   <span className='text-xs'>
                     毛利率{' '}
@@ -147,7 +150,7 @@ export function ResearchManageDialog({
               ))}
               <p className='text-xs text-muted-foreground'>
                 当前列表核心词去重后共 {words.size}{' '}
-                个。统一笔记采用主商品的趋势和差异化笔记，若状态变化则清空结论摘要。
+                个。组合沿用所选市场的趋势和差异化笔记，若状态变化则清空结论摘要。
               </p>
               <label className='block'>
                 调研名称

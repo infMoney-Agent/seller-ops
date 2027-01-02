@@ -217,7 +217,7 @@ function extractRoleLabel(opt: ReviewProductOption): string {
   if (opt.roleLabel) return opt.roleLabel;
   const match = opt.label.match(/[（(]([^）)]+)[）)]/);
   if (match?.[1]) return match[1];
-  return opt.isTarget ? '目标商品' : '竞品';
+  return opt.isTarget ? '当前分析商品' : '竞品';
 }
 
 export function buildProductSummaries(
@@ -250,7 +250,7 @@ export function buildProductSummaries(
       option: opt,
       roleLabel,
       displayTitle,
-      isTarget: Boolean(opt.isTarget) || roleLabel === '目标商品',
+      isTarget: Boolean(opt.isTarget) || roleLabel === '当前分析商品',
       accent: getProductAccent(idx),
       painPoints,
       delightPoints,

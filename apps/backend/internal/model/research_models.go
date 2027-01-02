@@ -14,6 +14,11 @@ import (
 
 // ProductEvaluation 选品评估与调研主档（与 products 1:1 锚定，保留三条独立权威状态轴与永久公开调研 ID 空间）。
 type ProductEvaluation struct {
+	LinkedRejectedAt       *time.Time
+	LinkedRejectedBy       *string `gorm:"type:varchar(64)"`
+	LinkedRejectionNote    *string `gorm:"type:text"`
+	LinkedSourceResearchID *uint64 `gorm:"index:idx_linked_source"`
+
 	ID        uint64         `gorm:"primaryKey;autoIncrement;index:idx_eval_ws_mkt_res_status,priority:5"`
 	CreatedAt time.Time      `gorm:"type:datetime(3);not null;autoCreateTime"`
 	UpdatedAt time.Time      `gorm:"type:datetime(3);not null;autoUpdateTime"`
@@ -74,12 +79,13 @@ type ProductEvaluationLog struct {
 	LegacyID            *uint64 `gorm:"uniqueIndex:uk_eval_log_legacy,priority:2"`
 	ResearchLogPublicID *uint64 `gorm:"uniqueIndex:uk_eval_log_research_public_id"`
 
-	LogScope     string `gorm:"type:varchar(32);not null;index:idx_eval_log_scope"`
-	WorkspaceID  uint64 `gorm:"not null;uniqueIndex:uk_eval_log_ws_mkt_eval_op,priority:1;index:idx_eval_log_ws_mkt_eval_id,priority:1;index:idx_eval_log_ws_prod,priority:1"`
-	Marketplace  string `gorm:"type:varchar(16);not null;default:'US';uniqueIndex:uk_eval_log_ws_mkt_eval_op,priority:2;index:idx_eval_log_ws_mkt_eval_id,priority:2"`
-	EvaluationID uint64 `gorm:"not null;uniqueIndex:uk_eval_log_ws_mkt_eval_op,priority:3;index:idx_eval_log_ws_mkt_eval_id,priority:3"`
-	ProductID    uint64 `gorm:"not null;index:idx_eval_log_ws_prod,priority:2"`
-	ASIN         string `gorm:"type:varchar(32);not null;index"`
+	LogScope     string  `gorm:"type:varchar(32);not null;index:idx_eval_log_scope"`
+	WorkspaceID  uint64  `gorm:"not null;uniqueIndex:uk_eval_log_ws_mkt_eval_op,priority:1;index:idx_eval_log_ws_mkt_eval_id,priority:1;index:idx_eval_log_ws_prod,priority:1"`
+	Marketplace  string  `gorm:"type:varchar(16);not null;default:'US';uniqueIndex:uk_eval_log_ws_mkt_eval_op,priority:2;index:idx_eval_log_ws_mkt_eval_id,priority:2"`
+	ResearchID   *uint64 `gorm:"uniqueIndex:uk_log_research_op,priority:1;index:idx_log_research"`
+	EvaluationID uint64  `gorm:"default:null;uniqueIndex:uk_eval_log_ws_mkt_eval_op,priority:3;index:idx_eval_log_ws_mkt_eval_id,priority:3"`
+	ProductID    uint64  `gorm:"not null;index:idx_eval_log_ws_prod,priority:2"`
+	ASIN         string  `gorm:"type:varchar(32);not null;index"`
 
 	// 初筛复核流水列
 	BatchID    string `gorm:"type:varchar(64);not null;default:'';index"`
@@ -90,7 +96,7 @@ type ProductEvaluationLog struct {
 	OperatorID string `gorm:"type:varchar(64);not null;default:'';index"`
 
 	// 调研命令幂等与审计凭据列
-	OperationID      *string        `gorm:"type:varchar(64);uniqueIndex:uk_eval_log_ws_mkt_eval_op,priority:4"`
+	OperationID      *string        `gorm:"uniqueIndex:uk_log_research_op,priority:2;type:varchar(64);uniqueIndex:uk_eval_log_ws_mkt_eval_op,priority:4"`
 	CommandType      string         `gorm:"type:varchar(64);not null;default:''"`
 	RequestHash      string         `gorm:"type:char(64);not null;default:''"`
 	ActorDisplayName string         `gorm:"type:varchar(128);not null;default:''"`
@@ -105,14 +111,14 @@ func (ProductEvaluationLog) TableName() string { return "product_evaluation_logs
 
 // ProductEvaluationCompetitor 轻量对标竞品关系表（IsSelected 不设 default 避免吞显式 false）。
 type ProductEvaluationCompetitor struct {
-	ID             uint64    `gorm:"primaryKey;autoIncrement;index:idx_eval_comp_ws_mkt_eval_sort,priority:5"`
-	WorkspaceID    uint64    `gorm:"not null;uniqueIndex:uk_eval_comp_ws_mkt_eval_asin,priority:1;index:idx_eval_comp_ws_mkt_eval_sort,priority:1"`
-	Marketplace    string    `gorm:"type:varchar(16);not null;uniqueIndex:uk_eval_comp_ws_mkt_eval_asin,priority:2;index:idx_eval_comp_ws_mkt_eval_sort,priority:2"`
-	EvaluationID   uint64    `gorm:"not null;uniqueIndex:uk_eval_comp_ws_mkt_eval_asin,priority:3;index:idx_eval_comp_ws_mkt_eval_sort,priority:3"`
-	CompetitorASIN string    `gorm:"type:char(10);not null;uniqueIndex:uk_eval_comp_ws_mkt_eval_asin,priority:4"`
-	Role           string    `gorm:"type:varchar(32);not null"`
-	IsSelected     bool      `gorm:"not null"`
-	SortOrder int32 `gorm:"not null;index:idx_eval_comp_ws_mkt_eval_sort,priority:4"`
+	ID             uint64 `gorm:"primaryKey;autoIncrement;index:idx_eval_comp_ws_mkt_eval_sort,priority:5"`
+	WorkspaceID    uint64 `gorm:"not null;uniqueIndex:uk_eval_comp_ws_mkt_eval_asin,priority:1;index:idx_eval_comp_ws_mkt_eval_sort,priority:1"`
+	Marketplace    string `gorm:"type:varchar(16);not null;uniqueIndex:uk_eval_comp_ws_mkt_eval_asin,priority:2;index:idx_eval_comp_ws_mkt_eval_sort,priority:2"`
+	EvaluationID   uint64 `gorm:"not null;uniqueIndex:uk_eval_comp_ws_mkt_eval_asin,priority:3;index:idx_eval_comp_ws_mkt_eval_sort,priority:3"`
+	CompetitorASIN string `gorm:"type:char(10);not null;uniqueIndex:uk_eval_comp_ws_mkt_eval_asin,priority:4"`
+	Role           string `gorm:"type:varchar(32);not null"`
+	IsSelected     bool   `gorm:"not null"`
+	SortOrder      int32  `gorm:"not null;index:idx_eval_comp_ws_mkt_eval_sort,priority:4"`
 	// 仅保留调研上下文主观覆盖售价；商品客观性价比属性（规格/材质/包装数/销量/FBA费/变体数/流量词数）统一归属 products 事实表。
 	ValuePriceOverrideMinor *int64    `gorm:""`
 	CreatedAt               time.Time `gorm:"type:datetime(6);not null;autoCreateTime"`
@@ -125,11 +131,11 @@ func (ProductEvaluationCompetitor) TableName() string { return "product_evaluati
 // ProductEvaluationReview 评论与人工洞察表（保留 review/pain_point/delight_point 三类及采集元数据）。
 type ProductEvaluationReview struct {
 	ID               uint64     `gorm:"primaryKey;autoIncrement"`
-	WorkspaceID      uint64     `gorm:"not null;index:idx_eval_rev_ws_mkt_eval,priority:1;index:idx_eval_rev_ws_asin_ext,priority:1"`
-	Marketplace      string     `gorm:"type:varchar(16);not null;index:idx_eval_rev_ws_mkt_eval,priority:2;index:idx_eval_rev_ws_asin_ext,priority:2"`
-	EvaluationID     uint64     `gorm:"not null;index:idx_eval_rev_ws_mkt_eval,priority:3;index:idx_eval_rev_ws_asin_ext,priority:3"`
-	CompetitorASIN   string     `gorm:"column:competitor_asin;type:varchar(16);not null;default:'';index:idx_eval_rev_ws_asin_ext,priority:4"`
-	InsightType      string     `gorm:"type:varchar(24);not null;index:idx_eval_rev_ws_mkt_eval,priority:4"`
+	WorkspaceID      uint64     `gorm:"not null;index:idx_review_type,priority:1;index:idx_review_external,priority:1"`
+	Marketplace      string     `gorm:"type:varchar(16);not null;index:idx_review_type,priority:2;index:idx_review_external,priority:2"`
+	ResearchID       uint64     `gorm:"not null;index:idx_review_type,priority:3;index:idx_review_external,priority:3"`
+	CompetitorASIN   string     `gorm:"column:competitor_asin;type:varchar(16);not null;default:'';index:idx_review_external,priority:4"`
+	InsightType      string     `gorm:"type:varchar(24);not null;index:idx_review_type,priority:4"`
 	Tag              string     `gorm:"type:varchar(128);not null;default:''"`
 	MentionCount     int32      `gorm:"not null;default:0"`
 	MentionRatioPct  float64    `gorm:"type:decimal(6,2);not null;default:0"`
@@ -144,7 +150,7 @@ type ProductEvaluationReview struct {
 	ReviewDate       string     `gorm:"type:varchar(64);not null;default:''"`
 	VerifiedPurchase *bool      `gorm:""`
 	HelpfulVotes     *int32     `gorm:""`
-	ExternalReviewID string     `gorm:"type:varchar(64);not null;default:'';index:idx_eval_rev_ws_asin_ext,priority:5"`
+	ExternalReviewID string     `gorm:"type:varchar(64);not null;default:'';index:idx_review_external,priority:5"`
 	ReviewURL        string     `gorm:"type:varchar(1024);not null;default:''"`
 	Source           string     `gorm:"type:varchar(32);not null;default:'manual'"`
 	ObservedAt       *time.Time `gorm:"type:datetime(6)"`
@@ -157,13 +163,13 @@ func (ProductEvaluationReview) TableName() string { return "product_evaluation_r
 
 // ProductEvaluationReviewAnalysis 调研评论 AI 分析报告与请求状态表。
 type ProductEvaluationReviewAnalysis struct {
-	ID                  uint64         `gorm:"primaryKey;autoIncrement;index:idx_eval_ra_latest,priority:7"`
-	WorkspaceID         uint64         `gorm:"not null;uniqueIndex:uk_eval_ra_ws_req,priority:1;index:idx_eval_ra_latest,priority:1"`
-	Marketplace         string         `gorm:"type:varchar(16);not null;uniqueIndex:uk_eval_ra_ws_req,priority:2;index:idx_eval_ra_latest,priority:2"`
-	EvaluationID        uint64         `gorm:"not null;uniqueIndex:uk_eval_ra_ws_req,priority:3;index:idx_eval_ra_latest,priority:3"`
-	ASIN                string         `gorm:"type:varchar(32);not null;index:idx_eval_ra_latest,priority:4"`
-	RequestID           string         `gorm:"type:varchar(64);not null;uniqueIndex:uk_eval_ra_ws_req,priority:4"`
-	Status              string         `gorm:"type:varchar(24);not null;default:'running';index:idx_eval_ra_latest,priority:5"`
+	ID                  uint64         `gorm:"primaryKey;autoIncrement;index:idx_analysis_latest,priority:7"`
+	WorkspaceID         uint64         `gorm:"not null;uniqueIndex:uk_analysis_request,priority:1;index:idx_analysis_latest,priority:1"`
+	Marketplace         string         `gorm:"type:varchar(16);not null;uniqueIndex:uk_analysis_request,priority:2;index:idx_analysis_latest,priority:2"`
+	ResearchID          uint64         `gorm:"not null;uniqueIndex:uk_analysis_request,priority:3;index:idx_analysis_latest,priority:3"`
+	ASIN                string         `gorm:"type:varchar(32);not null;index:idx_analysis_latest,priority:4"`
+	RequestID           string         `gorm:"type:varchar(64);not null;uniqueIndex:uk_analysis_request,priority:4"`
+	Status              string         `gorm:"type:varchar(24);not null;default:'running';index:idx_analysis_latest,priority:5"`
 	ActiveDedupeKey     *string        `gorm:"type:varchar(64);uniqueIndex:uk_eval_ra_active_dedupe"`
 	FilterJSON          datatypes.JSON `gorm:"type:json;not null"`
 	SampleFingerprint   string         `gorm:"type:char(64);not null;default:''"`
@@ -177,7 +183,7 @@ type ProductEvaluationReviewAnalysis struct {
 	PromptTokens        *int32         `gorm:""`
 	CompletionTokens    *int32         `gorm:""`
 	CreatedBy           string         `gorm:"type:varchar(64);not null;default:''"`
-	CreatedAt           time.Time      `gorm:"type:datetime(6);not null;autoCreateTime;index:idx_eval_ra_latest,priority:6"`
+	CreatedAt           time.Time      `gorm:"type:datetime(6);not null;autoCreateTime;index:idx_analysis_latest,priority:6"`
 	UpdatedAt           time.Time      `gorm:"type:datetime(6);not null;autoUpdateTime"`
 }
 
@@ -188,15 +194,15 @@ func (ProductEvaluationReviewAnalysis) TableName() string {
 
 // ProductEvaluationReviewAnalysisAdoption 评论 AI 分析候选项采纳关联表（人工删除洞察后仍保留防重复采纳凭据）。
 type ProductEvaluationReviewAnalysisAdoption struct {
-	ID           uint64    `gorm:"primaryKey;autoIncrement"`
-	WorkspaceID  uint64    `gorm:"not null;index:idx_eval_raa_ws_eval_analysis,priority:1"`
-	Marketplace  string    `gorm:"type:varchar(16);not null;index:idx_eval_raa_ws_eval_analysis,priority:2"`
-	EvaluationID uint64    `gorm:"not null;index:idx_eval_raa_ws_eval_analysis,priority:3"`
-	AnalysisID   uint64    `gorm:"not null;uniqueIndex:uk_eval_raa_analysis_cand,priority:1;index:idx_eval_raa_ws_eval_analysis,priority:4"`
-	CandidateID  string    `gorm:"type:varchar(64);not null;uniqueIndex:uk_eval_raa_analysis_cand,priority:2"`
-	InsightID    uint64    `gorm:"not null"`
-	AdoptedBy    string    `gorm:"type:varchar(64);not null;default:''"`
-	AdoptedAt    time.Time `gorm:"type:datetime(6);not null"`
+	ID          uint64    `gorm:"primaryKey;autoIncrement"`
+	WorkspaceID uint64    `gorm:"not null;index:idx_adoption_analysis,priority:1"`
+	Marketplace string    `gorm:"type:varchar(16);not null;index:idx_adoption_analysis,priority:2"`
+	ResearchID  uint64    `gorm:"not null;index:idx_adoption_analysis,priority:3"`
+	AnalysisID  uint64    `gorm:"not null;uniqueIndex:uk_eval_raa_analysis_cand,priority:1;index:idx_adoption_analysis,priority:4"`
+	CandidateID string    `gorm:"type:varchar(64);not null;uniqueIndex:uk_eval_raa_analysis_cand,priority:2"`
+	InsightID   uint64    `gorm:"not null"`
+	AdoptedBy   string    `gorm:"type:varchar(64);not null;default:''"`
+	AdoptedAt   time.Time `gorm:"type:datetime(6);not null"`
 }
 
 // TableName 返回物理表名 product_evaluation_review_analysis_adoptions。
@@ -270,7 +276,7 @@ func EvaluationModels() []any {
 	return []any{
 		&ProductEvaluation{},
 		&ProductEvaluationLog{},
-		&ProductEvaluationCompetitor{},
+		&Research{}, &ResearchItem{}, &ResearchRelation{}, &ResearchGroup{}, &ResearchGroupMember{},
 		&ProductEvaluationReview{},
 		&ProductEvaluationReviewAnalysis{},
 		&ProductEvaluationReviewAnalysisAdoption{},

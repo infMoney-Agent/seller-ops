@@ -89,6 +89,11 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 		for i, r := range records {
 			researchIDs[i] = r.ID
 			targetASINs[i] = r.TargetASIN
+			if r.Group != nil {
+				for _, m := range r.Group.Members {
+					targetASINs = append(targetASINs, m.ASIN)
+				}
+			}
 		}
 
 		// 仅加载筛选、KPI 与排序所需的全量数据；竞品商品信息、关键词、成本方案及评论汇总
@@ -129,7 +134,7 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 
 		for _, rec := range records {
 			// 合并分组在列表中仅展示主商品 1 行，与单个调研记录一致；其余成员已并入主商品竞品池。
-			if rec.Group != nil && len(rec.Group.Members) > 0 && rec.Group.Members[0].ID != rec.ID {
+			if rec.Group != nil && rec.Group.CompositeID == 0 && len(rec.Group.Members) > 0 && rec.Group.Members[0].ID != rec.ID {
 				continue
 			}
 			prod := productsByASIN[rec.TargetASIN]
@@ -287,7 +292,7 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 				}
 			}
 
-			activePlansByRec, err := rs.Research.ListActiveCostPlanSummaries(ctx, actor.WorkspaceID, spec.Code, pageResearchIDs)
+			activePlansByRec, err := rs.Research.ListActiveCostPlanSummaries(ctx, actor.WorkspaceID, spec.Code, keywordIDs)
 			if err != nil {
 				return err
 			}
@@ -315,6 +320,7 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 					})
 				}
 				pageItems[i].Comparison = domain.ComputeComparison(domain.ProductPriceSnapshot{
+					Selected:   rec.TargetSelected,
 					ASIN:       prod.ASIN,
 					Currency:   prod.Currency,
 					PriceMinor: prod.PriceMinor,
@@ -345,7 +351,11 @@ func (s *Service) ListResearch(ctx context.Context, actor Actor, in ListResearch
 					pageItems[i].FirstKeyword = &keywords[0]
 				}
 
-				if ap, ok := activePlansByRec[rec.ID]; ok {
+				primaryID := rec.ID
+				if rec.Group != nil && rec.Group.CompositeID != 0 {
+					primaryID = rec.Group.Members[0].ID
+				}
+				if ap, ok := activePlansByRec[primaryID]; ok {
 					cp := ap
 					pageItems[i].ActiveCostPlan = &cp
 				}
@@ -517,7 +527,7 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 		}
 		var comps []domain.CompetitorRel
 		if wantOverview || wantCompetitors || wantKeywords {
-			if rec.Group == nil {
+			if rec.Group == nil || rec.Group.CompositeID == rec.ID {
 				comps, err = rs.Research.ListCompetitors(ctx, actor.WorkspaceID, spec.Code, rec.ID)
 			} else {
 				ids := make([]uint64, 0, len(rec.Group.Members))
@@ -547,6 +557,15 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 		for _, c := range comps {
 			allASINs = append(allASINs, c.CompetitorASIN)
 		}
+		seenSubjects := map[string]bool{}
+		subjects := allASINs[:0]
+		for _, v := range allASINs {
+			if !seenSubjects[v] {
+				subjects = append(subjects, v)
+				seenSubjects[v] = true
+			}
+		}
+		allASINs = subjects
 
 		var kwLinks []domain.KeywordLinkRel
 		var sourceASINsByKW map[uint64][]string
@@ -676,8 +695,8 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 		}
 
 		var upstreamMap map[string]UpstreamSummary
-		if wantOverview {
-			upstreamMap, err = rs.Upstream.GetByASINs(ctx, actor.WorkspaceID, []string{rec.TargetASIN})
+		if wantOverview || wantCompetitors {
+			upstreamMap, err = rs.Upstream.GetByASINs(ctx, actor.WorkspaceID, allASINs)
 			if err != nil {
 				return domain.Unavailable("上游初筛/利润服务暂不可用", err)
 			}
@@ -745,7 +764,7 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 						cPoints = domain.BuildMonthlySeries(monthlyByASIN[c.CompetitorASIN], endMonth, domain.MaxSeriesMonths, curMonth)
 					}
 					cState := compStates[c.CompetitorASIN]
-					compDetails = append(compDetails, CompetitorDetailDTO{
+					compDetails = append(compDetails, CompetitorDetailDTO{Upstream: upstreamMap[c.CompetitorASIN],
 						Product:        cp,
 						Role:           c.Role,
 						Selected:       c.IsSelected,
@@ -769,6 +788,7 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 			}
 			if wantOverview || wantCompetitors {
 				comparison = domain.ComputeComparison(domain.ProductPriceSnapshot{
+					Selected:   rec.TargetSelected,
 					ASIN:       targetProd.ASIN,
 					Currency:   targetProd.Currency,
 					PriceMinor: targetProd.PriceMinor,
@@ -836,7 +856,16 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 					reviewInsights = append(reviewInsights, rv)
 				}
 			}
+			if rec.Group != nil {
+				reviewInsights = uniqueReviews(reviewInsights)
+			}
 			reviewInsightCount = int32(len(reviewInsights))
+		} else if wantOverview && rec.Group != nil {
+			page, e := rs.Research.QueryReviews(ctx, actor.WorkspaceID, spec.Code, memberIDs, ReviewQuery{SummaryOnly: true})
+			if e != nil {
+				return e
+			}
+			reviewInsightCount = page.Stats.TotalCount
 		} else if wantOverview {
 			for _, mid := range memberIDs {
 				c, err := rs.Research.CountReviewInsights(ctx, actor.WorkspaceID, spec.Code, mid)
@@ -856,7 +885,15 @@ func (s *Service) GetResearch(ctx context.Context, actor Actor, in GetResearchIn
 			LogCount:                 int32(len(logs)),
 		}
 
-		detail = &ResearchDetailDTO{
+		var groups []LabelGroup
+		var history []uint64
+		if repo, ok := rs.Research.(labelStore); ok {
+			groups, history, err = repo.LabelGroups(ctx, actor.WorkspaceID, spec.Code, rec.ID)
+			if err != nil {
+				return err
+			}
+		}
+		detail = &ResearchDetailDTO{LabelGroups: groups, HistoricalGroupIDs: history,
 			Record:             *rec,
 			Product:            targetProd,
 			TargetValueMetrics: targetValueMetrics,

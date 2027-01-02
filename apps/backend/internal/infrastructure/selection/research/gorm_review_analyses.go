@@ -44,7 +44,7 @@ func reviewAnalysisRowToDTO(row model.ProductEvaluationReviewAnalysis, researchI
 
 // GetReviewAnalysisByRequestID 按请求 ID 查询当前调研下的评论 AI 分析记录。
 func (r *gormResearchRepo) GetReviewAnalysisByRequestID(ctx context.Context, wsID uint64, marketplace string, researchID uint64, requestID string) (*application.ReviewAnalysisRecordDTO, error) {
-	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	eval, found, err := lookupRoundOrNil(ctx, r.db, wsID, marketplace, researchID)
 	if err != nil {
 		return nil, translateErr(err)
 	}
@@ -53,7 +53,7 @@ func (r *gormResearchRepo) GetReviewAnalysisByRequestID(ctx context.Context, wsI
 	}
 	var row model.ProductEvaluationReviewAnalysis
 	err = r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND request_id = ?", wsID, marketplace, eval.ID, requestID).
+		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND request_id = ?", wsID, marketplace, eval.ID, requestID).
 		First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -67,7 +67,7 @@ func (r *gormResearchRepo) GetReviewAnalysisByRequestID(ctx context.Context, wsI
 
 // GetReviewAnalysisByID 按报告主键查询当前调研下的评论 AI 分析记录。
 func (r *gormResearchRepo) GetReviewAnalysisByID(ctx context.Context, wsID uint64, marketplace string, researchID uint64, analysisID uint64) (*application.ReviewAnalysisRecordDTO, error) {
-	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	eval, found, err := lookupRoundOrNil(ctx, r.db, wsID, marketplace, researchID)
 	if err != nil {
 		return nil, translateErr(err)
 	}
@@ -76,7 +76,7 @@ func (r *gormResearchRepo) GetReviewAnalysisByID(ctx context.Context, wsID uint6
 	}
 	var row model.ProductEvaluationReviewAnalysis
 	err = r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND id = ?", wsID, marketplace, eval.ID, analysisID).
+		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND id = ?", wsID, marketplace, eval.ID, analysisID).
 		First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -90,7 +90,7 @@ func (r *gormResearchRepo) GetReviewAnalysisByID(ctx context.Context, wsID uint6
 
 // GetLatestSucceededReviewAnalysis 按生成时间与主键倒序查询指定商品最近一条成功的 AI 分析报告。
 func (r *gormResearchRepo) GetLatestSucceededReviewAnalysis(ctx context.Context, wsID uint64, marketplace string, researchID uint64, asin string) (*application.ReviewAnalysisRecordDTO, error) {
-	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	eval, found, err := lookupRoundOrNil(ctx, r.db, wsID, marketplace, researchID)
 	if err != nil {
 		return nil, translateErr(err)
 	}
@@ -99,7 +99,7 @@ func (r *gormResearchRepo) GetLatestSucceededReviewAnalysis(ctx context.Context,
 	}
 	var row model.ProductEvaluationReviewAnalysis
 	err = r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND asin = ? AND status = ?",
+		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND asin = ? AND status = ?",
 			wsID, marketplace, eval.ID, asin, application.ReviewAnalysisStatusSucceeded).
 		Order("created_at DESC, id DESC").
 		First(&row).Error
@@ -115,7 +115,7 @@ func (r *gormResearchRepo) GetLatestSucceededReviewAnalysis(ctx context.Context,
 
 // AcquireReviewAnalysisSlot 原子占用并发分析槽位；若同请求 ID 或同指纹分析已存在则返回已有记录。
 func (r *gormResearchRepo) AcquireReviewAnalysisSlot(ctx context.Context, wsID uint64, marketplace string, researchID uint64, rec *application.ReviewAnalysisRecordDTO, staleBefore time.Time) (*application.ReviewAnalysisRecordDTO, bool, error) {
-	eval, err := resolveEvaluationByPublicID(ctx, r.db, wsID, marketplace, researchID, false)
+	eval, err := resolveRound(ctx, r.db, wsID, marketplace, researchID, false)
 	if err != nil {
 		return nil, false, translateErr(err)
 	}
@@ -138,7 +138,7 @@ func (r *gormResearchRepo) AcquireReviewAnalysisSlot(ctx context.Context, wsID u
 	row := model.ProductEvaluationReviewAnalysis{
 		WorkspaceID:         wsID,
 		Marketplace:         marketplace,
-		EvaluationID:        eval.ID,
+		ResearchID:          eval.ID,
 		ASIN:                rec.ASIN,
 		RequestID:           rec.RequestID,
 		Status:              rec.Status,
@@ -189,7 +189,7 @@ func (r *gormResearchRepo) AcquireReviewAnalysisSlot(ctx context.Context, wsID u
 
 // CompleteReviewAnalysis 更新评论 AI 分析记录的最终状态与结果载荷，并释放并发占用键。
 func (r *gormResearchRepo) CompleteReviewAnalysis(ctx context.Context, wsID uint64, marketplace string, researchID uint64, analysisID uint64, update application.ReviewAnalysisCompletionUpdate) error {
-	eval, err := resolveEvaluationByPublicID(ctx, r.db, wsID, marketplace, researchID, false)
+	eval, err := resolveRound(ctx, r.db, wsID, marketplace, researchID, false)
 	if err != nil {
 		return translateErr(err)
 	}
@@ -207,7 +207,7 @@ func (r *gormResearchRepo) CompleteReviewAnalysis(ctx context.Context, wsID uint
 		updates["result_json"] = datatypes.JSON(update.ResultJSON)
 	}
 	res := r.db.WithContext(ctx).Model(&model.ProductEvaluationReviewAnalysis{}).
-		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND id = ?", wsID, marketplace, eval.ID, analysisID).
+		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND id = ?", wsID, marketplace, eval.ID, analysisID).
 		Updates(updates)
 	if res.Error != nil {
 		return translateErr(res.Error)
@@ -217,7 +217,7 @@ func (r *gormResearchRepo) CompleteReviewAnalysis(ctx context.Context, wsID uint
 
 // ListReviewAnalysisAdoptions 查询指定分析报告下所有候选项的已采纳关联记录。
 func (r *gormResearchRepo) ListReviewAnalysisAdoptions(ctx context.Context, wsID uint64, marketplace string, researchID uint64, analysisID uint64) ([]application.ReviewAnalysisAdoptionDTO, error) {
-	eval, found, err := lookupEvaluationOrNil(ctx, r.db, wsID, marketplace, researchID)
+	eval, found, err := lookupRoundOrNil(ctx, r.db, wsID, marketplace, researchID)
 	if err != nil {
 		return nil, translateErr(err)
 	}
@@ -226,7 +226,7 @@ func (r *gormResearchRepo) ListReviewAnalysisAdoptions(ctx context.Context, wsID
 	}
 	var rows []model.ProductEvaluationReviewAnalysisAdoption
 	if err := r.db.WithContext(ctx).
-		Where("workspace_id = ? AND marketplace = ? AND evaluation_id = ? AND analysis_id = ?", wsID, marketplace, eval.ID, analysisID).
+		Where("workspace_id = ? AND marketplace = ? AND research_id = ? AND analysis_id = ?", wsID, marketplace, eval.ID, analysisID).
 		Order("id ASC").
 		Find(&rows).Error; err != nil {
 		return nil, translateErr(err)
@@ -247,19 +247,19 @@ func (r *gormResearchRepo) ListReviewAnalysisAdoptions(ctx context.Context, wsID
 
 // CreateReviewAnalysisAdoption 写入候选项采纳关联记录，若唯一约束冲突则返回已采纳标记。
 func (r *gormResearchRepo) CreateReviewAnalysisAdoption(ctx context.Context, wsID uint64, marketplace string, researchID uint64, adoption *application.ReviewAnalysisAdoptionDTO) (bool, error) {
-	eval, err := resolveEvaluationByPublicID(ctx, r.db, wsID, marketplace, researchID, false)
+	eval, err := resolveRound(ctx, r.db, wsID, marketplace, researchID, false)
 	if err != nil {
 		return false, translateErr(err)
 	}
 	row := model.ProductEvaluationReviewAnalysisAdoption{
-		WorkspaceID:  wsID,
-		Marketplace:  marketplace,
-		EvaluationID: eval.ID,
-		AnalysisID:   adoption.AnalysisID,
-		CandidateID:  adoption.CandidateID,
-		InsightID:    adoption.InsightID,
-		AdoptedBy:    adoption.AdoptedBy,
-		AdoptedAt:    adoption.AdoptedAt,
+		WorkspaceID: wsID,
+		Marketplace: marketplace,
+		ResearchID:  eval.ID,
+		AnalysisID:  adoption.AnalysisID,
+		CandidateID: adoption.CandidateID,
+		InsightID:   adoption.InsightID,
+		AdoptedBy:   adoption.AdoptedBy,
+		AdoptedAt:   adoption.AdoptedAt,
 	}
 	if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
 		if isDuplicateForConstraint(err, "uk_eval_raa_analysis_cand") || isMySQLDuplicate(err) {
@@ -289,7 +289,7 @@ func (r *gormResearchRepo) ListReviewSummaries(
 	for rid := range targetASINByResearchID {
 		researchIDs = append(researchIDs, rid)
 	}
-	evalIDs, evalToPublic, err := resolveEvaluationMapByPublicIDs(ctx, r.db, wsID, marketplace, researchIDs)
+	evalIDs, evalToPublic, err := resolveRoundMap(ctx, r.db, wsID, marketplace, researchIDs)
 	if err != nil {
 		return nil, translateErr(err)
 	}
@@ -297,19 +297,30 @@ func (r *gormResearchRepo) ListReviewSummaries(
 		return out, nil
 	}
 
+	// 列表仅有有效根调研，按当前有效关系归集成员，拆分后不串读。
+	var links []model.ResearchRelation
+	if err := r.db.WithContext(ctx).Where("workspace_id=? AND marketplace=? AND parent_research_id IN ? AND ended_at IS NULL", wsID, marketplace, evalIDs).Find(&links).Error; err != nil {
+		return nil, translateErr(err)
+	}
+	for _, link := range links {
+		if evalToPublic[link.ChildResearchID] == 0 {
+			evalIDs = append(evalIDs, link.ChildResearchID)
+			evalToPublic[link.ChildResearchID] = evalToPublic[link.ParentResearchID]
+		}
+	}
 	type reviewCountRow struct {
-		EvaluationID   uint64 `gorm:"column:evaluation_id"`
+		ResearchID     uint64 `gorm:"column:research_id"`
 		CompetitorASIN string `gorm:"column:competitor_asin"`
 		Cnt            int32  `gorm:"column:cnt"`
 	}
 	type insightTagRow struct {
-		EvaluationID uint64 `gorm:"column:evaluation_id"`
-		InsightType  string `gorm:"column:insight_type"`
-		Tag          string `gorm:"column:tag"`
+		ResearchID  uint64 `gorm:"column:research_id"`
+		InsightType string `gorm:"column:insight_type"`
+		Tag         string `gorm:"column:tag"`
 	}
 	type analysisMetaRow struct {
 		ID                  uint64    `gorm:"column:id"`
-		EvaluationID        uint64    `gorm:"column:evaluation_id"`
+		ResearchID          uint64    `gorm:"column:research_id"`
 		ASIN                string    `gorm:"column:asin"`
 		Status              string    `gorm:"column:status"`
 		AnalyzedReviewCount int32     `gorm:"column:analyzed_review_count"`
@@ -365,14 +376,14 @@ func (r *gormResearchRepo) ListReviewSummaries(
 		var countRows []reviewCountRow
 		if err := r.db.WithContext(ctx).
 			Model(&model.ProductEvaluationReview{}).
-			Select("evaluation_id, competitor_asin, COUNT(*) AS cnt").
-			Where("workspace_id = ? AND marketplace = ? AND evaluation_id IN ? AND insight_type = ?", wsID, marketplace, chunk, "review").
-			Group("evaluation_id, competitor_asin").
+			Select("research_id, competitor_asin, COUNT(*) AS cnt").
+			Where("workspace_id = ? AND marketplace = ? AND research_id IN ? AND insight_type = ?", wsID, marketplace, chunk, "review").
+			Group("research_id, competitor_asin").
 			Scan(&countRows).Error; err != nil {
 			return nil, translateErr(err)
 		}
 		for _, row := range countRows {
-			pubID := evalToPublic[row.EvaluationID]
+			pubID := evalToPublic[row.ResearchID]
 			if pubID == 0 || row.Cnt <= 0 {
 				continue
 			}
@@ -391,14 +402,14 @@ func (r *gormResearchRepo) ListReviewSummaries(
 		var insightRows []insightTagRow
 		if err := r.db.WithContext(ctx).
 			Model(&model.ProductEvaluationReview{}).
-			Select("evaluation_id, insight_type, tag").
-			Where("workspace_id = ? AND marketplace = ? AND evaluation_id IN ? AND insight_type IN ?", wsID, marketplace, chunk, []string{"pain_point", "delight_point"}).
+			Select("research_id, insight_type, tag").
+			Where("workspace_id = ? AND marketplace = ? AND research_id IN ? AND insight_type IN ?", wsID, marketplace, chunk, []string{"pain_point", "delight_point"}).
 			Order("mention_ratio_pct DESC, mention_count DESC, sort_order ASC, id DESC").
 			Scan(&insightRows).Error; err != nil {
 			return nil, translateErr(err)
 		}
 		for _, row := range insightRows {
-			pubID := evalToPublic[row.EvaluationID]
+			pubID := evalToPublic[row.ResearchID]
 			if pubID == 0 {
 				continue
 			}
@@ -424,15 +435,15 @@ func (r *gormResearchRepo) ListReviewSummaries(
 		var metaRows []analysisMetaRow
 		if err := r.db.WithContext(ctx).
 			Model(&model.ProductEvaluationReviewAnalysis{}).
-			Select("id, evaluation_id, asin, status, analyzed_review_count, created_at").
-			Where("workspace_id = ? AND marketplace = ? AND evaluation_id IN ?", wsID, marketplace, chunk).
+			Select("id, research_id, asin, status, analyzed_review_count, created_at").
+			Where("workspace_id = ? AND marketplace = ? AND research_id IN ?", wsID, marketplace, chunk).
 			Order("created_at DESC, id DESC").
 			Scan(&metaRows).Error; err != nil {
 			return nil, translateErr(err)
 		}
 		for i := range metaRows {
 			row := metaRows[i]
-			pubID := evalToPublic[row.EvaluationID]
+			pubID := evalToPublic[row.ResearchID]
 			if pubID == 0 {
 				continue
 			}

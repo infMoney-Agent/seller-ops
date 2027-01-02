@@ -256,6 +256,7 @@ func (s *Service) AnalyzeResearchReviews(ctx context.Context, actor Actor, in An
 
 	// 阶段 1：只读校验调研归属、检查同 request_id 已有记录、读取并筛选指定商品评论
 	var (
+		revision      uint64
 		existingByReq *ReviewAnalysisRecordDTO
 		allReviews    []ReviewInsightDTO
 	)
@@ -267,6 +268,10 @@ func (s *Service) AnalyzeResearchReviews(ctx context.Context, actor Actor, in An
 		if rec == nil {
 			return domain.NotFound("未找到对应的商品调研记录")
 		}
+		if rec.Archived || rec.ID != in.ResearchID {
+			return scopeConflict()
+		}
+		revision = rec.Version
 		if err := ensureASINAnalyzable(totalCtx, st.Research, actor.WorkspaceID, spec.Code, rec, normASIN); err != nil {
 			return err
 		}
@@ -274,7 +279,7 @@ func (s *Service) AnalyzeResearchReviews(ctx context.Context, actor Actor, in An
 		if err != nil {
 			return err
 		}
-		allReviews, err = st.Research.ListReviewInsights(totalCtx, actor.WorkspaceID, spec.Code, in.ResearchID)
+		allReviews, _, err = roundReviews(totalCtx, st.Research, actor.WorkspaceID, spec.Code, rec, nil)
 		return err
 	})
 	if err != nil {
@@ -480,7 +485,25 @@ func (s *Service) AnalyzeResearchReviews(ctx context.Context, actor Actor, in An
 	resultBytes := marshalJSON(payload)
 	actualProvider := fallbackString(llmRes.Provider, providerName)
 	actualModel := fallbackString(llmRes.Model, modelName)
+	stale := false
 	if err := persist(ReviewAnalysisStatusSucceeded, func(st Stores) error {
+		rec, e := st.Research.GetByIDForUpdate(persistCtx, actor.WorkspaceID, spec.Code, in.ResearchID)
+		if e != nil {
+			return e
+		}
+		stale = reviewScopeChanged(rec, in.ResearchID, revision)
+		if !stale {
+			current, _, e := roundReviews(persistCtx, st.Research, actor.WorkspaceID, spec.Code, rec, nil)
+			if e != nil {
+				return e
+			}
+			fresh := prepareReviewSamples(current, normASIN, filter, promptMaxChars)
+			stale = computeSampleFingerprint(normASIN, filterBytes, fresh.Analyzed) != fingerprint
+		}
+		if stale {
+			return st.Research.CompleteReviewAnalysis(persistCtx, actor.WorkspaceID, spec.Code, in.ResearchID, pendingRec.ID, ReviewAnalysisCompletionUpdate{Status: ReviewAnalysisStatusFailed, ErrorMessage: "分析期间调研或评论已变化，请重新分析", UpdatedAt: finishTime})
+		}
+
 		return st.Research.CompleteReviewAnalysis(persistCtx, actor.WorkspaceID, spec.Code, in.ResearchID, pendingRec.ID, ReviewAnalysisCompletionUpdate{
 			Status:           ReviewAnalysisStatusSucceeded,
 			ResultJSON:       resultBytes,
@@ -494,6 +517,9 @@ func (s *Service) AnalyzeResearchReviews(ctx context.Context, actor Actor, in An
 		return nil, err
 	}
 
+	if stale {
+		return nil, scopeConflict()
+	}
 	pendingRec.Status = ReviewAnalysisStatusSucceeded
 	pendingRec.ResultJSON = resultBytes
 	pendingRec.Provider = actualProvider

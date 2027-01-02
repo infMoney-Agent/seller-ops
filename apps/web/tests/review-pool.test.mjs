@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, test } from './_test-compat.mjs';
 import { productImages } from '../src/features/screening/product-images';
 import {
   buildProductSummaries,
