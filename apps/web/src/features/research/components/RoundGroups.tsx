@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { extractAsins } from '@/lib/asin';
 import type { ResearchDetail, ResearchLabelGroup } from '../types';
@@ -35,6 +35,20 @@ export function RoundGroups({
   const [draft, setDraft] = useState<ResearchLabelGroup | null>(null);
   const [asinPasteInput, setAsinPasteInput] = useState('');
   const [asinPasteStatus, setAsinPasteStatus] = useState('');
+  const editorId = useId();
+  const [collapsed, setCollapsed] = useState(false);
+  const [pending, setPending] = useState<ResearchLabelGroup | null>(null);
+  const [original, setOriginal] = useState<ResearchLabelGroup | null>(null);
+  const dirty = Boolean(
+    draft &&
+    original &&
+    (asinPasteInput.trim() ||
+      draft.name !== original.name ||
+      draft.color !== original.color ||
+      draft.sortOrder !== original.sortOrder ||
+      (draft.asins ?? []).length !== (original.asins ?? []).length ||
+      draft.asins?.some((asin) => !original.asins?.includes(asin)))
+  );
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [confirm, setConfirm] = useState(false);
@@ -87,7 +101,23 @@ export function RoundGroups({
     return true;
   }
 
-  function edit(g: ResearchLabelGroup) {
+  function toggleEditor(g: ResearchLabelGroup) {
+    if (busy) return;
+    setConfirm(false);
+    if (draft?.id === g.id) {
+      setPending(null);
+      setCollapsed(!collapsed);
+    } else if (dirty) {
+      setPending(g);
+      setCollapsed(false);
+    } else {
+      edit(g);
+    }
+  }
+  function edit(g: ResearchLabelGroup | null) {
+    setPending(null);
+    setCollapsed(false);
+    setOriginal(g);
     setDraft(g);
     setAsinPasteInput('');
     setAsinPasteStatus('');
@@ -104,7 +134,7 @@ export function RoundGroups({
     setMessage('');
     try {
       await saveResearchGroup(record, draft, archive);
-      setDraft(null);
+      edit(null);
       setBenchmark('');
       await refresh();
       if (archive && activeGroupId === draft.id) onSelectGroup?.('');
@@ -141,17 +171,14 @@ export function RoundGroups({
             size='sm'
             variant={activeGroupId ? 'outline' : 'default'}
             aria-pressed={!activeGroupId}
-            onClick={() => {
-              setDraft(null);
-              onSelectGroup('');
-            }}
+            onClick={() => onSelectGroup('')}
           >
             全部商品 ({items.length})
           </Button>
         ) : null}
         {groups.map((g) => {
           const selected = activeGroupId === g.id && Boolean(onSelectGroup);
-          const isEditingThis = draft?.id === g.id;
+          const isEditingThis = draft?.id === g.id && !collapsed;
           return (
             <div key={g.id} className='inline-flex items-center gap-1'>
               <Button
@@ -160,11 +187,7 @@ export function RoundGroups({
                 variant={selected ? 'default' : 'outline'}
                 aria-pressed={onSelectGroup ? selected : undefined}
                 disabled={!onSelectGroup}
-                onClick={() => {
-                  if (!onSelectGroup) return;
-                  setDraft(null);
-                  onSelectGroup(selected ? '' : g.id);
-                }}
+                onClick={() => onSelectGroup?.(selected ? '' : g.id)}
               >
                 <span
                   aria-hidden='true'
@@ -179,8 +202,10 @@ export function RoundGroups({
                   size='xs'
                   variant={isEditingThis ? 'secondary' : 'ghost'}
                   aria-expanded={isEditingThis}
+                  aria-controls={editorId}
+                  disabled={busy}
                   aria-label={`${isEditingThis ? '收起编辑' : '编辑分组'} ${g.name}`}
-                  onClick={() => (isEditingThis ? setDraft(null) : edit(g))}
+                  onClick={() => toggleEditor(g)}
                 >
                   {isEditingThis ? '收起' : '编辑'}
                 </Button>
@@ -192,164 +217,184 @@ export function RoundGroups({
           <Button
             type='button'
             size='sm'
-            variant={draft?.id === '0' ? 'secondary' : 'outline'}
-            aria-expanded={draft?.id === '0'}
+            variant={draft?.id === '0' && !collapsed ? 'secondary' : 'outline'}
+            disabled={busy}
+            aria-expanded={draft?.id === '0' && !collapsed}
+            aria-controls={editorId}
             onClick={() =>
-              draft?.id === '0'
-                ? setDraft(null)
-                : edit({
-                    id: '0',
-                    name: '',
-                    color: '#e11d48',
-                    sortOrder: groups.length,
-                    asins: []
-                  })
+              toggleEditor({
+                id: '0',
+                name: '',
+                color: '#e11d48',
+                sortOrder: groups.length,
+                asins: []
+              })
             }
           >
-            新建分组
+            {draft?.id === '0' && !collapsed ? '收起新建分组' : '新建分组'}
           </Button>
         ) : null}
       </div>
-      {draft ? (
-        <fieldset className='space-y-2 rounded-md bg-muted/40 p-3' disabled={busy}>
-          <legend className='font-medium'>{draft.id === '0' ? '新建分组' : '分组详情'}</legend>
-          <div className='flex flex-wrap items-center gap-2'>
-            <label>
-              名称{' '}
-              <input
-                aria-label='分组名称'
-                disabled={!canWrite}
-                className='rounded border bg-background p-1'
-                value={draft.name}
-                maxLength={80}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
-            </label>
-            <label>
-              颜色{' '}
-              <input
-                aria-label='分组颜色'
-                disabled={!canWrite}
-                type='color'
-                value={draft.color}
-                onChange={(e) => setDraft({ ...draft, color: e.target.value })}
-              />
-            </label>
-            <label>
-              排序{' '}
-              <input
-                aria-label='分组排序'
-                disabled={!canWrite}
-                className='w-16 rounded border bg-background p-1'
-                type='number'
-                min={0}
-                value={draft.sortOrder || 0}
-                onChange={(e) => setDraft({ ...draft, sortOrder: Number(e.target.value) })}
-              />
-            </label>
+      {collapsed && dirty ? (
+        <span role='status'>有未保存的分组修改，展开后可继续编辑。</span>
+      ) : null}
+      <div id={editorId} hidden={!draft || collapsed}>
+        {pending ? (
+          <div role='alert' className='flex flex-wrap items-center gap-2 text-amber-700'>
+            当前分组有未保存的修改。要放弃修改并
+            {pending.id === '0' ? '新建分组' : `编辑「${pending.name}」`}吗？
+            <Button type='button' size='sm' variant='outline' onClick={() => setPending(null)}>
+              继续编辑
+            </Button>
+            <Button type='button' size='sm' variant='destructive' onClick={() => edit(pending)}>
+              放弃修改并切换
+            </Button>
           </div>
-          {canWrite ? (
-            <div className='space-y-1'>
-              <div className='flex flex-wrap items-center gap-2'>
+        ) : null}
+        {draft ? (
+          <fieldset
+            className='space-y-2 rounded-md bg-muted/40 p-3'
+            disabled={busy || Boolean(pending)}
+          >
+            <legend className='font-medium'>{draft.id === '0' ? '新建分组' : '分组详情'}</legend>
+            <div className='flex flex-wrap items-center gap-2'>
+              <label>
+                名称{' '}
                 <input
-                  type='text'
-                  aria-label='粘贴或输入多个 ASIN 自动勾选'
-                  placeholder='直接粘贴多个 ASIN 自动解析勾选（支持换行/空格/逗号）'
-                  className='min-w-[16rem] flex-1 rounded border bg-background px-2 py-1 text-xs'
-                  value={asinPasteInput}
-                  onChange={(e) => {
-                    setAsinPasteInput(e.target.value);
-                    if (asinPasteStatus) setAsinPasteStatus('');
-                  }}
-                  onPaste={(e) => {
-                    const pasted = e.clipboardData?.getData('text');
-                    if (!pasted) return;
-                    const parsed = extractAsins(pasted);
-                    if (parsed.length > 0) {
-                      e.preventDefault();
-                      applyPastedAsins(pasted);
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      applyPastedAsins(asinPasteInput);
-                    }
-                  }}
+                  aria-label='分组名称'
+                  disabled={!canWrite}
+                  className='rounded border bg-background p-1'
+                  value={draft.name}
+                  maxLength={80}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 />
-                <Button
-                  type='button'
-                  size='xs'
-                  variant='outline'
-                  disabled={!asinPasteInput.trim()}
-                  onClick={() => applyPastedAsins(asinPasteInput)}
-                >
-                  解析勾选
-                </Button>
-                {(draft.asins?.length || 0) > 0 ? (
+              </label>
+              <label>
+                颜色{' '}
+                <input
+                  aria-label='分组颜色'
+                  disabled={!canWrite}
+                  type='color'
+                  value={draft.color}
+                  onChange={(e) => setDraft({ ...draft, color: e.target.value })}
+                />
+              </label>
+              <label>
+                排序{' '}
+                <input
+                  aria-label='分组排序'
+                  disabled={!canWrite}
+                  className='w-16 rounded border bg-background p-1'
+                  type='number'
+                  min={0}
+                  value={draft.sortOrder || 0}
+                  onChange={(e) => setDraft({ ...draft, sortOrder: Number(e.target.value) })}
+                />
+              </label>
+            </div>
+            {canWrite ? (
+              <div className='space-y-1'>
+                <div className='flex flex-wrap items-center gap-2'>
+                  <input
+                    type='text'
+                    aria-label='粘贴或输入多个 ASIN 自动勾选'
+                    placeholder='直接粘贴多个 ASIN 自动解析勾选（支持换行/空格/逗号）'
+                    className='min-w-[16rem] flex-1 rounded border bg-background px-2 py-1 text-xs'
+                    value={asinPasteInput}
+                    onChange={(e) => {
+                      setAsinPasteInput(e.target.value);
+                      if (asinPasteStatus) setAsinPasteStatus('');
+                    }}
+                    onPaste={(e) => {
+                      const pasted = e.clipboardData?.getData('text');
+                      if (!pasted) return;
+                      const parsed = extractAsins(pasted);
+                      if (parsed.length > 0) {
+                        e.preventDefault();
+                        applyPastedAsins(pasted);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        applyPastedAsins(asinPasteInput);
+                      }
+                    }}
+                  />
                   <Button
                     type='button'
                     size='xs'
-                    variant='ghost'
-                    onClick={() => {
-                      setDraft({ ...draft, asins: [] });
-                      setAsinPasteStatus('已清空勾选。');
-                    }}
+                    variant='outline'
+                    disabled={!asinPasteInput.trim()}
+                    onClick={() => applyPastedAsins(asinPasteInput)}
                   >
-                    清空已选 ({draft.asins?.length || 0})
+                    解析勾选
                   </Button>
+                  {(draft.asins?.length || 0) > 0 ? (
+                    <Button
+                      type='button'
+                      size='xs'
+                      variant='ghost'
+                      onClick={() => {
+                        setDraft({ ...draft, asins: [] });
+                        setAsinPasteStatus('已清空勾选。');
+                      }}
+                    >
+                      清空已选 ({draft.asins?.length || 0})
+                    </Button>
+                  ) : null}
+                </div>
+                {asinPasteStatus ? (
+                  <p role='status' className='text-[11px] text-muted-foreground'>
+                    {asinPasteStatus}
+                  </p>
                 ) : null}
               </div>
-              {asinPasteStatus ? (
-                <p role='status' className='text-[11px] text-muted-foreground'>
-                  {asinPasteStatus}
-                </p>
-              ) : null}
+            ) : null}
+            <div className='max-h-40 overflow-auto flex flex-wrap gap-3'>
+              {items.map((asin) => (
+                <label className='flex items-center gap-1' key={asin}>
+                  <input
+                    aria-label={`选择商品 ${asin}`}
+                    type='checkbox'
+                    disabled={!canWrite}
+                    checked={draft.asins?.includes(asin) || false}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        asins: e.target.checked
+                          ? [...(draft.asins || []), asin]
+                          : (draft.asins || []).filter((a) => a !== asin)
+                      })
+                    }
+                  />
+                  {asin}
+                </label>
+              ))}
             </div>
-          ) : null}
-          <div className='max-h-40 overflow-auto flex flex-wrap gap-3'>
-            {items.map((asin) => (
-              <label className='flex items-center gap-1' key={asin}>
-                <input
-                  aria-label={`选择商品 ${asin}`}
-                  type='checkbox'
-                  disabled={!canWrite}
-                  checked={draft.asins?.includes(asin) || false}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      asins: e.target.checked
-                        ? [...(draft.asins || []), asin]
-                        : (draft.asins || []).filter((a) => a !== asin)
-                    })
-                  }
-                />
-                {asin}
-              </label>
-            ))}
-          </div>
-          <div className='flex flex-wrap gap-2'>
-            {canWrite ? (
-              <Button
-                type='button'
-                size='sm'
-                disabled={!draft.name.trim()}
-                onClick={() => void save()}
-              >
-                保存分组
+            <div className='flex flex-wrap gap-2'>
+              {canWrite ? (
+                <Button
+                  type='button'
+                  size='sm'
+                  disabled={!draft.name.trim()}
+                  onClick={() => void save()}
+                >
+                  保存分组
+                </Button>
+              ) : null}
+              {canWrite && draft.id !== '0' ? (
+                <Button type='button' size='sm' variant='outline' onClick={() => void save(true)}>
+                  {confirm ? '确认归档该组' : '归档分组'}
+                </Button>
+              ) : null}
+              <Button type='button' size='sm' variant='outline' onClick={() => edit(null)}>
+                关闭
               </Button>
-            ) : null}
-            {canWrite && draft.id !== '0' ? (
-              <Button type='button' size='sm' variant='outline' onClick={() => void save(true)}>
-                {confirm ? '确认归档该组' : '归档分组'}
-              </Button>
-            ) : null}
-            <Button type='button' size='sm' variant='outline' onClick={() => setDraft(null)}>
-              关闭
-            </Button>
-          </div>
-        </fieldset>
-      ) : null}
+            </div>
+          </fieldset>
+        ) : null}
+      </div>
       {canWrite ? (
         <div className='flex flex-wrap items-center gap-3'>
           {members.length ? (
